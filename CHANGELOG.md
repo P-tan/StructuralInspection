@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+- Reuse immutable generated Member descriptors; avoid creating paths for reference-identical properties.
+- Remove redundant deferred sequence iterator layers; specialize default array comparison while keeping lazy IEnumerable semantics and deferred null transitions.
+- Separate full enumeration and immutable-array materialization benchmarks. Dense positional enumeration is comparable to eager; keyed enumeration and allocation improve. Dense positional materialization remains slower than eager by design tradeoff.
+- Upgrade ValueCollections dependency to 0.3.0; 52 tests passed before dependency update.
+
 ## 0.5.0
 
 - Propagate supported collection comparer identities into tree/path equality, including empty groups and ordered maps.
