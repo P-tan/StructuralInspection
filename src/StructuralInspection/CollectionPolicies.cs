@@ -68,6 +68,17 @@ public static partial class InspectionRuntime
         ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,
         bool scalar,bool directScalar)
     {
+        // BCL/non-policy collections need no policy lookup or intermediary iterator.
+        // This dispatch only checks type/identity; enumeration remains deferred.
+        if (before is not IValueSequence<T> && after is not IValueSequence<T>)
+            return directScalar ? DiffScalarSequence(before,after,path,inspect) : DiffSequence(before,after,path,inspect,diff);
+        return DiffCollectionWithPolicy(before,after,path,inspect,diff,scalar,directScalar);
+    }
+
+    private static IEnumerable<Change> DiffCollectionWithPolicy<T>(IReadOnlyCollection<T> before,IReadOnlyCollection<T> after,
+        ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,
+        bool scalar,bool directScalar)
+    {
         if (ReferenceEquals(before,after)) yield break;
         var bc=SequencePolicy(before);var ac=SequencePolicy(after);
         if (!ReferenceEquals(bc,ac))

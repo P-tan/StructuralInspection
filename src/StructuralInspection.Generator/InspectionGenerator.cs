@@ -105,6 +105,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private readonly List<Node> nodes = new();
         private readonly List<Node> roots = new();
         private readonly StringBuilder body = new();
+        private int memberCount;
         private readonly Compilation compilation;
         private readonly ImmutableArray<ResourceFile> resources;
         private readonly Dictionary<INamedTypeSymbol, string> enumFormatters = new(SymbolEqualityComparer.Default);
@@ -124,8 +125,11 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private string MemberExpression(IPropertySymbol property, string id)
         {
             var display = DisplayExpressions(property);
-            return display is null ? $"new Member({Q(id)})" :
+            var expression = display is null ? $"new Member({Q(id)})" :
                 $"new Member({Q(id)}, static () => {display.Value.Ambient}, static culture => {display.Value.Explicit})";
+            var field = "__member" + memberCount++;
+            body.AppendLine($"private static readonly Member {field} = {expression};");
+            return field;
         }
 
         private (string Ambient, string Explicit)? DisplayExpressions(ISymbol symbol)
@@ -549,6 +553,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         // Evaluate getters once, allocate a path and tree only on a difference.
                         body.AppendLine($"{{ var x = a.{prop}; var y = b.{prop}; if (!EqualityComparer<{m.Node.Name}>.Default.Equals(x,y)) yield return new Change(ChangeKind.Modified,p.Push({m.Expression}),{m.Node.I}(x),{m.Node.I}(y)); }}");
                     }
+                    else if (m.Node.Type.IsReferenceType)
+                        body.AppendLine($"{{ var x=a.{prop}; var y=b.{prop}; if (!ReferenceEquals(x,y)) foreach (var change in {m.Node.D}(x,y,p.Push({m.Expression}))) yield return change; }}");
                     else
                         body.AppendLine($"foreach (var change in {m.Node.D}(a.{prop}, b.{prop}, p.Push({m.Expression}))) yield return change;");
                 }

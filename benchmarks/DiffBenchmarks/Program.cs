@@ -28,8 +28,14 @@ foreach (var scenario in new[] { "none", "first", "last", "all" })
     var expected = scenario == "all" ? size : scenario == "none" ? 0 : 1;
     if (newCount != expected) throw new Exception("Unexpected difference count");
     Compare(keyed, scenario, "Any", () => oldA.Diff(oldB).Any() ? 1 : 0, () => newA.Diff(newB).Any() ? 1 : 0);
+    Compare(keyed, scenario, "Enumerate", () => CountEager(oldA.Diff(oldB)), () => CountLazy(newA.Diff(newB)));
     Compare(keyed, scenario, "Full", () => oldA.Diff(oldB).Length, () => newA.Diff(newB).ToImmutableArray().Length);
 }
+
+static int CountEager(IEnumerable<Old.Change> changes)
+{ int count=0;foreach(var change in changes){GC.KeepAlive(change);count++;}return count; }
+static int CountLazy(IEnumerable<New.Change> changes)
+{ int count=0;foreach(var change in changes){GC.KeepAlive(change);count++;}return count; }
 
 void Compare(bool keyed, string scenario, string op, Func<int> eager, Func<int> lazy)
 {
