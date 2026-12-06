@@ -322,7 +322,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             foreach (var n in roots)
             {
                 source.AppendLine($"public static ValueTree Inspect(this {n.Name} value) => {n.I}(value);");
-                source.AppendLine($"public static ImmutableArray<Change> Diff(this {n.Name} before, {n.Name} after) {{ var c = new List<Change>(); {n.D}(before, after, ImmutableStack<PathSegment>.Empty, c); return ImmutableArray.CreateRange(c); }}");
+                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after) => {n.D}(before, after, ImmutableStack<PathSegment>.Empty);");
             }
             source.Append(body).AppendLine("}");
             context.AddSource("StructuralInspection.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
@@ -347,7 +347,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 StartInspect(n);
                 body.AppendLine($"return v.HasValue ? {inner.I}(v.Value) : new Scalar(null); }}");
                 StartDiff(n);
-                body.AppendLine($"if (a.HasValue && b.HasValue) {inner.D}(a.Value, b.Value, p, c); else if (a.HasValue != b.HasValue) c.Add(new Change(ChangeKind.Modified, p, {n.I}(a), {n.I}(b))); }}");
+                body.AppendLine($"if (a.HasValue && b.HasValue) {{ foreach (var change in {inner.D}(a.Value, b.Value, p)) yield return change; }} else if (a.HasValue != b.HasValue) yield return new Change(ChangeKind.Modified, p, {n.I}(a), {n.I}(b)); }}");
                 return;
             }
 
@@ -356,7 +356,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 var value = Get(map.TypeArguments[1]);
                 Keyed(n, "x => x.Key", $"x => {value.I}(x.Value)",
-                    $"(x,y,q,l) => {value.D}(x.Value,y.Value,q,l)", "Map", false, map.TypeArguments[0]);
+                    $"(x,y,q) => {value.D}(x.Value,y.Value,q)", "Map", false, map.TypeArguments[0]);
                 return;
             }
 
@@ -381,7 +381,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     StartInspect(n);
                     body.AppendLine($"return InspectionRuntime.InspectSequence(v, {item.I}); }}");
                     StartDiff(n);
-                    body.AppendLine($"InspectionRuntime.DiffSequence(a,b,p,c,{item.I},{item.D}); }}");
+                    body.AppendLine($"foreach (var change in InspectionRuntime.DiffSequence(a,b,p,{item.I},{item.D})) yield return change; }}");
                 }
                 return;
             }
@@ -408,9 +408,9 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 foreach (var m in members)
                 {
                     var prop = Prop(m.Property);
-                    body.AppendLine($"{m.Node.D}(a.{prop}, b.{prop}, p.Push({m.Expression}), c);");
+                    body.AppendLine($"foreach (var change in {m.Node.D}(a.{prop}, b.{prop}, p.Push({m.Expression}))) yield return change;");
                 }
-                body.AppendLine("}");
+                body.AppendLine("yield break; }");
                 return;
             }
 
@@ -427,11 +427,11 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
         private void StartDiff(Node n)
         {
-            body.AppendLine($"private static void {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p, List<Change> c) {{");
+            body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p) {{");
             if (n.Type.IsReferenceType)
             {
-                body.AppendLine("if (ReferenceEquals(a,b)) return;");
-                body.AppendLine($"if (a is null || b is null) {{ c.Add(new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b))); return; }}");
+                body.AppendLine("if (ReferenceEquals(a,b)) yield break;");
+                body.AppendLine($"if (a is null || b is null) {{ yield return new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b)); yield break; }}");
             }
         }
 
@@ -440,7 +440,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var formatter = EnumFormatter(type);
             var fromBits = FlagFromBits(type);
             body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => InspectionRuntime.InspectFlags<{n.Name}>({FlagBits(type, "v")}, {fromBits}, {formatter});");
-            body.AppendLine($"private static void {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p, List<Change> c) => InspectionRuntime.DiffFlags<{n.Name}>({FlagBits(type, "a")}, {FlagBits(type, "b")}, p, c, {fromBits}, {formatter});");
+            body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p) => InspectionRuntime.DiffFlags<{n.Name}>({FlagBits(type, "a")}, {FlagBits(type, "b")}, p, {fromBits}, {formatter});");
         }
 
         private void Scalar(Node n)
@@ -453,11 +453,11 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var formatter = EnumFormatter(enumType);
                 body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => " +
                     (formatter == "null" ? "new Scalar(v);" : $"new Scalar(v, {formatter});"));
-                body.AppendLine($"private static void {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p, List<Change> c) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) c.Add(new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b))); }}");
+                body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b)); }}");
                 return;
             }
             body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => new Scalar(v);");
-            body.AppendLine($"private static void {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p, List<Change> c) => InspectionRuntime.DiffScalar(a,b,p,c);");
+            body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p) => InspectionRuntime.DiffScalar(a,b,p);");
         }
 
         private void Keyed(Node n, string key, string inspect, string diff, string kind, bool ordered, ITypeSymbol keyType)
@@ -466,7 +466,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             StartInspect(n);
             body.AppendLine($"return InspectionRuntime.InspectKeyed(v,{key},{inspect},GroupKind.{kind},{formatter}); }}");
             StartDiff(n);
-            body.AppendLine($"InspectionRuntime.DiffKeyed(a,b,{key},p,c,{inspect},{diff},{(ordered ? "true" : "false")},{formatter}); }}");
+            body.AppendLine($"foreach (var change in InspectionRuntime.DiffKeyed(a,b,{key},p,{inspect},{diff},{(ordered ? "true" : "false")},{formatter})) yield return change; }}");
         }
     }
 }

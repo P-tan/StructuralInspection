@@ -190,7 +190,7 @@ UI の TreeView、表、PDF、HTML 等への変換にも同じツリーを使用
 
 ## 5. Diff：詳細な変更追跡
 
-before.Diff(after) は ImmutableArray<Change> を返します。空であれば **走査対象の比較規則上** 差分なしです。InspectionIgnore があるため、すべてのデータが等しいことを意味するわけではありません。
+before.Diff(after) は IEnumerable<Change> を返します。空であれば **走査対象の比較規則上** 差分なしです。Any() で変更の有無を早期判定し、ToImmutableArray() で全差分を確定できます。列挙ごとに再計算し、例外も列挙時に発生します。部分列挙は未走査部分の入力検証を保証しません。InspectionIgnore があるため、すべてのデータが等しいことを意味するわけではありません。
 
 | ChangeKind | Before | After | 内容 |
 | --- | --- | --- | --- |
@@ -427,7 +427,7 @@ AdditionalFiles に未登録の翻訳ファイル、未作成の言語ファイ�
 | API | 戻り値・意味 |
 | --- | --- |
 | generated Inspect(this T value) | ValueTree |
-| generated Diff(this T before, T after) | ImmutableArray<Change> |
+| generated Diff(this T before, T after) | IEnumerable<Change> |
 | Member(string Id) | 言語非依存のメンバー識別子 |
 | Member(string id, Func<string?> displayName) | 表示名アクセサ付きの Member |
 | Member.GetDisplayName() | 従来のアクセサのカルチャで表示名を解決 |
@@ -447,7 +447,7 @@ GroupKind: Record / Sequence / Map / Set。ChangeKind: Added / Removed / Modifie
 ## 10. 設計上の契約・性能・監査
 
 - ReadOnly は Immutable の保証ではありません。入力は独立した安定 Snapshot とし、走査中も内容を変更しないでください。getter は副作用なし、データ構造は非循環を前提とします。
-- Inspect は全対象を展開。Diff は元データを直接比較し、同じ参照を短絡します。深い値等価性の事前走査は行いません。変更されていないコレクションの内部ノード共有の最適化は未実装です。
+- Inspect は全対象を展開。Diff は遅延列挙で元データを直接比較し、同じ参照を短絡します。深い値等価性の事前走査は行いません。変更されていないコレクションの内部ノード共有の最適化は未実装です。
 - パスへの Push は O(1)。ただし走査するメンバーごとにパス等を生成する場合があり、差分がないときのアロケーションがゼロになるわけではありません。
 - 位置比較は列挙ベースで概ね O(n+m)、キー比較は標準ハッシュテーブルを用いた期待 O(n+m)（値の再帰比較、キー比較コストを除く）。キー付き比較は O(n+m) の補助記憶を使用。実測性能は未評価です。
 - Scalar と Element は元の値・キーを保持します。可変値を複製したり、シークレットを自動で削除したりしません。InspectionIgnore を使って明示的に除外してください。

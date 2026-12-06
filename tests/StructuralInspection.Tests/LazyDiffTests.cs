@@ -1,0 +1,50 @@
+using StructuralInspection;
+using Xunit;
+
+namespace StructuralInspection.Tests;
+
+[GenerateInspection]
+public sealed record LazySample(IReadOnlyCollection<int> Values);
+
+public sealed class LazyDiffTests
+{
+    private sealed class Tracked(params int[] values) : IReadOnlyCollection<int>
+    {
+        public int Reads { get; private set; }
+        public int Disposals { get; private set; }
+        public int Count => values.Length;
+        public IEnumerator<int> GetEnumerator()
+        {
+            try { foreach (var value in values) { Reads++; yield return value; } }
+            finally { Disposals++; }
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
+    public void Any_stops_after_first_difference_and_disposes_both_enumerators()
+    {
+        var a = new Tracked(1, 2, 3);
+        var b = new Tracked(9, 2, 3);
+        var diff = new LazySample(a).Diff(new LazySample(b));
+        Assert.Equal(0, a.Reads);
+        Assert.True(diff.Any());
+        Assert.Equal(1, a.Reads);
+        Assert.Equal(1, b.Reads);
+        Assert.Equal(1, a.Disposals);
+        Assert.Equal(1, b.Disposals);
+        Assert.Single(diff);
+        Assert.Equal(4, a.Reads);
+        Assert.Equal(2, a.Disposals);
+    }
+
+    [Fact]
+    public void Equal_values_traverse_all_elements()
+    {
+        var a = new Tracked(1, 2, 3);
+        var b = new Tracked(1, 2, 3);
+        Assert.False(new LazySample(a).Diff(new LazySample(b)).Any());
+        Assert.Equal(3, a.Reads);
+        Assert.Equal(1, b.Disposals);
+    }
+}

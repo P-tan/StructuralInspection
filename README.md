@@ -51,8 +51,9 @@ var after = before with
 };
 
 var tree = after.Inspect();      // ValueTree
-var changes = before.Diff(after); // ImmutableArray<Change>
+var changes = before.Diff(after); // IEnumerable<Change>
 
+// Enumerate lazily; call ToImmutableArray() to retain a snapshot.
 foreach (var change in changes)
     Console.WriteLine(change.Kind);
 
