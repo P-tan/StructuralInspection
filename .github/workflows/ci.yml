@@ -6,9 +6,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  packages: read
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -22,7 +25,23 @@ jobs:
         shell: bash
         run: |
           dotnet new console -f net10.0 -o /tmp/inspection-smoke
-          dotnet add /tmp/inspection-smoke package StructuralInspection --version 0.2.0 --source "$GITHUB_WORKSPACE/artifacts"
+          dotnet add /tmp/inspection-smoke package StructuralInspection --version 0.3.0 --no-restore
+          cat > /tmp/inspection-smoke/nuget.config <<XML
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local" value="$GITHUB_WORKSPACE/artifacts" />
+              <add key="github" value="https://nuget.pkg.github.com/P-tan/index.json" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="local"><package pattern="StructuralInspection" /></packageSource>
+              <packageSource key="github"><package pattern="ValueCollections" /></packageSource>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+            </packageSourceMapping>
+          </configuration>
+          XML
+          dotnet restore /tmp/inspection-smoke --configfile /tmp/inspection-smoke/nuget.config
           cat > /tmp/inspection-smoke/Program.cs <<'CS'
           using StructuralInspection;
           var x = new Sample(1);
@@ -31,11 +50,12 @@ jobs:
           [GenerateInspection]
           public sealed record Sample([property: System.ComponentModel.DataAnnotations.Display(Name = "Value label")] int Value);
           CS
-          dotnet run --project /tmp/inspection-smoke -c Release
+          dotnet run --project /tmp/inspection-smoke -c Release --no-restore
       - name: Measure lazy and eager Diff
         if: github.event_name == 'pull_request'
         shell: bash
         run: |
+          set -o pipefail
           dotnet run --project benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release | tee diff-benchmark.md
           cat diff-benchmark.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -65,8 +85,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          if gh release view v0.2.0 >/dev/null 2>&1; then
+          if gh release view v0.3.0 >/dev/null 2>&1; then
             echo "Release already exists; not replacing assets."
             exit 0
           fi
-          gh release create v0.2.0 artifacts/*.nupkg --target "$GITHUB_SHA" --title "StructuralInspection v0.2.0" --notes "DisplayAttribute support and compile-time resource validation. See docs/design.md."
+          gh release create v0.3.0 artifacts/*.nupkg --target "$GITHUB_SHA" --title "StructuralInspection v0.3.0" --notes "Lazy diff and value-equality result model. See docs/design.md."

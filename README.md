@@ -4,7 +4,7 @@
 
 Compile-time inspection and structural diff for immutable .NET 10 snapshots, with localized member labels.
 
-イミュータブルなデータ構造から、レポート用の名前・値ツリーと変更前後の詳細差分を生成します。実行時 Reflection、モデルの共通インターフェース、Value Collections への依存は不要です。
+イミュータブルなデータ構造から、レポート用の名前・値ツリーと変更前後の詳細差分を生成します。実行時 Reflection、モデルの共通インターフェースは不要です。結果モデルの値等価性には ValueCollections を利用します。
 
 ## ドキュメント
 
@@ -22,16 +22,16 @@ Compile-time inspection and structural diff for immutable .NET 10 snapshots, wit
 - Diff(): Added / Removed / Modified / Reordered の詳細差分を取得。
 - IReadOnlyList / IReadOnlyCollection / IReadOnlyDictionary / IReadOnlySet に対応。ID付き要素の変更を識別。
 - Flags enum は有効ビットの集合として展開し、Added / Removed をビット単位で検出。InspectionAtomic で Scalar 表現を選択可能。
-- ImmutableStack による共有パス、同一参照の短絡比較。
+- ValueStack による値等価な共有パス、同一参照の短絡比較。
 - DisplayAttribute と .resx によるプロパティ・enum の多言語表示、コンパイル時のリソース定義検証。
 - UI、監査、レポート、CFAA から独立したデータモデル。
 
 ## インストール
 
-.NET 10 SDK が必要です。[Private Releases](https://github.com/P-tan/StructuralInspection/releases) から利用可能な .nupkg を取得し、ローカルまたは社内 NuGet フィードに配置します。例（v0.2.0 が公開済みの場合）:
+.NET 10 SDK が必要です。[Private Releases](https://github.com/P-tan/StructuralInspection/releases) から利用可能な .nupkg を取得し、ローカルまたは社内 NuGet フィードに配置します。例（v0.3.0 が公開済みの場合）:
 
 ```bash
-dotnet add package StructuralInspection --version 0.2.0 --source ./packages
+dotnet add package StructuralInspection --version 0.3.0 --source ./packages
 ```
 
 Generator はパッケージに同梱されています。NuGet.org には公開していません。プロジェクト参照で利用する方法は [導入](docs/usage.md#1-導入) を参照してください。
@@ -108,3 +108,7 @@ dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no
 ```
 
 Runtime: net10.0 / Generator: netstandard2.0（Roslyn host）。CI はビルド、テスト、パッケージ生成、独立したコンシューマーからの Generator 検証を実行し、main で成功した場合に private release を作成します。
+
+## Private package dependency
+
+ValueCollections 0.1.0 is a transitive runtime NuGet dependency. Configure the authenticated private feed as described in [docs/nuget.md](docs/nuget.md). This integration is not ready to merge until the feed is published and consumer repository read access is verified.

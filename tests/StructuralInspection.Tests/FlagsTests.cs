@@ -68,7 +68,7 @@ public sealed class FlagsTests
         Assert.Equal(new[] { "Enabled label", "Write label" }, group.Children.Select(c => Assert.IsType<Scalar>(c.Value).GetDisplayValue(En)));
         Assert.Empty(Sample.Diff(Sample with { Flags = Permission.Alias | Permission.Write }));
         Assert.Empty(GetFlags(Sample with { Flags = Permission.None }).Children);
-        Assert.Equal(2, GetFlags(Sample, "Optional").Children.Length);
+        Assert.Equal(2, GetFlags(Sample, "Optional").Children.Count);
         Assert.Equal(group.Children[0].Name, new Element(Permission.Read));
     }
 
@@ -138,7 +138,7 @@ public sealed class FlagsTests
         var widths = new WidthSettings(SignedFlags.All, Signed16Flags.High, Signed32Flags.High, Signed64Flags.High, WideFlags.High);
         var tree = Assert.IsType<Group>(widths.Inspect());
         var signed = Assert.IsType<Group>(Child(tree, "Signed8"));
-        Assert.Equal(8, signed.Children.Length);
+        Assert.Equal(8, signed.Children.Count);
         Assert.Equal(SignedFlags.High, Assert.IsType<Element>(signed.Children[^1].Name).Key);
         Assert.Equal(Signed16Flags.High, Assert.IsType<Element>(Assert.Single(Assert.IsType<Group>(Child(tree, "Signed16")).Children).Name).Key);
         Assert.Equal(Signed32Flags.High, Assert.IsType<Element>(Assert.Single(Assert.IsType<Group>(Child(tree, "Signed32")).Children).Name).Key);
