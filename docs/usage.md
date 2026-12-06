@@ -103,9 +103,11 @@ Inspect と Diff はビルド時に拡張メソッドとして生成されます
 | プリミティブ・string・通常の enum・日時・Guid・一般の値型 | Scalar として扱う（record struct 等の構造対象を除く） |
 | [Flags] enum | 有効ビットごとの Group(Set)。InspectionAtomic で Scalar に変更可能 |
 | nullable | null は Scalar(null)。存在する値は型に応じて処理 |
-| IReadOnlyDictionary<TKey,TValue> | Map、キーによる対応 |
+| IReadOnlyDictionary<TKey,TValue> | Map / OrderedMap、キーによる対応 |
+| IValueMultiMap<TKey,TValue> | MultiMap、キーと内部集合による対応 |
+| IValuePriorityQueue<TElement,TPriority> | PriorityQueue、dequeue順の位置比較 |
 | IReadOnlySet<T> | Set、要素の値による対応 |
-| IReadOnlyList<T> / IReadOnlyCollection<T> | Sequence、列挙順または InspectionKey による対応 |
+| IReadOnlyList<T> / IReadOnlyCollection<T> | Sequence / Stack / Queue / Deque、列挙順またはInspectionKeyによる対応 |
 | その他の参照型 | InspectionAtomic を明示するか、SI001 の対象 |
 
 ルートはアクセス可能な非ジェネリック型を基本とします。ネスト型には GenerateInspection は不要ですが、ネスト型単体に対する拡張メソッドを生成する場合はルートとして指定します。任意のインターフェース実装や派生型の実行時探索は行いません。
@@ -118,6 +120,8 @@ Inspect と Diff はビルド時に拡張メソッドとして生成されます
 | InspectionAtomic | 型またはプロパティ | 展開せず一つの値として扱う |
 | InspectionId("id") | プロパティ | Member.Id を明示 |
 | Display(Name=..., ResourceType=...) | プロパティ・enum フィールド | 表示名の設定 |
+| InspectionFormatter(typeof(...), Target=...) | プロパティ | 型付きの表示Formatter |
+| DisplayFormat | Scalarプロパティ | 標準の複合書式とnull表示 |
 
 ```csharp
 [GenerateInspection]
@@ -190,7 +194,7 @@ UI の TreeView、表、PDF、HTML 等への変換にも同じツリーを使用
 
 ## 5. Diff：詳細な変更追跡
 
-before.Diff(after) は IEnumerable<Change> を返します。空であれば **走査対象の比較規則上** 差分なしです。Any() で変更の有無を早期判定し、ToImmutableArray() で全差分を確定できます。列挙ごとに再計算し、例外も列挙時に発生します。部分列挙は未走査部分の入力検証を保証しません。InspectionIgnore があるため、すべてのデータが等しいことを意味するわけではありません。
+before.Diff(after) は IEnumerable<Change> を返します。空であれば **走査対象の比較規則上** 差分なしです。Any() で変更の有無を早期判定し、ToImmutableArray() で全差分を確定できます（using System.Collections.Immutable が必要）。列挙ごとに再計算し、例外も列挙時に発生します。部分列挙は未走査部分の入力検証を保証しません。InspectionIgnore があるため、すべてのデータが等しいことを意味するわけではありません。
 
 | ChangeKind | Before | After | 内容 |
 | --- | --- | --- | --- |
@@ -261,6 +265,14 @@ public sealed record Settings(
 辞書はキーに対応する値の追加・削除・再帰的変更を検出します。集合は値をキーとして扱い、主に追加・削除を検出します。通常の辞書・集合は順序非依存で、OrderedDictionary は順序変更も検出します。列挙順に依存した出力順序を永続フォーマットとして利用しないでください。
 
 対応する辞書・集合は固有のComparerでキーを照合します。Comparerの参照同一性が意味論に含まれ、異なるComparerはコレクション全体のModifiedです。既定以外の値Comparerは値全体を原子的に比較します。未知のポリシーはNotSupportedExceptionです。詳細は[設計仕様](design.md)を参照してください。null キーと重複キーは Inspect または差分走査で ArgumentException。キー付きリストの null 要素も非対応です。同一参照で短絡した Diff は入力の妥当性検証を行いません。
+
+### 6.4 等価性ドメインとComparer
+
+ValueCollections の等価性ポリシー、および既知の BCL Dictionary/HashSet/Immutable/Frozen の Comparer を使用します。キー照合と Element の等価性・ハッシュは同じ comparer identity に従います。OrderedDictionary は OrderedMap として順序を比較します。明示的な非 default 値 comparer は、その値全体を Scalar として比較する原子的なポリシーです。既定Comparerでは値の構造を走査します。異なる comparer インスタンス・ordered/unordered の違いはコレクション全体の Modified となります（空でも区別）。任意の comparer の同値性は推定しません。
+
+順序とハッシュ等価性の両方を明示できない BCL sorted collection は、非 string の既定順序（整合性は利用者の契約）または ordinal/ordinal-ignore-case string 順序のみ対応します。それ以外の未知の map/set は NotSupportedException です。ValueCollections の対応する型を利用するか InspectionAtomic を明示してください。InspectionKey と非 default sequence comparer の併用も拒否します。PriorityQueue は IValuePriorityQueue として宣言すると、dequeue 順の位置ベースの構造差分 (GroupKind.PriorityQueue) を生成します。各要素は Element と Priority のペアです。重複と FIFO tie を保持し、順序・要素・優先度 comparer の変更はコレクション全体の Modified とします。InspectionFormatter の Element は要素、Key は優先度に適用します。PriorityQueueを一般のIReadOnlyCollectionに型消去した場合は明示的に拒否します。MultiMap は IValueMultiMap として宣言された場合に対応し、一般の IReadOnlyDictionary に型消去された場合には未知のポリシーとして拒否します。
+
+Stack、Queue、DequeはIReadOnlyCollectionを介してもそれぞれの等価性ドメインを保持します。ListとArrayはSequenceとして等価です。Map、Set、MultiMapの順序は非意味的ですがOrderedMapの順序は意味的です。異なるドメインへの変更はコレクション全体のModifiedとして返ります。Change.PolicyChangesはDomain、KeyEquality、ValueEquality、Orderingを区別し、GroupのCustomKeyComparer、CustomValueComparer、OrderingComparerで元のComparerの参照を取得できます。これらはプロセス内の参照同一性であり、永続化用識別子ではありません。
 
 ## 7. 多言語リソース
 
@@ -361,7 +373,7 @@ var value = ((Scalar)tree.Children[0].Value).GetDisplayValue(culture);
 
 enum の元の値は Scalar.Value に保持します。辞書キー・集合の値・InspectionKey が enum の場合は Element.GetDisplayName(culture) も同じ翻訳を使用し、Diff のパスと Reordered の値にも対応します。通常の enum の未定義値は Enum.ToString() にフォールバックし、別名は最初に Display が付いた宣言を使用します。Flags enum は次節の規則を使用します。
 
-明示指定では、リソース型のアクセス可能な static ResourceManager プロパティ、または型名に対応する通常の埋め込みリソースを使用します。非標準の埋め込み名の場合は ResourceManager を公開してください。スレッドの CurrentUICulture は変更しません。既存の Member.GetDisplayName() は従来通りアクセサの規則に従います。非 resx の独自アクセサは明示指定の対象外です。
+明示指定では、リソース型のアクセス可能な static ResourceManager プロパティ、または型名に対応する通常の埋め込みリソースを使用します。非標準の埋め込み名の場合は ResourceManager を公開してください。スレッドの CurrentUICulture は変更しません。引数なしのMember.GetDisplayName()はアクセサの規則に従います。非 resx の独自アクセサは明示指定の対象外です。
 
 ### 7.4 Flags enum
 
@@ -384,7 +396,7 @@ Permissions は Group(Set) に展開されます。ReadWrite は Read と Write 
 
 AtomicPermissions は元の enum 値を Scalar.Value に保持します。GetDisplayValue(culture) は個別ビットの表示名をカルチャのリスト区切りで連結します。ゼロの場合はゼロ値の表示名を使います。複合定数の表示名は使わず、個別ビットの表示と一致させます。辞書や集合のキーが Flags enum の場合、キー自体の同一性は複合値全体のままです。
 
-従来の Flags enum の Scalar 表現が必要なプロパティには InspectionAtomic を指定してください。
+Flags enum 全体をScalarとして扱うプロパティには InspectionAtomic を指定してください。
 
 ### 7.5 コンパイル時検証
 
@@ -395,7 +407,7 @@ AtomicPermissions は元の enum 値を Scalar.Value に保持します。GetDis
   <AdditionalFiles Include="Resources/Labels*.resx" />
 </ItemGroup>
 <PropertyGroup>
-  <!-- Optional: treat missing resource-file verification as an error. -->
+  <!-- リソース検証の欠落もエラーとして扱う -->
   <WarningsAsErrors>$(WarningsAsErrors);SI004</WarningsAsErrors>
 </PropertyGroup>
 ```
@@ -404,74 +416,7 @@ AtomicPermissions は元の enum 値を Scalar.Value に保持します。GetDis
 
 AdditionalFiles に未登録の翻訳ファイル、未作成の言語ファイル、リソースの実際の埋め込み名、アクセサの内部挙動、キーの型・翻訳品質は完全には検証できません。必要言語のファイル自体の存在確認はプロジェクト側で別途実施してください。文字列以外のリソースを表示名として使用しないでください。独自アクセサで resx を使わない場合に限り SI004 を意図的に抑制できます。
 
-## 8. 診断とトラブルシューティング
-
-| 診断 | 重大度 | 原因と対処 |
-| --- | --- | --- |
-| SI001 | Error | 非対応型、非 sealed record、複数キー、重複/空 Member ID、不適切なルート。型・属性を修正 |
-| SI002 | Error | Display の ResourceType/Name に対応する accessible public static string getter がない。Name は nameof を推奨 |
-| SI003 | Error | リソースキー不足、不正 XML、中立ファイルなし、同名ファミリーが複数ディレクトリ。AdditionalFiles と定義を修正 |
-| SI004 | Warning | 対応 .resx が AdditionalFiles にない。登録するか、非 resx の場合だけ意図的に抑制 |
-
-- Inspect/Diff が見つからない: using StructuralInspection、GenerateInspection、.NET 10 SDK、analyzer 同梱/参照、Generator 診断を確認。
-- 日本語に切り替わらない: CurrentUICulture とアクセサ、satellite assembly、ResourceManager baseName を確認。
-- 差分が出ない: 同一インスタンスを破壊的変更していないか、InspectionIgnore/Atomic、値等価性を確認。
-- 追加/削除のつもりが Modified: IDのないコレクションは位置比較。安定 ID を指定。
-- 例外や StackOverflow: null/重複キー、循環参照、不正な getter、default ImmutableArray を確認。循環検出は実装していない。
-- Index が曖昧: System.Index と区別するため StructuralInspection.Index と指定。
-
-## 9. APIリファレンス
-
-公開型の定義は [Model.cs](../src/StructuralInspection/Model.cs) が正本です。
-
-| API | 戻り値・意味 |
-| --- | --- |
-| generated Inspect(this T value) | ValueTree |
-| generated Diff(this T before, T after) | IEnumerable<Change> |
-| Member(string Id) | 言語非依存のメンバー識別子 |
-| Member(string id, Func<string?> displayName) | 表示名アクセサ付きの Member |
-| Member.GetDisplayName() | 従来のアクセサのカルチャで表示名を解決 |
-| PathSegment.GetDisplayName(CultureInfo) | メンバー・要素・位置の表示名を指定カルチャで解決 |
-| Scalar.GetDisplayValue(CultureInfo) | enum の翻訳、通常値の書式化 |
-| Element(object Key) | 要素の ID/辞書キー/集合の値 |
-| Index(int Position) | ゼロ始まりの位置 |
-| Scalar(object? Value) | 単一値 |
-| Group(GroupKind kind, ValueArray<NamedValue> children) | 子ノードを持つ構造 |
-| NamedValue(PathSegment Name, ValueTree Value) | 子ノードと識別子 |
-| Change(Kind, Path, Before, After, BeforeIndex?, AfterIndex?) | 個別差分 |
-| InspectionPath.RootFirst(path) | ValueArray<PathSegment> |
-
-GroupKind: Record / Sequence / Map / Set。ChangeKind: Added / Removed / Modified / Reordered。InspectionRuntime は生成コード用の実装補助であり、通常の利用側から直接呼ぶことは想定していません。生成拡張メソッドを持つクラスは internal のため、別アセンブリに公開する場合はアプリ自身が必要なラッパーを提供します。
-
-## 10. 設計上の契約・性能・監査
-
-- ReadOnly は Immutable の保証ではありません。入力は独立した安定 Snapshot とし、走査中も内容を変更しないでください。getter は副作用なし、データ構造は非循環を前提とします。
-- Inspect は全対象を展開。Diff は遅延列挙で元データを直接比較し、同じ参照を短絡します。深い値等価性の事前走査は行いません。変更されていないコレクションの内部ノード共有の最適化は未実装です。
-- パスへの Push は O(1)。ただし走査するメンバーごとにパス等を生成する場合があり、差分がないときのアロケーションがゼロになるわけではありません。
-- 位置比較は列挙ベースで概ね O(n+m)、キー比較は標準ハッシュテーブルを用いた期待 O(n+m)（値の再帰比較、キー比較コストを除く）。キー付き比較は O(n+m) の補助記憶を使用。実測性能は未評価です。
-- Scalar と Element は元の値・キーを保持します。可変値を複製したり、シークレットを自動で削除したりしません。InspectionIgnore を使って明示的に除外してください。
-- 監査では Member.Id を保存し、必要な型識別・値の正規化・スキーマ版・操作主体・時刻・OperationId 等をアプリ側で付加してください。GetDisplayName や delegate を永続フォーマットに含めないでください。汎用シリアライズ、パッチ適用、履歴管理、監査完全性は提供しません。
-- Diff は最終 Snapshot の差であり途中の変更を復元しません。監査・Undo/Redo・未保存判定は独立した責務です。
-- 現行版は任意のポリモーフィズム、循環グラフ、独自 comparer、リストの編集距離、必須言語一覧の自動検証、汎用 UI/レポート出力を提供しません。
-
-## 11. 開発・検証・リリース
-
-```bash
-dotnet restore StructuralInspection.slnx
-dotnet build StructuralInspection.slnx -c Release --no-restore
-dotnet test StructuralInspection.slnx -c Release --no-build
-dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts
-```
-
-生成ファイルを確認したい場合は利用プロジェクトのビルドで EmitCompilerGeneratedFiles=true を指定します。通常は obj 以下に出力されます。
-
-```bash
-dotnet build -p:EmitCompilerGeneratedFiles=true
-```
-
-[CI](https://github.com/P-tan/StructuralInspection/actions) ではビルド、xUnit、パッケージング、独立コンシューマーによる同梱 Generator の動作検証を実行します。main への push で検証成功後、該当バージョンの private GitHub Release を作る構成です。既存リリースのアセットは上書きしません。最新の公開可否・検証結果は Actions と Releases で確認してください。
-
-## Scalar formatting
+### 7.6 Scalarの書式設定
 
 浮動小数点は R、日時は O、TimeSpan は c で精度を保持する標準表示を使用します。元の値・比較・ハッシュは変更しません。
 
@@ -491,8 +436,71 @@ DisplayFormat は Scalar プロパティ専用で DataFormatString / NullDisplay
 
 Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (enum の標準翻訳は保持)。Change.GetScalarDisplay(culture) は scalar 同士の表示衝突時に標準表示に切り替え、CustomDisplayCollision と StandardDisplayCollision を返します。Group の Change は null を返すため、呼び出し側でツリーを走査します。標準表示が衝突する任意型・enum は自動で一意文字列化できません。Key の表示はパス識別子の等価性には影響しません。
 
-## Collection equality policies
+## 8. 診断とトラブルシューティング
 
-ValueCollections の等価性ポリシー、および既知の BCL Dictionary/HashSet/Immutable/Frozen の Comparer を使用します。キー照合と Element の等価性・ハッシュは同じ comparer identity に従います。OrderedDictionary は OrderedMap として順序を比較します。明示的な非 default 値 comparer は、その値全体を Scalar として比較する原子的なポリシーです。既定 comparer では従来どおり構造を走査します。異なる comparer インスタンス・ordered/unordered の違いはコレクション全体の Modified となります（空でも区別）。任意の comparer の同値性は推定しません。
+| 診断 | 重大度 | 原因と対処 |
+| --- | --- | --- |
+| SI001 | Error | 非対応型、非 sealed record、複数キー、重複/空 Member ID、不適切なルート。型・属性を修正 |
+| SI002 | Error | Display の ResourceType/Name に対応する accessible public static string getter がない。Name は nameof を推奨 |
+| SI003 | Error | リソースキー不足、不正 XML、中立ファイルなし、同名ファミリーが複数ディレクトリ。AdditionalFiles と定義を修正 |
+| SI004 | Warning | 対応 .resx が AdditionalFiles にない。登録するか、非 resx の場合だけ意図的に抑制 |
+| SI005 | Error | Formatterの対象型・スコープ・書式の不整合。属性設定を修正 |
 
-順序とハッシュ等価性の両方を明示できない BCL sorted collection は、非 string の既定順序（整合性は利用者の契約）または ordinal/ordinal-ignore-case string 順序のみ対応します。それ以外の未知の map/set は NotSupportedException です。ValueCollections の対応する型を利用するか InspectionAtomic を明示してください。InspectionKey と非 default sequence comparer の併用も拒否します。PriorityQueue は IValuePriorityQueue として宣言すると、dequeue 順の位置ベースの構造差分 (GroupKind.PriorityQueue) を生成します。各要素は Element と Priority のペアです。重複と FIFO tie を保持し、順序・要素・優先度 comparer の変更はコレクション全体の Modified とします。InspectionFormatter の Element は要素、Key は優先度に適用します。型消去された一般コレクションはこの特殊な意味を保持できません。MultiMap は IValueMultiMap として宣言された場合に対応し、一般の IReadOnlyDictionary に型消去された場合には未知のポリシーとして拒否します。
+- Inspect/Diff が見つからない: using StructuralInspection、GenerateInspection、.NET 10 SDK、analyzer 同梱/参照、Generator 診断を確認。
+- 日本語に切り替わらない: CurrentUICulture とアクセサ、satellite assembly、ResourceManager baseName を確認。
+- 差分が出ない: 同一インスタンスを破壊的変更していないか、InspectionIgnore/Atomic、値等価性を確認。
+- 追加/削除のつもりが Modified: IDのないコレクションは位置比較。安定 ID を指定。
+- 例外や StackOverflow: null/重複キー、循環参照、不正な getter、default ImmutableArray を確認。循環検出は実装していない。
+- Index が曖昧: System.Index と区別するため StructuralInspection.Index と指定。
+
+## 9. APIリファレンス
+
+公開型の定義は [Model.cs](../src/StructuralInspection/Model.cs) が正本です。
+
+| API | 戻り値・意味 |
+| --- | --- |
+| generated Inspect(this T value) | ValueTree |
+| generated Diff(this T before, T after) | IEnumerable<Change> |
+| Member(string Id) | 言語非依存のメンバー識別子 |
+| Member(string id, Func<string?> displayName) | 表示名アクセサ付きの Member |
+| Member.GetDisplayName() | アクセサのカルチャで表示名を解決 |
+| PathSegment.GetDisplayName(CultureInfo) | メンバー・要素・位置の表示名を指定カルチャで解決 |
+| Scalar.GetDisplayValue(CultureInfo) | enum の翻訳、通常値の書式化 |
+| Element(object Key) | 要素の ID/辞書キー/集合の値 |
+| Index(int Position) | ゼロ始まりの位置 |
+| Scalar(object? Value) | 単一値 |
+| Group(GroupKind kind, ValueArray<NamedValue> children) | 子ノードを持つ構造 |
+| NamedValue(PathSegment Name, ValueTree Value) | 子ノードと識別子 |
+| Change(Kind, Path, Before, After, BeforeIndex?, AfterIndex?) | 個別差分 |
+| InspectionPath.RootFirst(path) | ValueArray<PathSegment> |
+
+GroupKind: Record / Sequence / Map / Set / OrderedMap / PriorityQueue / Stack / Queue / Deque / MultiMap。ChangeKind: Added / Removed / Modified / Reordered。InspectionRuntime は生成コード用の実装補助であり、通常の利用側から直接呼ぶことは想定していません。生成拡張メソッドを持つクラスは internal のため、別アセンブリに公開する場合はアプリ自身が必要なラッパーを提供します。
+
+## 10. 設計上の契約・性能・監査
+
+- ReadOnly は Immutable の保証ではありません。入力は独立した安定 Snapshot とし、走査中も内容を変更しないでください。getter は副作用なし、データ構造は非循環を前提とします。
+- Inspect は全対象を展開。Diff は遅延列挙で元データを直接比較し、同じ参照を短絡します。深い値等価性の事前走査は行いません。変更されていないコレクションの内部ノード共有の最適化は未実装です。
+- パスへの Push は O(1)。ただし走査するメンバーごとにパス等を生成する場合があり、差分がないときのアロケーションがゼロになるわけではありません。
+- 位置比較は列挙ベースで概ね O(n+m)、キー比較は標準ハッシュテーブルを用いた期待 O(n+m)（値の再帰比較、キー比較コストを除く）。キー付き比較は O(n+m) の補助記憶を使用。計測結果は[ベンチマーク](../benchmarks/DiffBenchmarks/README.md)を参照してください。
+- Scalar と Element は元の値・キーを保持します。可変値を複製したり、シークレットを自動で削除したりしません。InspectionIgnore を使って明示的に除外してください。
+- 監査では Member.Id を保存し、必要な型識別・値の正規化・スキーマ版・操作主体・時刻・OperationId 等をアプリ側で付加してください。GetDisplayName や delegate を永続フォーマットに含めないでください。汎用シリアライズ、パッチ適用、履歴管理、監査完全性は提供しません。
+- Diff は最終 Snapshot の差であり途中の変更を復元しません。監査・Undo/Redo・未保存判定は独立した責務です。
+- 任意のポリモーフィズム、循環グラフ、未知のComparerポリシー、リストの編集距離、必須言語一覧の自動検証、汎用 UI/レポート出力を提供しません。
+
+## 11. 開発・検証・リリース
+
+```bash
+python3 eng/validate.py
+dotnet restore StructuralInspection.slnx -warnaserror
+dotnet build StructuralInspection.slnx -c Release --no-restore -warnaserror
+dotnet test StructuralInspection.slnx -c Release --no-build
+dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts -warnaserror
+```
+
+生成ファイルを確認したい場合は利用プロジェクトのビルドで EmitCompilerGeneratedFiles=true を指定します。通常は obj 以下に出力されます。
+
+```bash
+dotnet build -p:EmitCompilerGeneratedFiles=true
+```
+
+[CI](https://github.com/P-tan/StructuralInspection/actions) ではビルド、xUnit、パッケージング、独立コンシューマーによる同梱 Generator の動作検証を実行します。main への push で検証成功後、該当バージョンの private GitHub Release を作る構成です。既存リリースのアセットは上書きしません。最新の公開可否・検証結果は Actions と Releases で確認してください。
