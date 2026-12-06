@@ -45,6 +45,8 @@ public abstract record PathSegment
 /// <summary>Language-independent member identity with an optional generated display-name accessor.</summary>
 public sealed record Member(string Id) : PathSegment
 {
+    public string Id { get; } = !string.IsNullOrWhiteSpace(Id) ? Id :
+        throw new ArgumentException("Member ID must be nonempty.", nameof(Id));
     private readonly Func<string?>? displayName;
     private readonly Func<CultureInfo, string?>? localizedDisplayName;
 
@@ -114,6 +116,7 @@ internal sealed record NodeMetadata(
 internal sealed record GroupMetadata(IInspectionEquality? Key,IInspectionEquality? Value,object? Ordering);
 public sealed record Element(object Key) : PathSegment
 {
+    public object Key { get; } = Key ?? throw new ArgumentNullException(nameof(Key));
     private readonly NodeMetadata? metadata;
     /// <summary>Explicit nondefault equality comparer; null means default equality.</summary>
     public object? CustomEqualityComparer => metadata?.Equality?.Comparer;
@@ -141,6 +144,8 @@ public sealed record Element(object Key) : PathSegment
 }
 public sealed record Index(int Position) : PathSegment
 {
+    public int Position { get; } = Position >= 0 ? Position :
+        throw new ArgumentOutOfRangeException(nameof(Position));
     public override string GetDisplayName(CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(culture);
@@ -152,6 +157,9 @@ public enum GroupKind { Record, Sequence, Map, Set, OrderedMap, PriorityQueue, S
 public abstract record ValueTree;
 public sealed record Scalar(object? Value) : ValueTree
 {
+    // Do not allow a with-expression to retain typed metadata while replacing
+    // its value. Construct a new Scalar to choose a new value and presentation.
+    public object? Value { get; } = Value;
     private readonly NodeMetadata? metadata;
     /// <summary>Explicit nondefault equality comparer; null means default equality.</summary>
     public object? CustomEqualityComparer => metadata?.Equality?.Comparer;
@@ -223,10 +231,39 @@ public sealed record Group : ValueTree
     public object? OrderingComparer => metadata?.Ordering;
 
     public Group(GroupKind kind, ValueArray<NamedValue> children)
-        : this(kind,children,null,null,null) { }
+        : this(kind,ValidateChildren(children),null,null,null) { }
+
+    // Generated record groups are usually small; avoid allocating a HashSet
+    // for them. Runtime-created sequence/keyed groups validate their own
+    // identities during traversal and use the internal constructor.
+    private static ValueArray<NamedValue> ValidateChildren(ValueArray<NamedValue> children)
+    {
+        ArgumentNullException.ThrowIfNull(children);
+        if (!ReferenceEquals(children.ElementComparer, EqualityComparer<NamedValue>.Default))
+            throw new ArgumentException("Group children must use default NamedValue equality.", nameof(children));
+        if (children.Count <= 8)
+        {
+            for (int i=0;i<children.Count;i++)
+            {
+                var child=children[i] ?? throw new ArgumentException("Group children cannot be null.",nameof(children));
+                for (int j=0;j<i;j++)
+                    if (child.Name.Equals(children[j].Name))
+                        throw new ArgumentException("Group child identities must be unique.",nameof(children));
+            }
+        }
+        else
+        {
+            var names=new HashSet<PathSegment>(children.Count);
+            foreach(var child in children)
+                if (child is null || !names.Add(child.Name))
+                    throw new ArgumentException("Group children must be non-null and have unique identities.",nameof(children));
+        }
+        return children;
+    }
     internal Group(GroupKind kind, ValueArray<NamedValue> children,
         IInspectionEquality? keyPolicy,IInspectionEquality? valuePolicy,object? orderingPolicy=null)
     {
+        if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
         Kind = kind;
         Children = children ?? throw new ArgumentNullException(nameof(children));
         metadata=keyPolicy is null && valuePolicy is null && orderingPolicy is null ? null : new(keyPolicy,valuePolicy,orderingPolicy);
@@ -268,7 +305,11 @@ public sealed record Group : ValueTree
                 metadata.Ordering is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(metadata.Ordering));
     }
 }
-public sealed record NamedValue(PathSegment Name, ValueTree Value);
+public sealed record NamedValue(PathSegment Name, ValueTree Value)
+{
+    public PathSegment Name { get; } = Name ?? throw new ArgumentNullException(nameof(Name));
+    public ValueTree Value { get; } = Value ?? throw new ArgumentNullException(nameof(Value));
+}
 
 [Flags]
 public enum CollectionPolicyChange { None=0, Domain=1, KeyEquality=2, ValueEquality=4, Ordering=8 }
@@ -284,6 +325,36 @@ public sealed record Change(
     int? BeforeIndex = null,
     int? AfterIndex = null)
 {
+    public ChangeKind Kind { get; } = Validate(Kind,Before,After,BeforeIndex,AfterIndex);
+    public ValueStack<PathSegment> Path { get; } = ValidatePath(Path);
+    public ValueTree? Before { get; } = Before;
+    public ValueTree? After { get; } = After;
+    public int? BeforeIndex { get; } = BeforeIndex;
+    public int? AfterIndex { get; } = AfterIndex;
+
+    private static ValueStack<PathSegment> ValidatePath(ValueStack<PathSegment> path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!ReferenceEquals(path.ElementComparer,EqualityComparer<PathSegment>.Default))
+            throw new ArgumentException("Paths must use default PathSegment equality.",nameof(path));
+        return path;
+    }
+
+    private static ChangeKind Validate(ChangeKind kind,ValueTree? before,ValueTree? after,int? beforeIndex,int? afterIndex)
+    {
+        if (beforeIndex is < 0) throw new ArgumentOutOfRangeException(nameof(beforeIndex));
+        if (afterIndex is < 0) throw new ArgumentOutOfRangeException(nameof(afterIndex));
+        bool valid=kind switch
+        {
+            ChangeKind.Added => before is null && after is not null && beforeIndex is null,
+            ChangeKind.Removed => before is not null && after is null && afterIndex is null,
+            ChangeKind.Modified => before is not null && after is not null && beforeIndex is null && afterIndex is null,
+            ChangeKind.Reordered => before is Group { Kind: GroupKind.Sequence } && after is Group { Kind: GroupKind.Sequence } && beforeIndex is null && afterIndex is null,
+            _ => false
+        };
+        return valid ? kind : throw new ArgumentException("Change kind, presence and indices are inconsistent.",nameof(kind));
+    }
+
     /// <summary>Identifies domain and comparer changes on two group snapshots, independently of their contents.</summary>
     public CollectionPolicyChange PolicyChanges => Before is Group before && After is Group after
         ? before.GetPolicyChanges(after) : CollectionPolicyChange.None;
@@ -307,7 +378,7 @@ public static class InspectionDisplay
     {
         ArgumentNullException.ThrowIfNull(change);
         ArgumentNullException.ThrowIfNull(culture);
-        if (change.Before is Group || change.After is Group) return null;
+        if (change.Before is not (null or Scalar) || change.After is not (null or Scalar)) return null;
         var b = change.Before as Scalar;
         var a = change.After as Scalar;
         var before = b?.GetDisplayValue(culture);

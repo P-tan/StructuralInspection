@@ -26,7 +26,7 @@
 
 ```bash
 dotnet new console -f net10.0 -o Demo
-dotnet add Demo/Demo.csproj package StructuralInspection --version 0.5.1 --source ./packages
+dotnet add Demo/Demo.csproj package StructuralInspection --version 1.0.0 --source ./packages
 dotnet run --project Demo
 ```
 
@@ -34,7 +34,7 @@ dotnet run --project Demo
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="StructuralInspection" Version="0.5.1" />
+  <PackageReference Include="StructuralInspection" Version="1.0.0" />
 </ItemGroup>
 ```
 
@@ -504,3 +504,9 @@ dotnet build -p:EmitCompilerGeneratedFiles=true
 ```
 
 [CI](https://github.com/P-tan/StructuralInspection/actions) ではビルド、xUnit、パッケージング、独立コンシューマーによる同梱 Generator の動作検証を実行します。main への push で検証成功後、該当バージョンの private GitHub Release を作る構成です。既存リリースのアセットは上書きしません。最新の公開可否・検証結果は Actions と Releases で確認してください。
+
+## 手動で結果モデルを構築する場合
+
+Scalar・Element・Member・Index・NamedValue・Changeの値や識別子は構築時に確定します。`with`で値やキーだけを書き換えることはできません。新しい値は新しいノードとして構築します。Groupは子の識別子の重複、nullの子、既定以外の子要素Comparerを拒否します。ChangeはKindとBefore/Afterの有無、インデックスの整合性を検証します。Reorderedは2つのSequenceグループを要求し、Pathには既定のPathSegment Comparerを使用します。Scalar(null)はnull値の存在を表し、Change.Before/Afterのnullはノードの不在を表します。
+
+スキーマは有限の型グラフとし、生成する異なる形状は最大4096、個々の型の構成要素（ネストした型引数を含む）は最大128とします。再帰的に型引数が増大するジェネリックモデル、file-local型、ref struct、ポインターはSI001で拒否します。通常の有限・非循環スナップショットを対象とします。

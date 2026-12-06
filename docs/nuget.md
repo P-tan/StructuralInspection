@@ -1,6 +1,6 @@
 # Private NuGet dependency
 
-StructuralInspection uses a pinned ValueCollections package from the P-tan GitHub Packages registry. No source vendoring, git submodules, or floating versions. The package dependency is included in the StructuralInspection nupkg metadata and consumed transitively. The source generator is still bundled as an analyzer.
+StructuralInspection 1.x requires a stable ValueCollections package, pinned to a reviewed compatible version from the P-tan GitHub Packages registry. No source vendoring, git submodules, or floating versions. The package dependency is included in the StructuralInspection nupkg metadata and consumed transitively. The source generator is still bundled as an analyzer.
 
 Producer publication: ValueCollections uses a versioned release request and verified publish workflow; see its docs/release.md. Verify private package visibility. Under package settings / Manage Actions access grant P-tan/StructuralInspection Read. GitHub Actions uses the repository GITHUB_TOKEN with packages: read, and NuGetPackageSourceCredentials_github. Local restore needs a user-level credential or environment variable containing a classic PAT with read:packages. Do not commit credentials.
 
