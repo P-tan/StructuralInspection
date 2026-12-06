@@ -1,5 +1,9 @@
 # StructuralInspection v0.2 design
 
+## Development policy
+
+Version 0.x is a design exploration phase. Breaking changes are allowed, including changes to public APIs and result representations. Prioritize coherent semantics, simplicity, and performance over backward compatibility. Do not retain overloads, adapters, or implementation branches solely for backward compatibility. Explain intentional contract changes, update tests and documentation, and use benchmarks when performance is a deciding factor. Stabilize public APIs at v1.0 and treat backward compatibility as a requirement thereafter.
+
 ## Scope
 .NET 10 runtime; netstandard2.0 Roslyn incremental generator. Independent of CFAA, Value Collections and GUI. No reflection, mandatory interface on model types, or generic persistence format. Use [GenerateInspection] on sealed record roots. Traverse public readable instance properties, recursively inspect records, scalar values and standard read-only collection interfaces. [InspectionIgnore] excludes a property, [InspectionAtomic] treats a property/type as one value, [InspectionId] provides a stable localization identifier, [InspectionKey] identifies an entity. For positional record attributes use the property target.
 

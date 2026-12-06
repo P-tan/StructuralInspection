@@ -93,6 +93,10 @@ CultureInfo を明示する場合は PathSegment.GetDisplayName(culture) と Sca
 
 ReadOnly インターフェースは不変性を保証しません。入力は安定した非循環 Snapshot とし、破壊的変更しないでください。キーは一意・非 null、比較は既定の EqualityComparer を利用します。独自 comparer、任意のポリモーフィズム、循環グラフ、汎用パッチ・シリアライズ、UI renderer は対象外です。詳細は [利用ガイド](docs/usage.md#10-設計上の契約性能監査)。
 
+## 開発方針
+
+v0.x は設計探索期間とし、破壊的変更を許容します。後方互換性より設計の一貫性・簡潔性・性能を優先し、互換性維持だけを目的とする API や実装は残しません。公開 API の安定化と後方互換性の維持は v1.0 以降の方針とします。変更の意図とテストは引き続き明確にします。詳細は [設計仕様](docs/design.md#development-policy) を参照してください。
+
 ## 開発
 
 ```bash
