@@ -1,0 +1,61 @@
+name: CI and private release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore StructuralInspection.slnx
+      - run: dotnet build StructuralInspection.slnx -c Release --no-restore
+      - run: dotnet test StructuralInspection.slnx -c Release --no-build --logger trx
+      - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts
+      - name: Verify packaged generator
+        shell: bash
+        run: |
+          dotnet new console -f net10.0 -o /tmp/inspection-smoke
+          dotnet add /tmp/inspection-smoke package StructuralInspection --version 0.1.0 --source "$GITHUB_WORKSPACE/artifacts"
+          cat > /tmp/inspection-smoke/Program.cs <<'CS'
+          using StructuralInspection;
+          var x = new Sample(1);
+          if (x.Diff(new Sample(2)).Length != 1) throw new Exception("diff");
+          if (x.Inspect() is not Group) throw new Exception("inspect");
+          [GenerateInspection]
+          public sealed record Sample(int Value);
+          CS
+          dotnet run --project /tmp/inspection-smoke -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/*.nupkg
+          if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts
+      - name: Publish first private release if absent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          if gh release view v0.1.0 >/dev/null 2>&1; then
+            echo "Release already exists; not replacing assets."
+            exit 0
+          fi
+          gh release create v0.1.0 artifacts/*.nupkg --target "$GITHUB_SHA" --title "StructuralInspection v0.1.0" --notes "Initial .NET 10 release. Source-generated Inspect and Diff. Read-only collection interfaces; see docs/design.md for limitations."

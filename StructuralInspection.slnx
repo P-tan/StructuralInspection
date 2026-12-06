@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/StructuralInspection/StructuralInspection.csproj" />
+  <Project Path="src/StructuralInspection.Generator/StructuralInspection.Generator.csproj" />
+  <Project Path="tests/StructuralInspection.Tests/StructuralInspection.Tests.csproj" />
+</Solution>

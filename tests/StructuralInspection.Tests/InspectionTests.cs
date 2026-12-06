@@ -1,0 +1,93 @@
+using System.Collections.Immutable;
+using StructuralInspection;
+using Xunit;
+
+namespace StructuralInspection.Tests;
+
+public sealed record Peak([property: InspectionKey] int Id, double Area);
+[GenerateInspection]
+public sealed record Document(
+    [property: InspectionId("threshold")] double Threshold,
+    IReadOnlyList<Peak> Peaks,
+    IReadOnlyDictionary<string, int> Settings,
+    IReadOnlySet<int> Flags,
+    IReadOnlyCollection<int> Points,
+    int? Optional,
+    [property: InspectionIgnore] string Transient);
+
+public sealed class InspectionTests
+{
+    private static Document Sample => new(1, ImmutableList.Create(new Peak(1, 10), new Peak(2, 20), new Peak(3, 30)),
+        ImmutableDictionary<string, int>.Empty.Add("a", 1),
+        ImmutableHashSet.Create(1, 2), ImmutableArray.Create(1, 2), null, "ignore");
+
+    [Fact]
+    public void Inspect_preserves_types_and_member_ids()
+    {
+        var group = Assert.IsType<Group>(Sample.Inspect());
+        Assert.Equal(GroupKind.Record, group.Kind);
+        Assert.Equal(6, group.Children.Length);
+        var threshold = group.Children.Single(x => x.Name == new Member("threshold"));
+        Assert.Equal(1d, Assert.IsType<Scalar>(threshold.Value).Value);
+        var peaks = Assert.IsType<Group>(group.Children.Single(x => x.Name is Member m && m.Id.EndsWith(".Peaks")).Value);
+        Assert.Equal(new Element(2), peaks.Children[1].Name);
+    }
+
+    [Fact]
+    public void Equal_values_and_ignored_member_produce_no_diff()
+    {
+        var b = Sample;
+        var a = Sample with { Transient = "other" };
+        Assert.Empty(b.Diff(a));
+        Assert.Empty(b.Diff(b));
+    }
+
+    [Fact]
+    public void Keyed_changes_distinguish_add_remove_modify()
+    {
+        var b = Sample;
+        var a = b with { Peaks = new[] { new Peak(1, 10), new Peak(2, 25), new Peak(4, 40) } };
+        var c = b.Diff(a);
+        Assert.Equal(3, c.Length);
+        var removed = Assert.Single(c.Where(x => x.Kind == ChangeKind.Removed));
+        Assert.Equal(new Element(3), removed.Path.Peek());
+        Assert.Equal(2, removed.BeforeIndex);
+        var added = Assert.Single(c.Where(x => x.Kind == ChangeKind.Added));
+        Assert.Equal(new Element(4), added.Path.Peek());
+        var modified = Assert.Single(c.Where(x => x.Kind == ChangeKind.Modified));
+        Assert.Equal(new Element(2), modified.Path.RootFirst()[1]);
+        Assert.Equal(20d, Assert.IsType<Scalar>(modified.Before).Value);
+    }
+
+    [Fact]
+    public void Relative_reordering_and_insert_are_distinct()
+    {
+        var b = Sample;
+        Assert.DoesNotContain(b.Diff(b with { Peaks = new[] { new Peak(9, 9) }.Concat(b.Peaks).ToArray() }),
+            x => x.Kind == ChangeKind.Reordered);
+        var changes = b.Diff(b with { Peaks = new[] { b.Peaks[2], b.Peaks[0], b.Peaks[1] } });
+        Assert.Equal(ChangeKind.Reordered, Assert.Single(changes).Kind);
+    }
+
+    [Fact]
+    public void Dictionary_set_position_and_nullable_are_supported()
+    {
+        var b = Sample;
+        var a = b with { Settings = new Dictionary<string, int> { ["a"] = 3 }, Flags = new HashSet<int> { 2, 3 },
+            Points = new[] { 1, 7, 8 }, Optional = 5 };
+        var changes = b.Diff(a);
+        Assert.Equal(6, changes.Length);
+        Assert.Contains(changes, x => x.Path.Peek() == new Element("a") && x.Kind == ChangeKind.Modified);
+        Assert.Contains(changes, x => x.Path.Peek() == new Index(1) && x.Kind == ChangeKind.Modified);
+        var optional = changes.Single(x => x.Path.Peek() is Member m && m.Id.EndsWith(".Optional"));
+        Assert.Null(Assert.IsType<Scalar>(optional.Before).Value);
+    }
+
+    [Fact]
+    public void Duplicate_keys_are_rejected()
+    {
+        var b = Sample with { Peaks = new[] { new Peak(1, 2), new Peak(1, 3) } };
+        Assert.Throws<ArgumentException>(() => b.Inspect());
+        Assert.Throws<ArgumentException>(() => Sample.Diff(b));
+    }
+}
