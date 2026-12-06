@@ -6,7 +6,7 @@ using System.Globalization;
 namespace StructuralInspection;
 
 [EditorBrowsable(EditorBrowsableState.Never)]
-public static class InspectionRuntime
+public static partial class InspectionRuntime
 {
     public static IEnumerable<Change> DiffScalar<T>(T a, T b, ValueStack<PathSegment> path)
     {
@@ -81,12 +81,15 @@ public static class InspectionRuntime
         => formatter is null ? new Scalar(value) : new Scalar(value, null, formatter);
 
     public static Group InspectSequence<T>(IEnumerable<T> values, Func<T, ValueTree> inspect)
+        => InspectSequenceCore(values,inspect,null);
+    private static Group InspectSequenceCore<T>(IEnumerable<T> values,Func<T,ValueTree> inspect,IInspectionEquality? valuePolicy)
     {
-        var items = ImmutableArray.CreateBuilder<NamedValue>();
+        var capacity=values is IReadOnlyCollection<T> c ? c.Count : 0;
+        var items = ImmutableArray.CreateBuilder<NamedValue>(capacity);
         var i = 0;
         foreach (var value in values)
             items.Add(new(new Index(i++), inspect(value)));
-        return new(GroupKind.Sequence, items.ToImmutable().ToValueArray());
+        return new(GroupKind.Sequence, (items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),null,valuePolicy);
     }
 
     public static Group InspectKeyed<T, TKey>(IEnumerable<T> values, Func<T, TKey> key,
@@ -95,17 +98,23 @@ public static class InspectionRuntime
 
     public static Group InspectKeyed<T, TKey>(IEnumerable<T> values, Func<T, TKey> key,
         Func<T, ValueTree> inspect, GroupKind kind, Func<object?, CultureInfo, string?>? keyFormatter, Func<object?, CultureInfo, string?>? customKeyFormatter = null) where TKey : notnull
+        => InspectKeyedCore(values,key,inspect,kind,keyFormatter,customKeyFormatter,EqualityComparer<TKey>.Default,null,null);
+    private static Group InspectKeyedCore<T,TKey>(IEnumerable<T> values,Func<T,TKey> key,
+        Func<T,ValueTree> inspect,GroupKind kind,Func<object?,CultureInfo,string?>? keyFormatter,
+        Func<object?,CultureInfo,string?>? customKeyFormatter,IEqualityComparer<TKey> comparer,
+        IInspectionEquality? keyPolicy,IInspectionEquality? valuePolicy) where TKey:notnull
     {
-        var items = ImmutableArray.CreateBuilder<NamedValue>();
-        var keys = new HashSet<TKey>();
+        var capacity=values is IReadOnlyCollection<T> c ? c.Count : 0;
+        var items = ImmutableArray.CreateBuilder<NamedValue>(capacity);
+        var keys = new HashSet<TKey>(capacity,comparer);
         foreach (var value in values)
         {
             var k = key(value);
             if (k is null || !keys.Add(k))
                 throw new ArgumentException("Inspection keys must be non-null and unique.");
-            items.Add(new(MakeElement(k, keyFormatter, customKeyFormatter), inspect(value)));
+            items.Add(new(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy), inspect(value)));
         }
-        return new(kind, items.ToImmutable().ToValueArray());
+        return new(kind,(items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),keyPolicy,valuePolicy);
     }
 
     public static IEnumerable<Change> DiffScalarSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
@@ -177,24 +186,30 @@ public static class InspectionRuntime
         Func<T, ValueTree> inspect,
         Func<T, T, ValueStack<PathSegment>, IEnumerable<Change>> diff,
         bool ordered, Func<object?, CultureInfo, string?>? keyFormatter, Func<object?, CultureInfo, string?>? customKeyFormatter = null) where TKey : notnull
+        => DiffKeyedCore(before,after,key,path,inspect,diff,ordered,keyFormatter,customKeyFormatter,EqualityComparer<TKey>.Default,null);
+    private static IEnumerable<Change> DiffKeyedCore<T,TKey>(IEnumerable<T> before,IEnumerable<T> after,
+        Func<T,TKey> key,ValueStack<PathSegment> path,Func<T,ValueTree> inspect,
+        Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,bool ordered,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,
+        IEqualityComparer<TKey> comparer,IInspectionEquality? keyPolicy) where TKey:notnull
     {
         if (ReferenceEquals(before, after)) yield break;
-        var b = IndexByKey(before, key);
-        var a = IndexByKey(after, key);
+        var b = IndexByKey(before, key,comparer);
+        var a = IndexByKey(after, key,comparer);
         foreach (var k in b.Order)
             if (!a.Items.ContainsKey(k))
             {
                 var entry = b.Items[k];
-                yield return new(ChangeKind.Removed, path.Push(MakeElement(k, keyFormatter, customKeyFormatter)), inspect(entry.Value), null,
+                yield return new(ChangeKind.Removed, path.Push(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy)), inspect(entry.Value), null,
                     ordered ? entry.Index : null);
             }
         foreach (var k in a.Order)
         {
             var entry = a.Items[k];
             if (b.Items.TryGetValue(k, out var old))
-                { foreach (var change in diff(old.Value, entry.Value, path.Push(MakeElement(k, keyFormatter, customKeyFormatter)))) yield return change; }
+                { foreach (var change in diff(old.Value, entry.Value, path.Push(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy)))) yield return change; }
             else
-                yield return new(ChangeKind.Added, path.Push(MakeElement(k, keyFormatter, customKeyFormatter)), null, inspect(entry.Value),
+                yield return new(ChangeKind.Added, path.Push(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy)), null, inspect(entry.Value),
                     AfterIndex: ordered ? entry.Index : null);
         }
         if (ordered)
@@ -210,20 +225,20 @@ public static class InspectionRuntime
                 }
             if (reordered)
                 yield return new(ChangeKind.Reordered, path,
-                    InspectSequence(b.Order.Where(a.Items.ContainsKey), x => new Scalar(x, customKeyFormatter, keyFormatter)),
-                    InspectSequence(a.Order.Where(b.Items.ContainsKey), x => new Scalar(x, customKeyFormatter, keyFormatter)));
+                    InspectSequence(b.Order.Where(a.Items.ContainsKey), x => keyPolicy is null ? new Scalar(x,customKeyFormatter,keyFormatter) : new Scalar(x,customKeyFormatter,keyFormatter).WithEquality(keyPolicy)),
+                    InspectSequence(a.Order.Where(b.Items.ContainsKey), x => keyPolicy is null ? new Scalar(x,customKeyFormatter,keyFormatter) : new Scalar(x,customKeyFormatter,keyFormatter).WithEquality(keyPolicy)));
         }
     }
 
     private static Element MakeElement(object key, Func<object?, CultureInfo, string?>? formatter,
-        Func<object?, CultureInfo, string?>? customFormatter = null)
-        => new Element(key, customFormatter, formatter);
+        Func<object?, CultureInfo, string?>? customFormatter = null,IInspectionEquality? equality=null)
+        => new Element(key, customFormatter, formatter,equality);
 
     private static (Dictionary<TKey, (T Value, int Index)> Items, List<TKey> Order) IndexByKey<T, TKey>(
-        IEnumerable<T> source, Func<T, TKey> key) where TKey : notnull
+        IEnumerable<T> source, Func<T, TKey> key,IEqualityComparer<TKey> comparer) where TKey : notnull
     {
-        var capacity = source.TryGetNonEnumeratedCount(out var count) ? count : 0;
-        var items = new Dictionary<TKey, (T, int)>(capacity);
+        var capacity = source is IReadOnlyCollection<T> c ? c.Count : source.TryGetNonEnumeratedCount(out var count) ? count : 0;
+        var items = new Dictionary<TKey, (T, int)>(capacity,comparer);
         var order = new List<TKey>(capacity);
         foreach (var item in source)
         {

@@ -68,8 +68,43 @@ public sealed record Member(string Id) : PathSegment
     public bool Equals(Member? other) => other is not null && StringComparer.Ordinal.Equals(Id, other.Id);
     public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Id);
 }
+// A comparer is semantic metadata, not presentation. The adapter also remembers
+// the declared type, so keys from different typed domains cannot compare equal.
+internal interface IInspectionEquality
+{
+    object Comparer { get; }
+    Type ValueType { get; }
+    bool SameValue(object? a, object? b);
+    int Hash(object? value);
+}
+internal sealed class InspectionEquality<T>(IEqualityComparer<T> comparer) : IInspectionEquality
+{
+    public object Comparer => comparer;
+    public Type ValueType => typeof(T);
+    public bool SameValue(object? a, object? b) =>
+        a is null || b is null ? a is null && b is null :
+        a is T x && b is T y && comparer.Equals(x,y);
+    public int Hash(object? value) => value is T x ? comparer.GetHashCode(x) : 0;
+}
+internal static class InspectionIdentity
+{
+    internal static IInspectionEquality? Create<T>(IEqualityComparer<T> comparer)
+        => ReferenceEquals(comparer,EqualityComparer<T>.Default) ? null : new InspectionEquality<T>(comparer);
+    internal static bool SamePolicy(IInspectionEquality? a,IInspectionEquality? b)
+        => a is null ? b is null : b is not null && a.ValueType == b.ValueType && ReferenceEquals(a.Comparer,b.Comparer);
+    internal static int PolicyHash(IInspectionEquality? policy) => policy is null ? 0 :
+        HashCode.Combine(policy.ValueType,System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(policy.Comparer));
+    internal static bool Equal(IInspectionEquality? policy,object? a,object? b) =>
+        policy is null ? object.Equals(a,b) : policy.SameValue(a,b);
+    internal static int Hash(IInspectionEquality? policy,object? value) =>
+        policy is null ? value?.GetHashCode() ?? 0 : HashCode.Combine(PolicyHash(policy),policy.Hash(value));
+}
 public sealed record Element(object Key) : PathSegment
 {
+    private readonly IInspectionEquality? equality;
+    internal Element(object key, Func<object?, CultureInfo, string?>? formatter,
+        Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality? equality)
+        : this(key,formatter,standardFormatter) => this.equality=equality;
     private readonly Func<object?, CultureInfo, string?>? formatter;
 
     private readonly Func<object?, CultureInfo, string?>? standardFormatter;
@@ -87,8 +122,9 @@ public sealed record Element(object Key) : PathSegment
         return formatter?.Invoke(Key, culture) ?? standardFormatter?.Invoke(Key, culture) ?? DisplayFormatting.Format(Key, culture);
     }
 
-    public bool Equals(Element? other) => other is not null && EqualityComparer<object>.Default.Equals(Key, other.Key);
-    public override int GetHashCode() => EqualityComparer<object>.Default.GetHashCode(Key);
+    public bool Equals(Element? other) => other is not null &&
+        InspectionIdentity.SamePolicy(equality,other.equality) && InspectionIdentity.Equal(equality,Key,other.Key);
+    public override int GetHashCode() => InspectionIdentity.Hash(equality,Key);
 }
 public sealed record Index(int Position) : PathSegment
 {
@@ -99,10 +135,15 @@ public sealed record Index(int Position) : PathSegment
     }
 }
 
-public enum GroupKind { Record, Sequence, Map, Set }
+public enum GroupKind { Record, Sequence, Map, Set, OrderedMap }
 public abstract record ValueTree;
 public sealed record Scalar(object? Value) : ValueTree
 {
+    private readonly IInspectionEquality? equality;
+    private Scalar(object? value, Func<object?, CultureInfo, string?>? formatter,
+        Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality equality)
+        : this(value,formatter,standardFormatter) => this.equality=equality;
+    internal Scalar WithEquality(IInspectionEquality policy) => new(Value,formatter,standardFormatter,policy);
     private readonly Func<object?, CultureInfo, string?>? formatter;
     private readonly Func<object?, CultureInfo, string?>? standardFormatter;
 
@@ -129,8 +170,9 @@ public sealed record Scalar(object? Value) : ValueTree
         return standardFormatter?.Invoke(Value, culture) ?? DisplayFormatting.Format(Value, culture);
     }
 
-    public bool Equals(Scalar? other) => other is not null && EqualityComparer<object?>.Default.Equals(Value, other.Value);
-    public override int GetHashCode() => Value?.GetHashCode() ?? 0;
+    public bool Equals(Scalar? other) => other is not null &&
+        InspectionIdentity.SamePolicy(equality,other.equality) && InspectionIdentity.Equal(equality,Value,other.Value);
+    public override int GetHashCode() => InspectionIdentity.Hash(equality,Value);
 }
 
 internal static class DisplayFormatting
@@ -159,12 +201,22 @@ public sealed record Group : ValueTree
     public GroupKind Kind { get; }
     public ValueArray<NamedValue> Children { get; }
     private ValueHashSet<NamedValue>? unordered;
+    private readonly IInspectionEquality? keyPolicy, valuePolicy;
+    private readonly object? orderingPolicy;
 
     public Group(GroupKind kind, ValueArray<NamedValue> children)
+        : this(kind,children,null,null,null) { }
+    internal Group(GroupKind kind, ValueArray<NamedValue> children,
+        IInspectionEquality? keyPolicy,IInspectionEquality? valuePolicy,object? orderingPolicy=null)
     {
         Kind = kind;
         Children = children ?? throw new ArgumentNullException(nameof(children));
+        this.keyPolicy=keyPolicy; this.valuePolicy=valuePolicy; this.orderingPolicy=orderingPolicy;
     }
+    internal bool SamePolicy(Group other) => Kind==other.Kind &&
+        InspectionIdentity.SamePolicy(keyPolicy,other.keyPolicy) &&
+        InspectionIdentity.SamePolicy(valuePolicy,other.valuePolicy) &&
+        ReferenceEquals(orderingPolicy,other.orderingPolicy);
 
     private bool IsUnordered => Kind is GroupKind.Map or GroupKind.Set;
 
@@ -179,11 +231,16 @@ public sealed record Group : ValueTree
     }
 
     public bool Equals(Group? other) => ReferenceEquals(this, other) ||
-        other is not null && Kind == other.Kind &&
+        other is not null && SamePolicy(other) &&
         (IsUnordered ? Unordered().Equals(other.Unordered()) : Children.Equals(other.Children));
 
-    public override int GetHashCode() => HashCode.Combine(Kind,
-        IsUnordered ? Unordered().GetHashCode() : Children.GetHashCode());
+    public override int GetHashCode()
+    {
+        var h=HashCode.Combine(Kind,IsUnordered ? Unordered().GetHashCode() : Children.GetHashCode());
+        return keyPolicy is null && valuePolicy is null && orderingPolicy is null ? h :
+            HashCode.Combine(h,InspectionIdentity.PolicyHash(keyPolicy),InspectionIdentity.PolicyHash(valuePolicy),
+                orderingPolicy is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(orderingPolicy));
+    }
 }
 public sealed record NamedValue(PathSegment Name, ValueTree Value);
 

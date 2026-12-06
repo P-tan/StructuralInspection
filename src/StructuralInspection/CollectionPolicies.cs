@@ -1,0 +1,183 @@
+using System.Collections.Frozen;
+using System.Collections.Immutable;
+using System.Globalization;
+using ValueCollections;
+
+namespace StructuralInspection;
+
+public static partial class InspectionRuntime
+{
+    private static bool IsDefault<T>(IEqualityComparer<T> comparer) => ReferenceEquals(comparer,EqualityComparer<T>.Default);
+
+    // Native sorted structures expose order, not a hash equality policy. Accept
+    // only known string ordinal policies or the default non-string ordering
+    // under the documented order/equality coherence contract.
+    private static IEqualityComparer<T> FromOrdering<T>(IComparer<T> ordering)
+    {
+        if (typeof(T)==typeof(string))
+        {
+            if (ReferenceEquals(ordering,StringComparer.Ordinal) || ReferenceEquals(ordering,StringComparer.OrdinalIgnoreCase))
+                return (IEqualityComparer<T>)ordering;
+        }
+        else if (ReferenceEquals(ordering,Comparer<T>.Default)) return EqualityComparer<T>.Default;
+        throw new NotSupportedException("Sorted collection ordering has no known compatible hash equality policy. Use ValueCollections or InspectionAtomic.");
+    }
+
+    private static (IEqualityComparer<K> Key,IEqualityComparer<V> Value,bool Ordered) MapPolicy<K,V>(IReadOnlyDictionary<K,V> map) where K:notnull
+        => map switch
+        {
+            IValueOrderedDictionary<K,V> x => (x.KeyComparer,x.ValueComparer,true),
+            IValueDictionary<K,V> x => (x.KeyComparer,x.ValueComparer,false),
+            OrderedDictionary<K,V> x => (x.Comparer,EqualityComparer<V>.Default,true),
+            Dictionary<K,V> x => (x.Comparer,EqualityComparer<V>.Default,false),
+            ImmutableDictionary<K,V> x => (x.KeyComparer,x.ValueComparer,false),
+            FrozenDictionary<K,V> x => (x.Comparer,EqualityComparer<V>.Default,false),
+            SortedDictionary<K,V> x => (FromOrdering(x.Comparer),EqualityComparer<V>.Default,false),
+            SortedList<K,V> x => (FromOrdering(x.Comparer),EqualityComparer<V>.Default,false),
+            ImmutableSortedDictionary<K,V> x => (FromOrdering(x.KeyComparer),x.ValueComparer,false),
+            _ => throw new NotSupportedException("Dictionary equality policy is unknown. Use a supported map or InspectionAtomic.")
+        };
+    private static IEqualityComparer<T> SetPolicy<T>(IReadOnlySet<T> set) => set switch
+    {
+        IValueSet<T> x => x.ElementComparer,
+        HashSet<T> x => x.Comparer,
+        ImmutableHashSet<T> x => x.KeyComparer,
+        FrozenSet<T> x => x.Comparer,
+        SortedSet<T> x => FromOrdering(x.Comparer),
+        ImmutableSortedSet<T> x => FromOrdering(x.KeyComparer),
+        _ => throw new NotSupportedException("Set equality policy is unknown. Use a supported set or InspectionAtomic.")
+    };
+
+    private static IEqualityComparer<T> SequencePolicy<T>(IEnumerable<T> source)
+        => (source as IValueSequence<T>)?.ElementComparer ?? EqualityComparer<T>.Default;
+
+    // Explicit nondefault equality applies to the whole value. Preserve scalar
+    // presentation if the generator's usual shape is scalar; otherwise use the
+    // raw value as an atomic node instead of inventing a member-level equality.
+    private static ValueTree PolicyValue<T>(T value,Func<T,ValueTree> inspect,bool scalar,IInspectionEquality? policy)
+        => policy is null ? inspect(value) :
+            (scalar && inspect(value) is Scalar s ? s : new Scalar(value)).WithEquality(policy);
+
+    public static Group InspectCollection<T>(IReadOnlyCollection<T> values,Func<T,ValueTree> inspect,bool scalar)
+    {
+        var policy=InspectionIdentity.Create(SequencePolicy(values));
+        return policy is null ? InspectSequence(values,inspect) :
+            InspectSequenceCore(values,x=>PolicyValue(x,inspect,scalar,policy),policy);
+    }
+    public static IEnumerable<Change> DiffCollection<T>(IReadOnlyCollection<T> before,IReadOnlyCollection<T> after,
+        ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,
+        bool scalar,bool directScalar)
+    {
+        if (ReferenceEquals(before,after)) yield break;
+        var bc=SequencePolicy(before);var ac=SequencePolicy(after);
+        if (!ReferenceEquals(bc,ac))
+        {
+            yield return new(ChangeKind.Modified,path,InspectCollection(before,inspect,scalar),InspectCollection(after,inspect,scalar));
+            yield break;
+        }
+        if (IsDefault(ac))
+        {
+            foreach(var change in directScalar?DiffScalarSequence(before,after,path,inspect):DiffSequence(before,after,path,inspect,diff))
+                yield return change;
+            yield break;
+        }
+        var policy=InspectionIdentity.Create(ac)!;
+        ValueTree Inspect(T value)=>PolicyValue(value,inspect,scalar,policy);
+        foreach(var change in DiffSequence(before,after,path,Inspect,(a,b,p)=>DiffPolicyValue(a,b,p,Inspect,ac))) yield return change;
+    }
+
+    private static IEnumerable<Change> DiffPolicyValue<T>(T before,T after,ValueStack<PathSegment> path,
+        Func<T,ValueTree> inspect,IEqualityComparer<T> comparer)
+    {
+        if (!comparer.Equals(before,after)) yield return new(ChangeKind.Modified,path,inspect(before),inspect(after));
+    }
+
+    public static Group InspectMap<K,V>(IReadOnlyDictionary<K,V> map,Func<V,ValueTree> inspect,bool scalar,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
+    {
+        var (key,value,ordered)=MapPolicy(map);
+        return InspectMapCore(map,inspect,scalar,keyFormatter,customKeyFormatter,key,value,ordered);
+    }
+    private static Group InspectMapCore<K,V>(IReadOnlyDictionary<K,V> map,Func<V,ValueTree> inspect,bool scalar,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,
+        IEqualityComparer<K> key,IEqualityComparer<V> value,bool ordered) where K:notnull
+    {
+        var kp=InspectionIdentity.Create(key);var vp=InspectionIdentity.Create(value);
+        return InspectKeyedCore(map,x=>x.Key,x=>PolicyValue(x.Value,inspect,scalar,vp),ordered?GroupKind.OrderedMap:GroupKind.Map,
+            keyFormatter,customKeyFormatter,key,kp,vp);
+    }
+    public static IEnumerable<Change> DiffMap<K,V>(IReadOnlyDictionary<K,V> before,IReadOnlyDictionary<K,V> after,
+        ValueStack<PathSegment> path,Func<V,ValueTree> inspect,Func<V,V,ValueStack<PathSegment>,IEnumerable<Change>> diff,bool scalar,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
+    {
+        if (ReferenceEquals(before,after)) yield break;
+        var (bk,bv,bo)=MapPolicy(before);var (ak,av,ao)=MapPolicy(after);
+        if (bo!=ao || !ReferenceEquals(bk,ak)||!ReferenceEquals(bv,av))
+        {
+            yield return new(ChangeKind.Modified,path,InspectMapCore(before,inspect,scalar,keyFormatter,customKeyFormatter,bk,bv,bo),
+                InspectMapCore(after,inspect,scalar,keyFormatter,customKeyFormatter,ak,av,ao));
+            yield break;
+        }
+        var kp=InspectionIdentity.Create(ak);var vp=InspectionIdentity.Create(av);
+        ValueTree Inspect(V v)=>PolicyValue(v,inspect,scalar,vp);
+        foreach(var c in DiffKeyedCore(before,after,x=>x.Key,path,x=>Inspect(x.Value),
+            (a,b,p)=>vp is null?diff(a.Value,b.Value,p):DiffPolicyValue(a.Value,b.Value,p,Inspect,av),
+            ao,keyFormatter,customKeyFormatter,ak,kp)) yield return c;
+    }
+
+    public static Group InspectSet<T>(IReadOnlySet<T> set,Func<T,ValueTree> inspect,bool scalar,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where T:notnull
+    {
+        var c=SetPolicy(set);var p=InspectionIdentity.Create(c);
+        return InspectKeyedCore(set,x=>x,x=>PolicyValue(x,inspect,scalar,p),GroupKind.Set,keyFormatter,customKeyFormatter,c,p,p);
+    }
+    public static IEnumerable<Change> DiffSet<T>(IReadOnlySet<T> before,IReadOnlySet<T> after,
+        ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,bool scalar,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where T:notnull
+    {
+        if (ReferenceEquals(before,after)) yield break;
+        var bc=SetPolicy(before);var ac=SetPolicy(after);
+        if (!ReferenceEquals(bc,ac))
+        {
+            yield return new(ChangeKind.Modified,path,InspectSet(before,inspect,scalar,keyFormatter,customKeyFormatter),
+                InspectSet(after,inspect,scalar,keyFormatter,customKeyFormatter));
+            yield break;
+        }
+        var p=InspectionIdentity.Create(ac);
+        ValueTree Inspect(T v)=>PolicyValue(v,inspect,scalar,p);
+        foreach(var c in DiffKeyedCore(before,after,x=>x,path,Inspect,
+            (a,b,q)=>p is null?diff(a,b,q):DiffPolicyValue(a,b,q,Inspect,ac),false,keyFormatter,customKeyFormatter,ac,p)) yield return c;
+    }
+
+    // An InspectionKey already defines a different matching domain. Do not
+    // silently combine it with a custom whole-element equality policy.
+    public static void RequireDefaultSequencePolicy<T>(IEnumerable<T> values)
+    {
+        if (!IsDefault(SequencePolicy(values)))
+            throw new NotSupportedException("InspectionKey and a custom sequence element comparer cannot be combined. Use InspectionAtomic or a default sequence policy.");
+    }
+
+    // These types require dedicated traversal semantics. An erased multimap is
+    // rejected by MapPolicy; a statically recognized one is handled explicitly.
+    public static Group InspectMultiMap<K,V>(IValueMultiMap<K,V> map,
+        Func<IValueSet<V>,ValueTree> inspect,Func<object?,CultureInfo,string?>? keyFormatter,
+        Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
+        => InspectKeyedCore(map,x=>x.Key,x=>inspect(x.Value),GroupKind.Map,keyFormatter,customKeyFormatter,
+            map.KeyComparer,InspectionIdentity.Create(map.KeyComparer),InspectionIdentity.Create(map.ValueComparer));
+
+    public static IEnumerable<Change> DiffMultiMap<K,V>(IValueMultiMap<K,V> before,IValueMultiMap<K,V> after,
+        ValueStack<PathSegment> path,Func<IValueSet<V>,ValueTree> inspect,
+        Func<IValueSet<V>,IValueSet<V>,ValueStack<PathSegment>,IEnumerable<Change>> diff,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
+    {
+        if (ReferenceEquals(before,after)) yield break;
+        if (!ReferenceEquals(before.KeyComparer,after.KeyComparer)||!ReferenceEquals(before.ValueComparer,after.ValueComparer))
+        {
+            yield return new(ChangeKind.Modified,path,InspectMultiMap(before,inspect,keyFormatter,customKeyFormatter),
+                InspectMultiMap(after,inspect,keyFormatter,customKeyFormatter));
+            yield break;
+        }
+        foreach(var c in DiffKeyedCore(before,after,x=>x.Key,path,x=>inspect(x.Value),(a,b,p)=>diff(a.Value,b.Value,p),
+            false,keyFormatter,customKeyFormatter,after.KeyComparer,InspectionIdentity.Create(after.KeyComparer))) yield return c;
+    }
+}
