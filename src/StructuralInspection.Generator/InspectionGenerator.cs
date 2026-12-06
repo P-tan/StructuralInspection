@@ -106,6 +106,9 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private readonly List<Node> roots = new();
         private readonly StringBuilder body = new();
         private int memberCount;
+        private bool hasUnsupported;
+        private const int MaxGeneratedShapes = 4096;
+        private const int MaxTypeComponents = 128;
         private readonly Compilation compilation;
         private readonly ImmutableArray<ResourceFile> resources;
         private readonly Dictionary<INamedTypeSymbol, string> enumFormatters = new(SymbolEqualityComparer.Default);
@@ -256,22 +259,49 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
         public void AddRoot(INamedTypeSymbol symbol)
         {
-            if (symbol.IsGenericType || !IsAccessible(symbol))
-            { Error(symbol, "Inspection roots must be accessible non-generic types: " + symbol); return; }
+            if (symbol.IsGenericType || symbol.IsRefLikeType || !IsAccessible(symbol))
+            { Error(symbol, "Inspection roots must be accessible, non-generic and boxable types."); return; }
             roots.Add(Get(symbol));
         }
 
         private static bool IsAccessible(INamedTypeSymbol symbol)
         {
             for (var t = symbol; t != null; t = t.ContainingType)
-                if (t.DeclaredAccessibility != Accessibility.Public &&
-                    t.DeclaredAccessibility != Accessibility.Internal) return false;
+                if (t.IsFileLocal || (t.DeclaredAccessibility != Accessibility.Public &&
+                    t.DeclaredAccessibility != Accessibility.Internal)) return false;
             return true;
         }
 
         private void Error(ISymbol symbol, string message)
-            => context.ReportDiagnostic(Diagnostic.Create(Unsupported,
+        {
+            hasUnsupported = true;
+            context.ReportDiagnostic(Diagnostic.Create(Unsupported,
                 symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None, message));
+        }
+
+        // Finite, deterministic source-generation bounds. Do not stringify an
+        // unbounded constructed generic type while reporting the error.
+        private bool IsRepresentable(ITypeSymbol type)
+        {
+            var pending = new Stack<ITypeSymbol>();
+            pending.Push(type);
+            int remaining = MaxTypeComponents;
+            while (pending.Count != 0)
+            {
+                if (--remaining < 0) return false;
+                var current = pending.Pop();
+                if (current.IsRefLikeType || current.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer or TypeKind.TypeParameter or TypeKind.Error)
+                    return false;
+                if (current is IArrayTypeSymbol array) pending.Push(array.ElementType);
+                else if (current is INamedTypeSymbol named)
+                {
+                    if (named.IsFileLocal || !compilation.IsSymbolAccessibleWithin(named,compilation.Assembly)) return false;
+                    foreach (var arg in named.TypeArguments) pending.Push(arg);
+                    if (named.ContainingType != null) pending.Push(named.ContainingType);
+                }
+            }
+            return true;
+        }
 
         private static AttributeData? Attr(ISymbol symbol, string shortName)
             => symbol.GetAttributes().FirstOrDefault(a =>
@@ -280,11 +310,21 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private Node Get(ITypeSymbol type, bool atomic = false, string? valueFormat = null,
             string? elementFormat = null, string? keyFormat = null)
         {
+            if (!IsRepresentable(type))
+            {
+                Error(type, "Inspection requires accessible boxable closed types with at most 128 type components.");
+                return new Node(compilation.GetSpecialType(SpecialType.System_Object),true,nodes.Count,null,null,null);
+            }
             atomic = atomic || Attr(type, "InspectionAtomic") != null;
             var existing = nodes.FirstOrDefault(n => n.Atomic == atomic &&
                 n.ValueFormat == valueFormat && n.ElementFormat == elementFormat && n.KeyFormat == keyFormat &&
                 SymbolEqualityComparer.Default.Equals(n.Type, type));
             if (existing != null) return existing;
+            if (nodes.Count >= MaxGeneratedShapes)
+            {
+                Error(type, "Inspection schema exceeds 4096 distinct generated shapes.");
+                return new Node(compilation.GetSpecialType(SpecialType.System_Object),true,nodes.Count,null,null,null);
+            }
             var node = new Node(type, atomic, nodes.Count, valueFormat, elementFormat, keyFormat);
             nodes.Add(node);
             return node;
@@ -393,11 +433,14 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
         public void Emit()
         {
-            for (var i = 0; i < nodes.Count; i++)
+            for (var i = 0; i < nodes.Count && !hasUnsupported; i++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 Generate(nodes[i]);
             }
+            // Unsupported schemas already have an actionable SI001 error.
+            // Do not generate invalid or partially expanded C#.
+            if (hasUnsupported) return;
             var source = new StringBuilder();
             source.AppendLine("// <auto-generated/>");
             source.AppendLine("#nullable disable");
@@ -541,10 +584,12 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var members = new List<(IPropertySymbol Property, string Expression, Node Node)>();
                 foreach (var p in Properties(record))
                 {
-                    var id = Attr(p, "InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string
-                        ?? p.ContainingType.ToDisplayString() + "." + p.Name;
-                    if (string.IsNullOrWhiteSpace(id) || !ids.Add(id)) Error(p, "Inspection member IDs must be nonempty and unique within a record.");
-                    members.Add((p, MemberExpression(p, id), PropertyNode(p)));
+                    var idAttribute = Attr(p, "InspectionId");
+                    var id = idAttribute == null ? p.ContainingType.ToDisplayString() + "." + p.Name :
+                        idAttribute.ConstructorArguments.FirstOrDefault().Value as string;
+                    if (string.IsNullOrWhiteSpace(id) || !ids.Add(id!))
+                    { Error(p, "Inspection member IDs must be nonempty and unique within a record."); continue; }
+                    members.Add((p, MemberExpression(p, id!), PropertyNode(p)));
                 }
                 StartInspect(n);
                 body.AppendLine($"var items = ImmutableArray.CreateBuilder<NamedValue>({members.Count});");

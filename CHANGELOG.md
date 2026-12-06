@@ -2,16 +2,14 @@
 
 ## Unreleased
 
-## 1.0.0-rc.1
+## 1.0.0
 
-- Candidate version for pre-release CI only; result-model init setters are deliberately removed before the stable API baseline is established.
-- Verify path and reorder construction shape; verify new private release assets by checksum and download comparison.
+- First stable release, with ValueCollections 1.0.0 as its pinned dependency. The public result model, generated signatures and diagnostic IDs/severities form the same-major compatibility contract.
+- Reject invalid paths, reorder shapes, unsupported model types and unbounded generic expansion; validate duplicate or blank member identities at compile time.
+- Verify private release assets by SHA-256 and download byte comparison.
+- API compatibility note: result record init setters were intentionally removed before the stable baseline; construct new result nodes instead of updating their identity/value with a with-expression.
 
-- Make result node values, identifiers and change properties get-only; validate manual group identities and change construction. This prevents record with-expressions from retaining incompatible typed comparer/formatter metadata. Construct replacement nodes instead.
 
-- Enforce strict build warnings, track Roslyn diagnostic releases and upgrade Actions to Node.js 24.
-- Preserve Stack/Queue/Deque/MultiMap domain identity and expose comparer changes.
-- Establish SemVer, deterministic tests, package/API compatibility validation, executable QuickStart and current-state documentation.
 
 ## 0.5.1
 

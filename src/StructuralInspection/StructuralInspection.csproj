@@ -8,7 +8,7 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ValueCollections" Version="0.3.0" />
+    <PackageReference Include="ValueCollections" Version="1.0.0" />
     <ProjectReference Include="../StructuralInspection.Generator/StructuralInspection.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../StructuralInspection.Generator/bin/$(Configuration)/netstandard2.0/StructuralInspection.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
