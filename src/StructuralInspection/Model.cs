@@ -17,7 +17,21 @@ public sealed class InspectionIdAttribute(string id) : Attribute
 }
 
 public abstract record PathSegment;
-public sealed record Member(string Id) : PathSegment;
+/// <summary>Language-independent member identity with an optional generated display-name accessor.</summary>
+public sealed record Member(string Id) : PathSegment
+{
+    private readonly Func<string?>? displayName;
+
+    public Member(string id, Func<string?> displayName) : this(id)
+        => this.displayName = displayName ?? throw new ArgumentNullException(nameof(displayName));
+
+    /// <summary>Resolves the name at display time, using the resource accessor's current UI culture.</summary>
+    public string GetDisplayName() => displayName?.Invoke() ?? Id;
+
+    // Presentation metadata must not affect identity, equality, or path hashing.
+    public bool Equals(Member? other) => other is not null && StringComparer.Ordinal.Equals(Id, other.Id);
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Id);
+}
 public sealed record Element(object Key) : PathSegment;
 public sealed record Index(int Position) : PathSegment;
 

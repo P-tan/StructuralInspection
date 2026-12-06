@@ -22,14 +22,14 @@ jobs:
         shell: bash
         run: |
           dotnet new console -f net10.0 -o /tmp/inspection-smoke
-          dotnet add /tmp/inspection-smoke package StructuralInspection --version 0.1.0 --source "$GITHUB_WORKSPACE/artifacts"
+          dotnet add /tmp/inspection-smoke package StructuralInspection --version 0.2.0 --source "$GITHUB_WORKSPACE/artifacts"
           cat > /tmp/inspection-smoke/Program.cs <<'CS'
           using StructuralInspection;
           var x = new Sample(1);
           if (x.Diff(new Sample(2)).Length != 1) throw new Exception("diff");
-          if (x.Inspect() is not Group) throw new Exception("inspect");
+          if (x.Inspect() is not Group g || ((Member)g.Children[0].Name).GetDisplayName() != "Value label") throw new Exception("inspect/localization");
           [GenerateInspection]
-          public sealed record Sample(int Value);
+          public sealed record Sample([property: System.ComponentModel.DataAnnotations.Display(Name = "Value label")] int Value);
           CS
           dotnet run --project /tmp/inspection-smoke -c Release
       - uses: actions/upload-artifact@v4
@@ -48,14 +48,14 @@ jobs:
         with:
           name: packages
           path: artifacts
-      - name: Publish first private release if absent
+      - name: Publish private release if absent
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
-          if gh release view v0.1.0 >/dev/null 2>&1; then
+          if gh release view v0.2.0 >/dev/null 2>&1; then
             echo "Release already exists; not replacing assets."
             exit 0
           fi
-          gh release create v0.1.0 artifacts/*.nupkg --target "$GITHUB_SHA" --title "StructuralInspection v0.1.0" --notes "Initial .NET 10 release. Source-generated Inspect and Diff. Read-only collection interfaces; see docs/design.md for limitations."
+          gh release create v0.2.0 artifacts/*.nupkg --target "$GITHUB_SHA" --title "StructuralInspection v0.2.0" --notes "DisplayAttribute support and compile-time resource validation. See docs/design.md."

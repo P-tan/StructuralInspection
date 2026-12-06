@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Collections.Immutable;
+using System.IO;
+using System.Xml;
+using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
@@ -15,6 +19,15 @@ public sealed class InspectionGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor Unsupported = new(
         "SI001", "Unsupported inspection type", "{0}", "StructuralInspection",
         DiagnosticSeverity.Error, true);
+    private static readonly DiagnosticDescriptor InvalidDisplay = new(
+        "SI002", "Invalid display resource", "{0}", "StructuralInspection",
+        DiagnosticSeverity.Error, true);
+    private static readonly DiagnosticDescriptor MissingResourceKey = new(
+        "SI003", "Missing resource definition", "{0}", "StructuralInspection",
+        DiagnosticSeverity.Error, true);
+    private static readonly DiagnosticDescriptor UnverifiedResources = new(
+        "SI004", "Resource files not verified", "{0}", "StructuralInspection",
+        DiagnosticSeverity.Warning, true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -22,15 +35,51 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             Prefix + "GenerateInspectionAttribute", static (_, _) => true,
             static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol).Collect();
 
-        context.RegisterSourceOutput(roots, static (ctx, symbols) =>
+        var resources = context.AdditionalTextsProvider
+            .Where(static file => file.Path.EndsWith(".resx", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, ct) => new ResourceFile(file.Path, file.GetText(ct)?.ToString()))
+            .Collect();
+        var input = roots.Combine(context.CompilationProvider).Combine(resources);
+        context.RegisterSourceOutput(input, static (ctx, input) =>
         {
+            var symbols = input.Left.Left;
             if (symbols.IsDefaultOrEmpty) return;
-            var emitter = new Emitter(ctx);
+            var emitter = new Emitter(ctx, input.Left.Right, input.Right);
             foreach (var symbol in symbols.Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
                          .OrderBy(s => s.ToDisplayString(), StringComparer.Ordinal))
                 emitter.AddRoot(symbol);
             emitter.Emit();
         });
+    }
+
+    private sealed class ResourceFile
+    {
+        public ResourceFile(string path, string? text)
+        {
+            Path = path;
+            Name = System.IO.Path.GetFileNameWithoutExtension(path);
+            Directory = System.IO.Path.GetDirectoryName(path) ?? "";
+            if (text is null) { Error = "Unable to read resource file."; return; }
+            try
+            {
+                using var input = new StringReader(text);
+                using var reader = XmlReader.Create(input, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+                var doc = XDocument.Load(reader);
+                if (doc.Root?.Name.LocalName != "root") { Error = "Invalid .resx root."; return; }
+                Keys = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var data in doc.Root.Elements("data"))
+                {
+                    var key = (string?)data.Attribute("name");
+                    if (key != null && data.Element("value") != null) Keys.Add(key);
+                }
+            }
+            catch (XmlException ex) { Error = ex.Message; }
+        }
+        public string Path { get; }
+        public string Name { get; }
+        public string Directory { get; }
+        public HashSet<string>? Keys { get; }
+        public string? Error { get; }
     }
 
     private sealed class Node
@@ -51,8 +100,68 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private readonly List<Node> nodes = new();
         private readonly List<Node> roots = new();
         private readonly StringBuilder body = new();
+        private readonly Compilation compilation;
+        private readonly ImmutableArray<ResourceFile> resources;
 
-        public Emitter(SourceProductionContext context) => this.context = context;
+        public Emitter(SourceProductionContext context, Compilation compilation, ImmutableArray<ResourceFile> resources)
+        {
+            this.context = context;
+            this.compilation = compilation;
+            this.resources = resources;
+        }
+
+        private void DisplayDiagnostic(DiagnosticDescriptor descriptor, ISymbol symbol, string message)
+            => context.ReportDiagnostic(Diagnostic.Create(descriptor,
+                symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None, message));
+
+        private string MemberExpression(IPropertySymbol property, string id)
+        {
+            var display = property.GetAttributes().FirstOrDefault(a =>
+                a.AttributeClass?.ToDisplayString() == "System.ComponentModel.DataAnnotations.DisplayAttribute");
+            var basic = $"new Member({Q(id)})";
+            if (display is null) return basic;
+            var name = display.NamedArguments.FirstOrDefault(x => x.Key == "Name").Value.Value as string;
+            var resource = display.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value as INamedTypeSymbol;
+            if (resource is null)
+                return name is null ? basic : $"new Member({Q(id)}, static () => {Q(name)})";
+
+            var getter = name is null ? null : resource.GetMembers(name).OfType<IPropertySymbol>()
+                .FirstOrDefault(p => p.IsStatic && !p.IsIndexer &&
+                    p.Type.SpecialType == SpecialType.System_String &&
+                    p.GetMethod?.DeclaredAccessibility == Accessibility.Public);
+            if (string.IsNullOrWhiteSpace(name) || getter is null ||
+                !compilation.IsSymbolAccessibleWithin(resource, compilation.Assembly) ||
+                !compilation.IsSymbolAccessibleWithin(getter, compilation.Assembly))
+            {
+                DisplayDiagnostic(InvalidDisplay, property,
+                    $"DisplayAttribute on '{property.Name}' requires an accessible resource type and a public static string property named '{name}'.");
+                return basic;
+            }
+
+            // Explicit AdditionalFiles are the verification boundary. Match the resource
+            // class simple name to a neutral .resx and its culture variants in one directory.
+            var candidates = resources.Where(r => r.Name == resource.Name ||
+                r.Name.StartsWith(resource.Name + ".", StringComparison.Ordinal)).ToArray();
+            if (candidates.Length == 0)
+                DisplayDiagnostic(UnverifiedResources, property,
+                    $"No .resx AdditionalFiles matched '{resource.Name}'. The accessor was validated, but resource keys were not checked.");
+            else if (candidates.Select(r => r.Directory).Distinct(StringComparer.Ordinal).Count() != 1)
+                DisplayDiagnostic(MissingResourceKey, property,
+                    $"Ambiguous .resx files for '{resource.Name}'; include only the resource family in one directory.");
+            else
+            {
+                if (!candidates.Any(r => r.Name == resource.Name))
+                    DisplayDiagnostic(MissingResourceKey, property,
+                        $"Missing neutral resource file '{resource.Name}.resx'.");
+                foreach (var file in candidates)
+                {
+                    if (file.Error != null || file.Keys?.Contains(name!) != true)
+                        DisplayDiagnostic(MissingResourceKey, property,
+                            $"Resource '{name}' is missing or invalid in '{file.Path}'. {file.Error}");
+                }
+            }
+            return $"new Member({Q(id)}, static () => {resource.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}.{Prop(getter)})";
+        }
 
         public void AddRoot(INamedTypeSymbol symbol)
         {
@@ -195,24 +304,24 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 if (record.IsReferenceType && !record.IsSealed)
                     Error(record, "Record classes must be sealed or InspectionAtomic: " + record);
                 var ids = new HashSet<string>(StringComparer.Ordinal);
-                var members = new List<(IPropertySymbol Property, string Id, Node Node)>();
+                var members = new List<(IPropertySymbol Property, string Expression, Node Node)>();
                 foreach (var p in Properties(record))
                 {
                     var id = Attr(p, "InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string
                         ?? p.ContainingType.ToDisplayString() + "." + p.Name;
                     if (string.IsNullOrWhiteSpace(id) || !ids.Add(id)) Error(p, "Inspection member IDs must be nonempty and unique within a record.");
-                    members.Add((p, id, Get(p.Type, Attr(p, "InspectionAtomic") != null)));
+                    members.Add((p, MemberExpression(p, id), Get(p.Type, Attr(p, "InspectionAtomic") != null)));
                 }
                 StartInspect(n);
                 body.AppendLine("var items = ImmutableArray.CreateBuilder<NamedValue>();");
                 foreach (var m in members)
-                    body.AppendLine($"items.Add(new NamedValue(new Member({Q(m.Id)}), {m.Node.I}(v.{Prop(m.Property)})));");
+                    body.AppendLine($"items.Add(new NamedValue({m.Expression}, {m.Node.I}(v.{Prop(m.Property)})));");
                 body.AppendLine("return new Group(GroupKind.Record, items.ToImmutable()); }");
                 StartDiff(n);
                 foreach (var m in members)
                 {
                     var prop = Prop(m.Property);
-                    body.AppendLine($"{m.Node.D}(a.{prop}, b.{prop}, p.Push(new Member({Q(m.Id)})), c);");
+                    body.AppendLine($"{m.Node.D}(a.{prop}, b.{prop}, p.Push({m.Expression}), c);");
                 }
                 body.AppendLine("}");
                 return;

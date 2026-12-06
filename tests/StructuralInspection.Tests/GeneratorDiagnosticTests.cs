@@ -1,0 +1,64 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
+using StructuralInspection.Generator;
+using Xunit;
+
+namespace StructuralInspection.Tests;
+
+public sealed class GeneratorDiagnosticTests
+{
+    private static Diagnostic[] Run(string property, params AdditionalText[] resources)
+    {
+        var source = """
+            using StructuralInspection;
+            using System.ComponentModel.DataAnnotations;
+            public static class Labels { public static string Good => "Name"; public static int Number => 1; }
+            [GenerateInspection]
+            public sealed record Sample([property: Display(Name = "KEY", ResourceType = typeof(Labels))] int Value);
+            """.Replace("KEY", property);
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Append(typeof(GenerateInspectionAttribute).Assembly.Location).Distinct()
+            .Select(p => MetadataReference.CreateFromFile(p));
+        var compilation = CSharpCompilation.Create("DiagnosticCase",
+            new[] { CSharpSyntaxTree.ParseText(source) }, references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            new[] { new InspectionGenerator().AsSourceGenerator() }, resources.ToImmutableArray());
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out var diagnostics);
+        return diagnostics.ToArray();
+    }
+
+    private sealed class Resource(string path, string xml) : AdditionalText
+    {
+        public override string Path => path;
+        public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(xml);
+    }
+
+    private static Resource Neutral() => new("Labels.resx", "<root><data name='Good'><value>Neutral</value></data></root>");
+    private static Resource Japanese() => new("Labels.ja.resx", "<root><data name='Good'><value>Japanese</value></data></root>");
+
+    [Theory]
+    [InlineData("Missing")]
+    [InlineData("Number")]
+    public void Invalid_accessor_is_an_error(string key)
+        => Assert.Contains(Run(key, Neutral()), d => d.Id == "SI002" && d.Severity == DiagnosticSeverity.Error);
+
+    [Fact]
+    public void Missing_translation_is_an_error()
+        => Assert.Contains(Run("Good", Neutral(), new Resource("Labels.ja.resx", "<root />")),
+            d => d.Id == "SI003" && d.Severity == DiagnosticSeverity.Error);
+
+    [Fact]
+    public void Missing_neutral_file_is_an_error()
+        => Assert.Contains(Run("Good", Japanese()), d => d.Id == "SI003");
+
+    [Fact]
+    public void Missing_additional_files_is_a_warning()
+        => Assert.Contains(Run("Good"), d => d.Id == "SI004" && d.Severity == DiagnosticSeverity.Warning);
+
+    [Fact]
+    public void Valid_resources_have_no_inspection_diagnostics()
+        => Assert.DoesNotContain(Run("Good", Neutral(), Japanese()), d => d.Id.StartsWith("SI", StringComparison.Ordinal));
+}

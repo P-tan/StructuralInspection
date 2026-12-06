@@ -1,4 +1,4 @@
-# StructuralInspection v0.1 design
+# StructuralInspection v0.2 design
 
 ## Scope
 .NET 10 runtime; netstandard2.0 Roslyn incremental generator. Independent of CFAA, Value Collections and GUI. No reflection, mandatory interface on model types, or generic persistence format. Use [GenerateInspection] on sealed record roots. Traverse public readable instance properties, recursively inspect records, scalar values and standard read-only collection interfaces. [InspectionIgnore] excludes a property, [InspectionAtomic] treats a property/type as one value, [InspectionId] provides a stable localization identifier, [InspectionKey] identifies an entity. For positional record attributes use the property target.
@@ -17,3 +17,11 @@ Member.Id defaults to fully qualified declaring type plus property name. Overrid
 
 ## Validation
 Tests cover generated methods, standard read-only interfaces with both immutable and ordinary collections, add/remove/modify, reorder, null, ignored fields and duplicate keys. CI restores, builds, tests, packs, and builds an independent package consumer. Release is private GitHub only. Known limits: no arbitrary cycles, custom comparers, polymorphism, or optimized traversal of proprietary collection internals. Future improvements must be benchmark-driven.
+
+## DisplayAttribute and build-time validation (v0.2)
+
+Member.Id is the stable structural identifier; display labels are separate. The generator interprets property-targeted System.ComponentModel.DataAnnotations.DisplayAttribute.Name and ResourceType. A literal Name is used directly; a resource accessor is emitted as a static lambda invoking an accessible public static string property, without runtime reflection. Member.GetDisplayName() resolves at presentation time using the accessor's own culture policy (normally CurrentUICulture); it falls back to Id if no accessor or null result. Member equality and hashing use Id alone. No translated text is stored in the structural model. Other DisplayAttribute fields (Description, GroupName, Order, etc.) are outside scope.
+
+SI002 error: missing/invalid/inaccessible resource accessor. SI003 error: a key is absent in a supplied .resx, malformed resource XML, missing neutral file, or ambiguous resource family. SI004 warning: no matching .resx provided as AdditionalFiles; only the accessor can be checked. To validate definitions, include the neutral and localized .resx files as AdditionalFiles. Files are matched by resource class simple name (e.g. Labels.resx, Labels.ja.resx) and must be in one directory. Validation deliberately requires keys in all supplied translations even though .NET normally permits fallback. No required-culture manifest is inferred; missing whole culture files, custom accessor behavior, non-string resource payloads, embedded resource naming, and external assembly translations are not guaranteed by this check. Suppress SI004 only for intentional custom/nonstandard resource providers. Use the same Member.GetDisplayName for report and diff; value/unit formatting remains app-specific.
+
+Tests cover a real embedded neutral/Japanese resource pair, culture changes after inspection, identity equality, literal/fallback names, invalid accessor, missing translation and missing neutral file, and the no-AdditionalFiles warning. CI package smoke test also verifies the generated display-name accessor.
