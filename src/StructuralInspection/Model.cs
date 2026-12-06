@@ -99,32 +99,41 @@ internal static class InspectionIdentity
     internal static int Hash(IInspectionEquality? policy,object? value) =>
         policy is null ? value?.GetHashCode() ?? 0 : HashCode.Combine(PolicyHash(policy),policy.Hash(value));
 }
+// One optional reference on default nodes. Nondefault metadata is immutable;
+// the ordinary no-format/no-policy path allocates no metadata object.
+internal sealed record NodeMetadata(
+    Func<object?,CultureInfo,string?>? Formatter,
+    Func<object?,CultureInfo,string?>? StandardFormatter,
+    IInspectionEquality? Equality)
+{
+    internal static NodeMetadata? Create(Func<object?,CultureInfo,string?>? formatter,
+        Func<object?,CultureInfo,string?>? standardFormatter,IInspectionEquality? equality)
+        => formatter is null && standardFormatter is null && equality is null ? null :
+            new(formatter,standardFormatter,equality);
+}
+internal sealed record GroupMetadata(IInspectionEquality? Key,IInspectionEquality? Value,object? Ordering);
 public sealed record Element(object Key) : PathSegment
 {
-    private readonly IInspectionEquality? equality;
+    private readonly NodeMetadata? metadata;
     internal Element(object key, Func<object?, CultureInfo, string?>? formatter,
         Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality? equality)
-        : this(key,formatter,standardFormatter) => this.equality=equality;
-    private readonly Func<object?, CultureInfo, string?>? formatter;
+        : this(key) => metadata=NodeMetadata.Create(formatter,standardFormatter,equality);
 
-    private readonly Func<object?, CultureInfo, string?>? standardFormatter;
-
-    public Element(object key, Func<object?, CultureInfo, string?> formatter) : this(key)
-        => this.formatter = formatter ?? throw new ArgumentNullException(nameof(formatter));
+    public Element(object key, Func<object?, CultureInfo, string?> formatter)
+        : this(key,formatter??throw new ArgumentNullException(nameof(formatter)),null,null) { }
 
     public Element(object key, Func<object?, CultureInfo, string?>? formatter,
-        Func<object?, CultureInfo, string?>? standardFormatter) : this(key)
-    { this.formatter = formatter; this.standardFormatter = standardFormatter; }
+        Func<object?, CultureInfo, string?>? standardFormatter) : this(key,formatter,standardFormatter,null) { }
 
     public override string GetDisplayName(CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(culture);
-        return formatter?.Invoke(Key, culture) ?? standardFormatter?.Invoke(Key, culture) ?? DisplayFormatting.Format(Key, culture);
+        return metadata?.Formatter?.Invoke(Key, culture) ?? metadata?.StandardFormatter?.Invoke(Key, culture) ?? DisplayFormatting.Format(Key, culture);
     }
 
     public bool Equals(Element? other) => other is not null &&
-        InspectionIdentity.SamePolicy(equality,other.equality) && InspectionIdentity.Equal(equality,Key,other.Key);
-    public override int GetHashCode() => InspectionIdentity.Hash(equality,Key);
+        InspectionIdentity.SamePolicy(metadata?.Equality,other.metadata?.Equality) && InspectionIdentity.Equal(metadata?.Equality,Key,other.Key);
+    public override int GetHashCode() => InspectionIdentity.Hash(metadata?.Equality,Key);
 }
 public sealed record Index(int Position) : PathSegment
 {
@@ -135,44 +144,40 @@ public sealed record Index(int Position) : PathSegment
     }
 }
 
-public enum GroupKind { Record, Sequence, Map, Set, OrderedMap }
+public enum GroupKind { Record, Sequence, Map, Set, OrderedMap, PriorityQueue }
 public abstract record ValueTree;
 public sealed record Scalar(object? Value) : ValueTree
 {
-    private readonly IInspectionEquality? equality;
-    private Scalar(object? value, Func<object?, CultureInfo, string?>? formatter,
-        Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality equality)
-        : this(value,formatter,standardFormatter) => this.equality=equality;
-    internal Scalar WithEquality(IInspectionEquality policy) => new(Value,formatter,standardFormatter,policy);
-    private readonly Func<object?, CultureInfo, string?>? formatter;
-    private readonly Func<object?, CultureInfo, string?>? standardFormatter;
+    private readonly NodeMetadata? metadata;
+    private Scalar(object? value,NodeMetadata? metadata) : this(value) => this.metadata=metadata;
+    internal Scalar WithEquality(IInspectionEquality policy) =>
+        new(Value,NodeMetadata.Create(metadata?.Formatter,metadata?.StandardFormatter,policy));
 
-    public Scalar(object? value, Func<object?, CultureInfo, string?> formatter) : this(value)
-        => this.formatter = formatter ?? throw new ArgumentNullException(nameof(formatter));
+    public Scalar(object? value, Func<object?, CultureInfo, string?> formatter)
+        : this(value,formatter??throw new ArgumentNullException(nameof(formatter)),null) { }
 
-    // Generated enum labels are part of standard presentation, not an override.
     public Scalar(object? value, Func<object?, CultureInfo, string?>? formatter,
-        Func<object?, CultureInfo, string?>? standardFormatter) : this(value)
-    { this.formatter = formatter; this.standardFormatter = standardFormatter; }
+        Func<object?, CultureInfo, string?>? standardFormatter)
+        : this(value,NodeMetadata.Create(formatter,standardFormatter,null)) { }
 
     public string GetDisplayValue() => GetDisplayValue(CultureInfo.CurrentUICulture);
 
     public string GetDisplayValue(CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(culture);
-        return formatter?.Invoke(Value, culture) ?? GetDefaultDisplayValue(culture);
+        return metadata?.Formatter?.Invoke(Value, culture) ?? GetDefaultDisplayValue(culture);
     }
 
     public string GetDefaultDisplayValue() => GetDefaultDisplayValue(CultureInfo.CurrentUICulture);
     public string GetDefaultDisplayValue(CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(culture);
-        return standardFormatter?.Invoke(Value, culture) ?? DisplayFormatting.Format(Value, culture);
+        return metadata?.StandardFormatter?.Invoke(Value, culture) ?? DisplayFormatting.Format(Value, culture);
     }
 
     public bool Equals(Scalar? other) => other is not null &&
-        InspectionIdentity.SamePolicy(equality,other.equality) && InspectionIdentity.Equal(equality,Value,other.Value);
-    public override int GetHashCode() => InspectionIdentity.Hash(equality,Value);
+        InspectionIdentity.SamePolicy(metadata?.Equality,other.metadata?.Equality) && InspectionIdentity.Equal(metadata?.Equality,Value,other.Value);
+    public override int GetHashCode() => InspectionIdentity.Hash(metadata?.Equality,Value);
 }
 
 internal static class DisplayFormatting
@@ -201,8 +206,7 @@ public sealed record Group : ValueTree
     public GroupKind Kind { get; }
     public ValueArray<NamedValue> Children { get; }
     private ValueHashSet<NamedValue>? unordered;
-    private readonly IInspectionEquality? keyPolicy, valuePolicy;
-    private readonly object? orderingPolicy;
+    private readonly GroupMetadata? metadata;
 
     public Group(GroupKind kind, ValueArray<NamedValue> children)
         : this(kind,children,null,null,null) { }
@@ -211,12 +215,12 @@ public sealed record Group : ValueTree
     {
         Kind = kind;
         Children = children ?? throw new ArgumentNullException(nameof(children));
-        this.keyPolicy=keyPolicy; this.valuePolicy=valuePolicy; this.orderingPolicy=orderingPolicy;
+        metadata=keyPolicy is null && valuePolicy is null && orderingPolicy is null ? null : new(keyPolicy,valuePolicy,orderingPolicy);
     }
     internal bool SamePolicy(Group other) => Kind==other.Kind &&
-        InspectionIdentity.SamePolicy(keyPolicy,other.keyPolicy) &&
-        InspectionIdentity.SamePolicy(valuePolicy,other.valuePolicy) &&
-        ReferenceEquals(orderingPolicy,other.orderingPolicy);
+        InspectionIdentity.SamePolicy(metadata?.Key,other.metadata?.Key) &&
+        InspectionIdentity.SamePolicy(metadata?.Value,other.metadata?.Value) &&
+        ReferenceEquals(metadata?.Ordering,other.metadata?.Ordering);
 
     private bool IsUnordered => Kind is GroupKind.Map or GroupKind.Set;
 
@@ -237,9 +241,9 @@ public sealed record Group : ValueTree
     public override int GetHashCode()
     {
         var h=HashCode.Combine(Kind,IsUnordered ? Unordered().GetHashCode() : Children.GetHashCode());
-        return keyPolicy is null && valuePolicy is null && orderingPolicy is null ? h :
-            HashCode.Combine(h,InspectionIdentity.PolicyHash(keyPolicy),InspectionIdentity.PolicyHash(valuePolicy),
-                orderingPolicy is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(orderingPolicy));
+        return metadata is null ? h :
+            HashCode.Combine(h,InspectionIdentity.PolicyHash(metadata.Key),InspectionIdentity.PolicyHash(metadata.Value),
+                metadata.Ordering is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(metadata.Ordering));
     }
 }
 public sealed record NamedValue(PathSegment Name, ValueTree Value);
