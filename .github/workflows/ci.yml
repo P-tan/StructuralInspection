@@ -10,6 +10,8 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -17,15 +19,24 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Read package version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(dotnet msbuild src/StructuralInspection/StructuralInspection.csproj -getProperty:Version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: dotnet restore StructuralInspection.slnx
       - run: dotnet build StructuralInspection.slnx -c Release --no-restore
       - run: dotnet test StructuralInspection.slnx -c Release --no-build --logger trx
       - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts
       - name: Verify packaged generator
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
           dotnet new console -f net10.0 -o /tmp/inspection-smoke
-          dotnet add /tmp/inspection-smoke package StructuralInspection --version 0.3.0 --no-restore
+          dotnet add /tmp/inspection-smoke package StructuralInspection --version "$VERSION" --no-restore
           cat > /tmp/inspection-smoke/nuget.config <<XML
           <configuration>
             <packageSources>
@@ -47,8 +58,15 @@ jobs:
           var x = new Sample(1);
           if (x.Diff(new Sample(2)).Count() != 1) throw new Exception("diff");
           if (x.Inspect() is not Group g || ((Member)g.Children[0].Name).GetDisplayName() != "Value label") throw new Exception("inspect/localization");
+          var b = new Measurement(1.234567);
+          var a = new Measurement(1.234568);
+          var change = b.Diff(a).Single();
+          var display = change.GetScalarDisplay(System.Globalization.CultureInfo.InvariantCulture)!;
+          if (!display.CustomDisplayCollision || display.StandardDisplayCollision || display.Before == display.After) throw new Exception("format collision");
           [GenerateInspection]
           public sealed record Sample([property: System.ComponentModel.DataAnnotations.Display(Name = "Value label")] int Value);
+          [GenerateInspection]
+          public sealed record Measurement([property: System.ComponentModel.DataAnnotations.DisplayFormat(DataFormatString = "{0:F3}")] double Value);
           CS
           dotnet run --project /tmp/inspection-smoke -c Release --no-restore
       - name: Measure lazy and eager Diff
@@ -72,6 +90,9 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
+    concurrency:
+      group: structuralinspection-release
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -83,10 +104,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
         shell: bash
         run: |
-          if gh release view v0.3.0 >/dev/null 2>&1; then
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release already exists; not replacing assets."
             exit 0
           fi
-          gh release create v0.3.0 artifacts/*.nupkg --target "$GITHUB_SHA" --title "StructuralInspection v0.3.0" --notes "Lazy diff and value-equality result model. See docs/design.md."
+          if existing=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha 2>/dev/null); then
+            test "$existing" = "$GITHUB_SHA"
+          fi
+          test -f "artifacts/StructuralInspection.$VERSION.nupkg"
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$tag" "artifacts/StructuralInspection.$VERSION.nupkg" --target "$GITHUB_SHA" --title "StructuralInspection $tag" --generate-notes "${flags[@]}"
