@@ -309,8 +309,9 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var map = atomic ? null : Interface(p.Type, "IReadOnlyDictionary", 2);
             var set = atomic ? null : Interface(p.Type, "IReadOnlySet", 1);
             var collection = atomic ? null : Interface(p.Type, "IReadOnlyCollection", 1);
-            ITypeSymbol? elementType = map?.TypeArguments[1] ?? set?.TypeArguments[0] ?? collection?.TypeArguments[0];
-            ITypeSymbol? keyType = map?.TypeArguments[0] ?? set?.TypeArguments[0];
+            var priority = atomic ? null : Interface(p.Type,"IValuePriorityQueue",2,"ValueCollections");
+            ITypeSymbol? elementType = priority?.TypeArguments[0] ?? map?.TypeArguments[1] ?? set?.TypeArguments[0] ?? collection?.TypeArguments[0];
+            ITypeSymbol? keyType = priority?.TypeArguments[1] ?? map?.TypeArguments[0] ?? set?.TypeArguments[0];
             if (keyType == null && elementType is INamedTypeSymbol item)
             {
                 var keys = Properties(item).Where(x => Attr(x, "InspectionKey") != null).ToArray();
@@ -342,7 +343,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 int slot = target is int i ? i : 0;
                 if (slot < 0 || slot > 2) { FormatError(p, "Unknown InspectionFormatTarget."); continue; }
                 var type = slot == 0 ? p.Type : slot == 1 ? elementType : keyType;
-                if (type == null || slot != 2 && !ScalarShape(type, slot == 0 && atomic))
+                if (type == null || (slot != 2 || priority != null) && !ScalarShape(type, slot == 0 && atomic))
                 { FormatError(p, "Formatter target must exist and be a scalar value (or a key). Use InspectionAtomic for a scalar property."); continue; }
                 if (formats[slot] != null)
                 { FormatError(p, "Only one formatter is allowed per target; DisplayFormat and InspectionFormatter cannot conflict."); continue; }
@@ -461,10 +462,17 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 body.AppendLine($"foreach(var change in InspectionRuntime.DiffMultiMap(a,b,p,{value.I},{value.D},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
                 return;
             }
-            if (Interface(t,"IValuePriorityQueue",2,"ValueCollections") != null)
+            var priority = Interface(t,"IValuePriorityQueue",2,"ValueCollections");
+            if (priority != null)
             {
-                Error(t,"Priority queue inspection requires InspectionAtomic until priority-policy traversal is implemented.");
-                Scalar(n);
+                var element=Get(priority.TypeArguments[0],valueFormat:n.ElementFormat);
+                var rank=Get(priority.TypeArguments[1],valueFormat:n.KeyFormat);
+                var scalarElement=ScalarShape(element.Type,element.Atomic)||element.ValueFormat!=null?"true":"false";
+                var scalarRank=ScalarShape(rank.Type,rank.Atomic)||rank.ValueFormat!=null?"true":"false";
+                StartInspect(n);
+                body.AppendLine($"return InspectionRuntime.InspectPriorityQueue(v,{element.I},{rank.I},{scalarElement},{scalarRank}); }}");
+                StartDiff(n);
+                body.AppendLine($"foreach(var change in InspectionRuntime.DiffPriorityQueue(a,b,p,{element.I},{rank.I},{element.D},{rank.D},{scalarElement},{scalarRank})) yield return change; }}");
                 return;
             }
 
@@ -528,10 +536,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     members.Add((p, MemberExpression(p, id), PropertyNode(p)));
                 }
                 StartInspect(n);
-                body.AppendLine("var items = ImmutableArray.CreateBuilder<NamedValue>();");
+                body.AppendLine($"var items = ImmutableArray.CreateBuilder<NamedValue>({members.Count});");
                 foreach (var m in members)
                     body.AppendLine($"items.Add(new NamedValue({m.Expression}, {m.Node.I}(v.{Prop(m.Property)})));");
-                body.AppendLine("return new Group(GroupKind.Record, items.ToImmutable().ToValueArray()); }");
+                body.AppendLine("return new Group(GroupKind.Record, items.MoveToImmutable().ToValueArray()); }");
                 StartDiff(n);
                 foreach (var m in members)
                 {

@@ -119,9 +119,11 @@ public static partial class InspectionRuntime
 
     public static IEnumerable<Change> DiffScalarSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
         ValueStack<PathSegment> path, Func<T, ValueTree> inspect)
+        => DiffScalarSequenceCore(before,after,path,inspect,EqualityComparer<T>.Default);
+    private static IEnumerable<Change> DiffScalarSequenceCore<T>(IEnumerable<T> before,IEnumerable<T> after,
+        ValueStack<PathSegment> path,Func<T,ValueTree> inspect,IEqualityComparer<T> comparer)
     {
         if (ReferenceEquals(before, after)) yield break;
-        var comparer = EqualityComparer<T>.Default;
         // Arrays have guaranteed O(1) indexing; do not assume that for IReadOnlyList.
         if (before is T[] ba && after is T[] aa)
         {
@@ -173,10 +175,16 @@ public static partial class InspectionRuntime
             var hasB = b.MoveNext();
             var hasA = a.MoveNext();
             if (!hasB && !hasA) break;
-            var p = path.Push(new Index(i));
-            if (hasB && hasA) { foreach (var change in diff(b.Current, a.Current, p)) yield return change; }
-            else if (hasB) yield return new(ChangeKind.Removed, p, inspect(b.Current), null, i);
-            else yield return new(ChangeKind.Added, p, null, inspect(a.Current), AfterIndex: i);
+            if (hasB && hasA)
+            {
+                var x=b.Current;var y=a.Current;
+                // Only reference identity can bypass structural comparison: never
+                // use whole-value Equals, which may hide ignored/expanded members.
+                if (typeof(T).IsValueType || !ReferenceEquals(x,y))
+                    foreach (var change in diff(x,y,path.Push(new Index(i)))) yield return change;
+            }
+            else if (hasB) yield return new(ChangeKind.Removed,path.Push(new Index(i)),inspect(b.Current),null,i);
+            else yield return new(ChangeKind.Added,path.Push(new Index(i)),null,inspect(a.Current),AfterIndex:i);
             i++;
         }
     }
@@ -207,7 +215,10 @@ public static partial class InspectionRuntime
         {
             var entry = a.Items[k];
             if (b.Items.TryGetValue(k, out var old))
-                { foreach (var change in diff(old.Value, entry.Value, path.Push(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy)))) yield return change; }
+            {
+                if (typeof(T).IsValueType || !ReferenceEquals(old.Value,entry.Value))
+                    foreach (var change in diff(old.Value,entry.Value,path.Push(MakeElement(k,keyFormatter,customKeyFormatter,keyPolicy)))) yield return change;
+            }
             else
                 yield return new(ChangeKind.Added, path.Push(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy)), null, inspect(entry.Value),
                     AfterIndex: ordered ? entry.Index : null);

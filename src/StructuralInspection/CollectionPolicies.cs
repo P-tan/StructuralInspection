@@ -83,7 +83,7 @@ public static partial class InspectionRuntime
         }
         var policy=InspectionIdentity.Create(ac)!;
         ValueTree Inspect(T value)=>PolicyValue(value,inspect,scalar,policy);
-        foreach(var change in DiffSequence(before,after,path,Inspect,(a,b,p)=>DiffPolicyValue(a,b,p,Inspect,ac))) yield return change;
+        foreach(var change in DiffScalarSequenceCore(before,after,path,Inspect,ac)) yield return change;
     }
 
     private static IEnumerable<Change> DiffPolicyValue<T>(T before,T after,ValueStack<PathSegment> path,
@@ -179,5 +179,58 @@ public static partial class InspectionRuntime
         }
         foreach(var c in DiffKeyedCore(before,after,x=>x.Key,path,x=>inspect(x.Value),(a,b,p)=>diff(a.Value,b.Value,p),
             false,keyFormatter,customKeyFormatter,after.KeyComparer,InspectionIdentity.Create(after.KeyComparer))) yield return c;
+    }
+
+    // Priority queues are compared in dequeue order. Index is positional; ties
+    // are FIFO and duplicate entries are legal. No move detection is implied.
+    private static readonly Member QueueElement = new("Element");
+    private static readonly Member QueuePriority = new("Priority");
+
+    public static Group InspectPriorityQueue<E,P>(IValuePriorityQueue<E,P> queue,
+        Func<E,ValueTree> inspectElement,Func<P,ValueTree> inspectPriority,
+        bool scalarElement,bool scalarPriority) where P:notnull
+    {
+        var ep=InspectionIdentity.Create(queue.ElementComparer);
+        var pp=InspectionIdentity.Create(queue.PriorityComparer);
+        ValueTree Inspect((E Element,P Priority) item)=>new Group(GroupKind.Record,[
+            new NamedValue(QueueElement,PolicyValue(item.Element,inspectElement,scalarElement,ep)),
+            new NamedValue(QueuePriority,PolicyValue(item.Priority,inspectPriority,scalarPriority,pp))]);
+        var items=ImmutableArray.CreateBuilder<NamedValue>(queue.Count);
+        int i=0;
+        foreach(var entry in queue)items.Add(new(new Index(i++),Inspect(entry)));
+        return new(GroupKind.PriorityQueue,(items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),
+            pp,ep,queue.OrderingComparer);
+    }
+
+    public static IEnumerable<Change> DiffPriorityQueue<E,P>(IValuePriorityQueue<E,P> before,IValuePriorityQueue<E,P> after,
+        ValueStack<PathSegment> path,Func<E,ValueTree> inspectElement,Func<P,ValueTree> inspectPriority,
+        Func<E,E,ValueStack<PathSegment>,IEnumerable<Change>> diffElement,
+        Func<P,P,ValueStack<PathSegment>,IEnumerable<Change>> diffPriority,
+        bool scalarElement,bool scalarPriority) where P:notnull
+    {
+        if(ReferenceEquals(before,after))yield break;
+        if(!ReferenceEquals(before.OrderingComparer,after.OrderingComparer)||
+            !ReferenceEquals(before.PriorityComparer,after.PriorityComparer)||
+            !ReferenceEquals(before.ElementComparer,after.ElementComparer))
+        {
+            yield return new(ChangeKind.Modified,path,
+                InspectPriorityQueue(before,inspectElement,inspectPriority,scalarElement,scalarPriority),
+                InspectPriorityQueue(after,inspectElement,inspectPriority,scalarElement,scalarPriority));
+            yield break;
+        }
+        var ep=InspectionIdentity.Create(after.ElementComparer);
+        var pp=InspectionIdentity.Create(after.PriorityComparer);
+        ValueTree Element(E v)=>PolicyValue(v,inspectElement,scalarElement,ep);
+        ValueTree Priority(P v)=>PolicyValue(v,inspectPriority,scalarPriority,pp);
+        ValueTree Inspect((E Element,P Priority) item)=>new Group(GroupKind.Record,[
+            new NamedValue(QueueElement,Element(item.Element)),new NamedValue(QueuePriority,Priority(item.Priority))]);
+        IEnumerable<Change> Diff((E Element,P Priority) a,(E Element,P Priority) b,ValueStack<PathSegment> p)
+        {
+            foreach(var c in ep is null?diffElement(a.Element,b.Element,p.Push(QueueElement)):
+                DiffPolicyValue(a.Element,b.Element,p.Push(QueueElement),Element,after.ElementComparer))yield return c;
+            foreach(var c in pp is null?diffPriority(a.Priority,b.Priority,p.Push(QueuePriority)):
+                DiffPolicyValue(a.Priority,b.Priority,p.Push(QueuePriority),Priority,after.PriorityComparer))yield return c;
+        }
+        foreach(var c in DiffSequence(before,after,path,Inspect,Diff))yield return c;
     }
 }
