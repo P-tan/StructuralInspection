@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- Propagate supported collection comparer identities into tree/path equality, including empty groups and ordered maps.
+- Compare multimaps and typed priority queues structurally; explicit custom value comparers use atomic value comparison. Unknown comparer policies and incompatible keyed sequences fail explicitly.
+- Reduce default node allocation by compact optional metadata, capacity-aware builders and shared-reference traversal skips.
+- Verify depth-256 acyclic snapshots and 4096-element randomized differences against independent reference models.
+- Depend on ValueCollections 0.2.1; 49 tests and independent packaged-generator verification passed before version update.
+
 ## 0.4.0
 
 - Precision-preserving default scalar display; static typed formatter attributes and DisplayFormat support with scoped value, element and key presentation.

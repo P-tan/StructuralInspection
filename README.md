@@ -28,10 +28,10 @@ Compile-time inspection and structural diff for immutable .NET 10 snapshots, wit
 
 ## インストール
 
-.NET 10 SDK が必要です。[Private Releases](https://github.com/P-tan/StructuralInspection/releases) から利用可能な .nupkg を取得し、ローカルまたは社内 NuGet フィードに配置します。例（v0.4.0 が公開済みの場合）:
+.NET 10 SDK が必要です。[Private Releases](https://github.com/P-tan/StructuralInspection/releases) から利用可能な .nupkg を取得し、ローカルまたは社内 NuGet フィードに配置します。例（v0.5.0 が公開済みの場合）:
 
 ```bash
-dotnet add package StructuralInspection --version 0.4.0 --source ./packages
+dotnet add package StructuralInspection --version 0.5.0 --source ./packages
 ```
 
 Generator はパッケージに同梱されています。NuGet.org には公開していません。プロジェクト参照で利用する方法は [導入](docs/usage.md#1-導入) を参照してください。
@@ -111,4 +111,4 @@ Runtime: net10.0 / Generator: netstandard2.0（Roslyn host）。CI はビルド�
 
 ## Private package dependency
 
-ValueCollections 0.2.0 is a transitive runtime NuGet dependency. Configure the authenticated private feed as described in [docs/nuget.md](docs/nuget.md). The private feed requires authenticated access. See the usage guide for precision-preserving scalar formatting and scoped formatter policies.
+ValueCollections 0.2.1 is a transitive runtime NuGet dependency. Configure the authenticated private feed as described in [docs/nuget.md](docs/nuget.md). The private feed requires authenticated access. See the usage guide for precision-preserving scalar formatting and scoped formatter policies.
