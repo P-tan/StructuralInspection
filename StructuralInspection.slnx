@@ -2,4 +2,6 @@
   <Project Path="src/StructuralInspection/StructuralInspection.csproj" />
   <Project Path="src/StructuralInspection.Generator/StructuralInspection.Generator.csproj" />
   <Project Path="tests/StructuralInspection.Tests/StructuralInspection.Tests.csproj" />
+  <Project Path="src/ValueCollections/ValueCollections.csproj" />
+  <Project Path="tests/ValueCollections.Tests/ValueCollections.Tests.csproj" />
 </Solution>
