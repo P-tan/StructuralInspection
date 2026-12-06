@@ -100,7 +100,8 @@ Inspect と Diff はビルド時に拡張メソッドとして生成されます
 | --- | --- |
 | sealed record class | public getter を持つ非 static・非 indexer プロパティを再帰的に走査 |
 | record struct | 同様にメンバーを走査 |
-| プリミティブ・string・enum・日時・Guid・一般の値型 | Scalar として扱う（record struct 等の構造対象を除く） |
+| プリミティブ・string・通常の enum・日時・Guid・一般の値型 | Scalar として扱う（record struct 等の構造対象を除く） |
+| [Flags] enum | 有効ビットごとの Group(Set)。InspectionAtomic で Scalar に変更可能 |
 | nullable | null は Scalar(null)。存在する値は型に応じて処理 |
 | IReadOnlyDictionary<TKey,TValue> | Map、キーによる対応 |
 | IReadOnlySet<T> | Set、要素の値による対応 |
@@ -358,11 +359,34 @@ var name = tree.Children[0].Name.GetDisplayName(culture);
 var value = ((Scalar)tree.Children[0].Value).GetDisplayValue(culture);
 ```
 
-enum の元の値は Scalar.Value に保持します。辞書キー・集合の値・InspectionKey が enum の場合は Element.GetDisplayName(culture) も同じ翻訳を使用し、Diff のパスと Reordered の値にも対応します。未定義値・名前のない Flags の組み合わせは Enum.ToString() にフォールバックし、別名は最初に Display が付いた宣言を使用します。
+enum の元の値は Scalar.Value に保持します。辞書キー・集合の値・InspectionKey が enum の場合は Element.GetDisplayName(culture) も同じ翻訳を使用し、Diff のパスと Reordered の値にも対応します。通常の enum の未定義値は Enum.ToString() にフォールバックし、別名は最初に Display が付いた宣言を使用します。Flags enum は次節の規則を使用します。
 
 明示指定では、リソース型のアクセス可能な static ResourceManager プロパティ、または型名に対応する通常の埋め込みリソースを使用します。非標準の埋め込み名の場合は ResourceManager を公開してください。スレッドの CurrentUICulture は変更しません。既存の Member.GetDisplayName() は従来通りアクセサの規則に従います。非 resx の独自アクセサは明示指定の対象外です。
 
-### 7.4 コンパイル時検証
+### 7.4 Flags enum
+
+```csharp
+[Flags]
+public enum Permission
+{
+    None = 0,
+    [Display(Name = "Read")] Read = 1,
+    [Display(Name = "Write")] Write = 2,
+    ReadWrite = Read | Write
+}
+
+[GenerateInspection]
+public sealed record Access(Permission Permissions,
+    [property: InspectionAtomic] Permission AtomicPermissions);
+```
+
+Permissions は Group(Set) に展開されます。ReadWrite は Read と Write の2要素です。ゼロは空集合、nullable の null は Scalar(null) です。未定義ビットも型付きの Element と Scalar として保持し、符号付き基底型のビット幅を超えて展開しません。差分はビット単位の Added / Removed になります。
+
+AtomicPermissions は元の enum 値を Scalar.Value に保持します。GetDisplayValue(culture) は個別ビットの表示名をカルチャのリスト区切りで連結します。ゼロの場合はゼロ値の表示名を使います。複合定数の表示名は使わず、個別ビットの表示と一致させます。辞書や集合のキーが Flags enum の場合、キー自体の同一性は複合値全体のままです。
+
+従来の Flags enum の Scalar 表現が必要なプロパティには InspectionAtomic を指定してください。
+
+### 7.5 コンパイル時検証
 
 リソースファイルを EmbeddedResource として保持したまま、AdditionalFiles にも登録します。
 

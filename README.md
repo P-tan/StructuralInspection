@@ -21,6 +21,7 @@ Compile-time inspection and structural diff for immutable .NET 10 snapshots, wit
 - Inspect(): record やコレクションを型付きの ValueTree に変換。
 - Diff(): Added / Removed / Modified / Reordered の詳細差分を取得。
 - IReadOnlyList / IReadOnlyCollection / IReadOnlyDictionary / IReadOnlySet に対応。ID付き要素の変更を識別。
+- Flags enum は有効ビットの集合として展開し、Added / Removed をビット単位で検出。InspectionAtomic で Scalar 表現を選択可能。
 - ImmutableStack による共有パス、同一参照の短絡比較。
 - DisplayAttribute と .resx によるプロパティ・enum の多言語表示、コンパイル時のリソース定義検証。
 - UI、監査、レポート、CFAA から独立したデータモデル。

@@ -115,7 +115,10 @@ public sealed class EnumLocalizationTests
             Assert.Equal("有効", element.GetDisplayName(Ja));
             Assert.Equal("Enabled label", element.GetDisplayName(En));
         }
-        Assert.Equal(Sample.Flags.ToString(), Assert.IsType<Scalar>(Child(tree, "Flags")).GetDisplayValue(Ja));
+        var flags = Assert.IsType<Group>(Child(tree, "Flags"));
+        Assert.Equal(GroupKind.Set, flags.Kind);
+        Assert.Equal(new[] { "Flag A", "B" }, flags.Children.Select(c => c.Name.GetDisplayName(Ja)));
+        Assert.Equal(new[] { "Flag A", "B" }, flags.Children.Select(c => Assert.IsType<Scalar>(c.Value).GetDisplayValue(Ja)));
         Assert.Equal(original, CultureInfo.CurrentUICulture);
     }
 

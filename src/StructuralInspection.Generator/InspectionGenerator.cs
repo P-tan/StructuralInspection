@@ -188,6 +188,27 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             return field;
         }
 
+        private static bool IsFlags(ITypeSymbol type) => type.TypeKind == TypeKind.Enum &&
+            type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.FlagsAttribute");
+
+        // Normalize to the actual underlying width before widening to ulong.
+        // In particular, a negative signed byte must not introduce 56 extra bits.
+        private static string FlagBits(INamedTypeSymbol type, string value)
+        {
+            var unsigned = type.EnumUnderlyingType!.SpecialType switch
+            {
+                SpecialType.System_SByte or SpecialType.System_Byte => "byte",
+                SpecialType.System_Int16 or SpecialType.System_UInt16 => "ushort",
+                SpecialType.System_Int32 or SpecialType.System_UInt32 => "uint",
+                SpecialType.System_Int64 or SpecialType.System_UInt64 => "ulong",
+                _ => throw new InvalidOperationException("Unsupported enum underlying type.")
+            };
+            return $"unchecked((ulong)({unsigned})({value}))";
+        }
+
+        private static string FlagFromBits(INamedTypeSymbol type)
+            => $"static bits => unchecked(({type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)})bits)";
+
         // Only declared, annotated constants receive a label. Alias values share
         // identity; the first annotated declaration wins. Other values use Enum.ToString().
         private string EnumFormatter(ITypeSymbol type)
@@ -205,15 +226,23 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 if (display != null && field.ConstantValue != null && seen.Add(field.ConstantValue))
                     cases.Add($"{typeName}.@{field.Name} => {display.Value.Explicit},");
             }
-            if (cases.Count == 0)
+            var flags = IsFlags(named);
+            var exact = flags ? method + "_Exact" : method;
+            if (cases.Count != 0)
             {
-                enumFormatters[named] = "null";
-                return "null";
+                body.AppendLine($"private static string {exact}(object value, global::System.Globalization.CultureInfo culture) => value is {typeName} typed ? typed switch {{");
+                foreach (var item in cases) body.AppendLine(item);
+                body.AppendLine("_ => null } : null;");
             }
-            body.AppendLine($"private static string {method}(object value, global::System.Globalization.CultureInfo culture) => value is {typeName} typed ? typed switch {{");
-            foreach (var item in cases) body.AppendLine(item);
-            body.AppendLine("_ => null } : null;");
-            return method;
+            if (flags)
+            {
+                var lookup = cases.Count == 0 ? "null" : exact;
+                body.AppendLine($"private static string {method}(object value, global::System.Globalization.CultureInfo culture) => value is {typeName} typed ? InspectionRuntime.FormatFlags<{typeName}>(typed, {FlagBits(named, "typed")}, {FlagFromBits(named)}, {lookup}, culture) : null;");
+                return method;
+            }
+            if (cases.Count != 0) return method;
+            enumFormatters[named] = "null";
+            return "null";
         }
 
         public void AddRoot(INamedTypeSymbol symbol)
@@ -302,6 +331,11 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private void Generate(Node n)
         {
             var t = n.Type;
+            if (!n.Atomic && IsFlags(t))
+            {
+                Flags(n, (INamedTypeSymbol)t);
+                return;
+            }
             if (n.Atomic || t.TypeKind == TypeKind.Enum ||
                 t.SpecialType != SpecialType.None && t.SpecialType != SpecialType.System_Object ||
                 t.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan" or "System.DateOnly" or "System.TimeOnly")
@@ -401,11 +435,22 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             }
         }
 
+        private void Flags(Node n, INamedTypeSymbol type)
+        {
+            var formatter = EnumFormatter(type);
+            var fromBits = FlagFromBits(type);
+            body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => InspectionRuntime.InspectFlags<{n.Name}>({FlagBits(type, "v")}, {fromBits}, {formatter});");
+            body.AppendLine($"private static void {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p, List<Change> c) => InspectionRuntime.DiffFlags<{n.Name}>({FlagBits(type, "a")}, {FlagBits(type, "b")}, p, c, {fromBits}, {formatter});");
+        }
+
         private void Scalar(Node n)
         {
-            if (n.Type.TypeKind == TypeKind.Enum)
+            var enumType = n.Type is INamedTypeSymbol nullable &&
+                nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+                ? nullable.TypeArguments[0] : n.Type;
+            if (enumType.TypeKind == TypeKind.Enum)
             {
-                var formatter = EnumFormatter(n.Type);
+                var formatter = EnumFormatter(enumType);
                 body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => " +
                     (formatter == "null" ? "new Scalar(v);" : $"new Scalar(v, {formatter});"));
                 body.AppendLine($"private static void {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p, List<Change> c) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) c.Add(new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b))); }}");
