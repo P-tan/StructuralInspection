@@ -53,3 +53,5 @@ Default Scalar/Element/Group nodes store a single optional metadata reference ra
 ### Validation scope
 
 Acyclic record chains at depth 32 and 256 and independent reference-model differences for 4096-element collections across three deterministic seeds are tested. This is bounded validation; arbitrary-depth stack safety and cyclic traversal are not guaranteed. The 49-case suite includes collection comparer and priority queue semantics, formatted scalar collisions, and lazy enumerator disposal.
+
+Generated Member descriptors are static readonly immutable objects, with resource strings resolved on demand. Reference-identical member values skip path creation. Ordinary non-policy collections dispatch directly to the deferred sequence iterator. The benchmark separately measures Any, full enumeration and immutable-array materialization; the eager baseline already materializes before enumeration.
