@@ -26,7 +26,7 @@
 
 ```bash
 dotnet new console -f net10.0 -o Demo
-dotnet add Demo/Demo.csproj package StructuralInspection --version 0.5.1 --source ./packages
+dotnet add Demo/Demo.csproj package StructuralInspection --version 1.0.0 --source ./packages
 dotnet run --project Demo
 ```
 
@@ -34,7 +34,7 @@ dotnet run --project Demo
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="StructuralInspection" Version="0.5.1" />
+  <PackageReference Include="StructuralInspection" Version="1.0.0" />
 </ItemGroup>
 ```
 
