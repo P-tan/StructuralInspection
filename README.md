@@ -1,31 +1,82 @@
 # StructuralInspection
 
-Compile-time inspection and structural diff of immutable snapshots for .NET 10.
-No runtime reflection or dependency on Value Collections.
+.NET 10 向けの Source Generator ベースの構造展開・詳細差分検出ライブラリです。
 
-```csharp
-using StructuralInspection;
-[GenerateInspection]
-public sealed record Document(IReadOnlyList<Peak> Peaks);
-public sealed record Peak([property: InspectionKey] int Id, double Area);
+Compile-time inspection and structural diff for immutable .NET 10 snapshots, with localized member labels.
 
-// In a consumer referencing the package:
-var tree = before.Inspect();
-var changes = before.Diff(after);
+イミュータブルなデータ構造から、レポート用の名前・値ツリーと変更前後の詳細差分を生成します。実行時 Reflection、モデルの共通インターフェース、Value Collections への依存は不要です。
+
+## ドキュメント
+
+| ドキュメント | 内容 |
+| --- | --- |
+| **[利用ガイド](docs/usage.md)** | インストール、実行可能なコード例、属性一覧、Inspect、Diff、コレクション、多言語化、診断、API リファレンス、制約 |
+| [設計仕様](docs/design.md) | 実装方針、比較セマンティクス、データモデル、設計上の契約 |
+| [テスト](tests/StructuralInspection.Tests/) | 実際の利用例、差分、リソース切替、Generator 診断の検証 |
+| [GitHub Releases](https://github.com/P-tan/StructuralInspection/releases) | プライベート配布用 NuGet パッケージ |
+| [GitHub Actions](https://github.com/P-tan/StructuralInspection/actions) | ビルド・テスト・パッケージ検証結果 |
+
+## 主な機能
+
+- Inspect(): record やコレクションを型付きの ValueTree に変換。
+- Diff(): Added / Removed / Modified / Reordered の詳細差分を取得。
+- IReadOnlyList / IReadOnlyCollection / IReadOnlyDictionary / IReadOnlySet に対応。ID付き要素の変更を識別。
+- ImmutableStack による共有パス、同一参照の短絡比較。
+- DisplayAttribute と .resx による多言語表示、コンパイル時のリソース定義検証（v0.2）。
+- UI、監査、レポート、CFAA から独立したデータモデル。
+
+## インストール
+
+.NET 10 SDK が必要です。[Private Releases](https://github.com/P-tan/StructuralInspection/releases) から利用可能な .nupkg を取得し、ローカルまたは社内 NuGet フィードに配置します。例（v0.2.0 が公開済みの場合）:
+
+```bash
+dotnet add package StructuralInspection --version 0.2.0 --source ./packages
 ```
 
-See [design](docs/design.md). The initial release is private; the NuGet package includes the analyzer.
+Generator はパッケージに同梱されています。NuGet.org には公開していません。プロジェクト参照で利用する方法は [導入](docs/usage.md#1-導入) を参照してください。
 
-## Localization (v0.2)
+## クイックスタート
 
-Use the standard `DisplayAttribute` with a literal name or a strongly typed public static string resource accessor. `Member.GetDisplayName()` resolves at presentation time; `Member.Id` and equality do not change with culture. Both Inspect and Diff carry the same metadata.
+Program.cs の例:
 
 ```csharp
-[property: Display(Name = nameof(Resources.Threshold), ResourceType = typeof(Resources))]
+using System.ComponentModel.DataAnnotations;
+using StructuralInspection;
+
+var before = new Document(new[] { new Peak(1, 120), new Peak(2, 200) });
+var after = before with
+{
+    Peaks = new[] { new Peak(1, 135), new Peak(3, 300) }
+};
+
+var tree = after.Inspect();      // ValueTree
+var changes = before.Diff(after); // ImmutableArray<Change>
+
+foreach (var change in changes)
+    Console.WriteLine(change.Kind);
+
+[GenerateInspection]
+public sealed record Document(IReadOnlyList<Peak> Peaks);
+
+public sealed record Peak(
+    [property: InspectionKey] int Id,
+    [property: Display(Name = "Peak area")] double Area);
+```
+
+差分は ID=2 の Removed、ID=1 の Area の Modified、ID=3 の Added の3件です。表示名は Member.GetDisplayName() で解決し、構造上の ID は Member.Id から取得します。Path.RootFirst() でルートからのパスを取得できます。
+
+## 多言語化（v0.2）
+
+標準の DisplayAttribute と public static string リソースプロパティを利用します。
+
+```csharp
+[property: Display(
+    Name = nameof(Resources.Threshold),
+    ResourceType = typeof(Resources))]
 double Threshold
 ```
 
-For compile-time validation of resource definitions, add the neutral and localized files to your consumer project:
+利用側の csproj でリソース検証を有効にします。
 
 ```xml
 <ItemGroup>
@@ -33,4 +84,19 @@ For compile-time validation of resource definitions, add the neutral and localiz
 </ItemGroup>
 ```
 
-SI002 = invalid accessor (error); SI003 = missing/invalid/ambiguous resource definition (error); SI004 = no matching resource files supplied (warning). All supplied culture variants must define the key. Resource families match the resource class simple name and must be in one directory; nonstandard naming/custom providers can use SI004 suppression. Missing entire language files cannot be detected without an explicit list of required cultures. See design for constraints.
+登録された中立・翻訳ファイルのキー不足はビルドエラーになります（SI003）。リソースプロパティの不備は SI002、検証対象ファイルなしは SI004 の警告です。ファイル自体が未登録・未作成の言語は自動検出されません。[多言語リソースの設定手順](docs/usage.md#7-多言語リソース) を参照してください。
+
+## 重要な制約
+
+ReadOnly インターフェースは不変性を保証しません。入力は安定した非循環 Snapshot とし、破壊的変更しないでください。キーは一意・非 null、比較は既定の EqualityComparer を利用します。独自 comparer、任意のポリモーフィズム、循環グラフ、汎用パッチ・シリアライズ、UI renderer は対象外です。詳細は [利用ガイド](docs/usage.md#10-設計上の契約性能監査)。
+
+## 開発
+
+```bash
+dotnet restore StructuralInspection.slnx
+dotnet build StructuralInspection.slnx -c Release --no-restore
+dotnet test StructuralInspection.slnx -c Release --no-build
+dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts
+```
+
+Runtime: net10.0 / Generator: netstandard2.0（Roslyn host）。CI はビルド、テスト、パッケージ生成、独立したコンシューマーからの Generator 検証を実行し、main で成功した場合に private release を作成します。
