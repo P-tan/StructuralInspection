@@ -1,6 +1,6 @@
 # StructuralInspection 利用ガイド
 
-対象: v0.2 系 / .NET 10。実装仕様の背景は [design.md](design.md)、動作例は [テスト](../tests/StructuralInspection.Tests/) を参照してください。
+対象: .NET 10。実装仕様の背景は [design.md](design.md)、動作例は [テスト](../tests/StructuralInspection.Tests/) を参照してください。
 
 ## 目次
 
@@ -18,15 +18,15 @@
 
 ## 1. 導入
 
-ランタイムは net10.0、Generator は Roslyn ホスト互換性のため netstandard2.0 です。利用側には .NET 10 SDK と C# 対応コンパイラが必要です。ライブラリは UI、CFAA に依存しません。結果モデルは ValueCollections 0.1.0 に依存します。プライベートフィードの設定は [NuGet設定](nuget.md) を参照してください。NuGet パッケージには Generator DLL が analyzer として同梱されます。Generator の NuGet を別に追加する必要はありません。
+ランタイムは net10.0、Generator は Roslyn ホスト互換性のため netstandard2.0 です。利用側には .NET 10 SDK と C# 対応コンパイラが必要です。ライブラリは UI、CFAA に依存しません。結果モデルは ValueCollections に依存します。プライベートフィードの設定は [NuGet設定](nuget.md) を参照してください。NuGet パッケージには Generator DLL が analyzer として同梱されます。Generator の NuGet を別に追加する必要はありません。
 
 ### Private Release から使用する
 
-[Releases](https://github.com/P-tan/StructuralInspection/releases) で、利用できるリリースの .nupkg をダウンロードし、例えば ./packages に置きます。以下は v0.3.0 のパッケージが公開済みの場合の例です。存在するバージョンに読み替えてください。NuGet.org には公開していません。
+[Releases](https://github.com/P-tan/StructuralInspection/releases) で、利用できるリリースの .nupkg をダウンロードし、例えば ./packages に置きます。以下は利用可能なリリースバージョンを指定する例です。NuGet.org には公開していません。
 
 ```bash
 dotnet new console -f net10.0 -o Demo
-dotnet add Demo/Demo.csproj package StructuralInspection --version 0.3.0 --source ./packages
+dotnet add Demo/Demo.csproj package StructuralInspection --version 0.5.1 --source ./packages
 dotnet run --project Demo
 ```
 
@@ -34,7 +34,7 @@ dotnet run --project Demo
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="StructuralInspection" Version="0.3.0" />
+  <PackageReference Include="StructuralInspection" Version="0.5.1" />
 </ItemGroup>
 ```
 
@@ -212,13 +212,13 @@ foreach (var change in before.Diff(after))
 }
 ```
 
-Path は path.Equals(otherPath) で値等価性を比較できます。Group.Children は ValueArray で、Group 自体は Map/Set の順序を無視して比較します。Record/Sequence は順序付きです。Change や ValueTree 全体の値等価性は record の Equals で利用できます。
+Path は path.Equals(otherPath) で値等価性を比較できます。Group.Children は ValueArray で、Group 自体は Map/Set/MultiMap の順序を無視して比較します。Record/Sequence/Stack/Queue/Deque/OrderedMap/PriorityQueue は順序付きです。Change や ValueTree 全体の値等価性は record の Equals で利用できます。
 
 差分は変更表示用データであり、汎用パッチや完全な操作履歴ではありません。Undo/Redo は元の Snapshot を管理してください。
 
 ## 6. コレクションの比較
 
-Generator は宣言型の読み取り専用インターフェースから方式を決めます。具体的な List、Dictionary、HashSet、Immutable Collections 等も該当するインターフェースを実装していれば利用できます。Value Collections も同様です。単なる IEnumerable<T> を一般に走査する機能はありません。
+Generator は宣言型の読み取り専用インターフェースから方式を決めます。具体的な List、対応する Dictionary、HashSet、Immutable Collections および ValueCollections を利用できます。未知の辞書・集合の比較ポリシーは拒否します。単なる IEnumerable<T> を一般に走査する機能はありません。
 
 ### 6.1 IDなしリスト・コレクション
 
@@ -258,9 +258,9 @@ public sealed record Settings(
     IReadOnlySet<string> EnabledFeatures);
 ```
 
-辞書はキーに対応する値の追加・削除・再帰的変更を検出します。集合は値をキーとして扱い、主に追加・削除を検出します。いずれも順序変更を検出しません。列挙順に依存した出力順序を永続フォーマットとして利用しないでください。
+辞書はキーに対応する値の追加・削除・再帰的変更を検出します。集合は値をキーとして扱い、主に追加・削除を検出します。通常の辞書・集合は順序非依存で、OrderedDictionary は順序変更も検出します。列挙順に依存した出力順序を永続フォーマットとして利用しないでください。
 
-現在の実装は EqualityComparer<TKey>.Default に基づきます。例えば StringComparer.OrdinalIgnoreCase の辞書・集合固有の comparer は引き継がれません。独自 comparer が重要な場合は、アプリでキーを正規化するか、利用を見送ってください。null キーと重複キーは Inspect または差分走査で ArgumentException。キー付きリストの null 要素も非対応です。同一参照で短絡した Diff は入力の妥当性検証を行いません。
+対応する辞書・集合は固有のComparerでキーを照合します。Comparerの参照同一性が意味論に含まれ、異なるComparerはコレクション全体のModifiedです。既定以外の値Comparerは値全体を原子的に比較します。未知のポリシーはNotSupportedExceptionです。詳細は[設計仕様](design.md)を参照してください。null キーと重複キーは Inspect または差分走査で ArgumentException。キー付きリストの null 要素も非対応です。同一参照で短絡した Diff は入力の妥当性検証を行いません。
 
 ## 7. 多言語リソース
 
@@ -496,5 +496,3 @@ Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (
 ValueCollections の等価性ポリシー、および既知の BCL Dictionary/HashSet/Immutable/Frozen の Comparer を使用します。キー照合と Element の等価性・ハッシュは同じ comparer identity に従います。OrderedDictionary は OrderedMap として順序を比較します。明示的な非 default 値 comparer は、その値全体を Scalar として比較する原子的なポリシーです。既定 comparer では従来どおり構造を走査します。異なる comparer インスタンス・ordered/unordered の違いはコレクション全体の Modified となります（空でも区別）。任意の comparer の同値性は推定しません。
 
 順序とハッシュ等価性の両方を明示できない BCL sorted collection は、非 string の既定順序（整合性は利用者の契約）または ordinal/ordinal-ignore-case string 順序のみ対応します。それ以外の未知の map/set は NotSupportedException です。ValueCollections の対応する型を利用するか InspectionAtomic を明示してください。InspectionKey と非 default sequence comparer の併用も拒否します。PriorityQueue は IValuePriorityQueue として宣言すると、dequeue 順の位置ベースの構造差分 (GroupKind.PriorityQueue) を生成します。各要素は Element と Priority のペアです。重複と FIFO tie を保持し、順序・要素・優先度 comparer の変更はコレクション全体の Modified とします。InspectionFormatter の Element は要素、Key は優先度に適用します。型消去された一般コレクションはこの特殊な意味を保持できません。MultiMap は IValueMultiMap として宣言された場合に対応し、一般の IReadOnlyDictionary に型消去された場合には未知のポリシーとして拒否します。
-
-Stack/Queue/Deque/MultiMap are distinct GroupKind values. IReadOnlyCollection preserves known ValueCollections sequence domains, but erasing a priority queue/map/set to a sequence is unsupported. Use its semantic interface or InspectionAtomic. For a group-to-group Change, inspect PolicyChanges to distinguish domain changes and key/value/ordering comparer changes, even if Children display identically. CustomKeyComparer, CustomValueComparer and OrderingComparer expose original identity; null means default or not applicable. These are not serialized names and ToString is not a stable identifier.

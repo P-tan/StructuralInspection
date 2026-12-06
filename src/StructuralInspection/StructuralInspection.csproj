@@ -3,6 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageId>StructuralInspection</PackageId>
+    <EnablePackageValidation>true</EnablePackageValidation>
     <Description>Compile-time inspection and structural diff for immutable snapshots.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
