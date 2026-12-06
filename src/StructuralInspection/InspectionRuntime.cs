@@ -117,9 +117,33 @@ public static partial class InspectionRuntime
         return new(kind,(items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),keyPolicy,valuePolicy);
     }
 
+    // Called by generated non-iterator dispatch methods for nullable collection
+    // references. Snapshot construction remains deferred until enumeration.
+    public static IEnumerable<Change> DiffNullable<T>(T before,T after,ValueStack<PathSegment> path,Func<T,ValueTree> inspect)
+    {
+        yield return new(ChangeKind.Modified,path,inspect(before),inspect(after));
+    }
+
     public static IEnumerable<Change> DiffScalarSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
         ValueStack<PathSegment> path, Func<T, ValueTree> inspect)
-        => DiffScalarSequenceCore(before,after,path,inspect,EqualityComparer<T>.Default);
+    {
+        if(ReferenceEquals(before,after))return Array.Empty<Change>();
+        // Keep the default comparer in a separate array-specialized iterator
+        // to permit JIT devirtualization for primitive value types.
+        if(before is T[] b && after is T[] a)return DiffDefaultArray(b,a,path,inspect);
+        return DiffScalarSequenceCore(before,after,path,inspect,EqualityComparer<T>.Default);
+    }
+    private static IEnumerable<Change> DiffDefaultArray<T>(T[] before,T[] after,ValueStack<PathSegment> path,Func<T,ValueTree> inspect)
+    {
+        int common=Math.Min(before.Length,after.Length);
+        for(int i=0;i<common;i++)
+            if(!EqualityComparer<T>.Default.Equals(before[i],after[i]))
+                yield return new(ChangeKind.Modified,path.Push(new Index(i)),inspect(before[i]),inspect(after[i]));
+        for(int i=common;i<before.Length;i++)
+            yield return new(ChangeKind.Removed,path.Push(new Index(i)),inspect(before[i]),null,i);
+        for(int i=common;i<after.Length;i++)
+            yield return new(ChangeKind.Added,path.Push(new Index(i)),null,inspect(after[i]),AfterIndex:i);
+    }
     private static IEnumerable<Change> DiffScalarSequenceCore<T>(IEnumerable<T> before,IEnumerable<T> after,
         ValueStack<PathSegment> path,Func<T,ValueTree> inspect,IEqualityComparer<T> comparer)
     {
