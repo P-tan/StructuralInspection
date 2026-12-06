@@ -205,9 +205,14 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 if (display != null && field.ConstantValue != null && seen.Add(field.ConstantValue))
                     cases.Add($"{typeName}.@{field.Name} => {display.Value.Explicit},");
             }
-            body.AppendLine($"private static string {method}(object value, global::System.Globalization.CultureInfo culture) => (({typeName})value) switch {{");
+            if (cases.Count == 0)
+            {
+                enumFormatters[named] = "null";
+                return "null";
+            }
+            body.AppendLine($"private static string {method}(object value, global::System.Globalization.CultureInfo culture) => value is {typeName} typed ? typed switch {{");
             foreach (var item in cases) body.AppendLine(item);
-            body.AppendLine("_ => null };");
+            body.AppendLine("_ => null } : null;");
             return method;
         }
 
@@ -401,7 +406,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             if (n.Type.TypeKind == TypeKind.Enum)
             {
                 var formatter = EnumFormatter(n.Type);
-                body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => new Scalar(v, {formatter});");
+                body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => " +
+                    (formatter == "null" ? "new Scalar(v);" : $"new Scalar(v, {formatter});"));
                 body.AppendLine($"private static void {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p, List<Change> c) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) c.Add(new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b))); }}");
                 return;
             }
