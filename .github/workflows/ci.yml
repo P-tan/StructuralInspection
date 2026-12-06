@@ -15,8 +15,8 @@ jobs:
     env:
       NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: '10.0.x'
       - name: Read package version
@@ -78,12 +78,12 @@ jobs:
           dotnet build benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release -warnaserror
           dotnet run --project benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release --no-build | tee diff-benchmark.md
           cat diff-benchmark.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'pull_request'
         with:
           name: diff-benchmark
           path: diff-benchmark.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: packages
           path: artifacts/*.nupkg
@@ -98,7 +98,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: packages
           path: artifacts
