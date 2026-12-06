@@ -18,3 +18,7 @@ Follow SemVer 2.0.0: major = incompatible public or behavioral change; minor = c
 6. Open a PR with scope, tests, API/version impact and limitations. Merge only after required checks pass. Record unresolved issues; never claim unexecuted checks succeeded.
 
 Release requires version/changelog alignment, reviewed stable major, passing package validation and a compatible published ValueCollections dependency. Do not publish outside requested scope.
+
+## Planning and publication
+
+Use GitHub Issues and version milestones to track features, dependencies, acceptance criteria and release readiness. A milestone is not authorization to publish. Prerelease versions (alpha, beta, preview, rc) are built, tested and packed as expiring CI artifacts, not automatically published to a package registry or GitHub Release. Stable publication requires explicit release approval and passing gates. Exceptional prerelease publication requires a separate reviewed decision. Do not delete or overwrite existing releases or registry versions.

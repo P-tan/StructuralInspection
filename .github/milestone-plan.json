@@ -1,0 +1,12 @@
+{
+  "title": "v1.1.0",
+  "description": "Attribute-free reflection inspection, immutable per-call options, cached metadata, backend conformance and stable release audit. Preserve v1.0.0 compatibility. No release date assigned.",
+  "issues": [
+    29,
+    30,
+    31,
+    32,
+    33,
+    34
+  ]
+}
