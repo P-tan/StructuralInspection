@@ -28,6 +28,7 @@ jobs:
           set -euo pipefail
           version=$(dotnet msbuild src/StructuralInspection/StructuralInspection.csproj -getProperty:Version)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: python3 -m unittest discover -s eng
       - run: python3 eng/validate.py
       - run: dotnet restore StructuralInspection.slnx -warnaserror
       - run: dotnet build StructuralInspection.slnx -c Release --no-restore -warnaserror

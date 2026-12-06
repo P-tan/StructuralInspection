@@ -17,8 +17,8 @@ def require(condition, message):
         raise SystemExit(message)
 
 def parse(value):
-    m = SEMVER.fullmatch(value)
-    require(m is not None, "Invalid canonical NuGet SemVer: " + value)
+    m = SEMVER.fullmatch(value) if isinstance(value, str) else None
+    require(m is not None, "Invalid canonical NuGet SemVer: " + str(value))
     pre = m[4]
     if pre:
         require(all(not x.isdigit() or len(x) == 1 or x[0] != "0" for x in pre.split(".")), "Leading zero in prerelease")
@@ -27,15 +27,26 @@ def parse(value):
 def version():
     return ET.parse(ROOT / "Directory.Build.props").getroot().findtext("./PropertyGroup/Version")
 
-def baseline(current):
-    core, pre = parse(current)
-    tags = subprocess.check_output(["git", "tag", "--list", "v*"], cwd=ROOT, text=True).splitlines()
-    stable = sorted((parse(t[1:])[0], t[1:]) for t in tags if SEMVER.fullmatch(t[1:]) and "-" not in t)
-    if stable:
-        require(core >= stable[-1][0], "Version regresses behind latest stable tag")
-        require(not (core == stable[-1][0] and pre), "Prerelease cannot follow its stable version")
-    candidates = [v for c, v in stable if c[0] == core[0] and c <= core and (core[0] >= 1 or c == core)]
+def precedence(value):
+    core, pre = parse(value)
+    identifiers = tuple((0, int(x)) if x.isdigit() else (1, x)
+                        for x in pre.split(".")) if pre else ()
+    return core, pre is None, identifiers
+
+def baseline_for(current, tags, exclude_current=False):
+    core, _ = parse(current)
+    versions = [t[1:] for t in tags if SEMVER.fullmatch(t[1:])]
+    if versions:
+        require(precedence(current) >= max(map(precedence, versions)),
+                "Version regresses behind a release tag")
+    stable = sorted((parse(v)[0], v) for v in versions if parse(v)[1] is None)
+    candidates = [v for c, v in stable if c[0] == core[0] and c <= core and
+                  (core[0] >= 1 or c == core) and not (exclude_current and v == current)]
     return candidates[-1] if candidates else None
+
+def baseline(current, exclude_current=False):
+    tags = subprocess.check_output(["git", "tag", "--list", "v*"], cwd=ROOT, text=True).splitlines()
+    return baseline_for(current, tags, exclude_current)
 
 def validate():
     current = version()
@@ -44,10 +55,17 @@ def validate():
     require(type(approved) is int and approved >= 0, "Invalid approvedStableMajor")
     require(pre is not None or core[0] <= approved, "Stable major requires explicit readiness approval")
     baseline(current)
+    if core[0] >= 1 and pre is None:
+        project = ET.parse(ROOT/"src/StructuralInspection/StructuralInspection.csproj").getroot()
+        dependency = next((node.attrib["Version"] for node in project.iter("PackageReference")
+                           if node.attrib.get("Include") == "ValueCollections"), "")
+        dep_core, dep_pre = parse(dependency)
+        require(dep_core[0] >= 1 and dep_pre is None,
+                "Stable StructuralInspection requires stable ValueCollections 1.0.0 or later")
     require(re.search(r"^## " + re.escape(current) + r"\s*$", (ROOT / "CHANGELOG.md").read_text(), re.M), "Missing version heading in CHANGELOG.md")
     props = ET.parse(ROOT / "Directory.Build.props").getroot()
     require(props.findtext("./PropertyGroup/TreatWarningsAsErrors") == "true", "Warnings must be errors")
-    for project in ROOT.rglob("*.csproj"):
+    for project in [*ROOT.rglob("*.csproj"), *ROOT.rglob("Directory.Build.props"), *ROOT.rglob("Directory.Build.targets")]:
         if any(p in ("obj", "bin") for p in project.parts):
             continue
         for node in ET.parse(project).getroot().iter():
