@@ -43,3 +43,7 @@ Atomic flags (including nullable atomic flags), flags used as collection keys, a
 ### Lazy diff fast paths
 
 Scalar record members compare directly before constructing path segments or trees. Scalar sequences use one iterator, comparing elements before allocating a change; arrays use direct indexing, other collections use enumerators. Key indexes pre-size when count is cheaply available. Reorder detection checks monotonic old indices without constructing common-key arrays unless a reorder is present. No deep equality pre-pass is performed. Public Diff remains IEnumerable<Change>.
+
+### Collection identity
+
+Presentation remains excluded from identity. For supported collections, comparer reference identity is semantic, including empty groups. Custom value comparers override structural traversal with atomic raw values; a comparer change is a whole-group Modified. OrderedMap preserves insertion-order semantics. Unknown comparer-bearing maps/sets fail closed rather than guessing. Explicit InspectionKey continues to use default key equality and is incompatible with a custom sequence-wide element policy. PriorityQueue requires explicit InspectionAtomic until its policy traversal is implemented.
