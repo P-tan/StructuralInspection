@@ -377,13 +377,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             return result;
         }
 
-        private static INamedTypeSymbol? Interface(ITypeSymbol type, string name, int arity)
+        private static INamedTypeSymbol? Interface(ITypeSymbol type, string name, int arity, string ns = "System.Collections.Generic")
         {
             if (type is INamedTypeSymbol named && Match(named)) return named;
             return type.AllInterfaces.FirstOrDefault(Match);
             bool Match(INamedTypeSymbol t) =>
                 t.Name == name && t.Arity == arity &&
-                t.ContainingNamespace.ToDisplayString() == "System.Collections.Generic";
+                t.ContainingNamespace.ToDisplayString() == ns;
         }
 
         public void Emit()
@@ -449,12 +449,35 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 return;
             }
 
+            var multi = Interface(t, "IValueMultiMap", 2, "ValueCollections");
+            if (multi != null)
+            {
+                var mapType=Interface(t,"IReadOnlyDictionary",2)!;
+                var value=Get(mapType.TypeArguments[1]);
+                var formatter=EnumFormatter(multi.TypeArguments[0]);
+                StartInspect(n);
+                body.AppendLine($"return InspectionRuntime.InspectMultiMap(v,{value.I},{formatter},{n.KeyFormat ?? "null"}); }}");
+                StartDiff(n);
+                body.AppendLine($"foreach(var change in InspectionRuntime.DiffMultiMap(a,b,p,{value.I},{value.D},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
+                return;
+            }
+            if (Interface(t,"IValuePriorityQueue",2,"ValueCollections") != null)
+            {
+                Error(t,"Priority queue inspection requires InspectionAtomic until priority-policy traversal is implemented.");
+                Scalar(n);
+                return;
+            }
+
             var map = Interface(t, "IReadOnlyDictionary", 2);
             if (map != null)
             {
                 var value = Get(map.TypeArguments[1], valueFormat: n.ElementFormat);
-                Keyed(n, "x => x.Key", $"x => {value.I}(x.Value)",
-                    $"(x,y,q) => {value.D}(x.Value,y.Value,q)", "Map", false, map.TypeArguments[0]);
+                var formatter=EnumFormatter(map.TypeArguments[0]);
+                var scalar=ScalarShape(value.Type,value.Atomic) || value.ValueFormat != null ? "true" : "false";
+                StartInspect(n);
+                body.AppendLine($"return InspectionRuntime.InspectMap(v,{value.I},{scalar},{formatter},{n.KeyFormat ?? "null"}); }}");
+                StartDiff(n);
+                body.AppendLine($"foreach(var change in InspectionRuntime.DiffMap(a,b,p,{value.I},{value.D},{scalar},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
                 return;
             }
 
@@ -462,7 +485,12 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             if (set != null)
             {
                 var item = Get(set.TypeArguments[0], valueFormat: n.ElementFormat);
-                Keyed(n, "x => x", item.I, item.D, "Set", false, set.TypeArguments[0]);
+                var formatter=EnumFormatter(set.TypeArguments[0]);
+                var scalar=ScalarShape(item.Type,item.Atomic) || item.ValueFormat != null ? "true" : "false";
+                StartInspect(n);
+                body.AppendLine($"return InspectionRuntime.InspectSet(v,{item.I},{scalar},{formatter},{n.KeyFormat ?? "null"}); }}");
+                StartDiff(n);
+                body.AppendLine($"foreach(var change in InspectionRuntime.DiffSet(a,b,p,{item.I},{item.D},{scalar},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
                 return;
             }
 
@@ -477,12 +505,11 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 else
                 {
                     StartInspect(n);
-                    body.AppendLine($"return InspectionRuntime.InspectSequence(v, {item.I}); }}");
+                    var scalar=ScalarShape(item.Type,item.Atomic) || item.ValueFormat != null ? "true" : "false";
+                    var direct=DirectScalar(item) ? "true" : "false";
+                    body.AppendLine($"return InspectionRuntime.InspectCollection(v,{item.I},{scalar}); }}");
                     StartDiff(n);
-                    if (DirectScalar(item))
-                        body.AppendLine($"foreach (var change in InspectionRuntime.DiffScalarSequence(a,b,p,{item.I})) yield return change; }}");
-                    else
-                        body.AppendLine($"foreach (var change in InspectionRuntime.DiffSequence(a,b,p,{item.I},{item.D})) yield return change; }}");
+                    body.AppendLine($"foreach(var change in InspectionRuntime.DiffCollection(a,b,p,{item.I},{item.D},{scalar},{direct})) yield return change; }}");
                 }
                 return;
             }
@@ -578,8 +605,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         {
             var formatter = EnumFormatter(keyType);
             StartInspect(n);
+            body.AppendLine("InspectionRuntime.RequireDefaultSequencePolicy(v);");
             body.AppendLine($"return InspectionRuntime.InspectKeyed(v,{key},{inspect},GroupKind.{kind},{formatter},{n.KeyFormat ?? "null"}); }}");
             StartDiff(n);
+            body.AppendLine("InspectionRuntime.RequireDefaultSequencePolicy(a); InspectionRuntime.RequireDefaultSequencePolicy(b);");
             body.AppendLine($"foreach (var change in InspectionRuntime.DiffKeyed(a,b,{key},p,{inspect},{diff},{(ordered ? "true" : "false")},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
         }
     }

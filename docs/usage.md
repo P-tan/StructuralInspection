@@ -490,3 +490,9 @@ public sealed class ConcentrationFormatter : IInspectionFormatter<double>
 DisplayFormat は Scalar プロパティ専用で DataFormatString / NullDisplayText を扱います。他の UI 用プロパティは適用しません。InspectionFormatter の Target は Value (既定)、Element (直接の collection 要素・map value)、Key (map/set/InspectionKey のキー)。グループ全体を文字列化したい場合は InspectionAtomic を明示してください。同一対象で属性が競合する場合、対象型が不適合の場合は SI005 でエラーにします。フォーマッターが null を返した場合は標準表示へフォールバックします。比較対象の型や値を変更しません。
 
 Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (enum の標準翻訳は保持)。Change.GetScalarDisplay(culture) は scalar 同士の表示衝突時に標準表示に切り替え、CustomDisplayCollision と StandardDisplayCollision を返します。Group の Change は null を返すため、呼び出し側でツリーを走査します。標準表示が衝突する任意型・enum は自動で一意文字列化できません。Key の表示はパス識別子の等価性には影響しません。
+
+## Collection equality policies
+
+ValueCollections の等価性ポリシー、および既知の BCL Dictionary/HashSet/Immutable/Frozen の Comparer を使用します。キー照合と Element の等価性・ハッシュは同じ comparer identity に従います。OrderedDictionary は OrderedMap として順序を比較します。明示的な非 default 値 comparer は、その値全体を Scalar として比較する原子的なポリシーです。既定 comparer では従来どおり構造を走査します。異なる comparer インスタンス・ordered/unordered の違いはコレクション全体の Modified となります（空でも区別）。任意の comparer の同値性は推定しません。
+
+順序とハッシュ等価性の両方を明示できない BCL sorted collection は、非 string の既定順序（整合性は利用者の契約）または ordinal/ordinal-ignore-case string 順序のみ対応します。それ以外の未知の map/set は NotSupportedException です。ValueCollections の対応する型を利用するか InspectionAtomic を明示してください。InspectionKey と非 default sequence comparer の併用も拒否します。PriorityQueue の構造化は別課題とし、現時点では InspectionAtomic が必要です。MultiMap は IValueMultiMap として宣言された場合に対応し、一般の IReadOnlyDictionary に型消去された場合には未知のポリシーとして拒否します。
