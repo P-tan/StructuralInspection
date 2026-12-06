@@ -78,4 +78,26 @@ public sealed class GeneratorDiagnosticTests
     [Fact]
     public void Valid_resources_have_no_inspection_diagnostics()
         => Assert.DoesNotContain(Run("Good", Neutral(), Japanese()), d => d.Id.StartsWith("SI", StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData("[property: DisplayFormat(DataFormatString = \"{1:F2}\")] double X")]
+    [InlineData("[property: DisplayFormat(DataFormatString = \"{0}\")] IReadOnlyList<double> X")]
+    [InlineData("[property: InspectionFormatter(typeof(IntFormatter))] double X")]
+    [InlineData("[property: InspectionFormatter(typeof(IntFormatter), Target=InspectionFormatTarget.Key)] int X")]
+    [InlineData("[property: DisplayFormat(DataFormatString = \"{0}\")][property: InspectionFormatter(typeof(IntFormatter))] int X")]
+    public void Invalid_formatter_configuration_is_a_compile_time_error(string parameter)
+    {
+        var source = "using StructuralInspection; using System; using System.Globalization; using System.Collections.Generic; using System.ComponentModel.DataAnnotations; " +
+            "public sealed class IntFormatter : IInspectionFormatter<int> { public static string Format(int x, CultureInfo c) => x.ToString(c); } " +
+            "[GenerateInspection] public sealed record Formatted(" + parameter + ");";
+        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Append(typeof(GenerateInspectionAttribute).Assembly.Location)
+            .Append(typeof(ValueCollections.ValueStack<int>).Assembly.Location).Distinct()
+            .Select(p=>MetadataReference.CreateFromFile(p));
+        var compilation=CSharpCompilation.Create("FormatDiagnostic",new[]{CSharpSyntaxTree.ParseText(source)},refs,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        GeneratorDriver driver=CSharpGeneratorDriver.Create(new InspectionGenerator().AsSourceGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(compilation,out _,out var diagnostics);
+        Assert.Contains(diagnostics,d=>d.Id=="SI005"&&d.Severity==DiagnosticSeverity.Error);
+    }
 }

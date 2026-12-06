@@ -72,13 +72,19 @@ public sealed record Element(object Key) : PathSegment
 {
     private readonly Func<object?, CultureInfo, string?>? formatter;
 
+    private readonly Func<object?, CultureInfo, string?>? standardFormatter;
+
     public Element(object key, Func<object?, CultureInfo, string?> formatter) : this(key)
         => this.formatter = formatter ?? throw new ArgumentNullException(nameof(formatter));
+
+    public Element(object key, Func<object?, CultureInfo, string?>? formatter,
+        Func<object?, CultureInfo, string?>? standardFormatter) : this(key)
+    { this.formatter = formatter; this.standardFormatter = standardFormatter; }
 
     public override string GetDisplayName(CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(culture);
-        return formatter?.Invoke(Key, culture) ?? DisplayFormatting.Format(Key, culture);
+        return formatter?.Invoke(Key, culture) ?? standardFormatter?.Invoke(Key, culture) ?? DisplayFormatting.Format(Key, culture);
     }
 
     public bool Equals(Element? other) => other is not null && EqualityComparer<object>.Default.Equals(Key, other.Key);

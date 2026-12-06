@@ -348,7 +348,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 { FormatError(p, "Only one formatter is allowed per target; DisplayFormat and InspectionFormatter cannot conflict."); continue; }
                 var formatter = attr.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol;
                 var contract = compilation.GetTypeByMetadataName(Prefix + "IInspectionFormatter`1");
-                if (formatter == null || contract == null || formatter.IsUnboundGenericType ||
+                if (formatter == null || contract == null || formatter.IsUnboundGenericType || formatter.IsAbstract || formatter.IsStatic || formatter.TypeKind == TypeKind.Interface ||
                     !compilation.IsSymbolAccessibleWithin(formatter, compilation.Assembly) ||
                     !formatter.AllInterfaces.Any(x => SymbolEqualityComparer.Default.Equals(x, contract.Construct(type))))
                 { FormatError(p, "Formatter must implement accessible IInspectionFormatter<T> for the exact target type."); continue; }
@@ -577,21 +577,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private void Keyed(Node n, string key, string inspect, string diff, string kind, bool ordered, ITypeSymbol keyType)
         {
             var formatter = EnumFormatter(keyType);
-            if (n.KeyFormat != null)
-            {
-                var custom = n.KeyFormat;
-                if (formatter == "null") formatter = custom;
-                else
-                {
-                    var name = "DisplayKey_" + n.Id;
-                    body.AppendLine($"private static string {name}(object value, global::System.Globalization.CultureInfo culture) => ((global::System.Func<object,global::System.Globalization.CultureInfo,string>)({custom}))(value,culture) ?? {formatter}(value,culture);");
-                    formatter = name;
-                }
-            }
             StartInspect(n);
-            body.AppendLine($"return InspectionRuntime.InspectKeyed(v,{key},{inspect},GroupKind.{kind},{formatter}); }}");
+            body.AppendLine($"return InspectionRuntime.InspectKeyed(v,{key},{inspect},GroupKind.{kind},{formatter},{n.KeyFormat ?? "null"}); }}");
             StartDiff(n);
-            body.AppendLine($"foreach (var change in InspectionRuntime.DiffKeyed(a,b,{key},p,{inspect},{diff},{(ordered ? "true" : "false")},{formatter})) yield return change; }}");
+            body.AppendLine($"foreach (var change in InspectionRuntime.DiffKeyed(a,b,{key},p,{inspect},{diff},{(ordered ? "true" : "false")},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
         }
     }
 }
