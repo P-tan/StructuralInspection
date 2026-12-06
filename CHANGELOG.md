@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.0.0-rc.1
+
+- Candidate version for pre-release CI only; result-model init setters are deliberately removed before the stable API baseline is established.
+- Verify path and reorder construction shape; verify new private release assets by checksum and download comparison.
+
 - Make result node values, identifiers and change properties get-only; validate manual group identities and change construction. This prevents record with-expressions from retaining incompatible typed comparer/formatter metadata. Construct replacement nodes instead.
 
 - Enforce strict build warnings, track Roslyn diagnostic releases and upgrade Actions to Node.js 24.

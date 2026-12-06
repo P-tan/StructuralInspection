@@ -41,6 +41,12 @@ public sealed class ResultInvariantTests
         Assert.Throws<ArgumentException>(()=>new Change(ChangeKind.Reordered,path,value,value,BeforeIndex:0));
         Assert.Throws<ArgumentOutOfRangeException>(()=>new Change(ChangeKind.Added,path,null,value,AfterIndex:-1));
         Assert.Throws<ArgumentNullException>(()=>new Change(ChangeKind.Modified,null!,value,value));
+        Assert.Throws<ArgumentException>(()=>new Change(ChangeKind.Reordered,path,value,value));
+        Assert.Throws<ArgumentException>(()=>new Change(ChangeKind.Modified,new ValueStack<PathSegment>([],new PathComparer()),value,value));
+        var before=new Group(GroupKind.Sequence,[new NamedValue(new Index(0),new Scalar(1)),new NamedValue(new Index(1),new Scalar(2))]);
+        var after=new Group(GroupKind.Sequence,[new NamedValue(new Index(0),new Scalar(2)),new NamedValue(new Index(1),new Scalar(1))]);
+        var reorder=new Change(ChangeKind.Reordered,path,before,after);
+        Assert.Equal(ChangeKind.Reordered,reorder.Kind);
         var added=new Change(ChangeKind.Added,path,null,value,AfterIndex:0);
         Assert.Null(added.Before);Assert.Null(Assert.IsType<Scalar>(added.After).Value);
         var (kind,p,b,a,bi,ai)=added;
@@ -72,6 +78,11 @@ public sealed class ResultInvariantTests
         Assert.All(errors,d=>Assert.Equal("CS0200",d.Id));
     }
 
+    private sealed class PathComparer : IEqualityComparer<PathSegment>
+    {
+        public bool Equals(PathSegment? a,PathSegment? b)=>object.Equals(a,b);
+        public int GetHashCode(PathSegment x)=>x.GetHashCode();
+    }
     private sealed class ChildComparer : IEqualityComparer<NamedValue>
     {
         public bool Equals(NamedValue? a,NamedValue? b)=>object.Equals(a,b);

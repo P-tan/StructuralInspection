@@ -129,4 +129,11 @@ jobs:
           test -f "artifacts/StructuralInspection.$VERSION.nupkg"
           flags=()
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$tag" "artifacts/StructuralInspection.$VERSION.nupkg" --target "$GITHUB_SHA" --title "StructuralInspection $tag" --generate-notes "${flags[@]}"
+          asset="StructuralInspection.$VERSION.nupkg"
+          (cd artifacts && sha256sum "$asset" > SHA256SUMS.txt)
+          gh release create "$tag" "artifacts/$asset" "artifacts/SHA256SUMS.txt" --target "$GITHUB_SHA" --title "StructuralInspection $tag" --generate-notes "${flags[@]}"
+          verified=$(mktemp -d)
+          gh release download "$tag" --pattern "$asset" --pattern SHA256SUMS.txt --dir "$verified"
+          (cd "$verified" && sha256sum -c SHA256SUMS.txt)
+          cmp "artifacts/$asset" "$verified/$asset"
+          cmp artifacts/SHA256SUMS.txt "$verified/SHA256SUMS.txt"

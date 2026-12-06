@@ -326,11 +326,19 @@ public sealed record Change(
     int? AfterIndex = null)
 {
     public ChangeKind Kind { get; } = Validate(Kind,Before,After,BeforeIndex,AfterIndex);
-    public ValueStack<PathSegment> Path { get; } = Path ?? throw new ArgumentNullException(nameof(Path));
+    public ValueStack<PathSegment> Path { get; } = ValidatePath(Path);
     public ValueTree? Before { get; } = Before;
     public ValueTree? After { get; } = After;
     public int? BeforeIndex { get; } = BeforeIndex;
     public int? AfterIndex { get; } = AfterIndex;
+
+    private static ValueStack<PathSegment> ValidatePath(ValueStack<PathSegment> path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!ReferenceEquals(path.ElementComparer,EqualityComparer<PathSegment>.Default))
+            throw new ArgumentException("Paths must use default PathSegment equality.",nameof(path));
+        return path;
+    }
 
     private static ChangeKind Validate(ChangeKind kind,ValueTree? before,ValueTree? after,int? beforeIndex,int? afterIndex)
     {
@@ -340,7 +348,8 @@ public sealed record Change(
         {
             ChangeKind.Added => before is null && after is not null && beforeIndex is null,
             ChangeKind.Removed => before is not null && after is null && afterIndex is null,
-            ChangeKind.Modified or ChangeKind.Reordered => before is not null && after is not null && beforeIndex is null && afterIndex is null,
+            ChangeKind.Modified => before is not null && after is not null && beforeIndex is null && afterIndex is null,
+            ChangeKind.Reordered => before is Group { Kind: GroupKind.Sequence } && after is Group { Kind: GroupKind.Sequence } && beforeIndex is null && afterIndex is null,
             _ => false
         };
         return valid ? kind : throw new ArgumentException("Change kind, presence and indices are inconsistent.",nameof(kind));
@@ -369,7 +378,7 @@ public static class InspectionDisplay
     {
         ArgumentNullException.ThrowIfNull(change);
         ArgumentNullException.ThrowIfNull(culture);
-        if (change.Before is Group || change.After is Group) return null;
+        if (change.Before is not (null or Scalar) || change.After is not (null or Scalar)) return null;
         var b = change.Before as Scalar;
         var a = change.After as Scalar;
         var before = b?.GetDisplayValue(culture);

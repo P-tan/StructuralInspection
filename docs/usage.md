@@ -507,4 +507,4 @@ dotnet build -p:EmitCompilerGeneratedFiles=true
 
 ## 手動で結果モデルを構築する場合
 
-Scalar・Element・Member・Index・NamedValue・Changeの値や識別子は構築時に確定します。`with`で値やキーだけを書き換えることはできません。新しい値は新しいノードとして構築します。Groupは子の識別子の重複、nullの子、既定以外の子要素Comparerを拒否します。ChangeはKindとBefore/Afterの有無、インデックスの整合性を検証します。Scalar(null)はnull値の存在を表し、Change.Before/Afterのnullはノードの不在を表します。
+Scalar・Element・Member・Index・NamedValue・Changeの値や識別子は構築時に確定します。`with`で値やキーだけを書き換えることはできません。新しい値は新しいノードとして構築します。Groupは子の識別子の重複、nullの子、既定以外の子要素Comparerを拒否します。ChangeはKindとBefore/Afterの有無、インデックスの整合性を検証します。Reorderedは2つのSequenceグループを要求し、Pathには既定のPathSegment Comparerを使用します。Scalar(null)はnull値の存在を表し、Change.Before/Afterのnullはノードの不在を表します。
