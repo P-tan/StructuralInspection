@@ -26,12 +26,23 @@ jobs:
           cat > /tmp/inspection-smoke/Program.cs <<'CS'
           using StructuralInspection;
           var x = new Sample(1);
-          if (x.Diff(new Sample(2)).Length != 1) throw new Exception("diff");
+          if (x.Diff(new Sample(2)).Count() != 1) throw new Exception("diff");
           if (x.Inspect() is not Group g || ((Member)g.Children[0].Name).GetDisplayName() != "Value label") throw new Exception("inspect/localization");
           [GenerateInspection]
           public sealed record Sample([property: System.ComponentModel.DataAnnotations.Display(Name = "Value label")] int Value);
           CS
           dotnet run --project /tmp/inspection-smoke -c Release
+      - name: Measure lazy and eager Diff
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          dotnet run --project benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release | tee diff-benchmark.md
+          cat diff-benchmark.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: diff-benchmark
+          path: diff-benchmark.md
       - uses: actions/upload-artifact@v4
         with:
           name: packages

@@ -1,0 +1,472 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Collections.Immutable;
+using System.IO;
+using System.Xml;
+using System.Xml.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
+
+namespace StructuralInspectionBaseline.Generator;
+
+[Generator(LanguageNames.CSharp)]
+public sealed class InspectionGenerator : IIncrementalGenerator
+{
+    private const string Prefix = "StructuralInspectionBaseline.";
+    private static readonly DiagnosticDescriptor Unsupported = new(
+        "SI001", "Unsupported inspection type", "{0}", "StructuralInspectionBaseline",
+        DiagnosticSeverity.Error, true);
+    private static readonly DiagnosticDescriptor InvalidDisplay = new(
+        "SI002", "Invalid display resource", "{0}", "StructuralInspectionBaseline",
+        DiagnosticSeverity.Error, true);
+    private static readonly DiagnosticDescriptor MissingResourceKey = new(
+        "SI003", "Missing resource definition", "{0}", "StructuralInspectionBaseline",
+        DiagnosticSeverity.Error, true);
+    private static readonly DiagnosticDescriptor UnverifiedResources = new(
+        "SI004", "Resource files not verified", "{0}", "StructuralInspectionBaseline",
+        DiagnosticSeverity.Warning, true);
+
+    public void Initialize(IncrementalGeneratorInitializationContext context)
+    {
+        var roots = context.SyntaxProvider.ForAttributeWithMetadataName(
+            Prefix + "GenerateInspectionAttribute", static (_, _) => true,
+            static (ctx, _) => (INamedTypeSymbol)ctx.TargetSymbol).Collect();
+
+        var resources = context.AdditionalTextsProvider
+            .Where(static file => file.Path.EndsWith(".resx", StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, ct) => new ResourceFile(file.Path, file.GetText(ct)?.ToString()))
+            .Collect();
+        var input = roots.Combine(context.CompilationProvider).Combine(resources);
+        context.RegisterSourceOutput(input, static (ctx, input) =>
+        {
+            var symbols = input.Left.Left;
+            if (symbols.IsDefaultOrEmpty) return;
+            var emitter = new Emitter(ctx, input.Left.Right, input.Right);
+            foreach (var symbol in symbols.Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default)
+                         .OrderBy(s => s.ToDisplayString(), StringComparer.Ordinal))
+                emitter.AddRoot(symbol);
+            emitter.Emit();
+        });
+    }
+
+    private sealed class ResourceFile
+    {
+        public ResourceFile(string path, string? text)
+        {
+            Path = path;
+            Name = System.IO.Path.GetFileNameWithoutExtension(path);
+            Directory = System.IO.Path.GetDirectoryName(path) ?? "";
+            if (text is null) { Error = "Unable to read resource file."; return; }
+            try
+            {
+                using var input = new StringReader(text);
+                using var reader = XmlReader.Create(input, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+                var doc = XDocument.Load(reader);
+                if (doc.Root?.Name.LocalName != "root") { Error = "Invalid .resx root."; return; }
+                Keys = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var data in doc.Root.Elements("data"))
+                {
+                    var key = (string?)data.Attribute("name");
+                    if (key != null && data.Element("value") != null) Keys.Add(key);
+                }
+            }
+            catch (XmlException ex) { Error = ex.Message; }
+        }
+        public string Path { get; }
+        public string Name { get; }
+        public string Directory { get; }
+        public HashSet<string>? Keys { get; }
+        public string? Error { get; }
+    }
+
+    private sealed class Node
+    {
+        public Node(ITypeSymbol type, bool atomic, int id)
+        { Type = type; Atomic = atomic; Id = id; }
+        public readonly ITypeSymbol Type;
+        public readonly bool Atomic;
+        public readonly int Id;
+        public string Name => Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+        public string I => "Inspect_" + Id;
+        public string D => "Diff_" + Id;
+    }
+
+    private sealed class Emitter
+    {
+        private readonly SourceProductionContext context;
+        private readonly List<Node> nodes = new();
+        private readonly List<Node> roots = new();
+        private readonly StringBuilder body = new();
+        private readonly Compilation compilation;
+        private readonly ImmutableArray<ResourceFile> resources;
+        private readonly Dictionary<INamedTypeSymbol, string> enumFormatters = new(SymbolEqualityComparer.Default);
+        private readonly Dictionary<INamedTypeSymbol, string> resourceManagers = new(SymbolEqualityComparer.Default);
+
+        public Emitter(SourceProductionContext context, Compilation compilation, ImmutableArray<ResourceFile> resources)
+        {
+            this.context = context;
+            this.compilation = compilation;
+            this.resources = resources;
+        }
+
+        private void DisplayDiagnostic(DiagnosticDescriptor descriptor, ISymbol symbol, string message)
+            => context.ReportDiagnostic(Diagnostic.Create(descriptor,
+                symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None, message));
+
+        private string MemberExpression(IPropertySymbol property, string id)
+        {
+            var display = DisplayExpressions(property);
+            return display is null ? $"new Member({Q(id)})" :
+                $"new Member({Q(id)}, static () => {display.Value.Ambient}, static culture => {display.Value.Explicit})";
+        }
+
+        private (string Ambient, string Explicit)? DisplayExpressions(ISymbol symbol)
+        {
+            var display = symbol.GetAttributes().FirstOrDefault(a =>
+                a.AttributeClass?.ToDisplayString() == "System.ComponentModel.DataAnnotations.DisplayAttribute");
+            if (display is null) return null;
+            var name = display.NamedArguments.FirstOrDefault(x => x.Key == "Name").Value.Value as string;
+            var resource = display.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value as INamedTypeSymbol;
+            if (resource is null)
+                return name is null ? null : (Q(name), Q(name));
+
+            var getter = name is null ? null : resource.GetMembers(name).OfType<IPropertySymbol>()
+                .FirstOrDefault(p => p.IsStatic && !p.IsIndexer &&
+                    p.Type.SpecialType == SpecialType.System_String &&
+                    p.GetMethod?.DeclaredAccessibility == Accessibility.Public);
+            if (string.IsNullOrWhiteSpace(name) || getter is null ||
+                !compilation.IsSymbolAccessibleWithin(resource, compilation.Assembly) ||
+                !compilation.IsSymbolAccessibleWithin(getter, compilation.Assembly))
+            {
+                DisplayDiagnostic(InvalidDisplay, symbol,
+                    $"DisplayAttribute on '{symbol.Name}' requires an accessible resource type and a public static string property named '{name}'.");
+                return null;
+            }
+
+            // Explicit AdditionalFiles are the verification boundary. Match the resource
+            // class simple name to a neutral .resx and its culture variants in one directory.
+            var candidates = resources.Where(r => r.Name == resource.Name ||
+                r.Name.StartsWith(resource.Name + ".", StringComparison.Ordinal)).ToArray();
+            if (candidates.Length == 0)
+                DisplayDiagnostic(UnverifiedResources, symbol,
+                    $"No .resx AdditionalFiles matched '{resource.Name}'. The accessor was validated, but resource keys were not checked.");
+            else if (candidates.Select(r => r.Directory).Distinct(StringComparer.Ordinal).Count() != 1)
+                DisplayDiagnostic(MissingResourceKey, symbol,
+                    $"Ambiguous .resx files for '{resource.Name}'; include only the resource family in one directory.");
+            else
+            {
+                if (!candidates.Any(r => r.Name == resource.Name))
+                    DisplayDiagnostic(MissingResourceKey, symbol,
+                        $"Missing neutral resource file '{resource.Name}.resx'.");
+                foreach (var file in candidates)
+                {
+                    if (file.Error != null || file.Keys?.Contains(name!) != true)
+                        DisplayDiagnostic(MissingResourceKey, symbol,
+                            $"Resource '{name}' is missing or invalid in '{file.Path}'. {file.Error}");
+                }
+            }
+            var resourceName = resource.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var manager = GetResourceManager(resource);
+            return ($"{resourceName}.{Prop(getter)}", $"{manager}.GetString({Q(name!)}, culture)");
+        }
+
+        private string GetResourceManager(INamedTypeSymbol resource)
+        {
+            var resourceName = resource.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var property = resource.GetMembers("ResourceManager").OfType<IPropertySymbol>()
+                .FirstOrDefault(p => p.IsStatic && !p.IsIndexer && p.GetMethod != null &&
+                    p.Type.ToDisplayString() == "System.Resources.ResourceManager" &&
+                    compilation.IsSymbolAccessibleWithin(p.GetMethod, compilation.Assembly));
+            if (property != null) return resourceName + "." + Prop(property);
+            if (resourceManagers.TryGetValue(resource, out var existing)) return existing;
+            var field = "DisplayResources_" + resourceManagers.Count;
+            resourceManagers.Add(resource, field);
+            body.AppendLine($"private static readonly global::System.Resources.ResourceManager {field} = new global::System.Resources.ResourceManager(typeof({resourceName}));");
+            return field;
+        }
+
+        private static bool IsFlags(ITypeSymbol type) => type.TypeKind == TypeKind.Enum &&
+            type.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.FlagsAttribute");
+
+        // Normalize to the actual underlying width before widening to ulong.
+        // In particular, a negative signed byte must not introduce 56 extra bits.
+        private static string FlagBits(INamedTypeSymbol type, string value)
+        {
+            var unsigned = type.EnumUnderlyingType!.SpecialType switch
+            {
+                SpecialType.System_SByte or SpecialType.System_Byte => "byte",
+                SpecialType.System_Int16 or SpecialType.System_UInt16 => "ushort",
+                SpecialType.System_Int32 or SpecialType.System_UInt32 => "uint",
+                SpecialType.System_Int64 or SpecialType.System_UInt64 => "ulong",
+                _ => throw new InvalidOperationException("Unsupported enum underlying type.")
+            };
+            return $"unchecked((ulong)({unsigned})({value}))";
+        }
+
+        private static string FlagFromBits(INamedTypeSymbol type)
+            => $"static bits => unchecked(({type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)})bits)";
+
+        // Only declared, annotated constants receive a label. Alias values share
+        // identity; the first annotated declaration wins. Other values use Enum.ToString().
+        private string EnumFormatter(ITypeSymbol type)
+        {
+            if (type is not INamedTypeSymbol named || type.TypeKind != TypeKind.Enum) return "null";
+            if (enumFormatters.TryGetValue(named, out var existing)) return existing;
+            var method = "DisplayEnum_" + enumFormatters.Count;
+            enumFormatters.Add(named, method);
+            var typeName = named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var cases = new List<string>();
+            var seen = new HashSet<object>();
+            foreach (var field in named.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue))
+            {
+                var display = DisplayExpressions(field);
+                if (display != null && field.ConstantValue != null && seen.Add(field.ConstantValue))
+                    cases.Add($"{typeName}.@{field.Name} => {display.Value.Explicit},");
+            }
+            var flags = IsFlags(named);
+            var exact = flags ? method + "_Exact" : method;
+            if (cases.Count != 0)
+            {
+                body.AppendLine($"private static string {exact}(object value, global::System.Globalization.CultureInfo culture) => value is {typeName} typed ? typed switch {{");
+                foreach (var item in cases) body.AppendLine(item);
+                body.AppendLine("_ => null } : null;");
+            }
+            if (flags)
+            {
+                var lookup = cases.Count == 0 ? "null" : exact;
+                body.AppendLine($"private static string {method}(object value, global::System.Globalization.CultureInfo culture) => value is {typeName} typed ? InspectionRuntime.FormatFlags<{typeName}>(typed, {FlagBits(named, "typed")}, {FlagFromBits(named)}, {lookup}, culture) : null;");
+                return method;
+            }
+            if (cases.Count != 0) return method;
+            enumFormatters[named] = "null";
+            return "null";
+        }
+
+        public void AddRoot(INamedTypeSymbol symbol)
+        {
+            if (symbol.IsGenericType || !IsAccessible(symbol))
+            { Error(symbol, "Inspection roots must be accessible non-generic types: " + symbol); return; }
+            roots.Add(Get(symbol));
+        }
+
+        private static bool IsAccessible(INamedTypeSymbol symbol)
+        {
+            for (var t = symbol; t != null; t = t.ContainingType)
+                if (t.DeclaredAccessibility != Accessibility.Public &&
+                    t.DeclaredAccessibility != Accessibility.Internal) return false;
+            return true;
+        }
+
+        private void Error(ISymbol symbol, string message)
+            => context.ReportDiagnostic(Diagnostic.Create(Unsupported,
+                symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None, message));
+
+        private static AttributeData? Attr(ISymbol symbol, string shortName)
+            => symbol.GetAttributes().FirstOrDefault(a =>
+                a.AttributeClass?.ToDisplayString() == Prefix + shortName + "Attribute");
+
+        private Node Get(ITypeSymbol type, bool atomic = false)
+        {
+            atomic = atomic || Attr(type, "InspectionAtomic") != null;
+            var existing = nodes.FirstOrDefault(n => n.Atomic == atomic &&
+                SymbolEqualityComparer.Default.Equals(n.Type, type));
+            if (existing != null) return existing;
+            var node = new Node(type, atomic, nodes.Count);
+            nodes.Add(node);
+            return node;
+        }
+
+        private static string Q(string value) => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, true);
+        private static string Prop(IPropertySymbol p) => "@" + p.Name;
+
+        private static List<IPropertySymbol> Properties(INamedTypeSymbol type)
+        {
+            var result = new List<IPropertySymbol>();
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            for (var current = type; current != null; current = current.BaseType)
+                foreach (var p in current.GetMembers().OfType<IPropertySymbol>())
+                    if (!p.IsStatic && !p.IsIndexer &&
+                        p.GetMethod?.DeclaredAccessibility == Accessibility.Public &&
+                        names.Add(p.Name) && Attr(p, "InspectionIgnore") == null)
+                        result.Add(p);
+            return result;
+        }
+
+        private static INamedTypeSymbol? Interface(ITypeSymbol type, string name, int arity)
+        {
+            if (type is INamedTypeSymbol named && Match(named)) return named;
+            return type.AllInterfaces.FirstOrDefault(Match);
+            bool Match(INamedTypeSymbol t) =>
+                t.Name == name && t.Arity == arity &&
+                t.ContainingNamespace.ToDisplayString() == "System.Collections.Generic";
+        }
+
+        public void Emit()
+        {
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                Generate(nodes[i]);
+            }
+            var source = new StringBuilder();
+            source.AppendLine("// <auto-generated/>");
+            source.AppendLine("#nullable disable");
+            source.AppendLine("using System;");
+            source.AppendLine("using System.Collections.Generic;");
+            source.AppendLine("using System.Collections.Immutable;");
+            source.AppendLine("namespace StructuralInspectionBaseline;");
+            source.AppendLine("internal static class GeneratedInspectionExtensions {");
+            foreach (var n in roots)
+            {
+                source.AppendLine($"public static ValueTree Inspect(this {n.Name} value) => {n.I}(value);");
+                source.AppendLine($"public static ImmutableArray<Change> Diff(this {n.Name} before, {n.Name} after) {{ var c = new List<Change>(); {n.D}(before, after, ImmutableStack<PathSegment>.Empty, c); return ImmutableArray.CreateRange(c); }}");
+            }
+            source.Append(body).AppendLine("}");
+            context.AddSource("StructuralInspectionBaseline.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
+        }
+
+        private void Generate(Node n)
+        {
+            var t = n.Type;
+            if (!n.Atomic && IsFlags(t))
+            {
+                Flags(n, (INamedTypeSymbol)t);
+                return;
+            }
+            if (n.Atomic || t.TypeKind == TypeKind.Enum ||
+                t.SpecialType != SpecialType.None && t.SpecialType != SpecialType.System_Object ||
+                t.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan" or "System.DateOnly" or "System.TimeOnly")
+            { Scalar(n); return; }
+
+            if (t is INamedTypeSymbol nullable && nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+            {
+                var inner = Get(nullable.TypeArguments[0]);
+                StartInspect(n);
+                body.AppendLine($"return v.HasValue ? {inner.I}(v.Value) : new Scalar(null); }}");
+                StartDiff(n);
+                body.AppendLine($"if (a.HasValue && b.HasValue) {inner.D}(a.Value, b.Value, p, c); else if (a.HasValue != b.HasValue) c.Add(new Change(ChangeKind.Modified, p, {n.I}(a), {n.I}(b))); }}");
+                return;
+            }
+
+            var map = Interface(t, "IReadOnlyDictionary", 2);
+            if (map != null)
+            {
+                var value = Get(map.TypeArguments[1]);
+                Keyed(n, "x => x.Key", $"x => {value.I}(x.Value)",
+                    $"(x,y,q,l) => {value.D}(x.Value,y.Value,q,l)", "Map", false, map.TypeArguments[0]);
+                return;
+            }
+
+            var set = Interface(t, "IReadOnlySet", 1);
+            if (set != null)
+            {
+                var item = Get(set.TypeArguments[0]);
+                Keyed(n, "x => x", item.I, item.D, "Set", false, set.TypeArguments[0]);
+                return;
+            }
+
+            var collection = Interface(t, "IReadOnlyCollection", 1);
+            if (collection != null)
+            {
+                var item = Get(collection.TypeArguments[0]);
+                var keys = item.Type is INamedTypeSymbol named ? Properties(named).Where(p => Attr(p, "InspectionKey") != null).ToArray() : Array.Empty<IPropertySymbol>();
+                if (keys.Length > 1) Error(item.Type, "Exactly one InspectionKey property is allowed.");
+                if (keys.Length == 1)
+                    Keyed(n, "x => x." + Prop(keys[0]), item.I, item.D, "Sequence", true, keys[0].Type);
+                else
+                {
+                    StartInspect(n);
+                    body.AppendLine($"return InspectionRuntime.InspectSequence(v, {item.I}); }}");
+                    StartDiff(n);
+                    body.AppendLine($"InspectionRuntime.DiffSequence(a,b,p,c,{item.I},{item.D}); }}");
+                }
+                return;
+            }
+
+            if (t is INamedTypeSymbol record && record.IsRecord)
+            {
+                if (record.IsReferenceType && !record.IsSealed)
+                    Error(record, "Record classes must be sealed or InspectionAtomic: " + record);
+                var ids = new HashSet<string>(StringComparer.Ordinal);
+                var members = new List<(IPropertySymbol Property, string Expression, Node Node)>();
+                foreach (var p in Properties(record))
+                {
+                    var id = Attr(p, "InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string
+                        ?? p.ContainingType.ToDisplayString() + "." + p.Name;
+                    if (string.IsNullOrWhiteSpace(id) || !ids.Add(id)) Error(p, "Inspection member IDs must be nonempty and unique within a record.");
+                    members.Add((p, MemberExpression(p, id), Get(p.Type, Attr(p, "InspectionAtomic") != null)));
+                }
+                StartInspect(n);
+                body.AppendLine("var items = ImmutableArray.CreateBuilder<NamedValue>();");
+                foreach (var m in members)
+                    body.AppendLine($"items.Add(new NamedValue({m.Expression}, {m.Node.I}(v.{Prop(m.Property)})));");
+                body.AppendLine("return new Group(GroupKind.Record, items.ToImmutable()); }");
+                StartDiff(n);
+                foreach (var m in members)
+                {
+                    var prop = Prop(m.Property);
+                    body.AppendLine($"{m.Node.D}(a.{prop}, b.{prop}, p.Push({m.Expression}), c);");
+                }
+                body.AppendLine("}");
+                return;
+            }
+
+            if (t.IsValueType && t.TypeKind == TypeKind.Struct) { Scalar(n); return; }
+            Error(t, "Unsupported structural type; use a sealed record, IReadOnlyCollection, or InspectionAtomic: " + t);
+            Scalar(n);
+        }
+
+        private void StartInspect(Node n)
+        {
+            body.AppendLine($"private static ValueTree {n.I}({n.Name} v) {{");
+            if (n.Type.IsReferenceType) body.AppendLine("if (v is null) return new Scalar(null);");
+        }
+
+        private void StartDiff(Node n)
+        {
+            body.AppendLine($"private static void {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p, List<Change> c) {{");
+            if (n.Type.IsReferenceType)
+            {
+                body.AppendLine("if (ReferenceEquals(a,b)) return;");
+                body.AppendLine($"if (a is null || b is null) {{ c.Add(new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b))); return; }}");
+            }
+        }
+
+        private void Flags(Node n, INamedTypeSymbol type)
+        {
+            var formatter = EnumFormatter(type);
+            var fromBits = FlagFromBits(type);
+            body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => InspectionRuntime.InspectFlags<{n.Name}>({FlagBits(type, "v")}, {fromBits}, {formatter});");
+            body.AppendLine($"private static void {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p, List<Change> c) => InspectionRuntime.DiffFlags<{n.Name}>({FlagBits(type, "a")}, {FlagBits(type, "b")}, p, c, {fromBits}, {formatter});");
+        }
+
+        private void Scalar(Node n)
+        {
+            var enumType = n.Type is INamedTypeSymbol nullable &&
+                nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+                ? nullable.TypeArguments[0] : n.Type;
+            if (enumType.TypeKind == TypeKind.Enum)
+            {
+                var formatter = EnumFormatter(enumType);
+                body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => " +
+                    (formatter == "null" ? "new Scalar(v);" : $"new Scalar(v, {formatter});"));
+                body.AppendLine($"private static void {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p, List<Change> c) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) c.Add(new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b))); }}");
+                return;
+            }
+            body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => new Scalar(v);");
+            body.AppendLine($"private static void {n.D}({n.Name} a, {n.Name} b, ImmutableStack<PathSegment> p, List<Change> c) => InspectionRuntime.DiffScalar(a,b,p,c);");
+        }
+
+        private void Keyed(Node n, string key, string inspect, string diff, string kind, bool ordered, ITypeSymbol keyType)
+        {
+            var formatter = EnumFormatter(keyType);
+            StartInspect(n);
+            body.AppendLine($"return InspectionRuntime.InspectKeyed(v,{key},{inspect},GroupKind.{kind},{formatter}); }}");
+            StartDiff(n);
+            body.AppendLine($"InspectionRuntime.DiffKeyed(a,b,{key},p,c,{inspect},{diff},{(ordered ? "true" : "false")},{formatter}); }}");
+        }
+    }
+}

@@ -97,7 +97,7 @@ public sealed class FlagsTests
         Assert.Equal(ChangeKind.Modified, nullable.Kind);
         Assert.Equal(GroupKind.Set, Assert.IsType<Group>(nullable.Before).Kind);
         Assert.Null(Assert.IsType<Scalar>(nullable.After).Value);
-        Assert.Equal(2, Sample.Diff(Sample with { Optional = Permission.None }).Length);
+        Assert.Equal(2, Sample.Diff(Sample with { Optional = Permission.None }).Count());
     }
 
     [Fact]
@@ -144,6 +144,6 @@ public sealed class FlagsTests
         Assert.Equal(Signed32Flags.High, Assert.IsType<Element>(Assert.Single(Assert.IsType<Group>(Child(tree, "Signed32")).Children).Name).Key);
         Assert.Equal(Signed64Flags.High, Assert.IsType<Element>(Assert.Single(Assert.IsType<Group>(Child(tree, "Signed64")).Children).Name).Key);
         Assert.Equal(WideFlags.High, Assert.IsType<Element>(Assert.Single(Assert.IsType<Group>(Child(tree, "Unsigned64")).Children).Name).Key);
-        Assert.Equal(7, widths.Diff(widths with { Signed8 = SignedFlags.High }).Length);
+        Assert.Equal(7, widths.Diff(widths with { Signed8 = SignedFlags.High }).Count());
     }
 }

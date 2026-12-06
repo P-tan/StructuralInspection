@@ -48,7 +48,7 @@ public sealed class InspectionTests
         var b = Sample;
         var a = b with { Peaks = new[] { new Peak(1, 10), new Peak(2, 25), new Peak(4, 40) } };
         var c = b.Diff(a);
-        Assert.Equal(3, c.Length);
+        Assert.Equal(3, c.Count());
         var removed = Assert.Single(c.Where(x => x.Kind == ChangeKind.Removed));
         Assert.Equal(new Element(3), removed.Path.Peek());
         Assert.Equal(2, removed.BeforeIndex);
@@ -76,7 +76,7 @@ public sealed class InspectionTests
         var a = b with { Settings = new Dictionary<string, int> { ["a"] = 3 }, Flags = new HashSet<int> { 2, 3 },
             Points = new[] { 1, 7, 8 }, Optional = 5 };
         var changes = b.Diff(a);
-        Assert.Equal(6, changes.Length);
+        Assert.Equal(6, changes.Count());
         Assert.Contains(changes, x => x.Path.Peek() == new Element("a") && x.Kind == ChangeKind.Modified);
         Assert.Contains(changes, x => x.Path.Peek() == new Index(1) && x.Kind == ChangeKind.Modified);
         var optional = changes.Single(x => x.Path.Peek() is Member m && m.Id.EndsWith(".Optional"));
@@ -88,6 +88,6 @@ public sealed class InspectionTests
     {
         var b = Sample with { Peaks = new[] { new Peak(1, 2), new Peak(1, 3) } };
         Assert.Throws<ArgumentException>(() => b.Inspect());
-        Assert.Throws<ArgumentException>(() => Sample.Diff(b));
+        Assert.Throws<ArgumentException>(() => Sample.Diff(b).ToArray());
     }
 }
