@@ -5,4 +5,5 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="Threshold" xml:space="preserve"><value>検出閾値</value></data>
+  <data name="Enabled" xml:space="preserve"><value>有効</value></data>
 </root>

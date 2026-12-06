@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.ComponentModel;
+using System.Globalization;
 
 namespace StructuralInspection;
 
@@ -23,6 +24,10 @@ public static class InspectionRuntime
 
     public static Group InspectKeyed<T, TKey>(IEnumerable<T> values, Func<T, TKey> key,
         Func<T, ValueTree> inspect, GroupKind kind) where TKey : notnull
+        => InspectKeyed(values, key, inspect, kind, null);
+
+    public static Group InspectKeyed<T, TKey>(IEnumerable<T> values, Func<T, TKey> key,
+        Func<T, ValueTree> inspect, GroupKind kind, Func<object?, CultureInfo, string?>? keyFormatter) where TKey : notnull
     {
         var items = ImmutableArray.CreateBuilder<NamedValue>();
         var keys = new HashSet<TKey>();
@@ -31,7 +36,7 @@ public static class InspectionRuntime
             var k = key(value);
             if (k is null || !keys.Add(k))
                 throw new ArgumentException("Inspection keys must be non-null and unique.");
-            items.Add(new(new Element(k), inspect(value)));
+            items.Add(new(MakeElement(k, keyFormatter), inspect(value)));
         }
         return new(kind, items.ToImmutable());
     }
@@ -64,6 +69,13 @@ public static class InspectionRuntime
         Func<T, ValueTree> inspect,
         Action<T, T, ImmutableStack<PathSegment>, List<Change>> diff,
         bool ordered) where TKey : notnull
+        => DiffKeyed(before, after, key, path, changes, inspect, diff, ordered, null);
+
+    public static void DiffKeyed<T, TKey>(IEnumerable<T> before, IEnumerable<T> after,
+        Func<T, TKey> key, ImmutableStack<PathSegment> path, List<Change> changes,
+        Func<T, ValueTree> inspect,
+        Action<T, T, ImmutableStack<PathSegment>, List<Change>> diff,
+        bool ordered, Func<object?, CultureInfo, string?>? keyFormatter) where TKey : notnull
     {
         if (ReferenceEquals(before, after)) return;
         var b = IndexByKey(before, key);
@@ -72,16 +84,16 @@ public static class InspectionRuntime
             if (!a.Items.ContainsKey(k))
             {
                 var entry = b.Items[k];
-                changes.Add(new(ChangeKind.Removed, path.Push(new Element(k)), inspect(entry.Value), null,
+                changes.Add(new(ChangeKind.Removed, path.Push(MakeElement(k, keyFormatter)), inspect(entry.Value), null,
                     ordered ? entry.Index : null));
             }
         foreach (var k in a.Order)
         {
             var entry = a.Items[k];
             if (b.Items.TryGetValue(k, out var old))
-                diff(old.Value, entry.Value, path.Push(new Element(k)), changes);
+                diff(old.Value, entry.Value, path.Push(MakeElement(k, keyFormatter)), changes);
             else
-                changes.Add(new(ChangeKind.Added, path.Push(new Element(k)), null, inspect(entry.Value),
+                changes.Add(new(ChangeKind.Added, path.Push(MakeElement(k, keyFormatter)), null, inspect(entry.Value),
                     AfterIndex: ordered ? entry.Index : null));
         }
         if (ordered)
@@ -90,10 +102,13 @@ public static class InspectionRuntime
             var newCommon = a.Order.Where(b.Items.ContainsKey).ToArray();
             if (!oldCommon.SequenceEqual(newCommon))
                 changes.Add(new(ChangeKind.Reordered, path,
-                    InspectSequence(oldCommon, x => new Scalar(x)),
-                    InspectSequence(newCommon, x => new Scalar(x))));
+                    InspectSequence(oldCommon, x => keyFormatter is null ? new Scalar(x) : new Scalar(x, keyFormatter)),
+                    InspectSequence(newCommon, x => keyFormatter is null ? new Scalar(x) : new Scalar(x, keyFormatter))));
         }
     }
+
+    private static Element MakeElement(object key, Func<object?, CultureInfo, string?>? formatter)
+        => formatter is null ? new Element(key) : new Element(key, formatter);
 
     private static (Dictionary<TKey, (T Value, int Index)> Items, List<TKey> Order) IndexByKey<T, TKey>(
         IEnumerable<T> source, Func<T, TKey> key) where TKey : notnull

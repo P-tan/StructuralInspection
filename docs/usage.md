@@ -116,7 +116,7 @@ Inspect と Diff はビルド時に拡張メソッドとして生成されます
 | InspectionIgnore | プロパティ | 両方の走査から除外 |
 | InspectionAtomic | 型またはプロパティ | 展開せず一つの値として扱う |
 | InspectionId("id") | プロパティ | Member.Id を明示 |
-| Display(Name=..., ResourceType=...) | プロパティ | 表示名の設定 |
+| Display(Name=..., ResourceType=...) | プロパティ・enum フィールド | 表示名の設定 |
 
 ```csharp
 [GenerateInspection]
@@ -155,18 +155,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using StructuralInspection;
 
-static string Label(PathSegment name, CultureInfo culture) => name switch
-{
-    Member m => m.GetDisplayName(),
-    Element e => $"[{Convert.ToString(e.Key, culture)}]",
-    StructuralInspection.Index i => $"[{i.Position}]",
-    _ => throw new NotSupportedException()
-};
-
-static string FormatValue(object? value, CultureInfo culture) =>
-    value is null ? "(null)" :
-    value is IFormattable formattable ? formattable.ToString(null, culture) :
-    value.ToString() ?? "";
+static string Label(PathSegment name, CultureInfo culture) =>
+    name is Member ? name.GetDisplayName(culture) : $"[{name.GetDisplayName(culture)}]";
 
 static IEnumerable<string> Render(ValueTree tree, CultureInfo culture, int depth = 0)
 {
@@ -174,13 +164,13 @@ static IEnumerable<string> Render(ValueTree tree, CultureInfo culture, int depth
     switch (tree)
     {
         case Scalar scalar:
-            yield return indent + FormatValue(scalar.Value, culture);
+            yield return indent + scalar.GetDisplayValue(culture);
             break;
         case Group group:
             foreach (var child in group.Children)
             {
                 if (child.Value is Scalar s)
-                    yield return $"{indent}{Label(child.Name, culture)}: {FormatValue(s.Value, culture)}";
+                    yield return $"{indent}{Label(child.Name, culture)}: {s.GetDisplayValue(culture)}";
                 else
                 {
                     yield return $"{indent}{Label(child.Name, culture)}:";
@@ -195,7 +185,7 @@ static IEnumerable<string> Render(ValueTree tree, CultureInfo culture, int depth
 
 呼び出し例: string.Join(Environment.NewLine, Render(document.Inspect(), CultureInfo.CurrentCulture))。
 
-UI の TreeView、表、PDF、HTML 等への変換にも同じツリーを使用できます。単位、有効数字、列挙値の翻訳、行順の指定、HTML エスケープ、レポートのレイアウトはアプリ側の責務です。空 Group は存在する空コレクションであり、Scalar(null) と異なります。
+UI の TreeView、表、PDF、HTML 等への変換にも同じツリーを使用できます。単位、有効数字、行順の指定、HTML エスケープ、レポートのレイアウトはアプリ側の責務です。空 Group は存在する空コレクションであり、Scalar(null) と異なります。
 
 ## 5. Diff：詳細な変更追跡
 
@@ -344,7 +334,35 @@ finally
 
 実アプリではアプリの言語設定に従います。既存のリソースアクセサが独自の Culture を設定している場合はその規則に従います。DisplayAttribute がない、Name が未指定、または getter が null を返す場合は Member.Id にフォールバックします。アクセサが例外を送出した場合は呼び出し元に伝播します。Name 以外の Description/GroupName/Order 等は未対応です。
 
-### 7.3 コンパイル時検証
+### 7.3 CultureInfo の明示指定と enum の翻訳
+
+```csharp
+public enum Mode
+{
+    [Display(Name = nameof(Labels.Enabled), ResourceType = typeof(Labels))]
+    Enabled,
+    [Display(Name = "Disabled")]
+    Disabled
+}
+
+[GenerateInspection]
+public sealed record Settings(Mode Mode);
+```
+
+Labels に Enabled の public static string プロパティと各 .resx のキーを追加します。表示時にカルチャを指定できます。
+
+```csharp
+var tree = (Group)new Settings(Mode.Enabled).Inspect();
+var culture = CultureInfo.GetCultureInfo("ja-JP");
+var name = tree.Children[0].Name.GetDisplayName(culture);
+var value = ((Scalar)tree.Children[0].Value).GetDisplayValue(culture);
+```
+
+enum の元の値は Scalar.Value に保持します。辞書キー・集合の値・InspectionKey が enum の場合は Element.GetDisplayName(culture) も同じ翻訳を使用し、Diff のパスと Reordered の値にも対応します。未定義値・名前のない Flags の組み合わせは Enum.ToString() にフォールバックし、別名は最初に Display が付いた宣言を使用します。
+
+明示指定では、リソース型のアクセス可能な static ResourceManager プロパティ、または型名に対応する通常の埋め込みリソースを使用します。非標準の埋め込み名の場合は ResourceManager を公開してください。スレッドの CurrentUICulture は変更しません。既存の Member.GetDisplayName() は従来通りアクセサの規則に従います。非 resx の独自アクセサは明示指定の対象外です。
+
+### 7.4 コンパイル時検証
 
 リソースファイルを EmbeddedResource として保持したまま、AdditionalFiles にも登録します。
 
@@ -388,7 +406,9 @@ AdditionalFiles に未登録の翻訳ファイル、未作成の言語ファイ�
 | generated Diff(this T before, T after) | ImmutableArray<Change> |
 | Member(string Id) | 言語非依存のメンバー識別子 |
 | Member(string id, Func<string?> displayName) | 表示名アクセサ付きの Member |
-| Member.GetDisplayName() | 表示時に名前を解決 |
+| Member.GetDisplayName() | 従来のアクセサのカルチャで表示名を解決 |
+| PathSegment.GetDisplayName(CultureInfo) | メンバー・要素・位置の表示名を指定カルチャで解決 |
+| Scalar.GetDisplayValue(CultureInfo) | enum の翻訳、通常値の書式化 |
 | Element(object Key) | 要素の ID/辞書キー/集合の値 |
 | Index(int Position) | ゼロ始まりの位置 |
 | Scalar(object? Value) | 単一値 |

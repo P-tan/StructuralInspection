@@ -22,7 +22,7 @@ Compile-time inspection and structural diff for immutable .NET 10 snapshots, wit
 - Diff(): Added / Removed / Modified / Reordered の詳細差分を取得。
 - IReadOnlyList / IReadOnlyCollection / IReadOnlyDictionary / IReadOnlySet に対応。ID付き要素の変更を識別。
 - ImmutableStack による共有パス、同一参照の短絡比較。
-- DisplayAttribute と .resx による多言語表示、コンパイル時のリソース定義検証（v0.2）。
+- DisplayAttribute と .resx によるプロパティ・enum の多言語表示、コンパイル時のリソース定義検証。
 - UI、監査、レポート、CFAA から独立したデータモデル。
 
 ## インストール
@@ -85,6 +85,8 @@ double Threshold
 ```
 
 登録された中立・翻訳ファイルのキー不足はビルドエラーになります（SI003）。リソースプロパティの不備は SI002、検証対象ファイルなしは SI004 の警告です。ファイル自体が未登録・未作成の言語は自動検出されません。[多言語リソースの設定手順](docs/usage.md#7-多言語リソース) を参照してください。
+
+CultureInfo を明示する場合は PathSegment.GetDisplayName(culture) と Scalar.GetDisplayValue(culture) を使用します。enum のフィールドにも DisplayAttribute を設定でき、enum キーを含む Inspect/Diff の結果は元の値を保持します。
 
 ## 重要な制約
 
