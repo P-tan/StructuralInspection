@@ -1,0 +1,50 @@
+name: Sync release milestone
+on:
+  push:
+    branches: [main]
+    paths: ['.github/milestone-plan.json', '.github/workflows/milestone.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: release-milestone
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Apply reviewed milestone plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          plan=.github/milestone-plan.json
+          title=$(jq -er '.title | strings' "$plan")
+          description=$(jq -er '.description | strings' "$plan")
+          jq -e '.issues | type == "array" and length > 0 and all(.[]; type == "number" and . > 0 and floor == .)' "$plan" >/dev/null
+          milestones=$(gh api --paginate --slurp "repos/$GH_REPO/milestones?state=all&per_page=100")
+          existing=$(jq -c --arg title "$title" '[.[][] | select(.title == $title)]' <<<"$milestones")
+          case $(jq length <<<"$existing") in
+            0) number=$(gh api --method POST "repos/$GH_REPO/milestones" -f title="$title" -f description="$description" --jq .number) ;;
+            1) number=$(jq -er '.[0].number' <<<"$existing") ;;
+            *) echo "Ambiguous milestone" >&2; exit 1 ;;
+          esac
+          # Never move issues already assigned to another milestone.
+          for issue in $(jq -r '.issues[]' "$plan"); do
+            data=$(gh api "repos/$GH_REPO/issues/$issue")
+            jq -e 'has("pull_request") | not' <<<"$data" >/dev/null
+            current=$(jq -r '.milestone.number // 0' <<<"$data")
+            if [[ "$current" != 0 && "$current" != "$number" ]]; then
+              echo "Issue #$issue belongs to another milestone" >&2
+              exit 1
+            fi
+          done
+          for issue in $(jq -r '.issues[]' "$plan"); do
+            gh api --method PATCH "repos/$GH_REPO/issues/$issue" -F milestone="$number" --jq '{number, milestone: .milestone.title}'
+          done
+          echo "https://github.com/$GH_REPO/milestone/$number" >> "$GITHUB_STEP_SUMMARY"

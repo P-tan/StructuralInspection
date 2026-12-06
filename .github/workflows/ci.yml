@@ -94,10 +94,11 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: packages
+          retention-days: 7
           path: artifacts/*.nupkg
           if-no-files-found: error
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(needs.verify.outputs.version, '-')
     needs: verify
     runs-on: ubuntu-latest
     concurrency:
@@ -118,6 +119,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Defense in depth: ordinary prereleases are CI artifacts only.
+          [[ "$VERSION" != *-* ]]
           tag="v$VERSION"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release already exists; not replacing assets."
