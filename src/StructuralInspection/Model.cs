@@ -115,6 +115,10 @@ internal sealed record GroupMetadata(IInspectionEquality? Key,IInspectionEqualit
 public sealed record Element(object Key) : PathSegment
 {
     private readonly NodeMetadata? metadata;
+    /// <summary>Explicit nondefault equality comparer; null means default equality.</summary>
+    public object? CustomEqualityComparer => metadata?.Equality?.Comparer;
+    /// <summary>Declared comparison type of the explicit comparer, or null for default equality.</summary>
+    public Type? CustomEqualityType => metadata?.Equality?.ValueType;
     internal Element(object key, Func<object?, CultureInfo, string?>? formatter,
         Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality? equality)
         : this(key) => metadata=NodeMetadata.Create(formatter,standardFormatter,equality);
@@ -144,11 +148,15 @@ public sealed record Index(int Position) : PathSegment
     }
 }
 
-public enum GroupKind { Record, Sequence, Map, Set, OrderedMap, PriorityQueue }
+public enum GroupKind { Record, Sequence, Map, Set, OrderedMap, PriorityQueue, Stack, Queue, Deque, MultiMap }
 public abstract record ValueTree;
 public sealed record Scalar(object? Value) : ValueTree
 {
     private readonly NodeMetadata? metadata;
+    /// <summary>Explicit nondefault equality comparer; null means default equality.</summary>
+    public object? CustomEqualityComparer => metadata?.Equality?.Comparer;
+    /// <summary>Declared comparison type of the explicit comparer, or null for default equality.</summary>
+    public Type? CustomEqualityType => metadata?.Equality?.ValueType;
     private Scalar(object? value,NodeMetadata? metadata) : this(value) => this.metadata=metadata;
     internal Scalar WithEquality(IInspectionEquality policy) =>
         new(Value,NodeMetadata.Create(metadata?.Formatter,metadata?.StandardFormatter,policy));
@@ -200,13 +208,19 @@ internal static class DisplayFormatting
             _ => value.ToString() ?? ""
         };
 }
-/// <summary>Presentation order is preserved; Map and Set equality is order-independent.</summary>
+/// <summary>Presentation order is preserved; Map, Set and MultiMap equality is order-independent.</summary>
 public sealed record Group : ValueTree
 {
     public GroupKind Kind { get; }
     public ValueArray<NamedValue> Children { get; }
     private ValueHashSet<NamedValue>? unordered;
     private readonly GroupMetadata? metadata;
+    /// <summary>Explicit nondefault key (or priority) equality comparer; null means default or not applicable.</summary>
+    public object? CustomKeyComparer => metadata?.Key?.Comparer;
+    /// <summary>Explicit nondefault element or value equality comparer; null means default or not applicable.</summary>
+    public object? CustomValueComparer => metadata?.Value?.Comparer;
+    /// <summary>Ordering comparer where order is semantic (priority queue); otherwise null.</summary>
+    public object? OrderingComparer => metadata?.Ordering;
 
     public Group(GroupKind kind, ValueArray<NamedValue> children)
         : this(kind,children,null,null,null) { }
@@ -217,12 +231,20 @@ public sealed record Group : ValueTree
         Children = children ?? throw new ArgumentNullException(nameof(children));
         metadata=keyPolicy is null && valuePolicy is null && orderingPolicy is null ? null : new(keyPolicy,valuePolicy,orderingPolicy);
     }
-    internal bool SamePolicy(Group other) => Kind==other.Kind &&
-        InspectionIdentity.SamePolicy(metadata?.Key,other.metadata?.Key) &&
-        InspectionIdentity.SamePolicy(metadata?.Value,other.metadata?.Value) &&
-        ReferenceEquals(metadata?.Ordering,other.metadata?.Ordering);
+    internal bool SamePolicy(Group other) => GetPolicyChanges(other)==CollectionPolicyChange.None;
 
-    private bool IsUnordered => Kind is GroupKind.Map or GroupKind.Set;
+    /// <summary>Compares semantic domain and comparer identities, independently of children and display.</summary>
+    public CollectionPolicyChange GetPolicyChanges(Group other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        var result=Kind==other.Kind?CollectionPolicyChange.None:CollectionPolicyChange.Domain;
+        if(!InspectionIdentity.SamePolicy(metadata?.Key,other.metadata?.Key))result|=CollectionPolicyChange.KeyEquality;
+        if(!InspectionIdentity.SamePolicy(metadata?.Value,other.metadata?.Value))result|=CollectionPolicyChange.ValueEquality;
+        if(!ReferenceEquals(metadata?.Ordering,other.metadata?.Ordering))result|=CollectionPolicyChange.Ordering;
+        return result;
+    }
+
+    private bool IsUnordered => Kind is GroupKind.Map or GroupKind.Set or GroupKind.MultiMap;
 
     // Generated groups have unique member/element identities. Cache the unordered
     // projection only when needed; it is excluded from equality and display.
@@ -248,6 +270,9 @@ public sealed record Group : ValueTree
 }
 public sealed record NamedValue(PathSegment Name, ValueTree Value);
 
+[Flags]
+public enum CollectionPolicyChange { None=0, Domain=1, KeyEquality=2, ValueEquality=4, Ordering=8 }
+
 public enum ChangeKind { Added, Removed, Modified, Reordered }
 
 /// <summary>Path is leaf-first. Null Before/After denotes absence; Scalar(null) denotes a null value.</summary>
@@ -257,7 +282,12 @@ public sealed record Change(
     ValueTree? Before,
     ValueTree? After,
     int? BeforeIndex = null,
-    int? AfterIndex = null);
+    int? AfterIndex = null)
+{
+    /// <summary>Identifies domain and comparer changes on two group snapshots, independently of their contents.</summary>
+    public CollectionPolicyChange PolicyChanges => Before is Group before && After is Group after
+        ? before.GetPolicyChanges(after) : CollectionPolicyChange.None;
+}
 
 public static class InspectionPath
 {

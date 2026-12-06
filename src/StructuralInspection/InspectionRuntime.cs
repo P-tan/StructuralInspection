@@ -82,14 +82,14 @@ public static partial class InspectionRuntime
 
     public static Group InspectSequence<T>(IEnumerable<T> values, Func<T, ValueTree> inspect)
         => InspectSequenceCore(values,inspect,null);
-    private static Group InspectSequenceCore<T>(IEnumerable<T> values,Func<T,ValueTree> inspect,IInspectionEquality? valuePolicy)
+    private static Group InspectSequenceCore<T>(IEnumerable<T> values,Func<T,ValueTree> inspect,IInspectionEquality? valuePolicy,GroupKind kind=GroupKind.Sequence)
     {
         var capacity=values is IReadOnlyCollection<T> c ? c.Count : 0;
         var items = ImmutableArray.CreateBuilder<NamedValue>(capacity);
         var i = 0;
         foreach (var value in values)
             items.Add(new(new Index(i++), inspect(value)));
-        return new(GroupKind.Sequence, (items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),null,valuePolicy);
+        return new(kind, (items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),null,valuePolicy);
     }
 
     public static Group InspectKeyed<T, TKey>(IEnumerable<T> values, Func<T, TKey> key,
