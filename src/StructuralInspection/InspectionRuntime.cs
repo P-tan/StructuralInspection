@@ -1,3 +1,4 @@
+using ValueCollections;
 using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Globalization;
@@ -7,7 +8,7 @@ namespace StructuralInspection;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class InspectionRuntime
 {
-    public static IEnumerable<Change> DiffScalar<T>(T a, T b, ImmutableStack<PathSegment> path)
+    public static IEnumerable<Change> DiffScalar<T>(T a, T b, ValueStack<PathSegment> path)
     {
         if (!EqualityComparer<T>.Default.Equals(a, b))
             yield return new(ChangeKind.Modified, path, new Scalar(a), new Scalar(b));
@@ -31,10 +32,10 @@ public static class InspectionRuntime
             var flag = fromBits(TakeLowestBit(ref bits));
             items.Add(new(MakeElement(flag, formatter), MakeScalar(flag, formatter)));
         }
-        return new(GroupKind.Set, items.ToImmutable());
+        return new(GroupKind.Set, items.ToImmutable().ToValueArray());
     }
 
-    public static IEnumerable<Change> DiffFlags<T>(ulong before, ulong after, ImmutableStack<PathSegment> path,
+    public static IEnumerable<Change> DiffFlags<T>(ulong before, ulong after, ValueStack<PathSegment> path,
         Func<ulong, T> fromBits,
         Func<object?, CultureInfo, string?>? formatter) where T : struct, Enum
     {
@@ -80,7 +81,7 @@ public static class InspectionRuntime
         var i = 0;
         foreach (var value in values)
             items.Add(new(new Index(i++), inspect(value)));
-        return new(GroupKind.Sequence, items.ToImmutable());
+        return new(GroupKind.Sequence, items.ToImmutable().ToValueArray());
     }
 
     public static Group InspectKeyed<T, TKey>(IEnumerable<T> values, Func<T, TKey> key,
@@ -99,11 +100,11 @@ public static class InspectionRuntime
                 throw new ArgumentException("Inspection keys must be non-null and unique.");
             items.Add(new(MakeElement(k, keyFormatter), inspect(value)));
         }
-        return new(kind, items.ToImmutable());
+        return new(kind, items.ToImmutable().ToValueArray());
     }
 
     public static IEnumerable<Change> DiffScalarSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
-        ImmutableStack<PathSegment> path, Func<T, ValueTree> inspect)
+        ValueStack<PathSegment> path, Func<T, ValueTree> inspect)
     {
         if (ReferenceEquals(before, after)) yield break;
         var comparer = EqualityComparer<T>.Default;
@@ -144,9 +145,9 @@ public static class InspectionRuntime
     }
 
     public static IEnumerable<Change> DiffSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
-        ImmutableStack<PathSegment> path,
+        ValueStack<PathSegment> path,
         Func<T, ValueTree> inspect,
-        Func<T, T, ImmutableStack<PathSegment>, IEnumerable<Change>> diff)
+        Func<T, T, ValueStack<PathSegment>, IEnumerable<Change>> diff)
     {
         if (ReferenceEquals(before, after)) yield break;
         // Enumerate rather than index: persistent lists may have nonconstant index access.
@@ -167,9 +168,9 @@ public static class InspectionRuntime
     }
 
     public static IEnumerable<Change> DiffKeyed<T, TKey>(IEnumerable<T> before, IEnumerable<T> after,
-        Func<T, TKey> key, ImmutableStack<PathSegment> path,
+        Func<T, TKey> key, ValueStack<PathSegment> path,
         Func<T, ValueTree> inspect,
-        Func<T, T, ImmutableStack<PathSegment>, IEnumerable<Change>> diff,
+        Func<T, T, ValueStack<PathSegment>, IEnumerable<Change>> diff,
         bool ordered, Func<object?, CultureInfo, string?>? keyFormatter) where TKey : notnull
     {
         if (ReferenceEquals(before, after)) yield break;

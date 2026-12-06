@@ -26,7 +26,8 @@ public sealed class GeneratorDiagnosticTests
                 .Replace("[property: Display(Name = \"KEY\", ResourceType = typeof(Labels))] int Value", "Mode Value");
         source = source.Replace("KEY", property);
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Append(typeof(GenerateInspectionAttribute).Assembly.Location).Distinct()
+            .Append(typeof(GenerateInspectionAttribute).Assembly.Location)
+            .Append(typeof(ValueCollections.ValueStack<int>).Assembly.Location).Distinct()
             .Select(p => MetadataReference.CreateFromFile(p));
         var compilation = CSharpCompilation.Create("DiagnosticCase",
             new[] { CSharpSyntaxTree.ParseText(source) }, references,

@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+using ValueCollections;
 using System.Globalization;
 
 namespace StructuralInspection;
@@ -105,7 +105,38 @@ internal static class DisplayFormatting
             value is IFormattable formattable ? formattable.ToString(null, culture) ?? "" :
             value.ToString() ?? "";
 }
-public sealed record Group(GroupKind Kind, ImmutableArray<NamedValue> Children) : ValueTree;
+/// <summary>Presentation order is preserved; Map and Set equality is order-independent.</summary>
+public sealed record Group : ValueTree
+{
+    public GroupKind Kind { get; }
+    public ValueArray<NamedValue> Children { get; }
+    private ValueHashSet<NamedValue>? unordered;
+
+    public Group(GroupKind kind, ValueArray<NamedValue> children)
+    {
+        Kind = kind;
+        Children = children ?? throw new ArgumentNullException(nameof(children));
+    }
+
+    private bool IsUnordered => Kind is GroupKind.Map or GroupKind.Set;
+
+    // Generated groups have unique member/element identities. Cache the unordered
+    // projection only when needed; it is excluded from equality and display.
+    private ValueHashSet<NamedValue> Unordered()
+    {
+        var current = Volatile.Read(ref unordered);
+        if (current is not null) return current;
+        var created = Children.ToValueHashSet();
+        return Interlocked.CompareExchange(ref unordered, created, null) ?? created;
+    }
+
+    public bool Equals(Group? other) => ReferenceEquals(this, other) ||
+        other is not null && Kind == other.Kind &&
+        (IsUnordered ? Unordered().Equals(other.Unordered()) : Children.Equals(other.Children));
+
+    public override int GetHashCode() => HashCode.Combine(Kind,
+        IsUnordered ? Unordered().GetHashCode() : Children.GetHashCode());
+}
 public sealed record NamedValue(PathSegment Name, ValueTree Value);
 
 public enum ChangeKind { Added, Removed, Modified, Reordered }
@@ -113,7 +144,7 @@ public enum ChangeKind { Added, Removed, Modified, Reordered }
 /// <summary>Path is leaf-first. Null Before/After denotes absence; Scalar(null) denotes a null value.</summary>
 public sealed record Change(
     ChangeKind Kind,
-    ImmutableStack<PathSegment> Path,
+    ValueStack<PathSegment> Path,
     ValueTree? Before,
     ValueTree? After,
     int? BeforeIndex = null,
@@ -121,9 +152,6 @@ public sealed record Change(
 
 public static class InspectionPath
 {
-    public static ImmutableArray<PathSegment> RootFirst(this ImmutableStack<PathSegment> path)
-        => path.Reverse().ToImmutableArray();
-
-    public static bool ContentEquals(this ImmutableStack<PathSegment> left, ImmutableStack<PathSegment> right)
-        => ReferenceEquals(left, right) || left.SequenceEqual(right);
+    public static ValueArray<PathSegment> RootFirst(this ValueStack<PathSegment> path)
+        => path.Reverse().ToValueArray();
 }

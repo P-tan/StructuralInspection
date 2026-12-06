@@ -18,15 +18,15 @@
 
 ## 1. 導入
 
-ランタイムは net10.0、Generator は Roslyn ホスト互換性のため netstandard2.0 です。利用側には .NET 10 SDK と C# 対応コンパイラが必要です。ライブラリは UI、CFAA、Value Collections に依存しません。NuGet パッケージには Generator DLL が analyzer として同梱されます。Generator の NuGet を別に追加する必要はありません。
+ランタイムは net10.0、Generator は Roslyn ホスト互換性のため netstandard2.0 です。利用側には .NET 10 SDK と C# 対応コンパイラが必要です。ライブラリは UI、CFAA に依存しません。結果モデルは ValueCollections 0.1.0 に依存します。プライベートフィードの設定は [NuGet設定](nuget.md) を参照してください。NuGet パッケージには Generator DLL が analyzer として同梱されます。Generator の NuGet を別に追加する必要はありません。
 
 ### Private Release から使用する
 
-[Releases](https://github.com/P-tan/StructuralInspection/releases) で、利用できるリリースの .nupkg をダウンロードし、例えば ./packages に置きます。以下は v0.2.0 のパッケージが公開済みの場合の例です。存在するバージョンに読み替えてください。NuGet.org には公開していません。
+[Releases](https://github.com/P-tan/StructuralInspection/releases) で、利用できるリリースの .nupkg をダウンロードし、例えば ./packages に置きます。以下は v0.3.0 のパッケージが公開済みの場合の例です。存在するバージョンに読み替えてください。NuGet.org には公開していません。
 
 ```bash
 dotnet new console -f net10.0 -o Demo
-dotnet add Demo/Demo.csproj package StructuralInspection --version 0.2.0 --source ./packages
+dotnet add Demo/Demo.csproj package StructuralInspection --version 0.3.0 --source ./packages
 dotnet run --project Demo
 ```
 
@@ -34,7 +34,7 @@ dotnet run --project Demo
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="StructuralInspection" Version="0.2.0" />
+  <PackageReference Include="StructuralInspection" Version="0.3.0" />
 </ItemGroup>
 ```
 
@@ -201,7 +201,7 @@ before.Diff(after) は IEnumerable<Change> を返します。空であれば **�
 
 Before/After の null はノードの不在を意味し、Scalar(null) は存在する null 値です。追加・削除時は要素の部分ツリーを保持します。Nullable や参照型が null から非 null に変わる場合は、既存メンバーの Modified です。
 
-Path は ImmutableStack<PathSegment> で leaf-first（Peek が末端）です。ルートからの表示は RootFirst() を使います。Root 自体の差分では空 Path になる場合があります。
+Path は ValueStack<PathSegment> で leaf-first（Peek が末端）です。ルートからの表示は RootFirst() を使います。Root 自体の差分では空 Path になる場合があります。
 
 ```csharp
 foreach (var change in before.Diff(after))
@@ -212,7 +212,7 @@ foreach (var change in before.Diff(after))
 }
 ```
 
-Path の内容比較は path.ContentEquals(otherPath)。ImmutableStack 自体の Equals で構造的等価性を期待しないでください。Group.Children の ImmutableArray も値等価性を自動提供しません。Change や ValueTree 全体の比較が必要なら、用途に合った比較を別途実装します。
+Path は path.Equals(otherPath) で値等価性を比較できます。Group.Children は ValueArray で、Group 自体は Map/Set の順序を無視して比較します。Record/Sequence は順序付きです。Change や ValueTree 全体の値等価性は record の Equals で利用できます。
 
 差分は変更表示用データであり、汎用パッチや完全な操作履歴ではありません。Undo/Redo は元の Snapshot を管理してください。
 
@@ -436,11 +436,10 @@ AdditionalFiles に未登録の翻訳ファイル、未作成の言語ファイ�
 | Element(object Key) | 要素の ID/辞書キー/集合の値 |
 | Index(int Position) | ゼロ始まりの位置 |
 | Scalar(object? Value) | 単一値 |
-| Group(GroupKind Kind, ImmutableArray<NamedValue> Children) | 子ノードを持つ構造 |
+| Group(GroupKind kind, ValueArray<NamedValue> children) | 子ノードを持つ構造 |
 | NamedValue(PathSegment Name, ValueTree Value) | 子ノードと識別子 |
 | Change(Kind, Path, Before, After, BeforeIndex?, AfterIndex?) | 個別差分 |
-| InspectionPath.RootFirst(path) | ImmutableArray<PathSegment> |
-| InspectionPath.ContentEquals(left, right) | パスの内容比較 |
+| InspectionPath.RootFirst(path) | ValueArray<PathSegment> |
 
 GroupKind: Record / Sequence / Map / Set。ChangeKind: Added / Removed / Modified / Reordered。InspectionRuntime は生成コード用の実装補助であり、通常の利用側から直接呼ぶことは想定していません。生成拡張メソッドを持つクラスは internal のため、別アセンブリに公開する場合はアプリ自身が必要なラッパーを提供します。
 

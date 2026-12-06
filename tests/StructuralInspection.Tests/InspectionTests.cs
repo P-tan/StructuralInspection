@@ -26,7 +26,7 @@ public sealed class InspectionTests
     {
         var group = Assert.IsType<Group>(Sample.Inspect());
         Assert.Equal(GroupKind.Record, group.Kind);
-        Assert.Equal(6, group.Children.Length);
+        Assert.Equal(6, group.Children.Count);
         var threshold = group.Children.Single(x => x.Name == new Member("threshold"));
         Assert.Equal(1d, Assert.IsType<Scalar>(threshold.Value).Value);
         var peaks = Assert.IsType<Group>(group.Children.Single(x => x.Name is Member m && m.Id.EndsWith(".Peaks")).Value);
