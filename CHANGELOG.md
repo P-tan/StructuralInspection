@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Make result node values, identifiers and change properties get-only; validate manual group identities and change construction. This prevents record with-expressions from retaining incompatible typed comparer/formatter metadata. Construct replacement nodes instead.
+
 - Enforce strict build warnings, track Roslyn diagnostic releases and upgrade Actions to Node.js 24.
 - Preserve Stack/Queue/Deque/MultiMap domain identity and expose comparer changes.
 - Establish SemVer, deterministic tests, package/API compatibility validation, executable QuickStart and current-state documentation.
