@@ -13,6 +13,67 @@ public static class InspectionRuntime
             changes.Add(new(ChangeKind.Modified, path, new Scalar(a), new Scalar(b)));
     }
 
+    // Enumerate set bits in ascending bit order, including unnamed bits.
+    // The generator supplies width-normalized bits and a typed conversion.
+    private static ulong TakeLowestBit(ref ulong bits)
+    {
+        var bit = bits & unchecked(0UL - bits);
+        bits &= bits - 1;
+        return bit;
+    }
+
+    public static Group InspectFlags<T>(ulong bits, Func<ulong, T> fromBits,
+        Func<object?, CultureInfo, string?>? formatter) where T : struct, Enum
+    {
+        var items = ImmutableArray.CreateBuilder<NamedValue>();
+        while (bits != 0)
+        {
+            var flag = fromBits(TakeLowestBit(ref bits));
+            items.Add(new(MakeElement(flag, formatter), MakeScalar(flag, formatter)));
+        }
+        return new(GroupKind.Set, items.ToImmutable());
+    }
+
+    public static void DiffFlags<T>(ulong before, ulong after, ImmutableStack<PathSegment> path,
+        List<Change> changes, Func<ulong, T> fromBits,
+        Func<object?, CultureInfo, string?>? formatter) where T : struct, Enum
+    {
+        var removed = before & ~after;
+        var added = after & ~before;
+        while (removed != 0)
+        {
+            var flag = fromBits(TakeLowestBit(ref removed));
+            changes.Add(new(ChangeKind.Removed, path.Push(MakeElement(flag, formatter)),
+                MakeScalar(flag, formatter), null));
+        }
+        while (added != 0)
+        {
+            var flag = fromBits(TakeLowestBit(ref added));
+            changes.Add(new(ChangeKind.Added, path.Push(MakeElement(flag, formatter)),
+                null, MakeScalar(flag, formatter)));
+        }
+    }
+
+    // Scalar and key rendering uses the same per-bit labels as the set tree.
+    // Zero is the only non-bit value for which an exact label is used.
+    public static string FormatFlags<T>(T value, ulong bits, Func<ulong, T> fromBits,
+        Func<object?, CultureInfo, string?>? exact, CultureInfo culture) where T : struct, Enum
+    {
+        if (bits == 0 || (bits & (bits - 1)) == 0)
+            return exact?.Invoke(value, culture) ?? value.ToString();
+
+        var labels = new List<string>();
+        while (bits != 0)
+        {
+            var flag = fromBits(TakeLowestBit(ref bits));
+            labels.Add(exact?.Invoke(flag, culture) ?? flag.ToString());
+        }
+        return string.Join(culture.TextInfo.ListSeparator + " ", labels);
+    }
+
+    private static Scalar MakeScalar(object value, Func<object?, CultureInfo, string?>? formatter)
+        => formatter is null ? new Scalar(value) : new Scalar(value, formatter);
+
     public static Group InspectSequence<T>(IEnumerable<T> values, Func<T, ValueTree> inspect)
     {
         var items = ImmutableArray.CreateBuilder<NamedValue>();
