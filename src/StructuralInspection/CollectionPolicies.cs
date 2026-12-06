@@ -51,6 +51,21 @@ public static partial class InspectionRuntime
     private static IEqualityComparer<T> SequencePolicy<T>(IEnumerable<T> source)
         => (source as IValueSequence<T>)?.ElementComparer ?? EqualityComparer<T>.Default;
 
+    // Preserve known ordered value domains even through a read-only interface.
+    // Unknown value domains and erased sets cannot safely use sequence semantics.
+    private static GroupKind SequenceKind<T>(IEnumerable<T> source) => source switch
+    {
+        IValueStack<T> => GroupKind.Stack,
+        IValueQueue<T> => GroupKind.Queue,
+        IValueDeque<T> => GroupKind.Deque,
+        IValueList<T> => GroupKind.Sequence,
+        IValueCollection<T> or IReadOnlySet<T> =>
+            throw new NotSupportedException("Collection domain erased or unsupported. Declare its semantic interface or use InspectionAtomic."),
+        _ => GroupKind.Sequence
+    };
+    private static bool NeedsSequencePolicy<T>(IEnumerable<T> source)
+        => source is IValueCollection<T> or IReadOnlySet<T>;
+
     // Explicit nondefault equality applies to the whole value. Preserve scalar
     // presentation if the generator's usual shape is scalar; otherwise use the
     // raw value as an atomic node instead of inventing a member-level equality.
@@ -60,9 +75,10 @@ public static partial class InspectionRuntime
 
     public static Group InspectCollection<T>(IReadOnlyCollection<T> values,Func<T,ValueTree> inspect,bool scalar)
     {
+        var kind=SequenceKind(values);
         var policy=InspectionIdentity.Create(SequencePolicy(values));
-        return policy is null ? InspectSequence(values,inspect) :
-            InspectSequenceCore(values,x=>PolicyValue(x,inspect,scalar,policy),policy);
+        return policy is null ? InspectSequenceCore(values,inspect,null,kind) :
+            InspectSequenceCore(values,x=>PolicyValue(x,inspect,scalar,policy),policy,kind);
     }
     public static IEnumerable<Change> DiffCollection<T>(IReadOnlyCollection<T> before,IReadOnlyCollection<T> after,
         ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,
@@ -70,7 +86,7 @@ public static partial class InspectionRuntime
     {
         // BCL/non-policy collections need no policy lookup or intermediary iterator.
         // This dispatch only checks type/identity; enumeration remains deferred.
-        if (before is not IValueSequence<T> && after is not IValueSequence<T>)
+        if (!NeedsSequencePolicy(before) && !NeedsSequencePolicy(after))
             return directScalar ? DiffScalarSequence(before,after,path,inspect) : DiffSequence(before,after,path,inspect,diff);
         return DiffCollectionWithPolicy(before,after,path,inspect,diff,scalar,directScalar);
     }
@@ -80,8 +96,9 @@ public static partial class InspectionRuntime
         bool scalar,bool directScalar)
     {
         if (ReferenceEquals(before,after)) yield break;
+        var bk=SequenceKind(before);var ak=SequenceKind(after);
         var bc=SequencePolicy(before);var ac=SequencePolicy(after);
-        if (!ReferenceEquals(bc,ac))
+        if (bk!=ak || !ReferenceEquals(bc,ac))
         {
             yield return new(ChangeKind.Modified,path,InspectCollection(before,inspect,scalar),InspectCollection(after,inspect,scalar));
             yield break;
@@ -164,8 +181,31 @@ public static partial class InspectionRuntime
     // silently combine it with a custom whole-element equality policy.
     public static void RequireDefaultSequencePolicy<T>(IEnumerable<T> values)
     {
+        _=SequenceKind(values);
         if (!IsDefault(SequencePolicy(values)))
             throw new NotSupportedException("InspectionKey and a custom sequence element comparer cannot be combined. Use InspectionAtomic or a default sequence policy.");
+    }
+
+    public static Group InspectKeyedSequence<T,K>(IEnumerable<T> values,Func<T,K> key,Func<T,ValueTree> inspect,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
+    {
+        RequireDefaultSequencePolicy(values);
+        return InspectKeyed(values,key,inspect,SequenceKind(values),keyFormatter,customKeyFormatter);
+    }
+    public static IEnumerable<Change> DiffKeyedSequence<T,K>(IEnumerable<T> before,IEnumerable<T> after,
+        Func<T,K> key,ValueStack<PathSegment> path,Func<T,ValueTree> inspect,
+        Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
+    {
+        if(ReferenceEquals(before,after))yield break;
+        RequireDefaultSequencePolicy(before);RequireDefaultSequencePolicy(after);
+        if(SequenceKind(before)!=SequenceKind(after))
+        {
+            yield return new(ChangeKind.Modified,path,InspectKeyedSequence(before,key,inspect,keyFormatter,customKeyFormatter),
+                InspectKeyedSequence(after,key,inspect,keyFormatter,customKeyFormatter));
+            yield break;
+        }
+        foreach(var change in DiffKeyed(before,after,key,path,inspect,diff,true,keyFormatter,customKeyFormatter))yield return change;
     }
 
     // These types require dedicated traversal semantics. An erased multimap is
@@ -173,7 +213,7 @@ public static partial class InspectionRuntime
     public static Group InspectMultiMap<K,V>(IValueMultiMap<K,V> map,
         Func<IValueSet<V>,ValueTree> inspect,Func<object?,CultureInfo,string?>? keyFormatter,
         Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
-        => InspectKeyedCore(map,x=>x.Key,x=>inspect(x.Value),GroupKind.Map,keyFormatter,customKeyFormatter,
+        => InspectKeyedCore(map,x=>x.Key,x=>inspect(x.Value),GroupKind.MultiMap,keyFormatter,customKeyFormatter,
             map.KeyComparer,InspectionIdentity.Create(map.KeyComparer),InspectionIdentity.Create(map.ValueComparer));
 
     public static IEnumerable<Change> DiffMultiMap<K,V>(IValueMultiMap<K,V> before,IValueMultiMap<K,V> after,

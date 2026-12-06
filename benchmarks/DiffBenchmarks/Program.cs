@@ -32,6 +32,39 @@ foreach (var scenario in new[] { "none", "first", "last", "all" })
     Compare(keyed, scenario, "Full", () => oldA.Diff(oldB).Length, () => newA.Diff(newB).ToImmutableArray().Length);
 }
 
+Console.WriteLine();
+Console.WriteLine("## Policy/format metadata (all changed)");
+Console.WriteLine("| Metadata | Operation | µs | Allocated B |");
+Console.WriteLine("|---|---|---:|---:|");
+var values=Enumerable.Range(0,size).ToArray();
+var changed=values.Select(x=>-x-1).ToArray();
+var policy=new IntPolicy();
+var plainA=new MetadataRoot(new ValueCollections.ValueArray<int>(values));
+var plainB=new MetadataRoot(new ValueCollections.ValueArray<int>(changed));
+var customA=new MetadataRoot(new ValueCollections.ValueArray<int>(values,policy));
+var customB=new MetadataRoot(new ValueCollections.ValueArray<int>(changed,policy));
+var formattedA=new FormattedMetadataRoot(new ValueCollections.ValueArray<int>(values));
+var formattedB=new FormattedMetadataRoot(new ValueCollections.ValueArray<int>(changed));
+var bothA=new FormattedMetadataRoot(new ValueCollections.ValueArray<int>(values,policy));
+var bothB=new FormattedMetadataRoot(new ValueCollections.ValueArray<int>(changed,policy));
+MeasureMetadata("default",()=>plainA.Inspect(),()=>plainA.Diff(plainB));
+MeasureMetadata("format",()=>formattedA.Inspect(),()=>formattedA.Diff(formattedB));
+MeasureMetadata("comparer",()=>customA.Inspect(),()=>customA.Diff(customB));
+MeasureMetadata("both",()=>bothA.Inspect(),()=>bothA.Diff(bothB));
+
+void MeasureMetadata(string name,Func<New.ValueTree> inspect,Func<IEnumerable<New.Change>> diff)
+{
+    if(CountLazy(diff())!=size)throw new Exception("Metadata diff count mismatch");
+    foreach(var (op,action) in new (string,Func<int>)[]{
+        ("Inspect",()=>{var tree=inspect();GC.KeepAlive(tree);return 1;}),
+        ("Enumerate",()=>CountLazy(diff()))})
+    {
+        for(int i=0;i<20;i++)_=action();
+        var results=Enumerable.Range(0,rounds).Select(_=>Measure(action)).ToArray();
+        Console.WriteLine(FormattableString.Invariant($"| {name} | {op} | {results.Select(x=>x.Us).Order().ElementAt(rounds/2):F2} | {results.Select(x=>x.Bytes).Order().ElementAt(rounds/2):F0} |"));
+    }
+}
+
 static int CountEager(IEnumerable<Old.Change> changes)
 { int count=0;foreach(var change in changes){GC.KeepAlive(change);count++;}return count; }
 static int CountLazy(IEnumerable<New.Change> changes)
@@ -77,3 +110,11 @@ static (double Us, double Bytes) Measure(Func<int> action)
 public sealed record OldItem([property: Old.InspectionKey] int Id, int Value);
 [New.GenerateInspection] public sealed record NewRoot(IReadOnlyList<int> Values, IReadOnlyList<NewItem> Items);
 public sealed record NewItem([property: New.InspectionKey] int Id, int Value);
+
+[New.GenerateInspection] public sealed record MetadataRoot(IReadOnlyList<int> Values);
+[New.GenerateInspection] public sealed record FormattedMetadataRoot(
+    [property: New.InspectionFormatter(typeof(IntFormat),Target=New.InspectionFormatTarget.Element)] IReadOnlyList<int> Values);
+public sealed class IntFormat : New.IInspectionFormatter<int>
+{public static string Format(int x,System.Globalization.CultureInfo c)=>x.ToString("D6",c);}
+public sealed class IntPolicy : IEqualityComparer<int>
+{public bool Equals(int a,int b)=>a==b;public int GetHashCode(int x)=>x.GetHashCode();}

@@ -513,7 +513,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var keys = item.Type is INamedTypeSymbol named ? Properties(named).Where(p => Attr(p, "InspectionKey") != null).ToArray() : Array.Empty<IPropertySymbol>();
                 if (keys.Length > 1) Error(item.Type, "Exactly one InspectionKey property is allowed.");
                 if (keys.Length == 1)
-                    Keyed(n, "x => x." + Prop(keys[0]), item.I, item.D, "Sequence", true, keys[0].Type);
+                    Keyed(n, "x => x." + Prop(keys[0]), item.I, item.D, keys[0].Type);
                 else
                 {
                     StartInspect(n);
@@ -622,15 +622,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) => InspectionRuntime.DiffScalar(a,b,p);");
         }
 
-        private void Keyed(Node n, string key, string inspect, string diff, string kind, bool ordered, ITypeSymbol keyType)
+        private void Keyed(Node n, string key, string inspect, string diff, ITypeSymbol keyType)
         {
             var formatter = EnumFormatter(keyType);
             StartInspect(n);
-            body.AppendLine("InspectionRuntime.RequireDefaultSequencePolicy(v);");
-            body.AppendLine($"return InspectionRuntime.InspectKeyed(v,{key},{inspect},GroupKind.{kind},{formatter},{n.KeyFormat ?? "null"}); }}");
+            body.AppendLine($"return InspectionRuntime.InspectKeyedSequence(v,{key},{inspect},{formatter},{n.KeyFormat ?? "null"}); }}");
             StartDiff(n);
-            body.AppendLine("InspectionRuntime.RequireDefaultSequencePolicy(a); InspectionRuntime.RequireDefaultSequencePolicy(b);");
-            body.AppendLine($"foreach (var change in InspectionRuntime.DiffKeyed(a,b,{key},p,{inspect},{diff},{(ordered ? "true" : "false")},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
+            body.AppendLine($"foreach (var change in InspectionRuntime.DiffKeyedSequence(a,b,{key},p,{inspect},{diff},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
         }
     }
 }

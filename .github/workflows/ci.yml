@@ -26,10 +26,10 @@ jobs:
           set -euo pipefail
           version=$(dotnet msbuild src/StructuralInspection/StructuralInspection.csproj -getProperty:Version)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - run: dotnet restore StructuralInspection.slnx
-      - run: dotnet build StructuralInspection.slnx -c Release --no-restore
+      - run: dotnet restore StructuralInspection.slnx -warnaserror
+      - run: dotnet build StructuralInspection.slnx -c Release --no-restore -warnaserror
       - run: dotnet test StructuralInspection.slnx -c Release --no-build --logger trx
-      - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts
+      - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts -warnaserror
       - name: Verify packaged generator
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -52,7 +52,7 @@ jobs:
             </packageSourceMapping>
           </configuration>
           XML
-          dotnet restore /tmp/inspection-smoke --configfile /tmp/inspection-smoke/nuget.config
+          dotnet restore /tmp/inspection-smoke --configfile /tmp/inspection-smoke/nuget.config -warnaserror
           cat > /tmp/inspection-smoke/Program.cs <<'CS'
           using StructuralInspection;
           var x = new Sample(1);
@@ -68,13 +68,15 @@ jobs:
           [GenerateInspection]
           public sealed record Measurement([property: System.ComponentModel.DataAnnotations.DisplayFormat(DataFormatString = "{0:F3}")] double Value);
           CS
-          dotnet run --project /tmp/inspection-smoke -c Release --no-restore
+          dotnet build /tmp/inspection-smoke -c Release --no-restore -p:TreatWarningsAsErrors=true -warnaserror
+          dotnet run --project /tmp/inspection-smoke -c Release --no-build
       - name: Measure lazy and eager Diff
         if: github.event_name == 'pull_request'
         shell: bash
         run: |
           set -o pipefail
-          dotnet run --project benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release | tee diff-benchmark.md
+          dotnet build benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release -warnaserror
+          dotnet run --project benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release --no-build | tee diff-benchmark.md
           cat diff-benchmark.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'pull_request'
