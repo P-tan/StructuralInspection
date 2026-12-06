@@ -49,12 +49,12 @@ public sealed class InspectionTests
         var a = b with { Peaks = new[] { new Peak(1, 10), new Peak(2, 25), new Peak(4, 40) } };
         var c = b.Diff(a);
         Assert.Equal(3, c.Count());
-        var removed = Assert.Single(c.Where(x => x.Kind == ChangeKind.Removed));
+        var removed = Assert.Single(c, x => x.Kind == ChangeKind.Removed);
         Assert.Equal(new Element(3), removed.Path.Peek());
         Assert.Equal(2, removed.BeforeIndex);
-        var added = Assert.Single(c.Where(x => x.Kind == ChangeKind.Added));
+        var added = Assert.Single(c, x => x.Kind == ChangeKind.Added);
         Assert.Equal(new Element(4), added.Path.Peek());
-        var modified = Assert.Single(c.Where(x => x.Kind == ChangeKind.Modified));
+        var modified = Assert.Single(c, x => x.Kind == ChangeKind.Modified);
         Assert.Equal(new Element(2), modified.Path.RootFirst()[1]);
         Assert.Equal(20d, Assert.IsType<Scalar>(modified.Before).Value);
     }

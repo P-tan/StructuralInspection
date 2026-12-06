@@ -58,7 +58,7 @@ public sealed class PriorityQueueTests
         var b=new RecordPrioritySnapshot(new ValuePriorityQueue<Peak,int>([(new Peak(1,1),0),(new Peak(1,2),0)]));
         var c=Assert.Single(a.Diff(b));Assert.EndsWith(".Area",Assert.IsType<Member>(c.Path.Peek()).Id);
         Assert.Equal(new StructuralInspection.Index(1),c.Path.RootFirst()[1]);
-        var added=Assert.Single(a.Diff(new RecordPrioritySnapshot(b.Queue.Enqueue(new Peak(1,2),0))).Where(x=>x.Kind==ChangeKind.Added));
+        var added=Assert.Single(a.Diff(new RecordPrioritySnapshot(b.Queue.Enqueue(new Peak(1,2),0))), x=>x.Kind==ChangeKind.Added);
         Assert.Equal(2,added.AfterIndex);
     }
 }

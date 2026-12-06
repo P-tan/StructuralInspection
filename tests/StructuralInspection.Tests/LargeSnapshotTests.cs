@@ -92,7 +92,7 @@ public sealed class LargeSnapshotTests
         var changes=a.Diff(b).ToArray();
         Assert.Equal(expected.Count+1,changes.Length);
         Assert.True(a.Diff(b).Any());
-        var reorder=Assert.Single(changes.Where(x=>x.Kind==ChangeKind.Reordered));
+        var reorder=Assert.Single(changes, x=>x.Kind==ChangeKind.Reordered);
         Assert.EndsWith(".Peaks",Assert.IsType<Member>(reorder.Path.Peek()).Id);
         int[] ReorderKeys(ValueTree? tree)=>Assert.IsType<Group>(tree).Children.Select(x=>Assert.IsType<int>(Assert.IsType<Scalar>(x.Value).Value)).ToArray();
         Assert.Equal(beforePeaks.Where(p=>ap.ContainsKey(p.Id)).Select(p=>p.Id),ReorderKeys(reorder.Before));

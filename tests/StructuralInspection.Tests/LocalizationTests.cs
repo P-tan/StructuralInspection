@@ -144,7 +144,7 @@ public sealed class EnumLocalizationTests
         Assert.Contains(changes, c => c.Kind == ChangeKind.Modified && c.Path.Peek() is Element e && e.GetDisplayName(Ja) == "有効");
         Assert.Contains(changes, c => c.Kind == ChangeKind.Removed && c.Path.Peek() is Element e && e.GetDisplayName(Ja) == "有効");
         Assert.Contains(changes, c => c.Kind == ChangeKind.Added && c.Path.Peek() is Element e && e.GetDisplayName(Ja) == "Disabled label");
-        var reorder = Assert.Single(changes.Where(c => c.Kind == ChangeKind.Reordered));
+        var reorder = Assert.Single(changes, c => c.Kind == ChangeKind.Reordered);
         Assert.Equal("有効", Assert.IsType<Scalar>(Assert.IsType<Group>(reorder.Before).Children[0].Value).GetDisplayValue(Ja));
         Assert.Equal("Disabled label", Assert.IsType<Scalar>(Assert.IsType<Group>(reorder.After).Children[0].Value).GetDisplayValue(Ja));
         Assert.Empty(before.Diff(before with { Mode = LocalizedMode.Alias }));
