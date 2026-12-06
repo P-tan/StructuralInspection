@@ -1,0 +1,429 @@
+# StructuralInspection 利用ガイド
+
+対象: v0.2 系 / .NET 10。実装仕様の背景は [design.md](design.md)、動作例は [テスト](../tests/StructuralInspection.Tests/) を参照してください。
+
+## 目次
+
+1. [導入](#1-導入)
+2. [最小の実行例](#2-最小の実行例)
+3. [対象となるデータ型と属性](#3-対象となるデータ型と属性)
+4. [Inspect：レポート・設定一覧](#4-inspectレポート設定一覧)
+5. [Diff：詳細な変更追跡](#5-diff詳細な変更追跡)
+6. [コレクションの比較](#6-コレクションの比較)
+7. [多言語リソース](#7-多言語リソース)
+8. [診断とトラブルシューティング](#8-診断とトラブルシューティング)
+9. [APIリファレンス](#9-apiリファレンス)
+10. [設計上の契約・性能・監査](#10-設計上の契約性能監査)
+11. [開発・検証・リリース](#11-開発検証リリース)
+
+## 1. 導入
+
+ランタイムは net10.0、Generator は Roslyn ホスト互換性のため netstandard2.0 です。利用側には .NET 10 SDK と C# 対応コンパイラが必要です。ライブラリは UI、CFAA、Value Collections に依存しません。NuGet パッケージには Generator DLL が analyzer として同梱されます。Generator の NuGet を別に追加する必要はありません。
+
+### Private Release から使用する
+
+[Releases](https://github.com/P-tan/StructuralInspection/releases) で、利用できるリリースの .nupkg をダウンロードし、例えば ./packages に置きます。以下は v0.2.0 のパッケージが公開済みの場合の例です。存在するバージョンに読み替えてください。NuGet.org には公開していません。
+
+```bash
+dotnet new console -f net10.0 -o Demo
+dotnet add Demo/Demo.csproj package StructuralInspection --version 0.2.0 --source ./packages
+dotnet run --project Demo
+```
+
+継続開発では社内 NuGet フィードやローカルフィードを NuGet.Config に登録し、通常の PackageReference として利用します。
+
+```xml
+<ItemGroup>
+  <PackageReference Include="StructuralInspection" Version="0.2.0" />
+</ItemGroup>
+```
+
+### ソースから利用する
+
+リポジトリをクローンしてプロジェクト参照する場合は、利用側プロジェクトにランタイムと analyzer の両方を設定します。以下の相対パスは配置に合わせて変更してください。
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="../StructuralInspection/src/StructuralInspection/StructuralInspection.csproj" />
+  <ProjectReference Include="../StructuralInspection/src/StructuralInspection.Generator/StructuralInspection.Generator.csproj"
+                    OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+</ItemGroup>
+```
+
+## 2. 最小の実行例
+
+以下をコンソールアプリの Program.cs に配置します。トップレベルステートメントは型宣言より前に置きます。
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using StructuralInspection;
+
+var before = new Document(
+    new Parameters(0.01, 7),
+    new[] { new Peak(1, 120), new Peak(2, 200) });
+var after = before with
+{
+    Parameters = before.Parameters with { Threshold = 0.05 },
+    Peaks = new[] { new Peak(1, 135), new Peak(3, 300) }
+};
+
+ValueTree tree = after.Inspect();
+var changes = before.Diff(after);
+
+foreach (var change in changes)
+{
+    var path = string.Join("/", change.Path.RootFirst().Select(s => s switch
+    {
+        Member m => m.GetDisplayName(),
+        Element e => $"[{e.Key}]",
+        StructuralInspection.Index i => $"[{i.Position}]",
+        _ => throw new NotSupportedException()
+    }));
+    Console.WriteLine($"{change.Kind}: {path}");
+}
+
+[GenerateInspection]
+public sealed record Document(Parameters Parameters, IReadOnlyList<Peak> Peaks);
+public sealed record Parameters(double Threshold, int Window);
+public sealed record Peak([property: InspectionKey] int Id, double Area);
+```
+
+検出結果は4件です。Threshold の変更、ID=2 の削除、ID=1 の Area の変更、ID=3 の追加です。Window の変更はありません。順序付き ID コレクションで surviving keys の相対順が同じなので Reordered は発生しません。
+
+Inspect と Diff はビルド時に拡張メソッドとして生成されます。型に partial や共通インターフェースを要求しません。呼び出し元では using StructuralInspection; が必要です。
+
+## 3. 対象となるデータ型と属性
+
+| 型 | 構造解釈 |
+| --- | --- |
+| sealed record class | public getter を持つ非 static・非 indexer プロパティを再帰的に走査 |
+| record struct | 同様にメンバーを走査 |
+| プリミティブ・string・enum・日時・Guid・一般の値型 | Scalar として扱う（record struct 等の構造対象を除く） |
+| nullable | null は Scalar(null)。存在する値は型に応じて処理 |
+| IReadOnlyDictionary<TKey,TValue> | Map、キーによる対応 |
+| IReadOnlySet<T> | Set、要素の値による対応 |
+| IReadOnlyList<T> / IReadOnlyCollection<T> | Sequence、列挙順または InspectionKey による対応 |
+| その他の参照型 | InspectionAtomic を明示するか、SI001 の対象 |
+
+ルートはアクセス可能な非ジェネリック型を基本とします。ネスト型には GenerateInspection は不要ですが、ネスト型単体に対する拡張メソッドを生成する場合はルートとして指定します。任意のインターフェース実装や派生型の実行時探索は行いません。
+
+| 属性 | 対象 | 意味 |
+| --- | --- | --- |
+| GenerateInspection | 型 | Inspect/Diff 拡張メソッドの生成 |
+| InspectionKey | 要素型のプロパティ | ID による要素対応（1つのみ） |
+| InspectionIgnore | プロパティ | 両方の走査から除外 |
+| InspectionAtomic | 型またはプロパティ | 展開せず一つの値として扱う |
+| InspectionId("id") | プロパティ | Member.Id を明示 |
+| Display(Name=..., ResourceType=...) | プロパティ | 表示名の設定 |
+
+```csharp
+[GenerateInspection]
+public sealed record Measurement(
+    [property: InspectionId("measurement.name")] string Name,
+    [property: InspectionIgnore] string Secret,
+    [property: InspectionAtomic] DataReference RawData);
+public sealed record DataReference(string ContentId, long Length);
+```
+
+位置指定 record では必ず property: を使用します。InspectionAtomic はハッシュ化・コピー・要約を自動で行うものではありません。EqualityComparer<T>.Default の比較と元の値の保持を行います。巨大配列や参照等価性の型には、値等価性を持つ小さな記述子を用意する方が適切です。InspectionIgnore は Inspect にも Diff にも適用されます。
+
+## 4. Inspect：レポート・設定一覧
+
+Inspect は値を翻訳済みの文字列に変換せず、型付きの値と名前のツリーを返します。
+
+```text
+Group(Record)
+  Member(Document.Parameters) -> Group(Record)
+    Member(Parameters.Threshold) -> Scalar(0.05)
+    Member(Parameters.Window) -> Scalar(7)
+  Member(Document.Peaks) -> Group(Sequence)
+    Element(1) -> Group(Record)
+      Member(Peak.Id) -> Scalar(1)
+      Member(Peak.Area) -> Scalar(135)
+    Element(3) -> ...
+```
+
+Member.Id の実際の既定値は宣言型の名前空間を含む名前とプロパティ名です。表示時に Member.GetDisplayName() を使います。
+
+次はツリーをレポート用のインデント付き文字列にする例です。利用アプリ側に置く純粋な変換処理であり、StructuralInspection の組み込み renderer ではありません。
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using StructuralInspection;
+
+static string Label(PathSegment name, CultureInfo culture) => name switch
+{
+    Member m => m.GetDisplayName(),
+    Element e => $"[{Convert.ToString(e.Key, culture)}]",
+    StructuralInspection.Index i => $"[{i.Position}]",
+    _ => throw new NotSupportedException()
+};
+
+static string FormatValue(object? value, CultureInfo culture) =>
+    value is null ? "(null)" :
+    value is IFormattable formattable ? formattable.ToString(null, culture) :
+    value.ToString() ?? "";
+
+static IEnumerable<string> Render(ValueTree tree, CultureInfo culture, int depth = 0)
+{
+    string indent = new(' ', depth * 2);
+    switch (tree)
+    {
+        case Scalar scalar:
+            yield return indent + FormatValue(scalar.Value, culture);
+            break;
+        case Group group:
+            foreach (var child in group.Children)
+            {
+                if (child.Value is Scalar s)
+                    yield return $"{indent}{Label(child.Name, culture)}: {FormatValue(s.Value, culture)}";
+                else
+                {
+                    yield return $"{indent}{Label(child.Name, culture)}:";
+                    foreach (var line in Render(child.Value, culture, depth + 1))
+                        yield return line;
+                }
+            }
+            break;
+    }
+}
+```
+
+呼び出し例: string.Join(Environment.NewLine, Render(document.Inspect(), CultureInfo.CurrentCulture))。
+
+UI の TreeView、表、PDF、HTML 等への変換にも同じツリーを使用できます。単位、有効数字、列挙値の翻訳、行順の指定、HTML エスケープ、レポートのレイアウトはアプリ側の責務です。空 Group は存在する空コレクションであり、Scalar(null) と異なります。
+
+## 5. Diff：詳細な変更追跡
+
+before.Diff(after) は ImmutableArray<Change> を返します。空であれば **走査対象の比較規則上** 差分なしです。InspectionIgnore があるため、すべてのデータが等しいことを意味するわけではありません。
+
+| ChangeKind | Before | After | 内容 |
+| --- | --- | --- | --- |
+| Added | null | ValueTree | 要素が追加された |
+| Removed | ValueTree | null | 要素が削除された |
+| Modified | ValueTree | ValueTree | 値または null 状態が変わった |
+| Reordered | Group(Sequence) | Group(Sequence) | 共通キーの相対順が変わった |
+
+Before/After の null はノードの不在を意味し、Scalar(null) は存在する null 値です。追加・削除時は要素の部分ツリーを保持します。Nullable や参照型が null から非 null に変わる場合は、既存メンバーの Modified です。
+
+Path は ImmutableStack<PathSegment> で leaf-first（Peek が末端）です。ルートからの表示は RootFirst() を使います。Root 自体の差分では空 Path になる場合があります。
+
+```csharp
+foreach (var change in before.Diff(after))
+{
+    var leaf = change.Path.IsEmpty ? null : change.Path.Peek();
+    var rootFirst = change.Path.RootFirst();
+    // change.Before / change.After を UI の ValueTree 表示に渡す。
+}
+```
+
+Path の内容比較は path.ContentEquals(otherPath)。ImmutableStack 自体の Equals で構造的等価性を期待しないでください。Group.Children の ImmutableArray も値等価性を自動提供しません。Change や ValueTree 全体の比較が必要なら、用途に合った比較を別途実装します。
+
+差分は変更表示用データであり、汎用パッチや完全な操作履歴ではありません。Undo/Redo は元の Snapshot を管理してください。
+
+## 6. コレクションの比較
+
+Generator は宣言型の読み取り専用インターフェースから方式を決めます。具体的な List、Dictionary、HashSet、Immutable Collections 等も該当するインターフェースを実装していれば利用できます。Value Collections も同様です。単なる IEnumerable<T> を一般に走査する機能はありません。
+
+### 6.1 IDなしリスト・コレクション
+
+```csharp
+[GenerateInspection]
+public sealed record Signal(IReadOnlyList<double> Values);
+```
+
+[10,20] → [10,25,30] は index=1 の Modified と index=2 の Added。途中への挿入で位置がずれた場合も位置比較になるため、後続要素の Modified が発生し得ます。編集距離や最長共通部分列による要素対応は行いません。
+
+### 6.2 ID付きリスト
+
+```csharp
+public sealed record Component([property: InspectionKey] Guid Id, string Name);
+
+[GenerateInspection]
+public sealed record Method(IReadOnlyList<Component> Components);
+```
+
+| Before | After | 結果 |
+| --- | --- | --- |
+| A, B | A, B(値変更) | B の変更メンバーだけ Modified |
+| A, B | X, A, B | X の Added、Reordered なし |
+| A, B, C | B, A, C | Reordered |
+| A, B | A, C | B Removed、C Added |
+
+InspectionKey は non-null・一意・安定であること。ID変更は Removed + Added として扱われます。複数の InspectionKey は SI001。複合キーが必要なら、等価性が定義された一つのキー型に集約します。
+
+BeforeIndex/AfterIndex は ordered collection の Removed/Added に付与されるゼロ始まりの位置です。Modified に必ず付与されるわけではありません。Reordered の Before/After は共通キーの順序であり、各要素の移動操作や完全な前後リストを表すものではありません。
+
+### 6.3 辞書・集合
+
+```csharp
+[GenerateInspection]
+public sealed record Settings(
+    IReadOnlyDictionary<string, double> Limits,
+    IReadOnlySet<string> EnabledFeatures);
+```
+
+辞書はキーに対応する値の追加・削除・再帰的変更を検出します。集合は値をキーとして扱い、主に追加・削除を検出します。いずれも順序変更を検出しません。列挙順に依存した出力順序を永続フォーマットとして利用しないでください。
+
+現在の実装は EqualityComparer<TKey>.Default に基づきます。例えば StringComparer.OrdinalIgnoreCase の辞書・集合固有の comparer は引き継がれません。独自 comparer が重要な場合は、アプリでキーを正規化するか、利用を見送ってください。null キーと重複キーは Inspect または差分走査で ArgumentException。キー付きリストの null 要素も非対応です。同一参照で短絡した Diff は入力の妥当性検証を行いません。
+
+## 7. 多言語リソース
+
+Member.Id と表示名は別の情報です。Member.Id は構造的識別子で、既定値は宣言型名 + "." + プロパティ名です。型やメンバーを改名しても識別子を維持したい場合は InspectionId を明示します。表示名や現在の文化は Member の等価性・ハッシュに影響しません。
+
+### 7.1 固定ラベル
+
+```csharp
+using System.ComponentModel.DataAnnotations;
+using StructuralInspection;
+
+[GenerateInspection]
+public sealed record Parameters(
+    [property: Display(Name = "Detection threshold")]
+    double Threshold);
+```
+
+### 7.2 .resx を使う
+
+利用プロジェクトに Resources/Labels.resx（中立）と Resources/Labels.ja.resx を作成します。両方でキー Threshold を定義します。中立値は Detection threshold、日本語値は 検出閾値。Visual Studio のリソースエディタを利用するか、通常の .resx 形式で作成します。
+
+対応する strongly typed resource class を生成し、対象プロパティを public static string にします（Visual Studio の PublicResXFileCodeGenerator 等）。既存の自動生成クラスが internal getter の場合は公開設定を見直してください。自動生成に依存しない例として、Demo が既定のルート名前空間で、Resources/Labels.resx が通常の EmbeddedResource の場合は次のアクセサも使用できます。
+
+```csharp
+using System.Globalization;
+using System.Resources;
+
+namespace Demo.Resources;
+
+public static class Labels
+{
+    private static readonly ResourceManager Manager =
+        new("Demo.Resources.Labels", typeof(Labels).Assembly);
+    public static string Threshold =>
+        Manager.GetString(nameof(Threshold), CultureInfo.CurrentUICulture)!;
+}
+```
+
+ResourceManager の baseName は実際のマニフェストリソース名に合わせてください。モデル側:
+
+```csharp
+using System.ComponentModel.DataAnnotations;
+using Demo.Resources;
+using StructuralInspection;
+
+[GenerateInspection]
+public sealed record Parameters(
+    [property: InspectionId("analysis.threshold")]
+    [property: Display(Name = nameof(Labels.Threshold), ResourceType = typeof(Labels))]
+    double Threshold);
+```
+
+表示時に次のように解決します。Inspect/Diff 時点では翻訳を確定しません。
+
+```csharp
+using System.Globalization;
+
+var member = (Member)((Group)new Parameters(0.05).Inspect()).Children[0].Name;
+var previous = CultureInfo.CurrentUICulture;
+try
+{
+    CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+    Console.WriteLine(member.GetDisplayName()); // Detection threshold
+    CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ja-JP");
+    Console.WriteLine(member.GetDisplayName()); // 検出閾値
+}
+finally
+{
+    CultureInfo.CurrentUICulture = previous;
+}
+```
+
+実アプリではアプリの言語設定に従います。既存のリソースアクセサが独自の Culture を設定している場合はその規則に従います。DisplayAttribute がない、Name が未指定、または getter が null を返す場合は Member.Id にフォールバックします。アクセサが例外を送出した場合は呼び出し元に伝播します。Name 以外の Description/GroupName/Order 等は未対応です。
+
+### 7.3 コンパイル時検証
+
+リソースファイルを EmbeddedResource として保持したまま、AdditionalFiles にも登録します。
+
+```xml
+<ItemGroup>
+  <AdditionalFiles Include="Resources/Labels*.resx" />
+</ItemGroup>
+<PropertyGroup>
+  <!-- Optional: treat missing resource-file verification as an error. -->
+  <WarningsAsErrors>$(WarningsAsErrors);SI004</WarningsAsErrors>
+</PropertyGroup>
+```
+
+リソースクラス名 Labels とファイル名 Labels.resx / Labels.ja.resx を対応させ、同一ディレクトリに配置してください。登録されたすべてのファイルにキーが必要です。例えば日本語ファイルから Threshold を削除すると SI003。中立ファイルがない場合も SI003 です。
+
+AdditionalFiles に未登録の翻訳ファイル、未作成の言語ファイル、リソースの実際の埋め込み名、アクセサの内部挙動、キーの型・翻訳品質は完全には検証できません。必要言語のファイル自体の存在確認はプロジェクト側で別途実施してください。文字列以外のリソースを表示名として使用しないでください。独自アクセサで resx を使わない場合に限り SI004 を意図的に抑制できます。
+
+## 8. 診断とトラブルシューティング
+
+| 診断 | 重大度 | 原因と対処 |
+| --- | --- | --- |
+| SI001 | Error | 非対応型、非 sealed record、複数キー、重複/空 Member ID、不適切なルート。型・属性を修正 |
+| SI002 | Error | Display の ResourceType/Name に対応する accessible public static string getter がない。Name は nameof を推奨 |
+| SI003 | Error | リソースキー不足、不正 XML、中立ファイルなし、同名ファミリーが複数ディレクトリ。AdditionalFiles と定義を修正 |
+| SI004 | Warning | 対応 .resx が AdditionalFiles にない。登録するか、非 resx の場合だけ意図的に抑制 |
+
+- Inspect/Diff が見つからない: using StructuralInspection、GenerateInspection、.NET 10 SDK、analyzer 同梱/参照、Generator 診断を確認。
+- 日本語に切り替わらない: CurrentUICulture とアクセサ、satellite assembly、ResourceManager baseName を確認。
+- 差分が出ない: 同一インスタンスを破壊的変更していないか、InspectionIgnore/Atomic、値等価性を確認。
+- 追加/削除のつもりが Modified: IDのないコレクションは位置比較。安定 ID を指定。
+- 例外や StackOverflow: null/重複キー、循環参照、不正な getter、default ImmutableArray を確認。循環検出は実装していない。
+- Index が曖昧: System.Index と区別するため StructuralInspection.Index と指定。
+
+## 9. APIリファレンス
+
+公開型の定義は [Model.cs](../src/StructuralInspection/Model.cs) が正本です。
+
+| API | 戻り値・意味 |
+| --- | --- |
+| generated Inspect(this T value) | ValueTree |
+| generated Diff(this T before, T after) | ImmutableArray<Change> |
+| Member(string Id) | 言語非依存のメンバー識別子 |
+| Member(string id, Func<string?> displayName) | 表示名アクセサ付きの Member |
+| Member.GetDisplayName() | 表示時に名前を解決 |
+| Element(object Key) | 要素の ID/辞書キー/集合の値 |
+| Index(int Position) | ゼロ始まりの位置 |
+| Scalar(object? Value) | 単一値 |
+| Group(GroupKind Kind, ImmutableArray<NamedValue> Children) | 子ノードを持つ構造 |
+| NamedValue(PathSegment Name, ValueTree Value) | 子ノードと識別子 |
+| Change(Kind, Path, Before, After, BeforeIndex?, AfterIndex?) | 個別差分 |
+| InspectionPath.RootFirst(path) | ImmutableArray<PathSegment> |
+| InspectionPath.ContentEquals(left, right) | パスの内容比較 |
+
+GroupKind: Record / Sequence / Map / Set。ChangeKind: Added / Removed / Modified / Reordered。InspectionRuntime は生成コード用の実装補助であり、通常の利用側から直接呼ぶことは想定していません。生成拡張メソッドを持つクラスは internal のため、別アセンブリに公開する場合はアプリ自身が必要なラッパーを提供します。
+
+## 10. 設計上の契約・性能・監査
+
+- ReadOnly は Immutable の保証ではありません。入力は独立した安定 Snapshot とし、走査中も内容を変更しないでください。getter は副作用なし、データ構造は非循環を前提とします。
+- Inspect は全対象を展開。Diff は元データを直接比較し、同じ参照を短絡します。深い値等価性の事前走査は行いません。変更されていないコレクションの内部ノード共有の最適化は未実装です。
+- パスへの Push は O(1)。ただし走査するメンバーごとにパス等を生成する場合があり、差分がないときのアロケーションがゼロになるわけではありません。
+- 位置比較は列挙ベースで概ね O(n+m)、キー比較は標準ハッシュテーブルを用いた期待 O(n+m)（値の再帰比較、キー比較コストを除く）。キー付き比較は O(n+m) の補助記憶を使用。実測性能は未評価です。
+- Scalar と Element は元の値・キーを保持します。可変値を複製したり、シークレットを自動で削除したりしません。InspectionIgnore を使って明示的に除外してください。
+- 監査では Member.Id を保存し、必要な型識別・値の正規化・スキーマ版・操作主体・時刻・OperationId 等をアプリ側で付加してください。GetDisplayName や delegate を永続フォーマットに含めないでください。汎用シリアライズ、パッチ適用、履歴管理、監査完全性は提供しません。
+- Diff は最終 Snapshot の差であり途中の変更を復元しません。監査・Undo/Redo・未保存判定は独立した責務です。
+- 現行版は任意のポリモーフィズム、循環グラフ、独自 comparer、リストの編集距離、必須言語一覧の自動検証、汎用 UI/レポート出力を提供しません。
+
+## 11. 開発・検証・リリース
+
+```bash
+dotnet restore StructuralInspection.slnx
+dotnet build StructuralInspection.slnx -c Release --no-restore
+dotnet test StructuralInspection.slnx -c Release --no-build
+dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts
+```
+
+生成ファイルを確認したい場合は利用プロジェクトのビルドで EmitCompilerGeneratedFiles=true を指定します。通常は obj 以下に出力されます。
+
+```bash
+dotnet build -p:EmitCompilerGeneratedFiles=true
+```
+
+[CI](https://github.com/P-tan/StructuralInspection/actions) ではビルド、xUnit、パッケージング、独立コンシューマーによる同梱 Generator の動作検証を実行します。main への push で検証成功後、該当バージョンの private GitHub Release を作る構成です。既存リリースのアセットは上書きしません。最新の公開可否・検証結果は Actions と Releases で確認してください。
