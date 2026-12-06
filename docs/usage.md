@@ -470,3 +470,23 @@ dotnet build -p:EmitCompilerGeneratedFiles=true
 ```
 
 [CI](https://github.com/P-tan/StructuralInspection/actions) ではビルド、xUnit、パッケージング、独立コンシューマーによる同梱 Generator の動作検証を実行します。main への push で検証成功後、該当バージョンの private GitHub Release を作る構成です。既存リリースのアセットは上書きしません。最新の公開可否・検証結果は Actions と Releases で確認してください。
+
+## Scalar formatting
+
+浮動小数点は R、日時は O、TimeSpan は c で精度を保持する標準表示を使用します。元の値・比較・ハッシュは変更しません。
+
+```csharp
+[GenerateInspection]
+public sealed record Peak(
+    [property: DisplayFormat(DataFormatString = "{0:R} min")] double Time,
+    [property: InspectionFormatter(typeof(ConcentrationFormatter))] double Concentration);
+public sealed class ConcentrationFormatter : IInspectionFormatter<double>
+{
+    public static string Format(double value, CultureInfo culture)
+        => value.ToString("R", culture) + " mg/L";
+}
+```
+
+DisplayFormat は Scalar プロパティ専用で DataFormatString / NullDisplayText を扱います。他の UI 用プロパティは適用しません。InspectionFormatter の Target は Value (既定)、Element (直接の collection 要素・map value)、Key (map/set/InspectionKey のキー)。グループ全体を文字列化したい場合は InspectionAtomic を明示してください。同一対象で属性が競合する場合、対象型が不適合の場合は SI005 でエラーにします。フォーマッターが null を返した場合は標準表示へフォールバックします。比較対象の型や値を変更しません。
+
+Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (enum の標準翻訳は保持)。Change.GetScalarDisplay(culture) は scalar 同士の表示衝突時に標準表示に切り替え、CustomDisplayCollision と StandardDisplayCollision を返します。Group の Change は null を返すため、呼び出し側でツリーを走査します。標準表示が衝突する任意型・enum は自動で一意文字列化できません。Key の表示はパス識別子の等価性には影響しません。

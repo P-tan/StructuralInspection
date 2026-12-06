@@ -14,6 +14,11 @@ public static class InspectionRuntime
             yield return new(ChangeKind.Modified, path, new Scalar(a), new Scalar(b));
     }
 
+    public static string? FormatValue<TFormatter, T>(object? value, CultureInfo culture)
+        where TFormatter : IInspectionFormatter<T>
+        => value is null ? default(T) is null ? TFormatter.Format(default!, culture) : null
+                         : TFormatter.Format((T)value, culture);
+
     // Enumerate set bits in ascending bit order, including unnamed bits.
     // The generator supplies width-normalized bits and a typed conversion.
     private static ulong TakeLowestBit(ref ulong bits)
@@ -73,7 +78,7 @@ public static class InspectionRuntime
     }
 
     private static Scalar MakeScalar(object value, Func<object?, CultureInfo, string?>? formatter)
-        => formatter is null ? new Scalar(value) : new Scalar(value, formatter);
+        => formatter is null ? new Scalar(value) : new Scalar(value, null, formatter);
 
     public static Group InspectSequence<T>(IEnumerable<T> values, Func<T, ValueTree> inspect)
     {
@@ -205,8 +210,8 @@ public static class InspectionRuntime
                 }
             if (reordered)
                 yield return new(ChangeKind.Reordered, path,
-                    InspectSequence(b.Order.Where(a.Items.ContainsKey), x => keyFormatter is null ? new Scalar(x) : new Scalar(x, keyFormatter)),
-                    InspectSequence(a.Order.Where(b.Items.ContainsKey), x => keyFormatter is null ? new Scalar(x) : new Scalar(x, keyFormatter)));
+                    InspectSequence(b.Order.Where(a.Items.ContainsKey), x => new Scalar(x, keyFormatter)),
+                    InspectSequence(a.Order.Where(b.Items.ContainsKey), x => new Scalar(x, keyFormatter)));
         }
     }
 
