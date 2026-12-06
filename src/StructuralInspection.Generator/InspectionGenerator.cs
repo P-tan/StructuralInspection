@@ -520,8 +520,15 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     var scalar=ScalarShape(item.Type,item.Atomic) || item.ValueFormat != null ? "true" : "false";
                     var direct=DirectScalar(item) ? "true" : "false";
                     body.AppendLine($"return InspectionRuntime.InspectCollection(v,{item.I},{scalar}); }}");
-                    StartDiff(n);
-                    body.AppendLine($"foreach(var change in InspectionRuntime.DiffCollection(a,b,p,{item.I},{item.D},{scalar},{direct})) yield return change; }}");
+                    // Return the deferred runtime iterator directly. Null and
+                    // reference checks do not inspect a snapshot or invoke getters.
+                    body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a,{n.Name} b,ValueStack<PathSegment> p) {{");
+                    if (n.Type.IsReferenceType)
+                    {
+                        body.AppendLine("if (ReferenceEquals(a,b)) return Array.Empty<Change>();");
+                        body.AppendLine($"if (a is null || b is null) return InspectionRuntime.DiffNullable(a,b,p,{n.I});");
+                    }
+                    body.AppendLine($"return InspectionRuntime.DiffCollection(a,b,p,{item.I},{item.D},{scalar},{direct}); }}");
                 }
                 return;
             }
