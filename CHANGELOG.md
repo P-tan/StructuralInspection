@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Enforce strict build warnings, track Roslyn diagnostic releases and upgrade Actions to Node.js 24.
+- Preserve Stack/Queue/Deque/MultiMap domain identity and expose comparer changes.
+- Establish SemVer, deterministic tests, package/API compatibility validation, executable QuickStart and current-state documentation.
+
 ## 0.5.1
 
 - Reuse immutable generated Member descriptors; avoid creating paths for reference-identical properties.
