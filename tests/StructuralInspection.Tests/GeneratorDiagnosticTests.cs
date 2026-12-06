@@ -10,6 +10,9 @@ namespace StructuralInspection.Tests;
 public sealed class GeneratorDiagnosticTests
 {
     private static Diagnostic[] Run(string property, params AdditionalText[] resources)
+        => RunCase(property, false, resources);
+
+    private static Diagnostic[] RunCase(string property, bool enumField, params AdditionalText[] resources)
     {
         var source = """
             using StructuralInspection;
@@ -17,7 +20,11 @@ public sealed class GeneratorDiagnosticTests
             public static class Labels { public static string Good => "Name"; public static int Number => 1; }
             [GenerateInspection]
             public sealed record Sample([property: Display(Name = "KEY", ResourceType = typeof(Labels))] int Value);
-            """.Replace("KEY", property);
+            """;
+        if (enumField)
+            source = source.Replace("[GenerateInspection]", "public enum Mode { [Display(Name = \"KEY\", ResourceType = typeof(Labels))] Enabled }\n[GenerateInspection]")
+                .Replace("[property: Display(Name = \"KEY\", ResourceType = typeof(Labels))] int Value", "Mode Value");
+        source = source.Replace("KEY", property);
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Append(typeof(GenerateInspectionAttribute).Assembly.Location).Distinct()
             .Select(p => MetadataReference.CreateFromFile(p));
@@ -57,6 +64,15 @@ public sealed class GeneratorDiagnosticTests
     [Fact]
     public void Missing_additional_files_is_a_warning()
         => Assert.Contains(Run("Good"), d => d.Id == "SI004" && d.Severity == DiagnosticSeverity.Warning);
+
+    [Fact]
+    public void Enum_fields_use_the_same_resource_diagnostics()
+    {
+        Assert.Contains(RunCase("Missing", true, Neutral()), d => d.Id == "SI002");
+        Assert.Contains(RunCase("Good", true, Neutral(), new Resource("Labels.ja.resx", "<root />")), d => d.Id == "SI003");
+        Assert.Contains(RunCase("Good", true), d => d.Id == "SI004");
+        Assert.DoesNotContain(RunCase("Good", true, Neutral(), Japanese()), d => d.Id.StartsWith("SI", StringComparison.Ordinal));
+    }
 
     [Fact]
     public void Valid_resources_have_no_inspection_diagnostics()

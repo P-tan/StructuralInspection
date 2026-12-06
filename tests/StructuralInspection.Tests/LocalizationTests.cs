@@ -10,6 +10,7 @@ public static class Labels
 {
     private static readonly ResourceManager Manager = new("StructuralInspection.Tests.Labels", typeof(Labels).Assembly);
     public static string Threshold => Manager.GetString(nameof(Threshold), CultureInfo.CurrentUICulture)!;
+    public static string Enabled => Manager.GetString(nameof(Enabled), CultureInfo.CurrentUICulture)!;
 }
 
 [GenerateInspection]
@@ -46,5 +47,113 @@ public sealed class LocalizationTests
             Assert.Contains(tree.Children, x => x.Name is Member m && m.Id.EndsWith(".Untitled") && m.GetDisplayName() == m.Id);
         }
         finally { CultureInfo.CurrentUICulture = original; }
+    }
+}
+
+public enum LocalizedMode
+{
+    [Display(Name = nameof(Labels.Enabled), ResourceType = typeof(Labels))]
+    Enabled = 1,
+    [Display(Name = "Disabled label")]
+    Disabled = 2,
+    Unnamed = 3,
+    Alias = Enabled
+}
+
+[Flags]
+public enum LocalizedFlags
+{
+    [Display(Name = "Flag A")] A = 1,
+    B = 2
+}
+
+public sealed record LocalizedItem([property: InspectionKey] LocalizedMode Mode, int Count);
+
+[GenerateInspection]
+public sealed record LocalizedTree(
+    [property: Display(Name = nameof(Labels.Threshold), ResourceType = typeof(Labels))] LocalizedMode Mode,
+    LocalizedMode? Optional,
+    IReadOnlyDictionary<LocalizedMode, int> Map,
+    IReadOnlySet<LocalizedMode> Set,
+    IReadOnlyList<LocalizedItem> Items,
+    LocalizedFlags Flags);
+
+public sealed class EnumLocalizationTests
+{
+    private static readonly CultureInfo Ja = CultureInfo.GetCultureInfo("ja-JP");
+    private static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US");
+
+    private static LocalizedTree Sample => new(LocalizedMode.Enabled, LocalizedMode.Enabled,
+        new Dictionary<LocalizedMode, int> { [LocalizedMode.Enabled] = 1 },
+        new HashSet<LocalizedMode> { LocalizedMode.Enabled },
+        new[] { new LocalizedItem(LocalizedMode.Enabled, 1), new LocalizedItem(LocalizedMode.Disabled, 2) },
+        LocalizedFlags.A | LocalizedFlags.B);
+
+    private static ValueTree Child(Group tree, string name) =>
+        tree.Children.Single(c => c.Name is Member m && m.Id.EndsWith("." + name, StringComparison.Ordinal)).Value;
+
+    [Fact]
+    public void Tree_preserves_values_and_resolves_names_in_explicit_cultures()
+    {
+        var original = CultureInfo.CurrentUICulture;
+        var tree = Assert.IsType<Group>(Sample.Inspect());
+        PathSegment member = tree.Children[0].Name;
+        Assert.Equal("検出閾値", member.GetDisplayName(Ja));
+        Assert.Equal("Detection threshold", member.GetDisplayName(En));
+        var scalar = Assert.IsType<Scalar>(Child(tree, "Mode"));
+        Assert.Equal(LocalizedMode.Enabled, scalar.Value);
+        Assert.Equal(new Scalar(LocalizedMode.Enabled), scalar);
+        Assert.Equal(new Scalar(LocalizedMode.Enabled).GetHashCode(), scalar.GetHashCode());
+        Assert.Equal("有効", scalar.GetDisplayValue(Ja));
+        Assert.Equal("Enabled label", scalar.GetDisplayValue(En));
+        Assert.Equal("有効", Assert.IsType<Scalar>(Child(tree, "Optional")).GetDisplayValue(Ja));
+        foreach (var name in new[] { "Map", "Set", "Items" })
+        {
+            var element = Assert.IsType<Element>(Assert.IsType<Group>(Child(tree, name)).Children[0].Name);
+            Assert.Equal(new Element(LocalizedMode.Enabled), element);
+            Assert.Equal(new Element(LocalizedMode.Enabled).GetHashCode(), element.GetHashCode());
+            Assert.Equal("有効", element.GetDisplayName(Ja));
+            Assert.Equal("Enabled label", element.GetDisplayName(En));
+        }
+        Assert.Equal(Sample.Flags.ToString(), Assert.IsType<Scalar>(Child(tree, "Flags")).GetDisplayValue(Ja));
+        Assert.Equal(original, CultureInfo.CurrentUICulture);
+    }
+
+    [Fact]
+    public void Diff_and_reordering_keep_localization_metadata()
+    {
+        var before = Sample;
+        var after = before with
+        {
+            Mode = LocalizedMode.Disabled,
+            Optional = null,
+            Map = new Dictionary<LocalizedMode, int> { [LocalizedMode.Enabled] = 2 },
+            Set = new HashSet<LocalizedMode> { LocalizedMode.Disabled },
+            Items = before.Items.Reverse().ToArray()
+        };
+        var changes = before.Diff(after);
+        var mode = changes.Single(c => c.Path.Peek() is Member m && m.Id.EndsWith(".Mode"));
+        Assert.Equal("有効", Assert.IsType<Scalar>(mode.Before).GetDisplayValue(Ja));
+        Assert.Equal("Disabled label", Assert.IsType<Scalar>(mode.After).GetDisplayValue(Ja));
+        var optional = changes.Single(c => c.Path.Peek() is Member m && m.Id.EndsWith(".Optional"));
+        Assert.Equal("有効", Assert.IsType<Scalar>(optional.Before).GetDisplayValue(Ja));
+        Assert.Null(Assert.IsType<Scalar>(optional.After).Value);
+        Assert.Contains(changes, c => c.Kind == ChangeKind.Modified && c.Path.Peek() is Element e && e.GetDisplayName(Ja) == "有効");
+        Assert.Contains(changes, c => c.Kind == ChangeKind.Removed && c.Path.Peek() is Element e && e.GetDisplayName(Ja) == "有効");
+        Assert.Contains(changes, c => c.Kind == ChangeKind.Added && c.Path.Peek() is Element e && e.GetDisplayName(Ja) == "Disabled label");
+        var reorder = Assert.Single(changes.Where(c => c.Kind == ChangeKind.Reordered));
+        Assert.Equal("有効", Assert.IsType<Scalar>(Assert.IsType<Group>(reorder.Before).Children[0].Value).GetDisplayValue(Ja));
+        Assert.Equal("Disabled label", Assert.IsType<Scalar>(Assert.IsType<Group>(reorder.After).Children[0].Value).GetDisplayValue(Ja));
+        Assert.Empty(before.Diff(before with { Mode = LocalizedMode.Alias }));
+    }
+
+    [Theory]
+    [InlineData(LocalizedMode.Unnamed, "Unnamed")]
+    [InlineData((LocalizedMode)99, "99")]
+    [InlineData(LocalizedMode.Alias, "有効")]
+    public void Untranslated_values_and_aliases_have_defined_fallbacks(LocalizedMode value, string expected)
+    {
+        var tree = Assert.IsType<Group>((Sample with { Mode = value }).Inspect());
+        Assert.Equal(expected, Assert.IsType<Scalar>(Child(tree, "Mode")).GetDisplayValue(Ja));
     }
 }
