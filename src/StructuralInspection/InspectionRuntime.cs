@@ -102,6 +102,47 @@ public static class InspectionRuntime
         return new(kind, items.ToImmutable());
     }
 
+    public static IEnumerable<Change> DiffScalarSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
+        ImmutableStack<PathSegment> path, Func<T, ValueTree> inspect)
+    {
+        if (ReferenceEquals(before, after)) yield break;
+        var comparer = EqualityComparer<T>.Default;
+        // Arrays have guaranteed O(1) indexing; do not assume that for IReadOnlyList.
+        if (before is T[] ba && after is T[] aa)
+        {
+            int common = Math.Min(ba.Length, aa.Length);
+            for (int j = 0; j < common; j++)
+                if (!comparer.Equals(ba[j], aa[j]))
+                    yield return new(ChangeKind.Modified, path.Push(new Index(j)), inspect(ba[j]), inspect(aa[j]));
+            for (int j = common; j < ba.Length; j++)
+                yield return new(ChangeKind.Removed, path.Push(new Index(j)), inspect(ba[j]), null, j);
+            for (int j = common; j < aa.Length; j++)
+                yield return new(ChangeKind.Added, path.Push(new Index(j)), null, inspect(aa[j]), AfterIndex: j);
+            yield break;
+        }
+        using var b = before.GetEnumerator();
+        using var a = after.GetEnumerator();
+        int i = 0;
+        while (true)
+        {
+            var hasB = b.MoveNext();
+            var hasA = a.MoveNext();
+            if (!hasB && !hasA) yield break;
+            if (hasB && hasA)
+            {
+                var x = b.Current;
+                var y = a.Current;
+                if (!comparer.Equals(x, y))
+                    yield return new(ChangeKind.Modified, path.Push(new Index(i)), inspect(x), inspect(y));
+            }
+            else if (hasB)
+                yield return new(ChangeKind.Removed, path.Push(new Index(i)), inspect(b.Current), null, i);
+            else
+                yield return new(ChangeKind.Added, path.Push(new Index(i)), null, inspect(a.Current), AfterIndex: i);
+            i++;
+        }
+    }
+
     public static IEnumerable<Change> DiffSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
         ImmutableStack<PathSegment> path,
         Func<T, ValueTree> inspect,
@@ -152,12 +193,19 @@ public static class InspectionRuntime
         }
         if (ordered)
         {
-            var oldCommon = b.Order.Where(a.Items.ContainsKey).ToArray();
-            var newCommon = a.Order.Where(b.Items.ContainsKey).ToArray();
-            if (!oldCommon.SequenceEqual(newCommon))
+            // Relative order is unchanged iff the surviving old indices are increasing.
+            int previous = -1;
+            bool reordered = false;
+            foreach (var keyValue in a.Order)
+                if (b.Items.TryGetValue(keyValue, out var entry))
+                {
+                    if (entry.Index < previous) { reordered = true; break; }
+                    previous = entry.Index;
+                }
+            if (reordered)
                 yield return new(ChangeKind.Reordered, path,
-                    InspectSequence(oldCommon, x => keyFormatter is null ? new Scalar(x) : new Scalar(x, keyFormatter)),
-                    InspectSequence(newCommon, x => keyFormatter is null ? new Scalar(x) : new Scalar(x, keyFormatter)));
+                    InspectSequence(b.Order.Where(a.Items.ContainsKey), x => keyFormatter is null ? new Scalar(x) : new Scalar(x, keyFormatter)),
+                    InspectSequence(a.Order.Where(b.Items.ContainsKey), x => keyFormatter is null ? new Scalar(x) : new Scalar(x, keyFormatter)));
         }
     }
 
@@ -167,8 +215,9 @@ public static class InspectionRuntime
     private static (Dictionary<TKey, (T Value, int Index)> Items, List<TKey> Order) IndexByKey<T, TKey>(
         IEnumerable<T> source, Func<T, TKey> key) where TKey : notnull
     {
-        var items = new Dictionary<TKey, (T, int)>();
-        var order = new List<TKey>();
+        var capacity = source.TryGetNonEnumeratedCount(out var count) ? count : 0;
+        var items = new Dictionary<TKey, (T, int)>(capacity);
+        var order = new List<TKey>(capacity);
         foreach (var item in source)
         {
             var k = key(item);

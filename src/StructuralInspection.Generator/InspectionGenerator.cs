@@ -328,6 +328,16 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             context.AddSource("StructuralInspection.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
         }
 
+        // Same classification as the scalar branch of Generate. Do not use
+        // record equality or collection equality as a structural diff pre-pass.
+        private static bool DirectScalar(Node n)
+        {
+            var t = n.Type;
+            return n.Atomic || !IsFlags(t) && (t.TypeKind == TypeKind.Enum ||
+                t.SpecialType != SpecialType.None && t.SpecialType != SpecialType.System_Object ||
+                t.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan" or "System.DateOnly" or "System.TimeOnly");
+        }
+
         private void Generate(Node n)
         {
             var t = n.Type;
@@ -381,7 +391,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     StartInspect(n);
                     body.AppendLine($"return InspectionRuntime.InspectSequence(v, {item.I}); }}");
                     StartDiff(n);
-                    body.AppendLine($"foreach (var change in InspectionRuntime.DiffSequence(a,b,p,{item.I},{item.D})) yield return change; }}");
+                    if (DirectScalar(item))
+                        body.AppendLine($"foreach (var change in InspectionRuntime.DiffScalarSequence(a,b,p,{item.I})) yield return change; }}");
+                    else
+                        body.AppendLine($"foreach (var change in InspectionRuntime.DiffSequence(a,b,p,{item.I},{item.D})) yield return change; }}");
                 }
                 return;
             }
@@ -408,7 +421,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 foreach (var m in members)
                 {
                     var prop = Prop(m.Property);
-                    body.AppendLine($"foreach (var change in {m.Node.D}(a.{prop}, b.{prop}, p.Push({m.Expression}))) yield return change;");
+                    if (DirectScalar(m.Node))
+                    {
+                        // Evaluate getters once, allocate a path and tree only on a difference.
+                        body.AppendLine($"{{ var x = a.{prop}; var y = b.{prop}; if (!EqualityComparer<{m.Node.Name}>.Default.Equals(x,y)) yield return new Change(ChangeKind.Modified,p.Push({m.Expression}),{m.Node.I}(x),{m.Node.I}(y)); }}");
+                    }
+                    else
+                        body.AppendLine($"foreach (var change in {m.Node.D}(a.{prop}, b.{prop}, p.Push({m.Expression}))) yield return change;");
                 }
                 body.AppendLine("yield break; }");
                 return;

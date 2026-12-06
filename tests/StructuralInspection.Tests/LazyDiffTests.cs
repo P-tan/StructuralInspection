@@ -39,6 +39,18 @@ public sealed class LazyDiffTests
     }
 
     [Fact]
+    public void Array_fast_path_preserves_changes_and_order()
+    {
+        var a = new LazySample(new[] { 1, 2, 3 });
+        var b = new LazySample(new[] { 1, 9 });
+        var changes = a.Diff(b).ToArray();
+        Assert.Collection(changes,
+            x => { Assert.Equal(ChangeKind.Modified, x.Kind); Assert.Equal(new StructuralInspection.Index(1), x.Path.Peek()); Assert.Equal(2, Assert.IsType<Scalar>(x.Before).Value); },
+            x => { Assert.Equal(ChangeKind.Removed, x.Kind); Assert.Equal(2, x.BeforeIndex); });
+        Assert.Equal(ChangeKind.Added, b.Diff(a).Last().Kind);
+    }
+
+    [Fact]
     public void Equal_values_traverse_all_elements()
     {
         var a = new Tracked(1, 2, 3);
