@@ -14,6 +14,11 @@ public static class InspectionRuntime
             yield return new(ChangeKind.Modified, path, new Scalar(a), new Scalar(b));
     }
 
+    public static string? FormatValue<TFormatter, T>(object? value, CultureInfo culture)
+        where TFormatter : IInspectionFormatter<T>
+        => value is null ? default(T) is null ? TFormatter.Format(default!, culture) : null
+                         : TFormatter.Format((T)value, culture);
+
     // Enumerate set bits in ascending bit order, including unnamed bits.
     // The generator supplies width-normalized bits and a typed conversion.
     private static ulong TakeLowestBit(ref ulong bits)
@@ -73,7 +78,7 @@ public static class InspectionRuntime
     }
 
     private static Scalar MakeScalar(object value, Func<object?, CultureInfo, string?>? formatter)
-        => formatter is null ? new Scalar(value) : new Scalar(value, formatter);
+        => formatter is null ? new Scalar(value) : new Scalar(value, null, formatter);
 
     public static Group InspectSequence<T>(IEnumerable<T> values, Func<T, ValueTree> inspect)
     {
@@ -89,7 +94,7 @@ public static class InspectionRuntime
         => InspectKeyed(values, key, inspect, kind, null);
 
     public static Group InspectKeyed<T, TKey>(IEnumerable<T> values, Func<T, TKey> key,
-        Func<T, ValueTree> inspect, GroupKind kind, Func<object?, CultureInfo, string?>? keyFormatter) where TKey : notnull
+        Func<T, ValueTree> inspect, GroupKind kind, Func<object?, CultureInfo, string?>? keyFormatter, Func<object?, CultureInfo, string?>? customKeyFormatter = null) where TKey : notnull
     {
         var items = ImmutableArray.CreateBuilder<NamedValue>();
         var keys = new HashSet<TKey>();
@@ -98,7 +103,7 @@ public static class InspectionRuntime
             var k = key(value);
             if (k is null || !keys.Add(k))
                 throw new ArgumentException("Inspection keys must be non-null and unique.");
-            items.Add(new(MakeElement(k, keyFormatter), inspect(value)));
+            items.Add(new(MakeElement(k, keyFormatter, customKeyFormatter), inspect(value)));
         }
         return new(kind, items.ToImmutable().ToValueArray());
     }
@@ -171,7 +176,7 @@ public static class InspectionRuntime
         Func<T, TKey> key, ValueStack<PathSegment> path,
         Func<T, ValueTree> inspect,
         Func<T, T, ValueStack<PathSegment>, IEnumerable<Change>> diff,
-        bool ordered, Func<object?, CultureInfo, string?>? keyFormatter) where TKey : notnull
+        bool ordered, Func<object?, CultureInfo, string?>? keyFormatter, Func<object?, CultureInfo, string?>? customKeyFormatter = null) where TKey : notnull
     {
         if (ReferenceEquals(before, after)) yield break;
         var b = IndexByKey(before, key);
@@ -180,16 +185,16 @@ public static class InspectionRuntime
             if (!a.Items.ContainsKey(k))
             {
                 var entry = b.Items[k];
-                yield return new(ChangeKind.Removed, path.Push(MakeElement(k, keyFormatter)), inspect(entry.Value), null,
+                yield return new(ChangeKind.Removed, path.Push(MakeElement(k, keyFormatter, customKeyFormatter)), inspect(entry.Value), null,
                     ordered ? entry.Index : null);
             }
         foreach (var k in a.Order)
         {
             var entry = a.Items[k];
             if (b.Items.TryGetValue(k, out var old))
-                { foreach (var change in diff(old.Value, entry.Value, path.Push(MakeElement(k, keyFormatter)))) yield return change; }
+                { foreach (var change in diff(old.Value, entry.Value, path.Push(MakeElement(k, keyFormatter, customKeyFormatter)))) yield return change; }
             else
-                yield return new(ChangeKind.Added, path.Push(MakeElement(k, keyFormatter)), null, inspect(entry.Value),
+                yield return new(ChangeKind.Added, path.Push(MakeElement(k, keyFormatter, customKeyFormatter)), null, inspect(entry.Value),
                     AfterIndex: ordered ? entry.Index : null);
         }
         if (ordered)
@@ -205,13 +210,14 @@ public static class InspectionRuntime
                 }
             if (reordered)
                 yield return new(ChangeKind.Reordered, path,
-                    InspectSequence(b.Order.Where(a.Items.ContainsKey), x => keyFormatter is null ? new Scalar(x) : new Scalar(x, keyFormatter)),
-                    InspectSequence(a.Order.Where(b.Items.ContainsKey), x => keyFormatter is null ? new Scalar(x) : new Scalar(x, keyFormatter)));
+                    InspectSequence(b.Order.Where(a.Items.ContainsKey), x => new Scalar(x, customKeyFormatter, keyFormatter)),
+                    InspectSequence(a.Order.Where(b.Items.ContainsKey), x => new Scalar(x, customKeyFormatter, keyFormatter)));
         }
     }
 
-    private static Element MakeElement(object key, Func<object?, CultureInfo, string?>? formatter)
-        => formatter is null ? new Element(key) : new Element(key, formatter);
+    private static Element MakeElement(object key, Func<object?, CultureInfo, string?>? formatter,
+        Func<object?, CultureInfo, string?>? customFormatter = null)
+        => new Element(key, customFormatter, formatter);
 
     private static (Dictionary<TKey, (T Value, int Index)> Items, List<TKey> Order) IndexByKey<T, TKey>(
         IEnumerable<T> source, Func<T, TKey> key) where TKey : notnull

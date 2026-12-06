@@ -17,6 +17,22 @@ public sealed class InspectionIdAttribute(string id) : Attribute
     public string Id { get; } = id;
 }
 
+/// <summary>Explicit scope of a property-level presentation override.</summary>
+public enum InspectionFormatTarget { Value, Element, Key }
+
+[AttributeUsage(AttributeTargets.Property, AllowMultiple = true)]
+public sealed class InspectionFormatterAttribute(Type formatterType) : Attribute
+{
+    public Type FormatterType { get; } = formatterType;
+    public InspectionFormatTarget Target { get; set; }
+}
+
+/// <summary>Statically dispatched presentation policy. Returning null selects standard display.</summary>
+public interface IInspectionFormatter<T>
+{
+    static abstract string? Format(T value, CultureInfo culture);
+}
+
 public abstract record PathSegment
 {
     public virtual string GetDisplayName() => GetDisplayName(CultureInfo.CurrentUICulture);
@@ -56,13 +72,19 @@ public sealed record Element(object Key) : PathSegment
 {
     private readonly Func<object?, CultureInfo, string?>? formatter;
 
+    private readonly Func<object?, CultureInfo, string?>? standardFormatter;
+
     public Element(object key, Func<object?, CultureInfo, string?> formatter) : this(key)
         => this.formatter = formatter ?? throw new ArgumentNullException(nameof(formatter));
+
+    public Element(object key, Func<object?, CultureInfo, string?>? formatter,
+        Func<object?, CultureInfo, string?>? standardFormatter) : this(key)
+    { this.formatter = formatter; this.standardFormatter = standardFormatter; }
 
     public override string GetDisplayName(CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(culture);
-        return formatter?.Invoke(Key, culture) ?? DisplayFormatting.Format(Key, culture);
+        return formatter?.Invoke(Key, culture) ?? standardFormatter?.Invoke(Key, culture) ?? DisplayFormatting.Format(Key, culture);
     }
 
     public bool Equals(Element? other) => other is not null && EqualityComparer<object>.Default.Equals(Key, other.Key);
@@ -82,16 +104,29 @@ public abstract record ValueTree;
 public sealed record Scalar(object? Value) : ValueTree
 {
     private readonly Func<object?, CultureInfo, string?>? formatter;
+    private readonly Func<object?, CultureInfo, string?>? standardFormatter;
 
     public Scalar(object? value, Func<object?, CultureInfo, string?> formatter) : this(value)
         => this.formatter = formatter ?? throw new ArgumentNullException(nameof(formatter));
+
+    // Generated enum labels are part of standard presentation, not an override.
+    public Scalar(object? value, Func<object?, CultureInfo, string?>? formatter,
+        Func<object?, CultureInfo, string?>? standardFormatter) : this(value)
+    { this.formatter = formatter; this.standardFormatter = standardFormatter; }
 
     public string GetDisplayValue() => GetDisplayValue(CultureInfo.CurrentUICulture);
 
     public string GetDisplayValue(CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(culture);
-        return formatter?.Invoke(Value, culture) ?? DisplayFormatting.Format(Value, culture);
+        return formatter?.Invoke(Value, culture) ?? GetDefaultDisplayValue(culture);
+    }
+
+    public string GetDefaultDisplayValue() => GetDefaultDisplayValue(CultureInfo.CurrentUICulture);
+    public string GetDefaultDisplayValue(CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(culture);
+        return standardFormatter?.Invoke(Value, culture) ?? DisplayFormatting.Format(Value, culture);
     }
 
     public bool Equals(Scalar? other) => other is not null && EqualityComparer<object?>.Default.Equals(Value, other.Value);
@@ -101,9 +136,22 @@ public sealed record Scalar(object? Value) : ValueTree
 internal static class DisplayFormatting
 {
     internal static string Format(object? value, CultureInfo culture)
-        => value is null ? "(null)" :
-            value is IFormattable formattable ? formattable.ToString(null, culture) ?? "" :
-            value.ToString() ?? "";
+        => value switch
+        {
+            null => "(null)",
+            double x => x.ToString("R", culture),
+            float x => x.ToString("R", culture),
+            Half x => x.ToString("R", culture),
+            decimal x => x.ToString("G", culture),
+            DateTime x => x.ToString("O", culture),
+            DateTimeOffset x => x.ToString("O", culture),
+            DateOnly x => x.ToString("O", culture),
+            TimeOnly x => x.ToString("O", culture),
+            TimeSpan x => x.ToString("c", culture),
+            Guid x => x.ToString("D"),
+            IFormattable x => x.ToString(null, culture) ?? "",
+            _ => value.ToString() ?? ""
+        };
 }
 /// <summary>Presentation order is preserved; Map and Set equality is order-independent.</summary>
 public sealed record Group : ValueTree
@@ -154,4 +202,32 @@ public static class InspectionPath
 {
     public static ValueArray<PathSegment> RootFirst(this ValueStack<PathSegment> path)
         => path.Reverse().ToValueArray();
+}
+
+/// <summary>Null text denotes absent node, not a present null scalar. Display collisions never suppress a Change.</summary>
+public sealed record ScalarChangeDisplay(string? Before, string? After,
+    bool CustomDisplayCollision, bool StandardDisplayCollision);
+
+public static class InspectionDisplay
+{
+    /// <summary>Formats scalar-only changes; returns null for groups. Falls back to standard display
+    /// if distinct values would otherwise render identically. The collision flags are retained.</summary>
+    public static ScalarChangeDisplay? GetScalarDisplay(this Change change, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(culture);
+        if (change.Before is Group || change.After is Group) return null;
+        var b = change.Before as Scalar;
+        var a = change.After as Scalar;
+        var before = b?.GetDisplayValue(culture);
+        var after = a?.GetDisplayValue(culture);
+        bool collision = b is not null && a is not null && !b.Equals(a) &&
+            StringComparer.Ordinal.Equals(before, after);
+        if (collision)
+        {
+            before = b!.GetDefaultDisplayValue(culture);
+            after = a!.GetDefaultDisplayValue(culture);
+        }
+        return new(before, after, collision, collision && StringComparer.Ordinal.Equals(before, after));
+    }
 }

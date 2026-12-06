@@ -29,6 +29,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         "SI004", "Resource files not verified", "{0}", "StructuralInspection",
         DiagnosticSeverity.Warning, true);
 
+    private static readonly DiagnosticDescriptor InvalidFormat = new(
+        "SI005", "Invalid inspection format", "{0}", "StructuralInspection",
+        DiagnosticSeverity.Error, true);
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var roots = context.SyntaxProvider.ForAttributeWithMetadataName(
@@ -84,8 +88,9 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
     private sealed class Node
     {
-        public Node(ITypeSymbol type, bool atomic, int id)
-        { Type = type; Atomic = atomic; Id = id; }
+        public Node(ITypeSymbol type, bool atomic, int id, string? valueFormat, string? elementFormat, string? keyFormat)
+        { Type = type; Atomic = atomic; Id = id; ValueFormat = valueFormat; ElementFormat = elementFormat; KeyFormat = keyFormat; }
+        public readonly string? ValueFormat, ElementFormat, KeyFormat;
         public readonly ITypeSymbol Type;
         public readonly bool Atomic;
         public readonly int Id;
@@ -268,16 +273,93 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             => symbol.GetAttributes().FirstOrDefault(a =>
                 a.AttributeClass?.ToDisplayString() == Prefix + shortName + "Attribute");
 
-        private Node Get(ITypeSymbol type, bool atomic = false)
+        private Node Get(ITypeSymbol type, bool atomic = false, string? valueFormat = null,
+            string? elementFormat = null, string? keyFormat = null)
         {
             atomic = atomic || Attr(type, "InspectionAtomic") != null;
             var existing = nodes.FirstOrDefault(n => n.Atomic == atomic &&
+                n.ValueFormat == valueFormat && n.ElementFormat == elementFormat && n.KeyFormat == keyFormat &&
                 SymbolEqualityComparer.Default.Equals(n.Type, type));
             if (existing != null) return existing;
-            var node = new Node(type, atomic, nodes.Count);
+            var node = new Node(type, atomic, nodes.Count, valueFormat, elementFormat, keyFormat);
             nodes.Add(node);
             return node;
         }
+
+        private static ITypeSymbol Unwrap(ITypeSymbol type) =>
+            type is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+                ? n.TypeArguments[0] : type;
+
+        private static bool ScalarShape(ITypeSymbol type, bool atomic = false)
+        {
+            atomic = atomic || Attr(type, "InspectionAtomic") != null;
+            if (atomic) return true;
+            type = Unwrap(type);
+            if (IsFlags(type)) return false;
+            if (type.TypeKind == TypeKind.Enum || type.SpecialType != SpecialType.None && type.SpecialType != SpecialType.System_Object)
+                return true;
+            if (Interface(type, "IReadOnlyCollection", 1) != null || Interface(type, "IReadOnlyDictionary", 2) != null)
+                return false;
+            return type.IsValueType && type.TypeKind == TypeKind.Struct && !(type is INamedTypeSymbol n && n.IsRecord);
+        }
+
+        private Node PropertyNode(IPropertySymbol p)
+        {
+            bool atomic = Attr(p, "InspectionAtomic") != null || Attr(p.Type, "InspectionAtomic") != null;
+            var map = atomic ? null : Interface(p.Type, "IReadOnlyDictionary", 2);
+            var set = atomic ? null : Interface(p.Type, "IReadOnlySet", 1);
+            var collection = atomic ? null : Interface(p.Type, "IReadOnlyCollection", 1);
+            ITypeSymbol? elementType = map?.TypeArguments[1] ?? set?.TypeArguments[0] ?? collection?.TypeArguments[0];
+            ITypeSymbol? keyType = map?.TypeArguments[0] ?? set?.TypeArguments[0];
+            if (keyType == null && elementType is INamedTypeSymbol item)
+            {
+                var keys = Properties(item).Where(x => Attr(x, "InspectionKey") != null).ToArray();
+                if (keys.Length == 1) keyType = keys[0].Type;
+            }
+
+            string?[] formats = new string?[3];
+            var display = p.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() ==
+                "System.ComponentModel.DataAnnotations.DisplayFormatAttribute");
+            if (display != null)
+            {
+                if (!ScalarShape(p.Type, atomic)) FormatError(p, "DisplayFormat applies only to a Scalar property.");
+                else
+                {
+                    var format = display.NamedArguments.FirstOrDefault(x => x.Key == "DataFormatString").Value.Value as string;
+                    var nullText = display.NamedArguments.FirstOrDefault(x => x.Key == "NullDisplayText").Value.Value as string;
+                    if (format != null)
+                    {
+                        try { _ = string.Format(System.Globalization.CultureInfo.InvariantCulture, format, new object()); }
+                        catch (FormatException) { FormatError(p, "DataFormatString must be a valid composite format with argument index 0."); }
+                    }
+                    if (format != null || nullText != null)
+                        formats[0] = $"static (value,culture) => value is null ? {(nullText == null ? "null" : Q(nullText))} : {(format == null ? "null" : "global::System.String.Format(culture," + Q(format) + ",value)")}";
+                }
+            }
+            foreach (var attr in p.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == Prefix + "InspectionFormatterAttribute"))
+            {
+                var target = attr.NamedArguments.FirstOrDefault(x => x.Key == "Target").Value.Value;
+                int slot = target is int i ? i : 0;
+                if (slot < 0 || slot > 2) { FormatError(p, "Unknown InspectionFormatTarget."); continue; }
+                var type = slot == 0 ? p.Type : slot == 1 ? elementType : keyType;
+                if (type == null || slot != 2 && !ScalarShape(type, slot == 0 && atomic))
+                { FormatError(p, "Formatter target must exist and be a scalar value (or a key). Use InspectionAtomic for a scalar property."); continue; }
+                if (formats[slot] != null)
+                { FormatError(p, "Only one formatter is allowed per target; DisplayFormat and InspectionFormatter cannot conflict."); continue; }
+                var formatter = attr.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol;
+                var contract = compilation.GetTypeByMetadataName(Prefix + "IInspectionFormatter`1");
+                if (formatter == null || contract == null || formatter.IsUnboundGenericType || formatter.IsAbstract || formatter.IsStatic || formatter.TypeKind == TypeKind.Interface ||
+                    !compilation.IsSymbolAccessibleWithin(formatter, compilation.Assembly) ||
+                    !formatter.AllInterfaces.Any(x => SymbolEqualityComparer.Default.Equals(x, contract.Construct(type))))
+                { FormatError(p, "Formatter must implement accessible IInspectionFormatter<T> for the exact target type."); continue; }
+                string formatterName = formatter.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                string typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                formats[slot] = $"static (value,culture) => InspectionRuntime.FormatValue<{formatterName},{typeName}>(value,culture)";
+            }
+            return Get(p.Type, atomic, formats[0], formats[1], formats[2]);
+        }
+
+        private void FormatError(IPropertySymbol p, string message) => DisplayDiagnostic(InvalidFormat, p, message);
 
         private static string Q(string value) => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, true);
         private static string Prop(IPropertySymbol p) => "@" + p.Name;
@@ -334,7 +416,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private static bool DirectScalar(Node n)
         {
             var t = n.Type;
-            return n.Atomic || !IsFlags(t) && (t.TypeKind == TypeKind.Enum ||
+            return n.ValueFormat != null || n.Atomic || !IsFlags(t) && (t.TypeKind == TypeKind.Enum ||
                 t.SpecialType != SpecialType.None && t.SpecialType != SpecialType.System_Object ||
                 t.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan" or "System.DateOnly" or "System.TimeOnly");
         }
@@ -342,6 +424,11 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private void Generate(Node n)
         {
             var t = n.Type;
+            if (n.ValueFormat != null)
+            {
+                Scalar(n);
+                return;
+            }
             if (!n.Atomic && IsFlags(t))
             {
                 Flags(n, (INamedTypeSymbol)t);
@@ -365,7 +452,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var map = Interface(t, "IReadOnlyDictionary", 2);
             if (map != null)
             {
-                var value = Get(map.TypeArguments[1]);
+                var value = Get(map.TypeArguments[1], valueFormat: n.ElementFormat);
                 Keyed(n, "x => x.Key", $"x => {value.I}(x.Value)",
                     $"(x,y,q) => {value.D}(x.Value,y.Value,q)", "Map", false, map.TypeArguments[0]);
                 return;
@@ -374,7 +461,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var set = Interface(t, "IReadOnlySet", 1);
             if (set != null)
             {
-                var item = Get(set.TypeArguments[0]);
+                var item = Get(set.TypeArguments[0], valueFormat: n.ElementFormat);
                 Keyed(n, "x => x", item.I, item.D, "Set", false, set.TypeArguments[0]);
                 return;
             }
@@ -382,7 +469,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var collection = Interface(t, "IReadOnlyCollection", 1);
             if (collection != null)
             {
-                var item = Get(collection.TypeArguments[0]);
+                var item = Get(collection.TypeArguments[0], valueFormat: n.ElementFormat);
                 var keys = item.Type is INamedTypeSymbol named ? Properties(named).Where(p => Attr(p, "InspectionKey") != null).ToArray() : Array.Empty<IPropertySymbol>();
                 if (keys.Length > 1) Error(item.Type, "Exactly one InspectionKey property is allowed.");
                 if (keys.Length == 1)
@@ -411,7 +498,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     var id = Attr(p, "InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string
                         ?? p.ContainingType.ToDisplayString() + "." + p.Name;
                     if (string.IsNullOrWhiteSpace(id) || !ids.Add(id)) Error(p, "Inspection member IDs must be nonempty and unique within a record.");
-                    members.Add((p, MemberExpression(p, id), Get(p.Type, Attr(p, "InspectionAtomic") != null)));
+                    members.Add((p, MemberExpression(p, id), PropertyNode(p)));
                 }
                 StartInspect(n);
                 body.AppendLine("var items = ImmutableArray.CreateBuilder<NamedValue>();");
@@ -465,6 +552,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
         private void Scalar(Node n)
         {
+            if (n.ValueFormat != null)
+            {
+                var standard = EnumFormatter(Unwrap(n.Type));
+                body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => new Scalar(v,{n.ValueFormat},{standard});");
+                body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b)); }}");
+                return;
+            }
             var enumType = n.Type is INamedTypeSymbol nullable &&
                 nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
                 ? nullable.TypeArguments[0] : n.Type;
@@ -472,7 +566,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 var formatter = EnumFormatter(enumType);
                 body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => " +
-                    (formatter == "null" ? "new Scalar(v);" : $"new Scalar(v, {formatter});"));
+                    (formatter == "null" ? "new Scalar(v);" : $"new Scalar(v, null, {formatter});"));
                 body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b)); }}");
                 return;
             }
@@ -484,9 +578,9 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         {
             var formatter = EnumFormatter(keyType);
             StartInspect(n);
-            body.AppendLine($"return InspectionRuntime.InspectKeyed(v,{key},{inspect},GroupKind.{kind},{formatter}); }}");
+            body.AppendLine($"return InspectionRuntime.InspectKeyed(v,{key},{inspect},GroupKind.{kind},{formatter},{n.KeyFormat ?? "null"}); }}");
             StartDiff(n);
-            body.AppendLine($"foreach (var change in InspectionRuntime.DiffKeyed(a,b,{key},p,{inspect},{diff},{(ordered ? "true" : "false")},{formatter})) yield return change; }}");
+            body.AppendLine($"foreach (var change in InspectionRuntime.DiffKeyed(a,b,{key},p,{inspect},{diff},{(ordered ? "true" : "false")},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
         }
     }
 }
