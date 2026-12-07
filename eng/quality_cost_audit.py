@@ -110,9 +110,17 @@ if __name__=="__main__":
     args=parser.parse_args()
     RESULTS.mkdir(exist_ok=False)
     times=ordinary()
+    # Preserve ordinary-test timings even when a later mutation run fails.
+    (RESULTS/"ordinary-times.json").write_text(json.dumps(times,indent=2),encoding="utf-8")
+    print("通常テスト中央値（秒）: "+json.dumps({k:round(statistics.median(v),3) for k,v in times.items()}),flush=True)
     # Same checkout, runner, mutation level and source spans. Only the test filter changes.
-    runs={"without-fscheck":mutation(args.stryker,"without-fscheck",EXCLUDE),
-          "with-fscheck":mutation(args.stryker,"with-fscheck")}
+    runs={}
+    for name,filter_text in (("without-fscheck",EXCLUDE),("with-fscheck",None)):
+        elapsed,mutants=mutation(args.stryker,name,filter_text)
+        runs[name]=(elapsed,mutants)
+        partial={"elapsed_seconds":elapsed,"statuses":dict(Counter(mutants.values()))}
+        (RESULTS/f"{name}-metrics.json").write_text(json.dumps(partial,indent=2),encoding="utf-8")
+        print(name+": "+json.dumps(partial),flush=True)
     report=summarize(times,runs)
     (RESULTS/"summary.md").write_text(report,encoding="utf-8")
     print(report)
