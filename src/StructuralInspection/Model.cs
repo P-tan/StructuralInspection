@@ -211,6 +211,7 @@ public sealed record Element : PathSegment
     public object? Key { get; }
     public Element(object key) => Key = key ?? throw new ArgumentNullException(nameof(key));
     private readonly NodeMetadata? metadata;
+    internal IInspectionEquality? IdentityPolicy => metadata?.Equality;
     /// <summary>Explicit nondefault equality comparer; null means default equality.</summary>
     public object? CustomEqualityComparer => metadata?.Equality is { Kind: not EqualityPolicyKind.Default } policy ? policy.Comparer : null;
     /// <summary>Declared comparison type of the explicit comparer, or null for default equality.</summary>
@@ -384,7 +385,37 @@ public sealed record Group : ValueTree
     public object? OrderingComparer => metadata?.Ordering;
 
     public Group(GroupKind kind, ValueArray<NamedValue> children)
-        : this(kind,ValidateChildren(kind, children),null,null,null) { }
+        : this(kind,ValidateChildren(kind, children),InferKeyPolicy(kind, children),null,null) { }
+
+    /// <summary>Creates a keyed group with an explicit identity domain, including an empty group.
+    /// Each child must carry the same effective identity policy.</summary>
+    public static Group CreateKeyed<TKey>(GroupKind kind, ValueArray<NamedValue> children,
+        IEqualityComparer<TKey>? comparer = null, string? policyId = null)
+    {
+        if (kind is not (GroupKind.Map or GroupKind.Set or GroupKind.KeyedSequence))
+            throw new ArgumentException("A keyed group kind is required.", nameof(kind));
+        var policy = InspectionIdentity.CreateTyped(comparer, policyId);
+        ValidateChildren(kind, children);
+        foreach (var child in children)
+            if (!InspectionIdentity.SamePolicy(((Element)child.Name).IdentityPolicy, policy))
+                throw new ArgumentException("Child identity policy differs from group identity policy.", nameof(children));
+        return new Group(kind, children, policy, null);
+    }
+
+    private static IInspectionEquality? InferKeyPolicy(GroupKind kind, ValueArray<NamedValue> children)
+    {
+        if (kind is not (GroupKind.Map or GroupKind.Set or GroupKind.KeyedSequence) || children.Count == 0)
+            return null;
+        var first = (Element)children[0].Name;
+        foreach (var child in children)
+        {
+            var key = (Element)child.Name;
+            if (key.KeyType != first.KeyType ||
+                !InspectionIdentity.SamePolicy(first.IdentityPolicy, key.IdentityPolicy))
+                throw new ArgumentException("Keyed groups require one declared identity domain and policy.", nameof(children));
+        }
+        return first.IdentityPolicy;
+    }
 
     // Generated record groups are usually small; avoid allocating a HashSet
     // for them. Runtime-created sequence/keyed groups validate their own
