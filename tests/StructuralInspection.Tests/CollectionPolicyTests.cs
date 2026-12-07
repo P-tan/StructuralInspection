@@ -23,9 +23,9 @@ public sealed class CollectionPolicyTests
     [Fact]
     public void Equivalent_representatives_share_tree_and_path_identity()
     {
-        var a=Sample("a","x");var b=Sample("A","X");
+        var a=Sample("a","x");var b=Sample("A","X") with { Set=a.Set };
         Assert.Empty(a.Diff(b));Assert.Equal(a.Inspect(),b.Inspect());Assert.Equal(a.Inspect().GetHashCode(),b.Inspect().GetHashCode());
-        var c=Sample("A","y");var d=Sample("a","Y");
+        var c=Sample("A","y") with { Set=a.Set };var d=Sample("a","Y") with { Set=a.Set };
         var left=a.Diff(c).ToArray();var right=b.Diff(d).ToArray();
         Assert.Equal(2,left.Length);Assert.Equal(left,right);
         Assert.Equal(left[0].GetHashCode(),right[0].GetHashCode());
@@ -48,9 +48,14 @@ public sealed class CollectionPolicyTests
     {
         var a=new PolicySample(new Dictionary<string,string>(P){{"a","x"}},new HashSet<string>(P){"a"},["x"]);
         var b=new PolicySample(new Dictionary<string,string>(P){{"A","x"}},new HashSet<string>(P){"A"},["x"]);
-        Assert.Empty(a.Diff(b));Assert.Equal(a.Inspect(),b.Inspect());
+        var setChange=Assert.IsType<Modified>(Assert.Single(a.Diff(b)));
+        Assert.Equal("A",Assert.IsType<Element>(setChange.Path.Peek()).Key);
+        Assert.Equal("a",Assert.IsType<Scalar>(setChange.Before).Value);
+        Assert.Equal("A",Assert.IsType<Scalar>(setChange.After).Value);
+        Assert.NotEqual(a.Inspect(),b.Inspect());
+        Assert.Equal(setChange,Assert.Single(a.Inspect().Diff(b.Inspect())));
         var c=b with{Map=new Dictionary<string,string>(P){{"A","y"}}};
-        Assert.Equal(ChangeKind.Modified,Assert.Single(a.Diff(c)).Kind);
+        Assert.Equal(ChangeKind.Modified,Assert.Single(b.Diff(c)).Kind);
     }
 
     [Fact]
@@ -70,7 +75,9 @@ public sealed class CollectionPolicyTests
     {
         var a=new MultiSample(new ValueMultiMap<string,string>([new("a","x")],P,P));
         var b=new MultiSample(new ValueMultiMap<string,string>([new("A","X")],P,P));
-        Assert.Empty(a.Diff(b));Assert.Equal(a.Inspect(),b.Inspect());
+        Assert.IsType<Modified>(Assert.Single(a.Diff(b)));
+        Assert.NotEqual(a.Inspect(),b.Inspect());
+        Assert.Equal(a.Diff(b).ToArray(),a.Inspect().Diff(b.Inspect()).ToArray());
         var c=new MultiSample(new ValueMultiMap<string,string>([new("A","z")],P,P));
         Assert.Equal(2,a.Diff(c).Count());
         var empty=new MultiSample(new ValueMultiMap<string,string>([],P,P));
@@ -87,6 +94,36 @@ public sealed class CollectionPolicyTests
         Assert.Throws<NotSupportedException>(()=>b.Inspect());
         Assert.Throws<NotSupportedException>(()=>b.Diff(new KeyedPolicySample([new Peak(1,2)])).ToArray());
     }
+    [Fact]
+    public void Native_structural_value_comparer_does_not_force_atomic_decomposition()
+    {
+        var comparer=new PeakComparer();
+        var a=new StructuralPolicySample(new ValueDictionary<int,Peak>([new(1,new Peak(1,10))],
+            EqualityComparer<int>.Default,comparer));
+        var b=new StructuralPolicySample(new ValueDictionary<int,Peak>([new(1,new Peak(1,20))],
+            EqualityComparer<int>.Default,comparer));
+        var change=Assert.IsType<Modified>(Assert.Single(a.Diff(b)));
+        Assert.EndsWith(".Area",Assert.IsType<Member>(change.Path.Peek()).Id);
+        Assert.Equal(change,Assert.Single(a.Inspect().Diff(b.Inspect())));
+        Assert.NotEqual(a.Inspect(),b.Inspect());
+        var group=Assert.IsType<Group>(Assert.IsType<Group>(a.Inspect()).Children[0].Value);
+        Assert.IsType<Group>(group.Children[0].Value);
+        Assert.Null(group.CustomValueComparer);
+    }
+
+    [Fact]
+    public void Empty_keyed_groups_retain_declared_key_domain()
+    {
+        var ints=InspectionRuntime.InspectKeyed(Array.Empty<int>(),static x=>x,
+            static x=>Scalar.Create(x),GroupKind.Map);
+        var longs=InspectionRuntime.InspectKeyed(Array.Empty<long>(),static x=>x,
+            static x=>Scalar.Create(x),GroupKind.Map);
+        Assert.Equal(typeof(int),ints.KeyType);
+        Assert.Equal(typeof(long),longs.KeyType);
+        Assert.NotEqual(ints,longs);
+        Assert.Equal(CollectionPolicyChange.KeyEquality,Assert.Single(ints.Diff(longs)).PolicyChanges);
+    }
+
     private sealed class PeakComparer:IEqualityComparer<Peak>
     {
         public bool Equals(Peak? a,Peak? b)=>a?.Id==b?.Id;
