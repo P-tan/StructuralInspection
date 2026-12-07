@@ -104,7 +104,7 @@ public static partial class InspectionRuntime
     private static Group InspectKeyedCore<T,TKey>(IEnumerable<T> values,Func<T,TKey> key,
         Func<T,ValueTree> inspect,GroupKind kind,Func<object?,CultureInfo,string?>? keyFormatter,
         Func<object?,CultureInfo,string?>? customKeyFormatter,IEqualityComparer<TKey> comparer,
-        IInspectionEquality? keyPolicy,IInspectionEquality? valuePolicy) where TKey:notnull
+        IInspectionEquality? keyPolicy,IInspectionEquality? valuePolicy, Func<TKey,Element>? identity = null) where TKey:notnull
     {
         var capacity=values is IReadOnlyCollection<T> c ? c.Count : 0;
         var items = ImmutableArray.CreateBuilder<NamedValue>(capacity);
@@ -114,7 +114,7 @@ public static partial class InspectionRuntime
             var k = key(value);
             if (k is null || !keys.Add(k))
                 throw new ArgumentException("Inspection keys must be non-null and unique.");
-            items.Add(new(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy), inspect(value)));
+            items.Add(new(identity is null ? MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy) : identity(k), inspect(value)));
         }
         return new(kind,(items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),keyPolicy ?? InspectionEquality<TKey>.Default,valuePolicy);
     }
@@ -225,16 +225,17 @@ public static partial class InspectionRuntime
         Func<T,TKey> key,ValueStack<PathSegment> path,Func<T,ValueTree> inspect,
         Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,bool ordered,
         Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,
-        IEqualityComparer<TKey> comparer,IInspectionEquality? keyPolicy) where TKey:notnull
+        IEqualityComparer<TKey> comparer,IInspectionEquality? keyPolicy, Func<TKey,Element>? identity = null) where TKey:notnull
     {
         if (ReferenceEquals(before, after)) yield break;
+        Element MakeIdentity(TKey k) => identity is null ? MakeElement(k,keyFormatter,customKeyFormatter,keyPolicy) : identity(k);
         var b = IndexByKey(before, key,comparer);
         var a = IndexByKey(after, key,comparer);
         foreach (var k in b.Order)
             if (!a.Items.ContainsKey(k))
             {
                 var entry = b.Items[k];
-                yield return new Removed(path.Push(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy)), inspect(entry.Value), ordered ? entry.Index : null);
+                yield return new Removed(path.Push(MakeIdentity(k)), inspect(entry.Value), ordered ? entry.Index : null);
             }
         foreach (var k in a.Order)
         {
@@ -242,10 +243,10 @@ public static partial class InspectionRuntime
             if (b.Items.TryGetValue(k, out var old))
             {
                 if (typeof(T).IsValueType || !ReferenceEquals(old.Value,entry.Value))
-                    foreach (var change in diff(old.Value,entry.Value,path.Push(MakeElement(k,keyFormatter,customKeyFormatter,keyPolicy)))) yield return change;
+                    foreach (var change in diff(old.Value,entry.Value,path.Push(MakeIdentity(k)))) yield return change;
             }
             else
-                yield return new Added(path.Push(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy)), inspect(entry.Value), ordered ? entry.Index : null);
+                yield return new Added(path.Push(MakeIdentity(k)), inspect(entry.Value), ordered ? entry.Index : null);
         }
         if (ordered)
         {
@@ -260,8 +261,8 @@ public static partial class InspectionRuntime
                 }
             if (reordered)
                 yield return new Reordered(path,
-                    b.Order.Where(a.Items.ContainsKey).Select(x => MakeElement(x,keyFormatter,customKeyFormatter,keyPolicy)).ToValueArray(),
-                    a.Order.Where(b.Items.ContainsKey).Select(x => MakeElement(x,keyFormatter,customKeyFormatter,keyPolicy)).ToValueArray());
+                    b.Order.Where(a.Items.ContainsKey).Select(x => MakeIdentity(x)).ToValueArray(),
+                    a.Order.Where(b.Items.ContainsKey).Select(x => MakeIdentity(x)).ToValueArray());
         }
     }
 
