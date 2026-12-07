@@ -201,7 +201,7 @@ before.Diff(after) は IEnumerable<Change> を返します。空であれば **�
 | Added | null | ValueTree | 要素が追加された |
 | Removed | ValueTree | null | 要素が削除された |
 | Modified | ValueTree | ValueTree | 値または null 状態が変わった |
-| Reordered | Group(Sequence) | Group(Sequence) | 共通キーの相対順が変わった |
+| Reordered | — | — | BeforeOrder / AfterOrder に共通キーの相対順を保持 |
 
 Before/After の null はノードの不在を意味し、Scalar(null) は存在する null 値です。追加・削除時は要素の部分ツリーを保持します。Nullable や参照型が null から非 null に変わる場合は、既存メンバーの Modified です。
 
@@ -251,7 +251,7 @@ public sealed record Method(IReadOnlyList<Component> Components);
 
 InspectionKey は non-null・一意・安定であること。ID変更は Removed + Added として扱われます。複数の InspectionKey は SI001。複合キーが必要なら、等価性が定義された一つのキー型に集約します。
 
-BeforeIndex/AfterIndex は ordered collection の Removed/Added に付与されるゼロ始まりの位置です。Modified に必ず付与されるわけではありません。Reordered の Before/After は共通キーの順序であり、各要素の移動操作や完全な前後リストを表すものではありません。
+BeforeIndex/AfterIndex は ordered collection の Removed/Added に付与されるゼロ始まりの位置です。Modified に必ず付与されるわけではありません。Reordered の BeforeOrder/AfterOrder は ValueArray<Element> で共通キーの順序を保持します。各要素の移動操作や完全な前後リストを表すものではありません。
 
 ### 6.3 辞書・集合
 
@@ -471,7 +471,9 @@ Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (
 | Scalar(object? Value) | 単一値 |
 | Group(GroupKind kind, ValueArray<NamedValue> children) | 子ノードを持つ構造 |
 | NamedValue(PathSegment Name, ValueTree Value) | 子ノードと識別子 |
-| Change(Kind, Path, Before, After, BeforeIndex?, AfterIndex?) | 個別差分 |
+| Added(path, after, afterIndex?) / Removed(path, before, beforeIndex?) | 追加・削除 |
+| Modified(path, before, after) | 変更 |
+| Reordered(path, beforeOrder, afterOrder) | 共通キーの相対順序変更 |
 | InspectionPath.RootFirst(path) | ValueArray<PathSegment> |
 
 GroupKind: Object / Sequence / KeyedSequence / Map / Set。ChangeKind: Added / Removed / Modified / Reordered。InspectionRuntime は生成コード用の実装補助であり、通常の利用側から直接呼ぶことは想定していません。生成拡張メソッドを持つクラスは internal のため、別アセンブリに公開する場合はアプリ自身が必要なラッパーを提供します。
@@ -507,6 +509,6 @@ dotnet build -p:EmitCompilerGeneratedFiles=true
 
 ## 手動で結果モデルを構築する場合
 
-Scalar・Element・Member・Index・NamedValue・Changeの値や識別子は構築時に確定します。`with`で値やキーだけを書き換えることはできません。新しい値は新しいノードとして構築します。Groupは子の識別子の重複、nullの子、既定以外の子要素Comparerを拒否します。ChangeはKindとBefore/Afterの有無、インデックスの整合性を検証します。Reorderedは2つのSequenceグループを要求し、Pathには既定のPathSegment Comparerを使用します。Scalar(null)はnull値の存在を表し、Change.Before/Afterのnullはノードの不在を表します。
+Scalar・Element・Member・Index・NamedValue・Changeの値や識別子は構築時に確定します。`with`で値やキーだけを書き換えることはできません。新しい値は新しいノードとして構築します。Groupは子の識別子の重複、nullの子、既定以外の子要素Comparerを拒否します。Changeは4種類のsealed recordで、各型が必要なペイロードのみを保持します。Reorderedは重複のない同じ識別子集合の異なる順序を要求し、Pathには既定のPathSegment Comparerを使用します。Scalar(null)はnull値の存在を表します。移行期間中のChange.Before/Afterとインデックスは読み取り専用の投影であり、ReorderedではBeforeOrder/AfterOrderを参照します。
 
 スキーマは有限の型グラフとし、生成する異なる形状は最大4096、個々の型の構成要素（ネストした型引数を含む）は最大128とします。再帰的に型引数が増大するジェネリックモデル、file-local型、ref struct、ポインターはSI001で拒否します。通常の有限・非循環スナップショットを対象とします。
