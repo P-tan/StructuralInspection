@@ -71,8 +71,9 @@ public static class GeneratedShapes
             (a,b,p,bs,as_)=>InspectionRuntime.DiffCollection(convert(a),convert(b),p,
                 x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,false,
                 x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
-        public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId) where K:notnull
-            =>KeyedFormatted(key,comparer,policyId,null,null);
+        public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
+            Func<object?,CultureInfo,string?>? standardFormatter) where K:notnull
+            =>KeyedFormatted(key,comparer,policyId,standardFormatter,null);
         internal GeneratedPlan<C> KeyedFormatted<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
             Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
             =>Collection<C>(
