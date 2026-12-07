@@ -62,9 +62,9 @@ public static class ValueTreeInspection
     private static IEnumerable<Change> CompareSequence(Group before, Group after,
         ValueStack<PathSegment> path)
     {
-        // Enumerate rather than assume arbitrary collection index complexity.
-        using var b = before.Children.GetEnumerator();
-        using var a = after.Children.GetEnumerator();
+        // Children are ValueArray, whose ImmutableArray enumerator owns no disposable resources.
+        var b = before.Children.GetEnumerator();
+        var a = after.Children.GetEnumerator();
         int i = 0;
         while (true)
         {
