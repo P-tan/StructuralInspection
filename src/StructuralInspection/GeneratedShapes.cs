@@ -72,10 +72,13 @@ public static class GeneratedShapes
                 x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,false,
                 x=>item.Inspect(x,as_)));
         public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId) where K:notnull
+            =>KeyedFormatted(key,comparer,policyId,null,null);
+        internal GeneratedPlan<C> KeyedFormatted<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
+            Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
             =>Collection<C>(
-                (v,s)=>InspectionRuntime.InspectConfiguredKeyedSequence(convert(v),key,x=>item.Inspect(x,s),comparer,policyId),
+                (v,s)=>InspectionRuntime.InspectConfiguredKeyedSequence(convert(v),key,x=>item.Inspect(x,s),comparer,policyId,keyFormatter,customKeyFormatter),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequence(convert(a),convert(b),key,p,
-                    x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),comparer,policyId,x=>item.Inspect(x,as_)));
+                    x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),comparer,policyId,x=>item.Inspect(x,as_),keyFormatter,customKeyFormatter));
     }
 
     public static GeneratedSchema<C> Sequence<C,T>(Func<C,IReadOnlyCollection<T>> convert,
@@ -86,11 +89,11 @@ public static class GeneratedShapes
         Func<GeneratedSchema<T>> schema,Func<T,K> key,
         Func<object?,CultureInfo,string?>? keyFormatter=null,
         Func<object?,CultureInfo,string?>? customKeyFormatter=null) where K:notnull
-        =>SequenceCore(convert,schema,factory=>factory.Keyed(v=>
+        =>SequenceCore(convert,schema,factory=>factory.KeyedFormatted(v=>
         {
             if(v is null)throw new ArgumentException("A keyed sequence element cannot be null.");
             return key(v);
-        },EqualityComparer<K>.Default,null));
+        },EqualityComparer<K>.Default,null,keyFormatter,customKeyFormatter));
 
     private static GeneratedSchema<C> SequenceCore<C,T>(Func<C,IReadOnlyCollection<T>> convert,
         Func<GeneratedSchema<T>> schema,Func<SequenceFactory<C,T>,GeneratedPlan<C>> defaultPlan)
