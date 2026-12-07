@@ -99,6 +99,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         public string D => "Diff_" + Id;
         public string S => "Schema_" + Id;
         public string? SchemaExpression;
+        public readonly HashSet<Node> Dependencies = new();
     }
 
     private sealed class Emitter
@@ -108,6 +109,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private readonly List<Node> roots = new();
         private readonly StringBuilder body = new();
         private int memberCount;
+        private Node? currentNode;
         private bool hasUnsupported;
         private const int MaxGeneratedShapes = 4096;
         private const int MaxTypeComponents = 128;
@@ -323,7 +325,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var existing = nodes.FirstOrDefault(n => n.Atomic == atomic &&
                 n.ValueFormat == valueFormat && n.ElementFormat == elementFormat && n.KeyFormat == keyFormat &&
                 SymbolEqualityComparer.Default.Equals(n.Type, type));
-            if (existing != null) return existing;
+            if (existing != null) { currentNode?.Dependencies.Add(existing); return existing; }
             if (nodes.Count >= MaxGeneratedShapes)
             {
                 Error(type, "Inspection schema exceeds 4096 distinct generated shapes.");
@@ -331,6 +333,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             }
             var node = new Node(type, atomic, nodes.Count, valueFormat, elementFormat, keyFormat);
             nodes.Add(node);
+            currentNode?.Dependencies.Add(node);
             return node;
         }
 
@@ -494,12 +497,41 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             return distinct.SingleOrDefault();
         }
 
+        // A finite acyclic schema bounds traversal depth independently of data.
+        // Only roots that can recurse (or have unusually deep static graphs)
+        // require the guarded default plan. Preserve direct fast paths elsewhere.
+        private static bool RequiresGuard(Node root)
+        {
+            var active=new HashSet<Node>();
+            var depths=new Dictionary<Node,int>();
+            int Depth(Node node,int stack)
+            {
+                if(stack>=256||!active.Add(node))return 256;
+                try
+                {
+                    if(depths.TryGetValue(node,out var cached))return cached;
+                    int result=1;
+                    foreach(var child in node.Dependencies)
+                    {
+                        result=Math.Max(result,1+Depth(child,stack+1));
+                        if(result>=256){result=256;break;}
+                    }
+                    depths[node]=result;
+                    return result;
+                }
+                finally{active.Remove(node);}
+            }
+            return Depth(root,0)>=256;
+        }
+
         public void Emit()
         {
             for (var i = 0; i < nodes.Count && !hasUnsupported; i++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
+                currentNode=nodes[i];
                 Generate(nodes[i]);
+                currentNode=null;
             }
             // Unsupported schemas already have an actionable SI001 error.
             // Do not generate invalid or partially expanded C#.
@@ -515,10 +547,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             source.AppendLine("internal static class GeneratedInspectionExtensions {");
             foreach (var n in roots)
             {
-                source.AppendLine($"public static ValueTree Inspect(this {n.Name} value) => {n.I}(value);");
-                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after) => {n.D}(before, after, ValueStack<PathSegment>.Empty);");
-                source.AppendLine($"public static ValueTree Inspect(this {n.Name} value, InspectionOptions options) => options is null || options == InspectionOptions.Empty ? {n.I}(value) : ConfiguredSchemas.{n.S}.Inspect(value,options);");
-                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after, InspectionOptions options) => options is null || options == InspectionOptions.Empty ? {n.D}(before,after,ValueStack<PathSegment>.Empty) : ConfiguredSchemas.{n.S}.Diff(before,after,options);");
+                var guarded=RequiresGuard(n);
+                var inspect=guarded?$"ConfiguredSchemas.{n.S}.InspectDefault(value)":$"{n.I}(value)";
+                var diff=guarded?$"ConfiguredSchemas.{n.S}.DiffDefault(before,after)":$"{n.D}(before, after, ValueStack<PathSegment>.Empty)";
+                source.AppendLine($"public static ValueTree Inspect(this {n.Name} value) => {inspect};");
+                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after) => {diff};");
+                source.AppendLine($"public static ValueTree Inspect(this {n.Name} value, InspectionOptions options) => options is null || options == InspectionOptions.Empty ? {inspect} : ConfiguredSchemas.{n.S}.Inspect(value,options);");
+                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after, InspectionOptions options) => options is null || options == InspectionOptions.Empty ? {diff} : ConfiguredSchemas.{n.S}.Diff(before,after,options);");
             }
             source.AppendLine("private static class ConfiguredSchemas {");
             foreach(var n in nodes)
