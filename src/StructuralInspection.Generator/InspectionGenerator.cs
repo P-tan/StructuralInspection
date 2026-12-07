@@ -128,8 +128,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private string MemberExpression(IPropertySymbol property, string id)
         {
             var display = DisplayExpressions(property);
-            var expression = display is null ? $"new Member({Q(id)})" :
-                $"new Member({Q(id)}, static () => {display.Value.Ambient}, static culture => {display.Value.Explicit})";
+            var declaring = property.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var metadata = $"{Q(id)}, {Q(property.Name)}, typeof({declaring})";
+            var expression = display is null ? $"new Member({metadata})" :
+                $"new Member({metadata}, static () => {display.Value.Ambient}, static culture => {display.Value.Explicit})";
             var field = "__member" + memberCount++;
             body.AppendLine($"private static readonly Member {field} = {expression};");
             return field;
@@ -581,15 +583,15 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 if (record.IsReferenceType && !record.IsSealed)
                     Error(record, "Record classes must be sealed or InspectionAtomic: " + record);
                 var ids = new HashSet<string>(StringComparer.Ordinal);
-                var members = new List<(IPropertySymbol Property, string Expression, Node Node)>();
+                var members = new List<(IPropertySymbol Property, string Id, string Expression, Node Node)>();
                 foreach (var p in Properties(record))
                 {
                     var idAttribute = Attr(p, "InspectionId");
-                    var id = idAttribute == null ? p.ContainingType.ToDisplayString() + "." + p.Name :
+                    var id = idAttribute == null ? p.Name :
                         idAttribute.ConstructorArguments.FirstOrDefault().Value as string;
                     if (string.IsNullOrWhiteSpace(id) || !ids.Add(id!))
                     { Error(p, "Inspection member IDs must be nonempty and unique within a record."); continue; }
-                    members.Add((p, MemberExpression(p, id!), PropertyNode(p)));
+                    members.Add((p, id!, MemberExpression(p, id!), PropertyNode(p)));
                 }
                 StartInspect(n);
                 body.AppendLine($"var items = ImmutableArray.CreateBuilder<NamedValue>({members.Count});");
@@ -597,7 +599,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     body.AppendLine($"items.Add(new NamedValue({m.Expression}, {m.Node.I}(v.{Prop(m.Property)})));");
                 body.AppendLine("return new Group(GroupKind.Object, items.MoveToImmutable().ToValueArray()); }");
                 StartDiff(n);
-                foreach (var m in members)
+                foreach (var m in members.OrderBy(m => m.Id, StringComparer.Ordinal))
                 {
                     var prop = Prop(m.Property);
                     if (DirectScalar(m.Node))
