@@ -11,7 +11,7 @@ public static partial class InspectionRuntime
     public static IEnumerable<Change> DiffScalar<T>(T a, T b, ValueStack<PathSegment> path)
     {
         if (!EqualityComparer<T>.Default.Equals(a, b))
-            yield return new Modified(path, new Scalar(a), new Scalar(b));
+            yield return new Modified(path, Scalar.Create(a), Scalar.Create(b));
     }
 
     public static string? FormatValue<TFormatter, T>(object? value, CultureInfo culture)
@@ -75,8 +75,12 @@ public static partial class InspectionRuntime
         return string.Join(culture.TextInfo.ListSeparator + " ", labels);
     }
 
-    private static Scalar MakeScalar(object value, Func<object?, CultureInfo, string?>? formatter)
-        => formatter is null ? new Scalar(value) : new Scalar(value, null, formatter);
+    public static Scalar InspectScalar<T>(T value, Func<object?, CultureInfo, string?>? formatter,
+        Func<object?, CultureInfo, string?>? standardFormatter)
+        => Scalar.CreateFormatted(value, formatter, standardFormatter);
+
+    private static Scalar MakeScalar<T>(T value, Func<object?, CultureInfo, string?>? formatter)
+        => Scalar.CreateFormatted(value, null, formatter);
 
     public static Group InspectSequence<T>(IEnumerable<T> values, Func<T, ValueTree> inspect)
         => InspectSequenceCore(values,inspect,null);
@@ -261,9 +265,9 @@ public static partial class InspectionRuntime
         }
     }
 
-    private static Element MakeElement(object key, Func<object?, CultureInfo, string?>? formatter,
-        Func<object?, CultureInfo, string?>? customFormatter = null,IInspectionEquality? equality=null)
-        => new Element(key, customFormatter, formatter,equality);
+    private static Element MakeElement<TKey>(TKey key, Func<object?, CultureInfo, string?>? formatter,
+        Func<object?, CultureInfo, string?>? customFormatter = null,IInspectionEquality? equality=null) where TKey : notnull
+        => Element.CreateFormatted(key, customFormatter, formatter, equality);
 
     private static (Dictionary<TKey, (T Value, int Index)> Items, List<TKey> Order) IndexByKey<T, TKey>(
         IEnumerable<T> source, Func<T, TKey> key,IEqualityComparer<TKey> comparer) where TKey : notnull
