@@ -71,13 +71,22 @@ jobs:
           var change = b.Diff(a).Single();
           var display = change.GetScalarDisplay(System.Globalization.CultureInfo.InvariantCulture)!;
           if (!display.CustomDisplayCollision || display.StandardDisplayCollision || display.Before == display.After) throw new Exception("format collision");
+          V2AotProbe.Run();
           [GenerateInspection]
           public sealed record Sample([property: System.ComponentModel.DataAnnotations.Display(Name = "Value label")] int Value);
           [GenerateInspection]
           public sealed record Measurement([property: System.ComponentModel.DataAnnotations.DisplayFormat(DataFormatString = "{0:F3}")] double Value);
           CS
+          cp "$GITHUB_WORKSPACE/eng/spikes/V2AotProbe.cs" /tmp/inspection-smoke/
           dotnet build /tmp/inspection-smoke -c Release --no-restore -p:TreatWarningsAsErrors=true -warnaserror
           dotnet run --project /tmp/inspection-smoke -c Release --no-build
+      - name: Run Native AOT packaged consumer and typed-plan probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet restore /tmp/inspection-smoke -r linux-x64 -p:PublishAot=true --configfile /tmp/inspection-smoke/nuget.config -warnaserror
+          dotnet publish /tmp/inspection-smoke -c Release -r linux-x64 --no-restore -p:PublishAot=true -p:TreatWarningsAsErrors=true -warnaserror -o /tmp/inspection-aot
+          /tmp/inspection-aot/inspection-smoke
       - name: Measure lazy and eager Diff
         if: github.event_name == 'pull_request'
         shell: bash
