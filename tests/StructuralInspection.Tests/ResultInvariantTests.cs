@@ -57,6 +57,28 @@ public sealed class ResultInvariantTests
     }
 
     [Fact]
+    public void Keyed_group_requires_one_identity_domain_and_policy()
+    {
+        var a = new NamedValue(Element.Create(1), Scalar.Create(1));
+        var b = new NamedValue(Element.Create(2L), Scalar.Create(2));
+        Assert.Throws<ArgumentException>(() => new Group(GroupKind.Map, [a,b]));
+        var plain = new NamedValue(Element.Create("a"), Scalar.Create(1));
+        var insensitive = new NamedValue(Element.Create("b", StringComparer.OrdinalIgnoreCase), Scalar.Create(2));
+        Assert.Throws<ArgumentException>(() => new Group(GroupKind.Set, [plain,insensitive]));
+        Assert.Throws<ArgumentException>(() => Group.CreateKeyed<long>(GroupKind.Map, [a]));
+        Assert.Throws<ArgumentException>(() => Group.CreateKeyed<int>(GroupKind.Object, []));
+        var empty = Group.CreateKeyed<int>(GroupKind.Map, []);
+        Assert.Equal(typeof(int), empty.KeyType);
+        Assert.Equal(CollectionPolicyChange.KeyEquality, Assert.Single(empty.Diff(Group.CreateKeyed<long>(GroupKind.Map, []))).PolicyChanges);
+        var manual = Group.CreateKeyed<int>(GroupKind.Map, [a]);
+        Assert.Equal(manual, new Group(GroupKind.Map, [a]));
+        var generated = InspectionRuntime.InspectKeyed(new[] {1}, static x=>x, static x=>Scalar.Create(x), GroupKind.Map);
+        Assert.Equal(manual, generated);
+        Assert.Equal(manual.GetHashCode(),generated.GetHashCode());
+        Assert.Empty(manual.Diff(generated));
+    }
+
+    [Fact]
     public void Invalid_presence_identifiers_and_indices_are_rejected()
     {
         Assert.Throws<ArgumentException>(()=>new Member(" "));

@@ -11,7 +11,7 @@ public sealed class ValueTreeDiffTests
         values.Select((v,i)=>new NamedValue(new Index(i),Scalar.Create(v))).ToValueArray());
 
     private static Group Keyed((int Key,int Value)[] values, GroupKind kind=GroupKind.KeyedSequence) =>
-        new(kind,values.Select(x=>new NamedValue(Element.Create(x.Key),Scalar.Create(x.Value))).ToValueArray());
+        Group.CreateKeyed<int>(kind,values.Select(x=>new NamedValue(Element.Create(x.Key),Scalar.Create(x.Value))).ToValueArray());
 
     private static IEnumerable<int[]> Sequences(int maxLength)
     {
