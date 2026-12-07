@@ -17,7 +17,7 @@ v2.0.0-alpha.1の品質強化。既存のテストを維持し、形式仕様・
 
 ## PBT
 
-追加の混合構造テストは固定seed 17、2026、982451653、各48入力、4種類の設定で計576組の設定付き比較を行う。構造の複製と逆方向、NaN、Infinity、符号付きゼロ、null、タプル、ネストした辞書、カスタム複合キー、Ignore、Atomic、Formatterを組み合わせる。既存の独立参照モデルは維持する。失敗時はseedとケース番号を用いて再現する。外部PBTライブラリの導入は今回は見送り、既存xUnit・固定乱数で実施する。自動shrinkingは未対応。
+追加の混合構造テストは固定seed 17、2026、982451653、各48入力、4種類の設定で計576組の設定付き比較を行う。構造の複製と逆方向、NaN、Infinity、符号付きゼロ、null、タプル、ネストした辞書、カスタム複合キー、Ignore、Atomic、Formatterを組み合わせる。既存の独立参照モデルは維持する。失敗時はseedとケース番号を用いて再現する。この既存PBTはxUnit・固定乱数で実施し、自動shrinkingは未対応。新しい性質テストではFsCheck.Xunitを利用できる。試験の結果、既存の全列挙と重複する2性質は通常CIから除外し、任意の比較試験に保持する。
 
 ## Dafny試験導入
 
@@ -54,7 +54,7 @@ Linux CIでCoverlet 6.0.4のCobertura XML・TRXを保存する。未検証分岐
 
 [CI 47928101810](https://github.com/P-tan/StructuralInspection/actions/runs/47928101810)でLinux/Windows各225件成功、pack・Linux Native AOT・Dafny形式証明と参照出力照合に成功。ランタイムLine 93.3%/Branch 87.0%、Generator Line 79.8%/Branch 68.1%。対象分岐を効率的に補強し、全登録Scalarの境界値と未定義enum、明示的ポリシーIDの大文字小文字の区別を追加検証する。
 
-`eng/mutation_audit.py`は8個の選択した非等価変異（位置Scalarの比較、キー削除、残存順序、Tree順序、ポリシーID、Ignore、表示衝突、Generatorのリソース欠落診断）を独立に適用する。各変異の基準テスト成功、警告エラー扱いのビルド成功、同一テスト件数、TRXに基づく失敗検出を確認し、ソースを復元する。コンパイル失敗・実行基盤エラーは検出扱いしない。対象外の変異に対するMutation Scoreを保証しない。通常のPRへの負荷を避け、監査PR（v2/mutation-audit系統）またはworkflow_dispatchで実行する。隔離作業コピーを使用する。試験結果は未取得で、成功確認後に公開判断を行う。
+`eng/mutation_audit.py`は8個の選択した非等価変異（位置Scalarの比較、キー削除、残存順序、Tree順序、ポリシーID、Ignore、表示衝突、Generatorのリソース欠落診断）を独立に適用する。各変異の基準テスト成功、警告エラー扱いのビルド成功、同一テスト件数、TRXに基づく失敗検出を確認し、ソースを復元する。コンパイル失敗・実行基盤エラーは検出扱いしない。対象外の変異に対するMutation Scoreを保証しない。通常のPRへの負荷を避け、監査PR（v2/mutation-audit系統）またはworkflow_dispatchのmanual選択で実行する。隔離作業コピーを使用する。CI 47930355205で8/8検出を確認した。Strykerの実行とは独立した補助監査とする。
 
 形式検証の保証はReorderedの整数列判定に限定される。実行時のキー抽出、カスタムComparer、C#コード全体の正しさはテストと入力契約に依存する。
 
@@ -67,7 +67,32 @@ FsCheck.Xunit 3.6.0（xUnit v2対応）をテスト専用固定依存として�
 
 Stryker.NET 5.2.0（.NET 10）を隔離CIジョブに固定する。Standard、perTest、2並列。試験範囲はValueTreeInspection.cs全体とInspectionRuntime.csのDiffDefaultArray・DiffKeyedCore。変異対象・設定・runnerを固定し、FsCheckテストのみ除外した場合と含む場合を比較する。通常テストは各構成をwarmup後に3回実行し、CLI起動を含むwall time中央値を測定する。Strykerは各構成1回、Killed/Survived/NoCoverage/Timeout/その他を分離し、変異位置・演算子・置換が一致する集合で追加検出と喪失を分析する。TimeoutやCompileErrorはKilledに数えない。JSON/HTML・ログをArtifact保存。各変異実行を12分、ジョブを35分に制限し、時間超過の場合は対象縮小を検討する。全ソースMutation Scoreではない。
 
-まず通常PRのFsCheck少数ケースと既存テスト、Dafnyを維持し、自動変異は品質監査PR・手動実行に限定する。実測後、既存の固定seed PBTの重複削減、FsCheckの試行数調整、Strykerの差分対象・広域監査の運用を判断する。手動8変異は比較基準として一時的に保持する。自動変異で検証できない仕様固有の変異だけを残すかを検討する。Mutation Scoreの閾値は初回試験では設定しない（break=0）。Stryker結果は未取得。
+### 実測結果と運用方針
+
+[CI 47934035784](https://github.com/P-tan/StructuralInspection/actions/runs/47934035784)でWindows/Linux各228件、Dafny・pack・Linux Native AOT成功。比較結果は[Artifact](https://github.com/P-tan/StructuralInspection/actions/runs/47934035784/artifacts/16111576392)に保存。
+
+| 指標 | FsCheckなし | FsCheckあり |
+|---|---:|---:|
+| 通常テスト実時間の中央値 | 9.367秒 | 10.524秒 |
+| Stryker実時間 | 154.04秒 | 156.30秒 |
+| Killed | 81 | 81 |
+| Survived | 6 | 6 |
+| NoCoverage | 1 | 1 |
+| Timeout | 0 | 0 |
+| 実行可能変異の検出率 | 92.05% | 92.05% |
+
+FsCheck単独は中央値2.779秒（CLI起動含む）。追加検出0、検出喪失0。同じ変異集合（全プロジェクトのJSONでは1857個、Ignored 1583、CompileError 186を含む）。コンパイル不能・範囲外は検出率に含めない。なお、対象2ファイルのうち選択したRuntime 2メソッドではKilled 39/Survived 3/NoCoverage 1/その他Ignored 8、ValueTreeInspection全体ではKilled 42/Survived 3/CompileError 19/Ignored 13。StrykerのSafe ModeによるCompareメソッドの変異除外もあるため、全ての意味論を自動変異で検証したとは扱わない。
+
+未検出7件をJSONで個別レビューした。
+- ValueTree.Diffのbefore/after nullチェック削除2件：APIの事前条件を呼出し時に検証。
+- DiffKeyedCoreの参照同一短絡削除1件：同一スナップショットを列挙しない契約を検証。
+- inspectAfter??=inspectの単純代入化1件：追加/削除でそれぞれ対応するOperandのProjectionを使用する契約を検証。
+- 残存旧位置の < から <= への変更2件：一意キーにより同一の旧位置が二度現れず、初期値-1は有効位置でないため妥当な入力で結果等価。
+- Reordered判定後のbreak削除1件：正しい一意キー・安定したスナップショット・正常に動作するComparerの前提で意味論的結果は同じ。早期終了の性能差はベンチマークの領域とし、タイミング依存アサーションで変異を無理に検出しない。
+
+実質的な4欠落に対する3テストをMutationGapTestsに追加。再検証結果は未取得。残存変異は理由を記録し、100%を目的にしない。
+
+**運用**：通常PRは既存のExample/PBT・Dafny・Coverage・両OS/pack/AOTを維持する。FsCheckの比較用2性質は既存全列挙と重複し追加検出0のため通常CIでは除外。FsCheck.Xunit自体はテスト依存として保持し、新規の複雑な入力領域・shrinkingが有用な性質で利用する（新規テストは通常CIに含む）。Strykerは監査PR・手動実行で対象範囲を一度だけ測定、非検出変異の詳細をログに出力する。workflow_dispatchのquality_auditでstryker（既定）/compare（FsCheck比較再実験）/manual（8個の手動変異）/noneを選択し、重複した監査を常時実行しない。既存の独立Oracle・全列挙・混合構造PBTは削減しない。現時点で一律のMutation Score閾値は設けない。追加の欠落・等価変異をレビューする。試験範囲以外は将来必要に応じて拡張する。
 
 公式資料：
 - https://www.nuget.org/packages/dotnet-stryker/5.2.0
