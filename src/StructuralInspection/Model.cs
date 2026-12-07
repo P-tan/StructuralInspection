@@ -410,48 +410,113 @@ public enum CollectionPolicyChange { None=0, Domain=1, KeyEquality=2, ValueEqual
 
 public enum ChangeKind { Added, Removed, Modified, Reordered }
 
-/// <summary>Path is leaf-first. Null Before/After denotes absence; Scalar(null) denotes a null value.</summary>
-public sealed record Change(
-    ChangeKind Kind,
-    ValueStack<PathSegment> Path,
-    ValueTree? Before,
-    ValueTree? After,
-    int? BeforeIndex = null,
-    int? AfterIndex = null)
+/// <summary>One semantic change. Path is leaf-first; an empty path identifies the root.</summary>
+public abstract record Change
 {
-    public ChangeKind Kind { get; } = Validate(Kind,Before,After,BeforeIndex,AfterIndex);
-    public ValueStack<PathSegment> Path { get; } = ValidatePath(Path);
-    public ValueTree? Before { get; } = Before;
-    public ValueTree? After { get; } = After;
-    public int? BeforeIndex { get; } = BeforeIndex;
-    public int? AfterIndex { get; } = AfterIndex;
-
-    private static ValueStack<PathSegment> ValidatePath(ValueStack<PathSegment> path)
+    private protected Change(ValueStack<PathSegment> path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (!ReferenceEquals(path.ElementComparer,EqualityComparer<PathSegment>.Default))
-            throw new ArgumentException("Paths must use default PathSegment equality.",nameof(path));
-        return path;
+        if (!ReferenceEquals(path.ElementComparer, EqualityComparer<PathSegment>.Default))
+            throw new ArgumentException("Paths must use default PathSegment equality.", nameof(path));
+        Path = path;
     }
 
-    private static ChangeKind Validate(ChangeKind kind,ValueTree? before,ValueTree? after,int? beforeIndex,int? afterIndex)
-    {
-        if (beforeIndex is < 0) throw new ArgumentOutOfRangeException(nameof(beforeIndex));
-        if (afterIndex is < 0) throw new ArgumentOutOfRangeException(nameof(afterIndex));
-        bool valid=kind switch
-        {
-            ChangeKind.Added => before is null && after is not null && beforeIndex is null,
-            ChangeKind.Removed => before is not null && after is null && afterIndex is null,
-            ChangeKind.Modified => before is not null && after is not null && beforeIndex is null && afterIndex is null,
-            ChangeKind.Reordered => before is Group { Kind: GroupKind.Sequence } && after is Group { Kind: GroupKind.Sequence } && beforeIndex is null && afterIndex is null,
-            _ => false
-        };
-        return valid ? kind : throw new ArgumentException("Change kind, presence and indices are inconsistent.",nameof(kind));
-    }
+    public ValueStack<PathSegment> Path { get; }
+    internal abstract ChangeKind KindCore { get; }
+    public ChangeKind Kind => KindCore;
 
-    /// <summary>Identifies domain and comparer changes on two group snapshots, independently of their contents.</summary>
+    // Computed/read-only projections for consumers during the staged migration.
+    // The variant owns its payload; no nullable union fields are stored here.
+    public virtual ValueTree? Before => null;
+    public virtual ValueTree? After => null;
+    public virtual int? BeforeIndex => null;
+    public virtual int? AfterIndex => null;
+
+    /// <summary>Identifies domain and comparer changes on two group snapshots.</summary>
     public CollectionPolicyChange PolicyChanges => Before is Group before && After is Group after
         ? before.GetPolicyChanges(after) : CollectionPolicyChange.None;
+
+    internal static int? ValidateIndex(int? index, string parameter)
+        => index is < 0 ? throw new ArgumentOutOfRangeException(parameter) : index;
+}
+
+public sealed record Added : Change
+{
+    public Added(ValueStack<PathSegment> path, ValueTree after, int? afterIndex = null) : base(path)
+    {
+        After = after ?? throw new ArgumentNullException(nameof(after));
+        AfterIndex = ValidateIndex(afterIndex, nameof(afterIndex));
+    }
+
+    internal override ChangeKind KindCore => ChangeKind.Added;
+    public override ValueTree After { get; }
+    public override int? AfterIndex { get; }
+}
+
+public sealed record Removed : Change
+{
+    public Removed(ValueStack<PathSegment> path, ValueTree before, int? beforeIndex = null) : base(path)
+    {
+        Before = before ?? throw new ArgumentNullException(nameof(before));
+        BeforeIndex = ValidateIndex(beforeIndex, nameof(beforeIndex));
+    }
+
+    internal override ChangeKind KindCore => ChangeKind.Removed;
+    public override ValueTree Before { get; }
+    public override int? BeforeIndex { get; }
+}
+
+public sealed record Modified : Change
+{
+    public Modified(ValueStack<PathSegment> path, ValueTree before, ValueTree after) : base(path)
+    {
+        Before = before ?? throw new ArgumentNullException(nameof(before));
+        After = after ?? throw new ArgumentNullException(nameof(after));
+    }
+
+    internal override ChangeKind KindCore => ChangeKind.Modified;
+    public override ValueTree Before { get; }
+    public override ValueTree After { get; }
+}
+
+/// <summary>A relative order change of surviving identities, not a list of move operations.</summary>
+public sealed record Reordered : Change
+{
+    public Reordered(ValueStack<PathSegment> path, ValueArray<Element> beforeOrder,
+        ValueArray<Element> afterOrder) : base(path)
+    {
+        ArgumentNullException.ThrowIfNull(beforeOrder);
+        ArgumentNullException.ThrowIfNull(afterOrder);
+        if (!ReferenceEquals(beforeOrder.ElementComparer, EqualityComparer<Element>.Default)
+            || !ReferenceEquals(afterOrder.ElementComparer, EqualityComparer<Element>.Default))
+            throw new ArgumentException("Reorder identities must use default Element equality.");
+
+        if (beforeOrder.Count != afterOrder.Count || beforeOrder.Count < 2)
+            throw new ArgumentException("A reorder requires the same surviving identities in both orders.");
+
+        var remaining = new HashSet<Element>(beforeOrder.Count);
+        foreach (var key in beforeOrder)
+            if (key is null || !remaining.Add(key))
+                throw new ArgumentException("Before order must contain unique non-null identities.", nameof(beforeOrder));
+
+        bool changed = false;
+        for (int i = 0; i < afterOrder.Count; i++)
+        {
+            var key = afterOrder[i];
+            if (key is null || !remaining.Remove(key))
+                throw new ArgumentException("After order must contain exactly the surviving identities once.", nameof(afterOrder));
+            changed |= !beforeOrder[i].Equals(key);
+        }
+        if (!changed)
+            throw new ArgumentException("Relative order must change.", nameof(afterOrder));
+
+        BeforeOrder = beforeOrder;
+        AfterOrder = afterOrder;
+    }
+
+    internal override ChangeKind KindCore => ChangeKind.Reordered;
+    public ValueArray<Element> BeforeOrder { get; }
+    public ValueArray<Element> AfterOrder { get; }
 }
 
 public static class InspectionPath
@@ -472,6 +537,7 @@ public static class InspectionDisplay
     {
         ArgumentNullException.ThrowIfNull(change);
         ArgumentNullException.ThrowIfNull(culture);
+        if (change is Reordered) return null;
         if (change.Before is not (null or Scalar) || change.After is not (null or Scalar)) return null;
         var b = change.Before as Scalar;
         var a = change.After as Scalar;
