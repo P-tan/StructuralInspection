@@ -88,26 +88,35 @@ public static partial class InspectionRuntime
     }
 
     public static Group InspectCollection<T>(IReadOnlyCollection<T> values,Func<T,ValueTree> inspect,bool scalar)
+        => InspectCollection(values,inspect,scalar,null);
+
+    internal static Group InspectCollection<T>(IReadOnlyCollection<T> values,Func<T,ValueTree> inspect,bool scalar,
+        IInspectionEquality? explicitPolicy)
     {
         var kind=SequenceKind(values);
         var policy=InspectionIdentity.Create(EffectiveValueComparer(SequencePolicy(values),scalar));
-        return policy is null ? InspectSequenceCore(values,inspect,null,kind) :
+        return policy is null ? InspectSequenceCore(values,inspect,explicitPolicy,kind) :
             InspectSequenceCore(values,x=>PolicyValue(x,inspect,scalar,policy),policy,kind);
     }
     public static IEnumerable<Change> DiffCollection<T>(IReadOnlyCollection<T> before,IReadOnlyCollection<T> after,
         ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,
         bool scalar,bool directScalar,Func<T,ValueTree>? inspectAfter=null)
+        => DiffCollection(before,after,path,inspect,diff,scalar,directScalar,inspectAfter,null);
+
+    internal static IEnumerable<Change> DiffCollection<T>(IReadOnlyCollection<T> before,IReadOnlyCollection<T> after,
+        ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,
+        bool scalar,bool directScalar,Func<T,ValueTree>? inspectAfter,IInspectionEquality? explicitPolicy)
     {
         // BCL/non-policy collections need no policy lookup or intermediary iterator.
         // This dispatch only checks type/identity; enumeration remains deferred.
         if (!NeedsSequencePolicy(before) && !NeedsSequencePolicy(after))
             return directScalar ? DiffScalarSequence(before,after,path,inspect,inspectAfter) : DiffSequence(before,after,path,inspect,diff,inspectAfter);
-        return DiffCollectionWithPolicy(before,after,path,inspect,diff,scalar,directScalar,inspectAfter);
+        return DiffCollectionWithPolicy(before,after,path,inspect,diff,scalar,directScalar,inspectAfter,explicitPolicy);
     }
 
     private static IEnumerable<Change> DiffCollectionWithPolicy<T>(IReadOnlyCollection<T> before,IReadOnlyCollection<T> after,
         ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,
-        bool scalar,bool directScalar,Func<T,ValueTree>? inspectAfter=null)
+        bool scalar,bool directScalar,Func<T,ValueTree>? inspectAfter,IInspectionEquality? explicitPolicy)
     {
         if (ReferenceEquals(before,after)) yield break;
         inspectAfter??=inspect;
@@ -115,7 +124,7 @@ public static partial class InspectionRuntime
         var bc=EffectiveValueComparer(SequencePolicy(before),scalar);var ac=EffectiveValueComparer(SequencePolicy(after),scalar);
         if (bk!=ak || !SameComparer(bc,ac))
         {
-            yield return new Modified(path,InspectCollection(before,inspect,scalar),InspectCollection(after,inspectAfter,scalar));
+            yield return new Modified(path,InspectCollection(before,inspect,scalar,explicitPolicy),InspectCollection(after,inspectAfter,scalar,explicitPolicy));
             yield break;
         }
         if (IsDefault(ac))
@@ -137,21 +146,32 @@ public static partial class InspectionRuntime
 
     public static Group InspectMap<K,V>(IReadOnlyDictionary<K,V> map,Func<V,ValueTree> inspect,bool scalar,
         Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
+        => InspectMap(map,inspect,scalar,keyFormatter,customKeyFormatter,null);
+
+    internal static Group InspectMap<K,V>(IReadOnlyDictionary<K,V> map,Func<V,ValueTree> inspect,bool scalar,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,
+        IInspectionEquality? explicitPolicy) where K:notnull
     {
         var (key,value,ordered)=MapPolicy(map);
-        return InspectMapCore(map,inspect,scalar,keyFormatter,customKeyFormatter,key,value,ordered);
+        return InspectMapCore(map,inspect,scalar,keyFormatter,customKeyFormatter,key,value,ordered,explicitPolicy);
     }
     private static Group InspectMapCore<K,V>(IReadOnlyDictionary<K,V> map,Func<V,ValueTree> inspect,bool scalar,
         Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,
-        IEqualityComparer<K> key,IEqualityComparer<V> value,bool ordered) where K:notnull
+        IEqualityComparer<K> key,IEqualityComparer<V> value,bool ordered,IInspectionEquality? explicitPolicy=null) where K:notnull
     {
         var kp=InspectionIdentity.Create(key);var vp=InspectionIdentity.Create(EffectiveValueComparer(value,scalar));
         return InspectKeyedCore(map,x=>x.Key,x=>PolicyValue(x.Value,inspect,scalar,vp),ordered?GroupKind.KeyedSequence:GroupKind.Map,
-            keyFormatter,customKeyFormatter,key,kp,vp);
+            keyFormatter,customKeyFormatter,key,kp,explicitPolicy??vp);
     }
     public static IEnumerable<Change> DiffMap<K,V>(IReadOnlyDictionary<K,V> before,IReadOnlyDictionary<K,V> after,
         ValueStack<PathSegment> path,Func<V,ValueTree> inspect,Func<V,V,ValueStack<PathSegment>,IEnumerable<Change>> diff,bool scalar,
         Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,Func<V,ValueTree>? inspectAfter=null) where K:notnull
+        => DiffMap(before,after,path,inspect,diff,scalar,keyFormatter,customKeyFormatter,inspectAfter,null);
+
+    internal static IEnumerable<Change> DiffMap<K,V>(IReadOnlyDictionary<K,V> before,IReadOnlyDictionary<K,V> after,
+        ValueStack<PathSegment> path,Func<V,ValueTree> inspect,Func<V,V,ValueStack<PathSegment>,IEnumerable<Change>> diff,bool scalar,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,Func<V,ValueTree>? inspectAfter,
+        IInspectionEquality? explicitPolicy) where K:notnull
     {
         if (ReferenceEquals(before,after)) yield break;
         inspectAfter??=inspect;
@@ -159,8 +179,8 @@ public static partial class InspectionRuntime
         bv=EffectiveValueComparer(bv,scalar);av=EffectiveValueComparer(av,scalar);
         if (bo!=ao || !SameComparer(bk,ak)||!SameComparer(bv,av))
         {
-            yield return new Modified(path,InspectMapCore(before,inspect,scalar,keyFormatter,customKeyFormatter,bk,bv,bo),
-                InspectMapCore(after,inspectAfter,scalar,keyFormatter,customKeyFormatter,ak,av,ao));
+            yield return new Modified(path,InspectMapCore(before,inspect,scalar,keyFormatter,customKeyFormatter,bk,bv,bo,explicitPolicy),
+                InspectMapCore(after,inspectAfter,scalar,keyFormatter,customKeyFormatter,ak,av,ao,explicitPolicy));
             yield break;
         }
         var kp=InspectionIdentity.Create(ak);var vp=InspectionIdentity.Create(av);
@@ -183,25 +203,35 @@ public static partial class InspectionRuntime
 
     public static Group InspectSet<T>(IReadOnlySet<T> set,Func<T,ValueTree> inspect,bool scalar,
         Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter)
+        => InspectSet(set,inspect,scalar,keyFormatter,customKeyFormatter,null);
+
+    internal static Group InspectSet<T>(IReadOnlySet<T> set,Func<T,ValueTree> inspect,bool scalar,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,IInspectionEquality? explicitPolicy)
     {
         var c=SetPolicy(set);
         var p=InspectionIdentity.CreateTyped(c);
         return InspectKeyedCore(set,static x=>new SetKey<T>(x),inspect,GroupKind.Set,
-            keyFormatter,customKeyFormatter,new SetKeyComparer<T>(c),p,null,
+            keyFormatter,customKeyFormatter,new SetKeyComparer<T>(c),p,explicitPolicy,
             k=>Element.CreateSetIdentity(k.Value,customKeyFormatter,keyFormatter,p));
     }
 
     public static IEnumerable<Change> DiffSet<T>(IReadOnlySet<T> before,IReadOnlySet<T> after,
         ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,bool scalar,
         Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,Func<T,ValueTree>? inspectAfter=null)
+        => DiffSet(before,after,path,inspect,diff,scalar,keyFormatter,customKeyFormatter,inspectAfter,null);
+
+    internal static IEnumerable<Change> DiffSet<T>(IReadOnlySet<T> before,IReadOnlySet<T> after,
+        ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,bool scalar,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,Func<T,ValueTree>? inspectAfter,
+        IInspectionEquality? explicitPolicy)
     {
         if (ReferenceEquals(before,after)) yield break;
         inspectAfter??=inspect;
         var bc=SetPolicy(before);var ac=SetPolicy(after);
         if (!SameComparer(bc,ac))
         {
-            yield return new Modified(path,InspectSet(before,inspect,scalar,keyFormatter,customKeyFormatter),
-                InspectSet(after,inspectAfter,scalar,keyFormatter,customKeyFormatter));
+            yield return new Modified(path,InspectSet(before,inspect,scalar,keyFormatter,customKeyFormatter,explicitPolicy),
+                InspectSet(after,inspectAfter,scalar,keyFormatter,customKeyFormatter,explicitPolicy));
             yield break;
         }
         var p=InspectionIdentity.CreateTyped(ac);
@@ -245,11 +275,11 @@ public static partial class InspectionRuntime
     // allocation-minimal default generator entrypoints above.
     internal static Group InspectConfiguredKeyedSequence<T,K>(IEnumerable<T> values,
         Func<T,K> key,Func<T,ValueTree> inspect,IEqualityComparer<K> comparer,string? policyId,Func<object?,CultureInfo,string?>? keyFormatter=null,
-        Func<object?,CultureInfo,string?>? customKeyFormatter=null) where K:notnull
+        Func<object?,CultureInfo,string?>? customKeyFormatter=null,IInspectionEquality? explicitPolicy=null) where K:notnull
     {
         RequireDefaultSequencePolicy(values);
         var policy=InspectionIdentity.CreateTyped(comparer,policyId);
-        return InspectKeyedCore(values,key,inspect,GroupKind.KeyedSequence,keyFormatter,customKeyFormatter,comparer,policy,null);
+        return InspectKeyedCore(values,key,inspect,GroupKind.KeyedSequence,keyFormatter,customKeyFormatter,comparer,policy,explicitPolicy);
     }
 
     internal static IEnumerable<Change> DiffConfiguredKeyedSequence<T,K>(IEnumerable<T> before,IEnumerable<T> after,
@@ -299,6 +329,11 @@ public static partial class InspectionRuntime
     public static Group InspectPriorityQueue<E,P>(IValuePriorityQueue<E,P> queue,
         Func<E,ValueTree> inspectElement,Func<P,ValueTree> inspectPriority,
         bool scalarElement,bool scalarPriority) where P:notnull
+        => InspectPriorityQueue(queue,inspectElement,inspectPriority,scalarElement,scalarPriority,null,null);
+
+    internal static Group InspectPriorityQueue<E,P>(IValuePriorityQueue<E,P> queue,
+        Func<E,ValueTree> inspectElement,Func<P,ValueTree> inspectPriority,
+        bool scalarElement,bool scalarPriority,IInspectionEquality? elementPolicy,IInspectionEquality? priorityPolicy) where P:notnull
     {
         var ep=InspectionIdentity.Create(EffectiveValueComparer(queue.ElementComparer,scalarElement));
         var pp=InspectionIdentity.Create(EffectiveValueComparer(queue.PriorityComparer,scalarPriority));
@@ -309,7 +344,7 @@ public static partial class InspectionRuntime
         int i=0;
         foreach(var entry in queue)items.Add(new(new Index(i++),Inspect(entry)));
         return new(GroupKind.Sequence,(items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),
-            pp,ep,queue.OrderingComparer);
+            priorityPolicy??pp,elementPolicy??ep,queue.OrderingComparer);
     }
 
     public static IEnumerable<Change> DiffPriorityQueue<E,P>(IValuePriorityQueue<E,P> before,IValuePriorityQueue<E,P> after,
@@ -318,6 +353,13 @@ public static partial class InspectionRuntime
         Func<P,P,ValueStack<PathSegment>,IEnumerable<Change>> diffPriority,
         bool scalarElement,bool scalarPriority,Func<E,ValueTree>? inspectElementAfter=null,
         Func<P,ValueTree>? inspectPriorityAfter=null) where P:notnull
+        => DiffPriorityQueue(before,after,path,inspectElement,inspectPriority,diffElement,diffPriority,scalarElement,scalarPriority,inspectElementAfter,inspectPriorityAfter,null,null);
+
+    internal static IEnumerable<Change> DiffPriorityQueue<E,P>(IValuePriorityQueue<E,P> before,IValuePriorityQueue<E,P> after,
+        ValueStack<PathSegment> path,Func<E,ValueTree> inspectElement,Func<P,ValueTree> inspectPriority,
+        Func<E,E,ValueStack<PathSegment>,IEnumerable<Change>> diffElement,Func<P,P,ValueStack<PathSegment>,IEnumerable<Change>> diffPriority,
+        bool scalarElement,bool scalarPriority,Func<E,ValueTree>? inspectElementAfter,Func<P,ValueTree>? inspectPriorityAfter,
+        IInspectionEquality? elementPolicy,IInspectionEquality? priorityPolicy) where P:notnull
     {
         if(ReferenceEquals(before,after))yield break;
         inspectElementAfter??=inspectElement;
@@ -327,8 +369,8 @@ public static partial class InspectionRuntime
             !SameComparer(EffectiveValueComparer(before.ElementComparer,scalarElement),EffectiveValueComparer(after.ElementComparer,scalarElement)))
         {
             yield return new Modified(path,
-                InspectPriorityQueue(before,inspectElement,inspectPriority,scalarElement,scalarPriority),
-                InspectPriorityQueue(after,inspectElementAfter,inspectPriorityAfter,scalarElement,scalarPriority));
+                InspectPriorityQueue(before,inspectElement,inspectPriority,scalarElement,scalarPriority,elementPolicy,priorityPolicy),
+                InspectPriorityQueue(after,inspectElementAfter,inspectPriorityAfter,scalarElement,scalarPriority,elementPolicy,priorityPolicy));
             yield break;
         }
         var ep=InspectionIdentity.Create(EffectiveValueComparer(after.ElementComparer,scalarElement));
