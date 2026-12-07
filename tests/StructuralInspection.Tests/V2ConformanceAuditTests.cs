@@ -30,7 +30,7 @@ public sealed class V2ConformanceAuditTests
 
     // Independent quadratic reference over domain records. No production
     // matching, generated projection, or tree comparison is used.
-    private static Change[] Oracle(ConformanceItem[] before,ConformanceItem[] after)
+    internal static Change[] Oracle(ConformanceItem[] before,ConformanceItem[] after)
     {
         var expected=new List<Change>();
         for(int i=0;i<before.Length;i++)
