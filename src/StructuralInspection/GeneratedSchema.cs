@@ -55,7 +55,7 @@ public sealed class GeneratedSchema<T>
                 ValueTree Inspect(T value,TraversalState state)
                 {
                     var node=scalar is null?StructuralInspection.Scalar.Create(value):
-                        (Scalar)scalar(value);
+                        (StructuralInspection.Scalar)scalar(value);
                     if(format is not null)node=node.WithFormatter(format);
                     return policy is null?node:node.WithEquality(policy);
                 }
@@ -71,6 +71,7 @@ public sealed class GeneratedSchema<T>
             if(equality is not null||formatter is not null)
                 throw new InvalidOperationException("Scalar equality or formatting requires scalar decomposition.");
 
+            context.ValidateMembers(typeof(T),members.Select(m=>m.Address));
             var bound=members.Select(m=>m.Bind(context)).OfType<BoundGeneratedMember<T>>().ToArray();
             if(bound.Select(m=>m.Name.Id).Distinct(StringComparer.Ordinal).Count()!=bound.Length)
                 throw new InvalidOperationException("Duplicate inspection member ID.");
@@ -119,6 +120,7 @@ public sealed class GeneratedSchema<T>
 public abstract class GeneratedMember<T>
 {
     private protected GeneratedMember() { }
+    internal abstract GeneratedAddress Address { get; }
     internal abstract BoundGeneratedMember<T>? Bind(GeneratedPlanContext context);
 
     public static GeneratedMember<T> Create<TValue>(Member name,Func<T,TValue> getter,
@@ -129,10 +131,12 @@ public abstract class GeneratedMember<T>
 internal sealed class TypedGeneratedMember<T,TValue>(Member name,Func<T,TValue> getter,
     Func<GeneratedSchema<TValue>> schema,bool ignored,bool field):GeneratedMember<T>
 {
+    internal override GeneratedAddress Address => new(typeof(T),name.DeclaringType,name.OriginalName,
+        field?MemberTypes.Field:MemberTypes.Property);
+
     internal override BoundGeneratedMember<T>? Bind(GeneratedPlanContext context)
     {
-        var address=new GeneratedAddress(typeof(T),name.DeclaringType,name.OriginalName,
-            field?MemberTypes.Field:MemberTypes.Property);
+        var address=Address;
         if(context.Rule(typeof(TValue),address,OptionAxis.Projection,ignored?Projection.Ignore:null) is Projection.Ignore)
             return null;
         var plan=schema().Bind(context,address);
@@ -162,6 +166,19 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
                     member.DeclaringType==address.Declaring&&member.Name==address.Name&&member.MemberType==address.Kind)
                     return pair.Value.Value;
         return options.Rules.TryGetValue(new(valueType,null,axis),out var rule)?rule.Value:fallback;
+    }
+
+    internal void ValidateMembers(Type owner,IEnumerable<GeneratedAddress> addresses)
+    {
+        var available=addresses.ToHashSet();
+        foreach(var pair in options.Rules)
+        {
+            if(pair.Key.DeclaredType!=owner||pair.Key.Member is not MemberInfo member)continue;
+            if(!available.Contains(new(owner,member.DeclaringType,member.Name,member.MemberType)))
+                throw new NotSupportedException($"No generated descriptor for {owner}.{member.Name}.");
+            if(pair.Key.Axis==OptionAxis.Identity)
+                throw new NotSupportedException("Configured generated collection identity is not implemented yet.");
+        }
     }
 
     internal GeneratedPlan<T> Bind<T>(GeneratedSchema<T> schema,GeneratedAddress address,Func<GeneratedPlan<T>> build)
