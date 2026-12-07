@@ -25,6 +25,10 @@ ValueTree is Scalar or Group. Group.Children is a ValueArray<NamedValue>; NamedV
 
 Inspect materializes a tree. Diff returns a deferred IEnumerable<Change>; each enumeration retraverses the snapshots and projects changed values. Any and Take may stop early; iterators are disposed. Keyed traversal builds indexes before yielding. Exceptions can occur during enumeration. Retain results explicitly by materializing. No arbitrary patch, undo history or serialization schema.
 
+### Projected-tree comparison
+
+`ValueTreeInspection.Diff(before, after)` (also available as an extension method) compares already projected immutable trees, with lazy enumeration. Scalar equality uses retained policies. A shape or group policy change emits one Modified for the whole node; otherwise Object matches member IDs in ordinal order, Sequence matches positions, and Map/Set/KeyedSequence match Element identities. Only KeyedSequence reports changed relative order of surviving identities. No domain getters are executed. This is the initial common tree engine; direct generator comparison order and policy metadata are still being migrated to the v2 contract.
+
 ## Display and localization
 
 Display metadata never participates in value identity. Member.Id defaults to fully qualified declaring type plus property name; use InspectionId for explicit stable IDs. DisplayAttribute defines literal names or accessible public static string resource properties. Add the relevant .resx files to AdditionalFiles for neutral and translation key validation. Diagnostics SI001–SI005 cover unsupported model shape, invalid resource, missing key, absent resource verification and invalid formatting. SI004 is a warning by default; repository warnings are errors.
