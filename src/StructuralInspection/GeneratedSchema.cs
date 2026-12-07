@@ -83,7 +83,7 @@ public sealed class GeneratedSchema<T>
                     bool same=a is null||b is null?a is null&&b is null:comparer.Equals(a,b);
                     if(!same)yield return new Modified(path,Inspect(a,bs),Inspect(b,as_));
                 }
-                return new GeneratedPlan<T>(Inspect,Diff,()=>policy is null);
+                return new GeneratedPlan<T>(Inspect,Diff,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null);
             }
             if(binder is not null)
             {
@@ -181,9 +181,10 @@ internal sealed record BoundGeneratedMember<T>(Member Name,Func<T,TraversalState
 
 internal sealed record GeneratedPlan<T>(Func<T,TraversalState,ValueTree> Inspect,
     Func<T,T,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> Diff,
-    Func<bool>? NativeScalar = null)
+    Func<bool>? NativeScalar = null, Func<IInspectionEquality?>? ScalarPolicy = null)
 {
     internal bool UsesNativeScalarEquality => NativeScalar?.Invoke() ?? false;
+    internal IInspectionEquality? ExplicitScalarPolicy => ScalarPolicy?.Invoke();
 }
 
 internal sealed class GeneratedKeyAccessors<T>(GeneratedMember<T>[] members):IKeyAccessorSource<T>
@@ -238,7 +239,7 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
         if(plans.TryGetValue(key,out var existing))return (GeneratedPlan<T>)existing;
         if(plans.Count>=4096||depth>=512)throw new NotSupportedException("Generated plan complexity limit exceeded.");
         GeneratedPlan<T>? target=null;
-        var slot=new GeneratedPlan<T>((v,s)=>target!.Inspect(v,s),(a,b,p,bs,as_)=>target!.Diff(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality);
+        var slot=new GeneratedPlan<T>((v,s)=>target!.Inspect(v,s),(a,b,p,bs,as_)=>target!.Diff(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy);
         plans.Add(key,slot);
         depth++;
         try { target=build();return slot; }
