@@ -95,6 +95,7 @@ internal sealed partial class ReflectionPlanBuilder
                         return (ReflectionPlan)Create(nameof(AttributeKeyedPlan),[element,keys[0].ValueType],
                             type,nullNode,itemPlan,keys[0].Member,member);
                 }
+                ReflectionPresentation.ValidateTargets(member,true,false);
                 return (ReflectionPlan)Create(nameof(SequencePlan),args,type,nullNode,itemPlan);
             }
             case SchemaShape.Map:
