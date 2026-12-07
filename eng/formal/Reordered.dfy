@@ -9,9 +9,11 @@ method Reordered(xs: seq<int>) returns (r: bool)
   ensures r <==> !Increasing(xs)
 {
   var k := 0;
-  while k < |xs|
+  r := false;
+  while k < |xs| && !r
     invariant 0 <= k <= |xs|
-    invariant forall i,j :: 0 <= i < j < k ==> xs[i] < xs[j]
+    invariant !r ==> (forall i,j :: 0 <= i < j < k ==> xs[i] < xs[j])
+    invariant r ==> !Increasing(xs)
     decreases |xs| - k
   {
     if k > 0 && xs[k-1] >= xs[k] {
@@ -20,8 +22,8 @@ method Reordered(xs: seq<int>) returns (r: bool)
           assert xs[k-1] < xs[k];
         }
       }
-      return true;
-    }
+      r := true;
+    } else {
     forall i,j | 0 <= i < j < k+1
       ensures xs[i] < xs[j]
     {
@@ -35,10 +37,13 @@ method Reordered(xs: seq<int>) returns (r: bool)
         assert xs[i] < xs[j];
       }
     }
+    }
     k := k+1;
   }
-  assert Increasing(xs);
-  return false;
+  if !r {
+    assert k == |xs|;
+    assert Increasing(xs);
+  }
 }
 
 // Emit all partial permutations of four positions (65 vectors).
