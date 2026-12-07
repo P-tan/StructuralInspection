@@ -14,45 +14,46 @@ public sealed class CollectionDomainTests
 {
     private static Group Child(ValueTree value)=>Assert.IsType<Group>(Assert.IsType<Group>(value).Children[0].Value);
     [Fact]
-    public void Sequence_domains_are_preserved_and_cross_domain_changes_are_explicit()
+    public void Ordered_sequence_domains_are_normalized_in_enumeration_order()
     {
-        var a=new ErasedSequence(new ValueArray<int>([1,2]));
-        var b=new ErasedSequence(new ValueList<int>([1,2]));
-        Assert.Empty(a.Diff(b));Assert.Equal(a.Inspect(),b.Inspect());
-        IReadOnlyCollection<int>[] domains=[new ValueStack<int>([1,2]),new ValueQueue<int>([1,2]),new ValueDeque<int>([1,2])];
-        GroupKind[] kinds=[GroupKind.Stack,GroupKind.Queue,GroupKind.Deque];
-        for(int i=0;i<domains.Length;i++)
+        IReadOnlyCollection<int>[] domains =
+            [new ValueArray<int>([1,2]), new ValueList<int>([1,2]),
+             new ValueStack<int>([1,2]), new ValueQueue<int>([1,2]), new ValueDeque<int>([1,2])];
+        foreach (var domain in domains)
         {
-            var next=new ErasedSequence(domains[i]);
-            Assert.Equal(kinds[i],Child(next.Inspect()).Kind);
-            Assert.NotEqual(a.Inspect(),next.Inspect());
-            Assert.Equal(CollectionPolicyChange.Domain,Assert.Single(a.Diff(next)).PolicyChanges);
-            Assert.Empty(next.Diff(new ErasedSequence(domains[i])));
+            var next = new ErasedSequence(domain);
+            var positional = new ErasedSequence(domain.ToArray());
+            Assert.Equal(GroupKind.Sequence, Child(next.Inspect()).Kind);
+            Assert.Equal(positional.Inspect(), next.Inspect());
+            Assert.Equal(positional.Inspect().GetHashCode(), next.Inspect().GetHashCode());
+            Assert.Empty(positional.Diff(next));
         }
-        Assert.Equal(CollectionPolicyChange.Domain,Assert.Single(
-            new ErasedSequence(ValueStack<int>.Empty).Diff(new ErasedSequence(ValueQueue<int>.Empty))).PolicyChanges);
+        Assert.Empty(new ErasedSequence(ValueStack<int>.Empty).Diff(new ErasedSequence(ValueQueue<int>.Empty)));
     }
 
     [Fact]
-    public void Keyed_sequence_domain_is_preserved()
+    public void Keyed_sequence_domain_is_normalized()
     {
-        var a=new ErasedKeyed(new ValueList<Peak>([new Peak(1,1)]));
-        var b=new ErasedKeyed(new ValueDeque<Peak>([new Peak(1,1)]));
-        Assert.Equal(CollectionPolicyChange.Domain,Assert.Single(a.Diff(b)).PolicyChanges);
-        var next=new ErasedKeyed(new ValueDeque<Peak>([new Peak(1,2)]));
-        Assert.Equal(ChangeKind.Modified,Assert.Single(b.Diff(next)).Kind);
+        var a = new ErasedKeyed(new ValueList<Peak>([new Peak(1,1)]));
+        var b = new ErasedKeyed(new ValueDeque<Peak>([new Peak(1,1)]));
+        Assert.Equal(GroupKind.KeyedSequence, Child(a.Inspect()).Kind);
+        Assert.Equal(a.Inspect(), b.Inspect());
+        Assert.Empty(a.Diff(b));
+        var next = new ErasedKeyed(new ValueDeque<Peak>([new Peak(1,2)]));
+        Assert.Equal(ChangeKind.Modified, Assert.Single(b.Diff(next)).Kind);
     }
 
     [Fact]
-    public void Multimap_is_distinct_and_erased_nonsequence_domains_are_rejected()
+    public void Multimap_normalizes_to_map_of_sets_and_erased_nonsequence_domains_are_rejected()
     {
-        var a=new DomainMulti(new ValueMultiMap<string,int>([new("a",1)]));
-        var b=new DomainMap(new ValueDictionary<string,IValueSet<int>>([new("a",new ValueSet<int>([1]))]));
-        Assert.Equal(GroupKind.MultiMap,Child(a.Inspect()).Kind);
-        Assert.NotEqual(Child(a.Inspect()),Child(b.Inspect()));
+        var a = new DomainMulti(new ValueMultiMap<string,int>([new("a",1)]));
+        var b = new DomainMap(new ValueDictionary<string,IValueSet<int>>([new("a",new ValueSet<int>([1]))]));
+        Assert.Equal(GroupKind.Map, Child(a.Inspect()).Kind);
+        Assert.Equal(GroupKind.Set, Assert.IsType<Group>(Child(a.Inspect()).Children[0].Value).Kind);
+        Assert.Equal(Child(a.Inspect()), Child(b.Inspect()));
         Assert.Throws<NotSupportedException>(()=>new ErasedSequence(new ValueSet<int>([1])).Inspect());
         Assert.Throws<NotSupportedException>(()=>new ErasedSequence([1]).Diff(new ErasedSequence(new HashSet<int>{1})).ToArray());
-        var erased=new ErasedPriority(new ValuePriorityQueue<int,int>([(1,1)]));
+        var erased = new ErasedPriority(new ValuePriorityQueue<int,int>([(1,1)]));
         Assert.Throws<NotSupportedException>(()=>erased.Inspect());
         Assert.Throws<NotSupportedException>(()=>new ErasedPriority([(1,1)]).Diff(erased).ToArray());
     }
