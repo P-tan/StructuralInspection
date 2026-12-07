@@ -38,6 +38,8 @@ internal sealed class TraversalState
     private const int MaxDepth=256;
     private readonly HashSet<object> active=new(ReferenceEqualityComparer.Instance);
     private int depth;
+    internal TraversalState(int initialDepth=0) => depth=initialDepth;
+    internal int Depth => depth;
     internal void Enter(object value,bool trackReference)
     {
         if(depth>=MaxDepth)throw new InvalidOperationException("Inspection depth limit exceeded.");
@@ -53,6 +55,7 @@ internal sealed class TraversalState
 
 internal abstract class ReflectionPlan
 {
+    internal virtual bool UsesNativeScalarEquality => false;
     internal abstract ValueTree Inspect(object? value,TraversalState state);
     internal abstract IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
         TraversalState beforeState,TraversalState afterState);
@@ -61,6 +64,7 @@ internal abstract class ReflectionPlan
 internal sealed class DeferredReflectionPlan : ReflectionPlan
 {
     internal ReflectionPlan Target { get; set; } = null!;
+    internal override bool UsesNativeScalarEquality => Target.UsesNativeScalarEquality;
     internal override ValueTree Inspect(object? value,TraversalState state)=>Target.Inspect(value,state);
     internal override IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
         TraversalState beforeState,TraversalState afterState)=>Target.Diff(before,after,path,beforeState,afterState);
@@ -68,6 +72,7 @@ internal sealed class DeferredReflectionPlan : ReflectionPlan
 
 internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,FormatterRule<T>? formatter) : ReflectionPlan
 {
+    internal override bool UsesNativeScalarEquality => policy is null;
     private readonly IEqualityComparer<T> comparer=equality?.Comparer??EqualityComparer<T>.Default;
     private readonly IInspectionEquality? policy=equality?.Policy;
     private readonly Func<object?,CultureInfo,string?>? format=formatter is null?null:
@@ -189,7 +194,7 @@ internal static class ReflectionAccessors
 
 // Plan graph belongs to one operation. Recursive schemas use deferred slots;
 // traversal state is never retained by a resolved plan.
-internal sealed class ReflectionPlanBuilder(InspectionOptions options)
+internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
 {
     private readonly record struct Address(Type Type,Type? Owner,MemberInfo? Member);
     private readonly Dictionary<Address,DeferredReflectionPlan> plans=[];
@@ -248,10 +253,12 @@ internal sealed class ReflectionPlanBuilder(InspectionOptions options)
             return new ReflectionNullablePlan(Build(nullable),nullNode);
         }
 
-        // Explicitly reject not-yet-bound collection/flags execution instead of
-        // silently projecting implementation details as ordinary object members.
         if(schema.Shape!=SchemaShape.Object)
-            throw new NotSupportedException($"Reflection execution for {schema.Shape} is not implemented yet.");
+        {
+            if(decomposition is Decomposition.Structural)
+                throw new NotSupportedException("Structural override of non-object shapes is not implemented yet.");
+            return BindCollection(schema,nullNode,owner,member);
+        }
         if(schema.Members.Length==0)
             throw new NotSupportedException($"No eligible inspection members on {type}.");
 
