@@ -244,23 +244,25 @@ public static partial class InspectionRuntime
     // Options specify a separate typed identity policy. Preserve the existing
     // allocation-minimal default generator entrypoints above.
     internal static Group InspectConfiguredKeyedSequence<T,K>(IEnumerable<T> values,
-        Func<T,K> key,Func<T,ValueTree> inspect,IEqualityComparer<K> comparer,string? policyId) where K:notnull
+        Func<T,K> key,Func<T,ValueTree> inspect,IEqualityComparer<K> comparer,string? policyId,Func<object?,CultureInfo,string?>? keyFormatter=null,
+        Func<object?,CultureInfo,string?>? customKeyFormatter=null) where K:notnull
     {
         RequireDefaultSequencePolicy(values);
         var policy=InspectionIdentity.CreateTyped(comparer,policyId);
-        return InspectKeyedCore(values,key,inspect,GroupKind.KeyedSequence,null,null,comparer,policy,null);
+        return InspectKeyedCore(values,key,inspect,GroupKind.KeyedSequence,keyFormatter,customKeyFormatter,comparer,policy,null);
     }
 
     internal static IEnumerable<Change> DiffConfiguredKeyedSequence<T,K>(IEnumerable<T> before,IEnumerable<T> after,
         Func<T,K> key,ValueStack<PathSegment> path,Func<T,ValueTree> inspect,
         Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,
-        IEqualityComparer<K> comparer,string? policyId,Func<T,ValueTree>? inspectAfter=null) where K:notnull
+        IEqualityComparer<K> comparer,string? policyId,Func<T,ValueTree>? inspectAfter=null,
+        Func<object?,CultureInfo,string?>? keyFormatter=null,Func<object?,CultureInfo,string?>? customKeyFormatter=null) where K:notnull
     {
         if(ReferenceEquals(before,after))yield break;
         RequireDefaultSequencePolicy(before);
         RequireDefaultSequencePolicy(after);
         var policy=InspectionIdentity.CreateTyped(comparer,policyId);
-        foreach(var change in DiffKeyedCore(before,after,key,path,inspect,diff,true,null,null,comparer,policy,inspectAfter:inspectAfter))
+        foreach(var change in DiffKeyedCore(before,after,key,path,inspect,diff,true,keyFormatter,customKeyFormatter,comparer,policy,inspectAfter:inspectAfter))
             yield return change;
     }
 
