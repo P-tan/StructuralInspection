@@ -15,7 +15,7 @@ public static class ReflectionInspection
     [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
     [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
     public static ValueTree Inspect<T>(T value, InspectionOptions? options = null)
-        => new ReflectionPlanBuilder(options ?? InspectionOptions.Empty).Build(typeof(T))
+        => GetPlan<T>(options ?? InspectionOptions.Empty)
             .Inspect(value,new TraversalState());
 
     [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
@@ -23,7 +23,7 @@ public static class ReflectionInspection
     public static IEnumerable<Change> Diff<T>(T before,T after,InspectionOptions? options=null)
     {
         // Resolve the schema before reading values; traversal state is per enumeration.
-        var plan=new ReflectionPlanBuilder(options??InspectionOptions.Empty).Build(typeof(T));
+        var plan=GetPlan<T>(options??InspectionOptions.Empty);
         return Enumerate();
         IEnumerable<Change> Enumerate()
         {
@@ -31,6 +31,8 @@ public static class ReflectionInspection
                 new TraversalState(),new TraversalState()))yield return change;
         }
     }
+    private static ReflectionPlan GetPlan<T>(InspectionOptions options)
+        => options.GetPlan(typeof(T),()=>new ReflectionPlanBuilder(options).Build(typeof(T)));
 }
 
 internal sealed class TraversalState
@@ -267,6 +269,7 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         if(schema.Members.Length==0)
             throw new NotSupportedException($"No eligible inspection members on {type}.");
 
+        options.ValidateMembers(type,schema.Members.Select(m=>m.Member));
         var members=ImmutableArray.CreateBuilder<BoundReflectionMember>();
         var ids=new HashSet<string>(StringComparer.Ordinal);
         foreach(var candidate in schema.Members)
