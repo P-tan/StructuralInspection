@@ -1,42 +1,44 @@
-# Changelog
+# 変更履歴
 
-## Unreleased
+## 未リリース
 
 ## 2.0.0-alpha.1
 
-- Begin next-major redesign; approved specification and initial technical feasibility tests. Existing v1 APIs remain in this initial branch until staged implementation replaces them. CI artifacts only; no stable approval or publication.
+- 次期majorの設計刷新を開始。統合設計仕様を承認し、技術的実現性を検証した後、段階的にv1実装を置き換える。CI Artifactのみを生成し、安定版の承認・公開は行わない。
+- 型付き不変結果モデル、宣言型に基づく構造展開、共通の比較エンジン、明示的Reflection経路、InspectionOptionsと型付きGenerator Descriptorを実装。
+- 単一・2成分複合キー、コレクションの正規化、循環参照・深度ガード、弱参照Planキャッシュ、PresentationContextと表示衝突通知を追加。表示衝突時の自動フォールバックを廃止。
+- Ignoreメンバーの追加Descriptor生成、Structural属性の優先順位、無効なIdentity設定の拒否を改善。日本語ドキュメントを正本とする規約を追加。
+- v2の対応範囲と未解決事項は[現行設計仕様](docs/design.md)を参照。
 
 ## 1.0.0
 
-- First stable release, with ValueCollections 1.0.0 as its pinned dependency. The public result model, generated signatures and diagnostic IDs/severities form the same-major compatibility contract.
-- Reject invalid paths, reorder shapes, unsupported model types and unbounded generic expansion; validate duplicate or blank member identities at compile time.
-- Verify private release assets by SHA-256 and download byte comparison.
-- API compatibility note: result record init setters were intentionally removed before the stable baseline; construct new result nodes instead of updating their identity/value with a with-expression.
-
-
+- 初の安定版。ValueCollections 1.0.0を固定依存関係とする。公開結果モデル、生成シグネチャ、診断ID・severityを同一majorの互換性契約とする。
+- 不正パス・並べ替え形状・非対応モデル型・無制限のジェネリック展開を拒否し、重複または空白のメンバーIdentityをコンパイル時に検証。
+- SHA-256とダウンロード後のバイト比較でプライベートリリース資産を検証。
+- API互換性注記：安定版基準の確立前に結果recordのinit Setterを意図的に削除。with式でIdentityや値を更新せず、新ノードを構築する。
 
 ## 0.5.1
 
-- Reuse immutable generated Member descriptors; avoid creating paths for reference-identical properties.
-- Remove redundant deferred sequence iterator layers; specialize default array comparison while keeping lazy IEnumerable semantics and deferred null transitions.
-- Separate full enumeration and immutable-array materialization benchmarks. Dense positional enumeration is comparable to eager; keyed enumeration and allocation improve. Dense positional materialization remains slower than eager by design tradeoff.
-- Upgrade ValueCollections dependency to 0.3.0; 52 tests passed before dependency update.
+- 不変の生成Member Descriptorを再利用し、参照同一のプロパティでパス生成を回避。
+- 冗長な遅延Sequence Iteratorの階層を削減し、遅延IEnumerableとnull遷移の遅延を維持しながら既定array比較を特殊化。
+- 完全列挙と不変arrayへの実体化のベンチマークを分離。密な位置列挙はEagerと同程度、キー付き列挙と割り当て量は改善。密な位置実体化は設計上のトレードオフとしてEagerより遅い。
+- ValueCollections依存を0.3.0に更新。依存更新前に52テスト成功。
 
 ## 0.5.0
 
-- Propagate supported collection comparer identities into tree/path equality, including empty groups and ordered maps.
-- Compare multimaps and typed priority queues structurally; explicit custom value comparers use atomic value comparison. Unknown comparer policies and incompatible keyed sequences fail explicitly.
-- Reduce default node allocation by compact optional metadata, capacity-aware builders and shared-reference traversal skips.
-- Verify depth-256 acyclic snapshots and 4096-element randomized differences against independent reference models.
-- Depend on ValueCollections 0.2.1; 49 tests and independent packaged-generator verification passed before version update.
+- 空Group・ordered mapを含め、対応するコレクションComparer Identityをツリー・パス等価性に反映。
+- MultiMapと型付きPriorityQueueを構造比較。明示カスタム値ComparerはAtomic値比較を使用（当時の仕様）。未知Comparer・非互換なキー付きSequenceは明示的に失敗。
+- コンパクトな任意メタデータ、容量を考慮したBuilder、共有参照の走査スキップで既定ノード割り当てを削減。
+- 深度256の非循環スナップショットと4096要素のランダム差分を独立参照モデルに対して検証。
+- ValueCollections 0.2.1に依存。バージョン更新前に49テストと独立パッケージGenerator検証が成功。
 
 ## 0.4.0
 
-- Precision-preserving default scalar display; static typed formatter attributes and DisplayFormat support with scoped value, element and key presentation.
-- Scalar change display collision detection with standard fallback; raw values and equality remain unchanged.
-- ValueCollections 0.2.0 dependency, including lower-allocation persistent paths.
-- Version-derived private release workflow and packaged generator/formatting smoke test.
+- 精度を保持する既定Scalar表示、型付き静的Formatter属性、DisplayFormatによる値・要素・キー単位の表示に対応。
+- Scalar変更の表示衝突を検出し、標準表示へフォールバック（当時の仕様）。生の値と等価性は変更しない。
+- 低割り当ての永続パスを含むValueCollections 0.2.0に依存。
+- バージョン由来のプライベートリリースWorkflowとパッケージGenerator・書式のSmoke Testを追加。
 
 ## 0.3.0
 
-Lazy IEnumerable diff and ValueCollections-backed value equality, enum/flags presentation support.
+遅延IEnumerable Diff、ValueCollectionsによる値等価性、enum/flagsの表示対応。

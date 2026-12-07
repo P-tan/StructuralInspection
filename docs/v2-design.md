@@ -1,59 +1,103 @@
-# StructuralInspection 2.0 — normative design
+# StructuralInspection 2.0 — 統合設計仕様
 
-Status: approved design direction, implementation in progress. This specification is the consolidated next-major contract, replacing the v1.1 design proposal. The v1 implementation and published release remain unchanged until reviewed changes are merged. Exact signatures shown are illustrative until compile-verified. Design decisions: [#29](https://github.com/P-tan/StructuralInspection/issues/29); implementation tracking: [#36](https://github.com/P-tan/StructuralInspection/issues/36).
+状態：設計方針承認済み、実装中。v1.1設計案を置き換える次期majorの契約である。公開済みv1のリリースは変更しない。APIの具体的なシグネチャはコンパイル検証によって確定する。設計判断：[Issue #29](https://github.com/P-tan/StructuralInspection/issues/29)、実装管理：[Issue #36](https://github.com/P-tan/StructuralInspection/issues/36)。実装済みの範囲は[現行仕様](design.md)を参照する。
 
-## 1. Goals, scope and laws
+## 1. 目的・対象範囲・法則
 
-Inspect projects a stable snapshot into an immutable typed ValueTree; Diff returns only a deferred IEnumerable<Change>. Explicit generated and ReflectionInspection entrypoints, plus ValueTree-to-ValueTree Diff. No implicit reflection fallback. No universal serializer, patch engine, mutable-object history, GUI/report renderer, implicit runtime subtype expansion or arbitrary IEnumerable traversal. Inputs, keys, atomic values and comparer/delegate semantics must be stable and side-effect-free; caller must not mutate retained raw values. For valid inputs under the same declared schema and resolved settings, Inspect(x).Equals(Inspect(y)) iff fully enumerated Diff(x,y) is empty. Equality is reflexive, symmetric, transitive and hash-consistent. Reverse Diff inverts semantic changes (not necessarily order). Generated, reflection and tree comparison agree on the common domain; presentation cannot affect equality/identity. Short-circuit enumeration is not whole-input validation.
+Inspectは安定したスナップショットを不変の型付きValueTreeへ投影する。Diffは遅延評価のIEnumerable<Change>のみを返す。明示的なGenerator経路、ReflectionInspection経路、ValueTree間のDiffを提供し、暗黙のReflectionフォールバックは行わない。汎用シリアライザー、パッチエンジン、可変オブジェクトの履歴管理、GUI・帳票レンダラー、実行時派生型への暗黙の展開、任意のIEnumerableの走査は対象外。
 
-## 2. Five independent axes
+入力、キー、Atomic値、Comparer・デリゲートの意味論は安定し、副作用がないこと。保持される生の値を呼び出し側で変更しない。同一の宣言スキーマ・解決済み設定における妥当な入力x、yについて、Inspect(x).Equals(Inspect(y))とDiff(x,y)の完全列挙が空であることは同値。等価性は反射律・対称律・推移律を満たし、ハッシュと整合する。逆方向のDiffは意味的な変更を反転する（出力順序まで同一とは限らない）。共通の対象領域においてGenerator・Reflection・Tree Diffが一致する。表示は等価性・同一性に影響しない。短絡列挙は入力全体の妥当性検証ではない。
 
-Projection selects members (Include reverses Ignore, not a whitelist); Decomposition selects atomic/structural or known collection interpretation; Identity matches members/elements; Equality compares scalar values and recursive structure; Presentation resolves labels/formatting/culture. Resolve each independently; reject incoherent combinations rather than quietly change another axis. Ignore excludes from projected members, not explicit identity access; a key getter may still run and its value appear in paths. All other excluded getters must not run. Ignore is not a confidentiality feature.
+## 2. 独立した5つの軸
 
-## 3. Type classification and member schema
+- Projection：投影対象メンバーの選択。IncludeはIgnoreの解除であり、ホワイトリストではない。
+- Decomposition：Atomic、構造展開、既知コレクションの解釈。
+- Identity：メンバー・要素の照合。
+- Equality：Scalar値と再帰的構造の比較。
+- Presentation：ラベル、書式、カルチャの解決。
 
-Use declared type and effective decomposition policy, not record syntax or runtime subclass. Precedence: explicit decomposition, known scalar, Flags enum, known collection, structural object; unsupported shape is diagnosed. Nullable is null or the underlying shape; preserve declared comparison domain consistently. Known scalar registry includes CLR numeric primitives (including Half and decimal), BigInteger, Complex, bool, char, string, date/time types, Guid and ordinary enum. Validate the exact list (including native and 128-bit integers) in tests. Flags expand into unique width-normalized set bits by default, including unnamed bits and signed representations; Atomic overrides. ValueTuple, ordinary class/struct and record use structural traversal; public readable instance properties and public instance fields are eligible by default; no static, nonpublic, indexers, methods or events. Nonsealed classes/interfaces allowed under declared-type projection. Override slots collapse; derived new members take precedence. In ambiguous inherited interface/member cases diagnose instead of guessing. Default local member ID is the name; explicit InspectionId is stable schema metadata and unique in each object. Declaring type/actual member identity is separate from output ID. A type with no eligible members is unsupported, but explicitly excluding all eligible members gives a valid empty Object. No implicit scalar fallback. Reject unrepresentable shapes (e.g. ref-like/pointer) and ambiguous collection interfaces; finite generic schema and safe depth limits. Multidimensional arrays deferred: preserve rank, lower bounds, lengths and multidimensional indices when added. Detect active-path cycles in both backends, permit shared references; unvisited branches need not be validated by lazy Diff.
+各軸を独立して解決し、矛盾する組み合わせは別の軸を暗黙に変更せず拒否する。Ignoreは投影対象からの除外であり、明示的なIdentityアクセスを除外するものではない。キーGetterは実行され、その値がパスに現れる場合がある。それ以外の除外メンバーのGetterは実行しない。Ignoreは機密保持機能ではない。
 
-## 4. Equality and identity
+## 3. 型分類・メンバースキーマ
 
-Scalar comparisons use typed EqualityComparer<T>.Default or a resolved typed comparer, no implicit conversion or rounding. Retain type and policy in node equality/hash, handle null explicitly, NaN and signed zero according to the default .NET comparer. Structural values compare projected children rather than domain Equals. Custom scalar comparer on structural value is invalid without explicit Atomic. Native collection identity comparers govern matching, never silently force atomic values. Native value comparers may supply scalar defaults when compatible; Set identity comparer is not automatically scalar value comparer. A case-insensitive set can match abc to ABC and still report Modified under ordinal value equality. Map keys are identity only; equivalent key representatives alone do not change a map. Keys use typed comparers and typed path domains. Policy identity: known standard IDs, explicit typed semantic policy ID (caller guarantees equality/hash consistency), otherwise reference identity. Differences in effective semantic policy are observable even for empty groups. Approximate nontransitive numeric tolerances are out of scope for Equals/hash; later filtering may be considered.
+宣言型と有効なDecompositionを用い、record構文や実行時派生型に依存しない。優先順位は明示的Decomposition、既知Scalar、Flags enum、既知コレクション、構造オブジェクト。非対応形状は診断する。Nullableはnullまたは基底形状であり、宣言比較ドメインを一貫して保持する。
 
-Sequence identity can be positional or explicit key, one or multiple ordered components. Reject null explicit keys/components and duplicates; key change is removal/addition. Composite key feasibility is conditional: typed ValueTuple or equivalent typed mechanism; preserve single-key path and avoid combinatorial generated code or object[] conversions. Explicit comparer IDs for attribute-defined custom comparers support backend parity. Validate ordering/identity coherence; never assume equality of arbitrary comparer instances solely by type.
+既知ScalarはCLR数値基本型（Half、decimalを含む）、BigInteger、Complex、bool、char、string、日付・時刻型、Guid、通常のenum。native整数・128bit整数を含めて厳密な型リストをテストする。Flagsは符号付き表現や未定義ビットも含め、型のビット幅に正規化した個別ビットの集合として展開する。Atomicはこれを上書きする。
 
-## 5. Collection semantics
+ValueTuple、通常のclass/struct、recordは構造展開する。publicの読み取り可能なインスタンスプロパティ・インスタンスフィールドを対象とし、static、非public、Indexer、メソッド、イベントは除外する。非sealedクラスやインターフェースも宣言型投影で対応する。overrideを一つのスロットにまとめ、派生型のnewメンバーを優先する。曖昧な継承は推測せず診断する。ローカルメンバーIDの既定値は名前。InspectionIdによる明示的IDは安定したスキーマメタデータで、各オブジェクト内で一意。宣言型・実メンバーの同一性と出力IDは分離する。
 
-Five semantic group kinds: Object (unordered local member identities), Sequence (ordered positional), KeyedSequence (ordered keys), Map (unordered keys), Set (unordered element identities). List/array/stack/queue/deque normalize to Sequence; keyed lists and ordered maps to KeyedSequence; maps to Map, sets and flags to Set, multimap to Map of Set, priority queue to Sequence of Object (Element/Priority, dequeue order). Concrete kind is optional nonsemantic metadata. Retain actual semantic policies, not implementation distinctions. Known declaration interfaces guide classification; inspect runtime collection semantics/comparers as needed without expanding runtime subtype members. Unknown/ambiguous domains or comparers require explicit configuration or supported adapter; no private field probing or guessing. Arbitrary IEnumerable is not implicitly supported. Positional compare by index, no LCS/edit distance. Reordered iff surviving key relative order changes, independent of inserts/deletes; no individual Moved inference. Explicit element-type key applies to sequences, not implicitly to maps/sets; per-collection override and positional opt-out. Expected O(n+m) keyed matching, O(n+m) auxiliary indexing; positional linear time O(1) matching space, excluding recursive traversal/results/cycle state.
+適格メンバーが存在しない型は非対応だが、適格メンバーを明示的にすべて除外した空Objectは妥当。暗黙のScalarフォールバックは禁止する。ref-like型・ポインター等の表現不能型、曖昧なコレクションインターフェースを拒否し、ジェネリックスキーマの有限性と安全な深度制限を確保する。多次元配列は将来対応とし、対応時にrank、下限、長さ、多次元indexを保持する。両バックエンドでアクティブパス上の循環を検出し、共有参照は許容する。遅延Diffで未訪問の分岐まで検証する必要はない。
 
-## 6. Configuration
+## 4. EqualityとIdentity
 
-Mutable builder creates immutable, independently shareable InspectionOptions snapshots; provided comparers/formatters must themselves be stable and thread-safe as appropriate. Typed fluent For<T>().Member(x => x.Member) selects a direct property or field; no arbitrary computation/nested path selectors. Typed Equality and Formatter; type and member Atomic/Structural, Ignore/Include, element-type Key, collection override via Elements<T>() or equivalent, Positional, KeyComparer, DisplayName. Member identity is resolved independently of display/output IDs. Type settings exact declared type; no implicit inheritance propagation. Each axis resolves options member > options type > attribute member > attribute type > default. More specific collection overrides take precedence over element defaults. Same-priority conflicts are errors; order must not affect results. InspectionIgnore/Atomic/Structural/Key/Equality/Id/Formatter, Display/DisplayFormat, GenerateInspection (generation only). InspectionId and GenerateInspection remain static. Validate direct selectors, contradictory policies, applicable shape/type and generated capabilities before accessing getters where feasible; unused rules for absent types permitted. Ignored unsupported member must not invalidate default generation; explicit unsupported Include fails clearly, never silently invokes reflection. Options cannot override unsupported capabilities; document generated vs reflection support boundaries. API signatures are subject to technical spike, not frozen.
+Scalar比較には型付きEqualityComparer<T>.Defaultまたは解決済みの型付きComparerを用い、暗黙の型変換・丸めは行わない。型・ポリシーをノードの等価性とハッシュに保持する。nullは明示的に扱い、NaN・符号付きゼロは.NET既定Comparerに従う。構造値はドメイン型のEqualsではなく投影された子を比較する。明示的Atomicなしに構造値へScalar Comparerを指定することは不正。
 
-## 7. Result model
+ネイティブコレクションのIdentity Comparerは照合を制御し、値を暗黙にAtomicにしない。互換性のあるネイティブ値ComparerはScalarの既定ポリシーになり得る。SetのIdentity Comparerは自動的にScalar Equality Comparerにはならない。大文字小文字を無視するSetではabcとABCが照合されても、ordinalの値比較によりModifiedが生じ得る。MapのキーはIdentityのみであり、同値なキーの表現変更だけではMapを変更しない。
 
-Immutable Scalar (raw typed value exposed as object?, declared comparison type and semantic policy) and Group (kind, immutable ValueArray<NamedValue>, effective policies). Group children unique and nonnull; Member for Object, Index contiguous zero-based for Sequence, Element for KeyedSequence/Map/Set. Object/Map/Set equality independent of order; ordered groups preserve sequence. Member.Id is local stable identity; declaring type, concrete collection kind and presentation metadata excluded from equality. Element stores typed key/domain and effective Identity policy; Index nonnegative. Persistent leaf-first ValueStack<PathSegment> retained; empty path denotes root; RootFirst for display. No mutable setters/with combinations that break invariants. Scalar(null) is a present value; empty Group is distinct; absence is represented by Change variant, not null tree.
+キーは型付きComparerと型付きパスドメインを持つ。ポリシーの同一性は既知標準ID、明示的な型付き意味論ID（呼び出し側が等価性・ハッシュ整合を保証）、それ以外は参照同一性。空Groupでも有効な意味論ポリシーの差を観測可能とする。推移律を満たさない近似的な数値許容差はEquals/hashの対象外。将来の差分フィルターとしては検討可能。
 
-Change variants Added(Path, After, optional AfterIndex), Removed(Path, Before, optional BeforeIndex), Modified(Path, Before, After), Reordered(Path, BeforeOrder, AfterOrder) with typed Element sequences of surviving keys. Validate indices, nonnull nodes, reorder membership/order and uniqueness, policies and shape. Scalar/member differences at leaves, added/removed subtree retained, whole-node Modified on null/shape/effective-policy changes. Expose policy change details. Object Diff traversal ordinal member ID, positional ascending index, keyed before-order removals then after-order modifications/additions then reorder. Unordered map/set follow input enumeration; no sortable-key constraint. Distinguish semantic equality from representation/presentation; reverse Diff may use different equivalent key representatives. Tree Diff must agree with direct model Diff for valid same-schema/options inputs; does not replace independent oracle.
+SequenceのIdentityは位置または明示的な単一・複数の順序付きキー成分。明示的キー・成分のnull、重複を拒否する。キー変更は削除・追加として扱う。複合キーは型付きValueTupleまたは同等の型付き機構を用いる。単一キーの高速経路を維持し、組み合わせ爆発する生成コードやobject[]変換を回避する。属性指定のカスタムComparerにはバックエンド間の整合性のため明示的ポリシーIDを用いる。順序とIdentityの整合を検証し、任意Comparerの型が同じだけで等価と仮定しない。
+
+## 5. コレクション意味論
+
+5種類の意味論的GroupKind：Object（順序なしローカルメンバーID）、Sequence（順序付き位置）、KeyedSequence（順序付きキー）、Map（順序なしキー）、Set（順序なし要素Identity）。
+
+List/array/stack/queue/dequeはSequence、キー付きリストとordered mapはKeyedSequence、mapはMap、setとflagsはSet、multimapはMap of Set、priority queueはデキュー順のSequence of Object（Element/Priority）に正規化する。具体的なコレクション型は任意の非意味論メタデータとし、実装上の区別ではなく実際の意味論ポリシーを保持する。
+
+既知の宣言インターフェースを分類に用い、必要に応じて実行時コレクションの意味論・Comparerを調べる。実行時派生型のメンバーは展開しない。未知・曖昧なドメインやComparerには明示設定または対応アダプターが必要であり、privateフィールド探索や推測は禁止する。任意のIEnumerableは暗黙には対応しない。
+
+位置比較はindexによる比較で、LCS・編集距離は用いない。Reorderedは残存キーの相対順序が変化した場合に限り、追加・削除から独立する。個々のMovedは推論しない。要素型の明示的キーはSequenceに適用し、Map/Setには暗黙に適用しない。コレクション単位の上書きとPositionalによる無効化を提供する。キー照合は期待O(n+m)時間・O(n+m)補助インデックス、位置照合は線形時間・O(1)照合メモリ（再帰走査、結果、循環状態を除く）。
+
+## 6. 設定
+
+可変Builderから独立して共有可能な不変InspectionOptionsスナップショットを構築する。Comparer・Formatter自体も必要に応じて安定性・スレッドセーフ性を満たす。型付きfluent API For<T>().Member(x => x.Member)で直接のプロパティ・フィールドを指定し、任意の計算やネストパスは許可しない。
+
+型付きEquality・Formatter、型・メンバーのAtomic/Structural、Ignore/Include、要素型のKey、Elements<T>()等によるコレクション上書き、Positional、キーComparer、DisplayNameを提供する。実メンバーのIdentityと表示・出力IDは独立に解決する。型設定は厳密な宣言型を対象とし、継承先への暗黙の伝播は行わない。各軸で「メンバーOptions > 型Options > メンバー属性 > 型属性 > 既定値」。より具体的なコレクション設定は要素型の既定を上書きする。同一優先順位の矛盾はエラーで、登録順序に依存させない。
+
+InspectionIgnore/Atomic/Structural/Key/Equality/Id/Formatter、Display/DisplayFormat、GenerateInspection（生成専用）を用いる。InspectionIdとGenerateInspectionは静的設定とする。直接セレクター、矛盾、適用可能な形状・型、生成済み機能の有無を可能な限りGetter実行前に検証する。不在型への未使用設定は許容する。除外された非対応メンバーは既定生成を失敗させず、明示Include時に明確に拒否する。暗黙のReflectionは禁止。Optionsによって非対応機能を利用可能にはできないため、各バックエンドの対応境界を文書化する。APIの詳細シグネチャは技術検証に従い確定する。
+
+## 7. 結果モデル
+
+不変Scalar（生の型付き値をobject?で公開、宣言比較型、意味論ポリシー）とGroup（kind、不変ValueArray<NamedValue>、有効ポリシー）。Groupの子は非nullかつ一意。ObjectはMember、Sequenceは0始まりの連続Index、KeyedSequence/Map/SetはElementを用いる。Object/Map/Setの等価性は順序に依存しない。順序付きGroupは順序を保持する。Member.Idはローカルの安定ID。宣言型・具体コレクション種別・表示メタデータは等価性から除外する。Elementは型付きキー・ドメイン・有効Identityポリシーを保持し、Indexは非負。永続的な葉側先頭ValueStack<PathSegment>を維持し、空パスはルート、RootFirstは表示順。可変Setterや不変条件を壊すwithを禁止する。Scalar(null)は存在するnull値、空Groupは別物、不在はnullツリーではなくChangeの種類で表現する。
+
+Changeの種類はAdded(Path, After, optional AfterIndex)、Removed(Path, Before, optional BeforeIndex)、Modified(Path, Before, After)、Reordered(Path, BeforeOrder, AfterOrder)。Reorderedは残存キーの型付きElement列を保持する。index、非nullノード、並べ替えのメンバー集合・順序・一意性、ポリシー、形状を検証する。Scalar・メンバー差分は葉で報告し、追加・削除は部分木を保持、null・形状・有効ポリシーの変更ではノード全体のModifiedとする。ポリシー変更の詳細を公開する。
+
+Object DiffはordinalメンバーID順、位置比較はindex昇順、キー付き比較はbefore順の削除、after順の変更・追加、その後Reordered。順序なしMap/Setは入力の列挙順に従い、キーのソート可能性を要求しない。意味論的等価性と表現・表示を区別する。逆方向Diffでは等価な別のキー表現を使用し得る。妥当な同一スキーマ・Optionsの入力でTree Diffと直接Diffが一致すること。Tree Diffは独立参照モデルの代替ではない。
 
 ## 8. Presentation
 
-Display names and formatting independent of semantic values, identities and decomposition. No UI/report rendering. Defaults: floating point R, decimal/integral G, date/time O, TimeSpan c, Guid D, strings raw, localized enum name or fallback, IFormattable then ToString. Not guaranteed injective. Typed static attribute formatter and typed options delegate; null return explicitly requests default format; exceptions propagate. Scalar/member/key/index/group labels; no arbitrary whole-group renderer in first release, and display must not require Atomic. PresentationContext separates Culture and UICulture; ambient defaults captured at display request; never mutate thread cultures. Options > DisplayAttribute/resx > original name; explicit cultures through supported resource resolution, distinguish valid fallback and invalid resources; generator compile diagnostics where feasible, reflection runtime validation. For a genuine Modified with two Scalars (including policy-only change), ScalarChangeDisplay(Before, After) exposes computed HasDisplayCollision = StringComparer.Ordinal.Equals(Before, After). No collision-driven fallback, no redundant state. Keep requested string and raw value; other key/label collisions never alter identity. No forced unique display strings.
+表示名・書式は意味論的な値、Identity、Decompositionと独立する。UI・帳票のレンダリングは行わない。既定書式は浮動小数点R、decimal・整数G、日付・時刻O、TimeSpan c、Guid D、stringは生文字列、enumは翻訳名またはフォールバック、その他はIFormattable、続いてToString。単射性は保証しない。
 
-## 9. Execution architecture
+型付き静的属性Formatterと型付きOptionsデリゲートを用いる。null戻り値は既定表示を要求し、例外は伝播する。Scalar・メンバー・キー・index・Groupのラベルを対象とするが、初版で任意のGroup全体レンダラーは提供せず、表示だけを理由にAtomicを要求しない。
 
-Immutable SchemaDescriptor (declared types/members/attributes/accessors), resolved plan and shared semantic execution. Three paths: generated default direct typed fast path, generated configurable typed accessors, explicit reflection path. No implicit fallback; share algorithms rather than force default into object dispatch. Typed member access/comparison; minimize boxing on equal values, tolerate heterogeneous result boxing and reflection fallback. Prefer CreateDelegate when compatible, PropertyInfo/FieldInfo access otherwise; dynamic code generation only if measured and approved. Resolve/validate schema/options at call where feasible; no getters until Diff enumeration. Each enumeration independent, deterministic disposal (including early termination and exceptions); keys may be preindexed before first yield, formatter at display. Reference identity short-circuit valid immutable snapshots; do not promise validation of unvisited cycles. Active-path cycle state separate per operand/traversal; static elision only if sound; safe depth guard independent of cycle detection. Static generated descriptors, unload-safe weak type caches, options-owned/unload-safe plan cache only if justified, no unbounded arbitrary-options cache; no global getter/snapshot/result caching. Generated default Native AOT supported subject to actual consumer validation; generated dynamic AOT goal, Reflection Native AOT compatibility is explicitly outside the guaranteed contract (user decision 2026-12-07); annotate trimming and dynamic-code requirements. No claim before compile/publish/run validation.
+PresentationContextでCultureとUICultureを分離し、表示要求時にアンビエントの既定を取得する。スレッドのカルチャは変更しない。優先順位はOptions > DisplayAttribute/resx > 元の名前。明示カルチャのリソース解決では妥当なフォールバックと不正リソースを区別し、Generatorのコンパイル時診断・Reflectionの実行時検証を行う。
 
-## 10. Verification and delivery
+異なる2つのScalarを持つ真のModified（ポリシーのみの変更を含む）についてScalarChangeDisplay(Before, After)を返し、HasDisplayCollision = StringComparer.Ordinal.Equals(Before, After)で通知する。衝突を理由とするフォールバックや冗長な状態を持たない。要求された表示文字列と生の値を保持し、他のキー・ラベル衝突もIdentityを変更しない。表示文字列の一意性を強制しない。
 
-Typed invariants, independent reference model (not shared matching code), finite exhaustive pairs, fixed-seed property tests with failure reproduction, four-path conformance, equality/hash/empty Diff and inverse semantic changes, malformed config/identity/domain cases, excluded getter counters, cycle vs DAG, lazy disposal, options snapshot/concurrency, collectible load context, culture/collisions, diagnostics and packed consumer tests. Test native AOT for every advertised path. Benchmark v1.0 baseline and new paths: cold/warm, no-change, Any/full, deep, positional, keyed, composite, allocation, cycle/options overhead; no timing correctness gates. Document justified regressions and unresolved gaps. Stage technical feasibility before committing to dynamic composite keys/AOT/typed accessors/caching. Record scope reductions for review.
+## 9. 実行アーキテクチャ
 
-Follow AGENTS.md: warnings as errors, deterministic harness, build/test/pack, packed consumer, separate changelog and current-state docs, PR with checks before merge. v2.0.0-alpha.1 is a breaking prerelease, CI artifacts only. ApiCompat applies within v2 once stable baseline exists; do not weaken existing same-major gates. Stable approval stays 1 until explicit v2 release authorization. Never delete/overwrite v1 tags or packages.
+不変Schema Descriptor（宣言型、メンバー、属性、Accessor）、解決済みPlan、共通の意味論的実行処理を分離する。Generator既定の型付き直接高速経路、Generator設定付き型付きAccessor経路、明示Reflection経路の3つを提供する。暗黙フォールバックは禁止し、既定経路をobjectディスパッチに強制するのではなくアルゴリズムを共有する。
 
-## 11. Open technical decisions (not permission to change semantics)
+型付きメンバーアクセス・比較を用いて等しい値のボックス化を最小化する。異種結果のボックス化、Reflectionのフォールバックは許容する。互換性があればCreateDelegateを優先し、その他はPropertyInfo/FieldInfoによるアクセス。動的コード生成は計測・承認を経た場合のみ採用する。
 
-- Dynamic typed key construction and AOT: prove feasibility with bounded typed selectors and real published AOT consumer; reject or defer unsupported variants explicitly.
-- Metadata/plan lifetime, recursion bounds and safe publication, including collectible assemblies.
-- Exact signatures, structural overrides for framework types, nullable comparison domains, inherited interface ambiguities, native collection adapters/comparer policies, presentation scope and explicit culture resource fallback.
-- Conformance details for policy IDs and cross-schema comparison: same-ID comparers must obey the declared domain contract; avoid silently assigning equality across incompatible types.
-- Performance tradeoffs, including single-key baseline and code size, assessed before accepting composite keys.
+可能な限り呼び出し時にスキーマ・Optionsを解決・検証し、Diff列挙開始までGetterを実行しない。各列挙は独立し、早期終了・例外時も確実に解放する。キーのインデックス構築は初回yield前でもよく、Formatterは表示時に実行する。参照同一の不変スナップショットは短絡する。未訪問の循環検証は保証しない。アクティブパスの循環状態は各比較対象・走査で分離し、静的省略は妥当性を証明できる場合のみ許す。循環検出と独立した安全な深度制限を設ける。
 
-These are implementation/validation tasks; proposed scope changes need user review.
+静的生成Descriptor、アンロード安全な弱参照型キャッシュ、根拠がある場合はOptions所有のアンロード安全なPlanキャッシュを用いる。任意Optionsを無制限に保持するキャッシュ、Getter・スナップショット・結果のグローバルキャッシュは禁止。Generator既定のNative AOTは実際の利用パッケージでの検証を条件に対応、Generator動的OptionsのAOTも目標とする。ReflectionのNative AOTは保証対象外（2026-12-07ユーザー判断）で、trimming・動的コード要件を注釈する。コンパイル・publish・実行を検証するまでは対応を主張しない。
+
+## 10. 検証とリリース
+
+型付き不変条件、照合コードと独立した参照モデル、有限領域の全列挙、固定seedの再現可能な性質テスト、4経路の適合性、等価性・ハッシュ・空Diff・逆方向の意味論的変更、不正設定・Identity・ドメイン、除外Getterの実行回数、循環とDAG、遅延解放、Optionsスナップショット・並行性、collectible LoadContext、カルチャ・衝突、診断、実パッケージConsumerを検証する。対応を掲げるすべてのNative AOT経路を実証する。
+
+v1.0を基準に新経路のcold/warm、変更なし、Any/全列挙、深い構造、位置・キー・複合キー、割り当て、循環・Optionsのオーバーヘッドを計測する。実行時間を正しさのゲートにはしない。性能劣化の理由と未解決事項を記録する。動的複合キー・AOT・型付きAccessor・キャッシュの採用前に技術的実現性を検証し、範囲縮小をレビュー対象とする。
+
+[AGENTS.md](../AGENTS.md)に従い、警告エラー扱い、決定的Harness、build/test/pack、実パッケージConsumer、履歴と現行仕様の分離、チェック通過後のPRマージを維持する。v2.0.0-alpha.1は破壊的プレリリースでCI Artifactのみ。v2安定版の基準確立後は同一majorのApiCompatを適用する。既存のゲートを弱めない。明示的なv2リリース承認まで安定版majorの承認は1のまま。v1のタグ・パッケージを削除・上書きしない。
+
+## 11. 技術検証事項（意味論変更の許可ではない）
+
+- 動的型付きキーの構築とAOT：限定した型付きセレクター、実際のAOT Consumerによる実証。非対応の変種は明示的に拒否または延期する。
+- メタデータ・Planの寿命、再帰制限、安全な公開、collectibleアセンブリへの対応。
+- 詳細シグネチャ、フレームワーク型のStructural上書き、Nullable比較ドメイン、継承インターフェースの曖昧性、ネイティブコレクションアダプター・Comparer、表示スコープと明示カルチャのリソースフォールバック。
+- ポリシーIDと異なるスキーマ間比較の適合性。同一IDのComparerは宣言ドメインの契約を満たし、非互換型間に暗黙の等価性を付与しない。
+- 単一キー基準・コードサイズを含む性能トレードオフ。複合キー採用の評価に用いる。
+
+これらは実装・検証事項である。意味論や対応範囲の重要な変更はユーザーレビューを要する。

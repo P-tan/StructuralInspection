@@ -1,11 +1,11 @@
-# Stable-major readiness
+# 安定版majorの判定基準
 
-A stable major commits to API and behavioral compatibility. Before approving 1.0.0:
+安定版majorはAPI・動作互換性へのコミットメントである。以下は1.0.0の承認時に定めた基準で、次期安定版にも適用する。
 
-- Stabilize ValueCollections first. Verify the exact dependency version and a clean isolated package consumer.
-- Review all public runtime members, including generator-facing helpers, generated Inspect/Diff signatures and diagnostic IDs/severities. Validate construction-time result invariants and reject unsupported schemas deterministically. Do not freeze accidental public APIs without review.
-- Confirm deterministic generator diagnostics and compilation tests, finite-domain Diff/Inspect consistency, comparer/domain equality, formatting precision, localization, nulls, laziness, exception behavior and documented input constraints.
-- Review first-read documentation and verify executable examples. Keep benchmark results and past changes outside current specifications.
-- Record review and explicitly approve major 1 in eng/release-policy.json in the release PR.
+- 先にValueCollectionsを安定化し、厳密な依存バージョンとクリーンな隔離パッケージConsumerを検証する。
+- Generator向けヘルパー、生成Inspect/Diffシグネチャ、診断ID・severityを含む全公開ランタイムメンバーをレビューする。構築時の結果不変条件を確認し、非対応スキーマを決定的に拒否する。意図しない公開APIをレビューなしで固定しない。
+- 決定的なGenerator診断・コンパイルテスト、有限領域のDiff/Inspect整合性、Comparer・ドメイン等価性、表示精度、ローカライズ、null、遅延評価、例外動作、文書化された入力制約を確認する。
+- 最初に読むドキュメントと実行可能サンプルをレビュー・検証する。ベンチマーク結果・過去の変更は現行仕様とは分離する。
+- リリースPRにレビューを記録し、eng/release-policy.jsonで対象majorを明示承認する。
 
-The first stable nupkg is the immutable API baseline. Future patch/minor releases compare against the latest stable same-major package; deterministic behavior tests and review are required in addition to binary API comparison. No guarantee of arbitrary-depth traversal or coherence of arbitrary comparers.
+最初の安定版nupkgが同一major内の不変API基準となる。以降のpatch/minorは同一majorの最新安定版と比較し、バイナリAPI比較に加えて決定的な動作テストとレビューを必要とする。任意の深度の走査や任意Comparerの整合性は保証しない。v2の追加判定条件は[v2統合設計仕様](v2-design.md)に従う。

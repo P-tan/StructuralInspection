@@ -65,6 +65,8 @@ public sealed class GeneratedSchema<T>
             var formatter=(FormatterRule<T>?)context.Rule(typeof(T),address,OptionAxis.Formatter);
             if(decomposition is Decomposition.Atomic||scalar is not null&&decomposition is not Decomposition.Structural)
             {
+                if(context.HasMemberRule(address,OptionAxis.Identity))
+                    throw new InvalidOperationException("Sequence identity override cannot be applied to an atomic collection.");
                 var comparer=equality?.Comparer??EqualityComparer<T>.Default;
                 var policy=equality?.Policy;
                 Func<object?,CultureInfo,string?>? format=formatter is null?null:
@@ -204,6 +206,10 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
 {
     private readonly Dictionary<(object,GeneratedAddress),object> plans=[];
     private int depth;
+    internal bool HasMemberRule(GeneratedAddress address,OptionAxis axis)
+        => address.Owner is not null && options.Rules.Any(pair=>pair.Key.DeclaredType==address.Owner&&pair.Key.Axis==axis&&
+            pair.Key.Member is MemberInfo member&&member.DeclaringType==address.Declaring&&member.Name==address.Name&&member.MemberType==address.Kind);
+
     internal object? Rule(Type valueType,GeneratedAddress address,OptionAxis axis,object? fallback=null)
     {
         if(address.Owner is not null)

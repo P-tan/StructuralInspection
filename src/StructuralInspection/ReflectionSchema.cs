@@ -11,7 +11,7 @@ internal enum SchemaShape { Scalar, Flags, Nullable, Sequence, Map, Set, MultiMa
 internal sealed record SchemaMember(MemberInfo Member, Type ValueType)
 {
     internal string Name => Member.Name;
-    internal string Id => Member.GetCustomAttribute<InspectionIdAttribute>()?.Id ?? Name;
+    internal string Id => Member.GetCustomAttribute<InspectionIdAttribute>() is { } attribute ? attribute.Id : Name;
 }
 
 internal sealed record ReflectionTypeSchema(Type DeclaredType, SchemaShape Shape,
@@ -73,6 +73,8 @@ internal static class ReflectionSchema
                 set is not null?SchemaShape.Set:SchemaShape.Sequence;
             return new(type,shape,collection.GetGenericArguments().ToImmutableArray(),[]);
         }
+        if(typeof(System.Collections.IEnumerable).IsAssignableFrom(type))
+            throw new NotSupportedException($"Arbitrary IEnumerable is not a supported collection domain: {type}.");
         // The object shape is declared-type based; never expand a runtime subtype.
         if(type.IsClass || type.IsValueType || type.IsInterface)
             return new(type,SchemaShape.Object,[],DiscoverMembers(type));

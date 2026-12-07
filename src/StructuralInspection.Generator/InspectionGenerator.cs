@@ -111,6 +111,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private int memberCount;
         private Node? currentNode;
         private bool hasUnsupported;
+        private bool optionalGeneration;
+        private readonly List<(string Token,Node Owner,ISymbol Member,string Fallback)> optionalMembers=new();
         private const int MaxGeneratedShapes = 4096;
         private const int MaxTypeComponents = 128;
         private readonly Compilation compilation;
@@ -126,8 +128,11 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         }
 
         private void DisplayDiagnostic(DiagnosticDescriptor descriptor, ISymbol symbol, string message)
-            => context.ReportDiagnostic(Diagnostic.Create(descriptor,
+        {
+            if(optionalGeneration){hasUnsupported=true;return;}
+            context.ReportDiagnostic(Diagnostic.Create(descriptor,
                 symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None, message));
+        }
 
         private string MemberExpression(ISymbol property, string id)
         {
@@ -281,6 +286,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private void Error(ISymbol symbol, string message)
         {
             hasUnsupported = true;
+            if(optionalGeneration)return;
             context.ReportDiagnostic(Diagnostic.Create(Unsupported,
                 symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None, message));
         }
@@ -314,14 +320,23 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 a.AttributeClass?.ToDisplayString() == Prefix + shortName + "Attribute");
 
         private Node Get(ITypeSymbol type, bool atomic = false, string? valueFormat = null,
-            string? elementFormat = null, string? keyFormat = null)
+            string? elementFormat = null, string? keyFormat = null, bool forceStructural=false)
         {
             if (!IsRepresentable(type))
             {
                 Error(type, "Inspection requires accessible boxable closed types with at most 128 type components.");
                 return new Node(compilation.GetSpecialType(SpecialType.System_Object),true,nodes.Count,null,null,null);
             }
-            atomic = atomic || Attr(type, "InspectionAtomic") != null;
+            bool typeAtomic=Attr(type,"InspectionAtomic")!=null;
+            bool typeStructural=Attr(type,"InspectionStructural")!=null;
+            if(typeAtomic&&typeStructural)Error(type,"Conflicting decomposition attributes.");
+            forceStructural=forceStructural||(!atomic&&typeStructural);
+            atomic=!forceStructural&&(atomic||typeAtomic);
+            if(forceStructural&&(KnownScalar(type)||IsFlags(type)||
+                type is INamedTypeSymbol nullable&&nullable.OriginalDefinition.SpecialType==SpecialType.System_Nullable_T||
+                Interface(type,"IReadOnlyCollection",1)!=null||Interface(type,"IReadOnlyDictionary",2)!=null||
+                Interface(type,"IValuePriorityQueue",2,"ValueCollections")!=null))
+                Error(type,"Explicit structural decomposition of this shape is not supported.");
             var existing = nodes.FirstOrDefault(n => n.Atomic == atomic &&
                 n.ValueFormat == valueFormat && n.ElementFormat == elementFormat && n.KeyFormat == keyFormat &&
                 SymbolEqualityComparer.Default.Equals(n.Type, type));
@@ -361,7 +376,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
         private Node PropertyNode(ISymbol p)
         {
-            bool atomic = Attr(p, "InspectionAtomic") != null || Attr(MemberType(p), "InspectionAtomic") != null;
+            bool memberAtomic=Attr(p,"InspectionAtomic")!=null;
+            bool memberStructural=Attr(p,"InspectionStructural")!=null;
+            if(memberAtomic&&memberStructural)Error(p,"Conflicting decomposition attributes.");
+            bool atomic=memberAtomic||(!memberStructural&&Attr(MemberType(p),"InspectionAtomic")!=null);
             var map = atomic ? null : Interface(MemberType(p), "IReadOnlyDictionary", 2);
             var set = atomic ? null : Interface(MemberType(p), "IReadOnlySet", 1);
             var collection = atomic ? null : Interface(MemberType(p), "IReadOnlyCollection", 1);
@@ -413,7 +431,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 string typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 formats[slot] = $"static (value,culture) => InspectionRuntime.FormatValue<{formatterName},{typeName}>(value,culture)";
             }
-            return Get(MemberType(p), atomic, formats[0], formats[1], formats[2]);
+            if(memberStructural&&formats[0]!=null)FormatError(p,"Structural decomposition cannot have a scalar formatter.");
+            return Get(MemberType(p), memberAtomic, formats[0], formats[1], formats[2], memberStructural);
         }
 
         private void FormatError(ISymbol p, string message) => DisplayDiagnostic(InvalidFormat, p, message);
@@ -524,6 +543,53 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             return Depth(root,0)>=256;
         }
 
+        // Optional ignored-member graphs are generated transactionally after
+        // mandatory schemas. An unsupported optional graph cannot invalidate
+        // default generation; Include will reject its unavailable descriptor.
+        private void EmitOptionalMembers()
+        {
+            for(int i=0;i<optionalMembers.Count;i++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var request=optionalMembers[i];
+                int nodeCount=nodes.Count,bodyLength=body.Length,oldMemberCount=memberCount,requestCount=optionalMembers.Count;
+                var oldEnums=enumFormatters.ToArray();
+                var oldResources=resourceManagers.ToArray();
+                string replacement=request.Fallback;
+                optionalGeneration=true;
+                try
+                {
+                    var node=PropertyNode(request.Member);
+                    for(int j=nodeCount;j<nodes.Count&&!hasUnsupported;j++)
+                    {
+                        currentNode=nodes[j];
+                        Generate(currentNode);
+                        currentNode=null;
+                    }
+                    if(!hasUnsupported)
+                    {
+                        var p=request.Member;
+                        var id=Attr(p,"InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string??p.Name;
+                        var expression=MemberExpression(p,id);
+                        if(!hasUnsupported)replacement=$"GeneratedMember<{request.Owner.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",request.Owner.Type,p)}, static () => {node.S}, ignored:true, field:{(p is IFieldSymbol?"true":"false")})";
+                    }
+                    if(hasUnsupported)
+                    {
+                        nodes.RemoveRange(nodeCount,nodes.Count-nodeCount);
+                        body.Length=bodyLength;
+                        memberCount=oldMemberCount;
+                        optionalMembers.RemoveRange(requestCount,optionalMembers.Count-requestCount);
+                        enumFormatters.Clear();foreach(var pair in oldEnums)enumFormatters.Add(pair.Key,pair.Value);
+                        resourceManagers.Clear();foreach(var pair in oldResources)resourceManagers.Add(pair.Key,pair.Value);
+                    }
+                }
+                finally{currentNode=null;optionalGeneration=false;hasUnsupported=false;}
+                foreach(var n in nodes)
+                    if(n.SchemaExpression!=null&&n.SchemaExpression.Contains(request.Token))
+                        n.SchemaExpression=n.SchemaExpression.Replace(request.Token,replacement);
+            }
+        }
+
         public void Emit()
         {
             for (var i = 0; i < nodes.Count && !hasUnsupported; i++)
@@ -536,6 +602,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             // Unsupported schemas already have an actionable SI001 error.
             // Do not generate invalid or partially expanded C#.
             if (hasUnsupported) return;
+            EmitOptionalMembers();
             var source = new StringBuilder();
             source.AppendLine("// <auto-generated/>");
             source.AppendLine("#nullable disable");
@@ -693,6 +760,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 return;
             }
 
+            if(t.AllInterfaces.Any(x=>x.SpecialType==SpecialType.System_Collections_IEnumerable)||
+                t.SpecialType==SpecialType.System_Collections_IEnumerable)
+            { Error(t,"An arbitrary IEnumerable is not a supported collection domain."); return; }
+
             if (t is INamedTypeSymbol record && record.TypeKind is TypeKind.Class or TypeKind.Struct or TypeKind.Interface)
             {
                 var candidates=Members(record);
@@ -720,15 +791,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         if(!IsRepresentable(type))continue;
                         var declaring=TypeName(p.ContainingType);
                         var name=$"new Member({Q(id!)}, {Q(p.Name)}, typeof({declaring}))";
-                        // Restore known scalar/atomic members without pulling otherwise
-                        // unsupported ignored graphs into the default compilation.
-                        bool simple=ScalarShape(type,Attr(p,"InspectionAtomic")!=null)&&
-                            Attr(p,"InspectionFormatter")==null&&
-                            !p.GetAttributes().Any(x=>x.AttributeClass?.ToDisplayString()=="System.ComponentModel.DataAnnotations.DisplayFormatAttribute"||
-                                x.AttributeClass?.ToDisplayString()=="System.ComponentModel.DataAnnotations.DisplayAttribute");
-                        var schema=simple?$"GeneratedSchema<{valueType}>.Scalar(static v => Scalar.Create(v))":
-                            $"GeneratedSchema<{valueType}>.Unavailable()";
-                        descriptors.Add($"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, static value => {ReadMember("value",n.Type,p)}, static () => {schema}, ignored:true, field:{isField})");
+                        var fallback=$"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, static value => {ReadMember("value",n.Type,p)}, static () => GeneratedSchema<{valueType}>.Unavailable(), ignored:true, field:{isField})";
+                        var token="/*optional-member-"+optionalMembers.Count+"*/";
+                        optionalMembers.Add((token,n,p,fallback));
+                        descriptors.Add(token);
                         continue;
                     }
                     var expression=MemberExpression(p,id!);

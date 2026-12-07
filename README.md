@@ -1,6 +1,6 @@
 # StructuralInspection
 
-.NET 10向けのSource Generatorによる構造展開・差分検出ライブラリです。不変スナップショットから、型付きの値ツリーと変更前後の詳細差分を生成します。実行時Reflectionやモデルの共通インターフェースは不要です。
+.NET 10向けの構造展開・差分検出ライブラリです。不変スナップショットから、型付きの値ツリーと変更前後の詳細差分を生成します。Source Generatorによる経路と明示的なReflection経路を備え、モデルの共通インターフェースは不要です。現在の開発ブランチはv2 alphaであり、公開済みv1とは仕様が異なります。
 
 ## クイックスタート
 
@@ -32,7 +32,9 @@ InspectはValueTree、Diffは遅延評価のIEnumerable<Change>を返します�
 
 ## 主な機能
 
-- record、Scalar、nullable、辞書、集合、順序付きコレクションの構造展開。
+- 宣言型に基づくclass、struct、interface、Scalar、Nullable、辞書、集合、順序付きコレクションの構造展開。
+- 不変InspectionOptionsによるメンバー選択・型付き比較・単一/複合キー設定。
+- 明示的なReflectionInspectionと生成経路、投影済みValueTreeの比較。
 - IDによる要素照合、追加・削除・変更・並べ替えの検出。
 - 対応するComparerとValueCollectionsの等価性ドメインの保持。
 - 型付きの値、値等価なパス、精度を保持する既定の数値表示。
@@ -44,7 +46,8 @@ InspectはValueTree、Diffは遅延評価のIEnumerable<Change>を返します�
 ## ドキュメント
 
 - [利用ガイド](docs/usage.md)：導入・属性・表示・差分・コレクション。
-- [設計仕様](docs/design.md)：比較契約・入力制約・出力モデル・性能。
+- [現行設計仕様](docs/design.md)：比較契約・入力制約・出力モデル・性能。
+- [v2統合設計仕様](docs/v2-design.md)：承認済みの目標契約と技術検証事項。
 - [NuGet設定](docs/nuget.md)、[リリース手順](docs/release.md)。
 - [開発Harness](AGENTS.md)、[品質ゲート](docs/build-quality.md)、[stable major判定](docs/v1-readiness.md)。
 - [変更履歴](CHANGELOG.md)、[リリース](https://github.com/P-tan/StructuralInspection/releases)、[ベンチマーク](benchmarks/DiffBenchmarks/README.md)。
