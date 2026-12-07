@@ -1,0 +1,87 @@
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Reflection;
+using System.Resources;
+using System.Runtime.CompilerServices;
+
+namespace StructuralInspection;
+
+// Reflection-only presentation metadata. Resource validation occurs when
+// binding a plan; actual translations and formatter calls occur on display.
+internal static class ReflectionPresentation
+{
+    internal static Func<object?,CultureInfo,string?>? Formatter(MemberInfo? member,InspectionFormatTarget target,Type valueType)
+    {
+        if(member is null)return null;
+        var formatters=member.GetCustomAttributes<InspectionFormatterAttribute>().Where(a=>a.Target==target).ToArray();
+        var display=target==InspectionFormatTarget.Value?member.GetCustomAttribute<DisplayFormatAttribute>():null;
+        if(formatters.Length>1||formatters.Length==1&&display is not null)
+            throw new InvalidOperationException($"Conflicting presentation rules on {member.Name}.");
+        if(formatters.Length==1)
+        {
+            var type=formatters[0].FormatterType;
+            if(type.IsAbstract||type.ContainsGenericParameters||
+               !typeof(IInspectionFormatter<>).MakeGenericType(valueType).IsAssignableFrom(type))
+                throw new InvalidOperationException($"Invalid formatter for {member.Name}.");
+            return typeof(InspectionRuntime).GetMethod(nameof(InspectionRuntime.FormatValue))!
+                .MakeGenericMethod(type,valueType).CreateDelegate<Func<object?,CultureInfo,string?>>();
+        }
+        if(display is null)return null;
+        var composite=display.DataFormatString;
+        var nullText=display.NullDisplayText;
+        if(!string.IsNullOrEmpty(composite))
+        {
+            _=string.Format(CultureInfo.InvariantCulture,composite,new object());
+            return (v,c)=>v is null?nullText:string.Format(c,composite,v);
+        }
+        return (v,_)=>v is null?nullText:null;
+    }
+
+    internal static Func<CultureInfo,string?>? Label(MemberInfo member)
+    {
+        var display=member.GetCustomAttribute<DisplayAttribute>();
+        if(display is null)return null;
+        var name=display.Name;
+        var resource=display.ResourceType;
+        if(resource is null)return name is null?null:_=>name;
+        if(string.IsNullOrWhiteSpace(name)||resource.GetProperty(name,BindingFlags.Public|BindingFlags.Static)
+            is not {PropertyType:var t,GetMethod:{IsPublic:true,IsStatic:true}}||t!=typeof(string))
+            throw new InvalidOperationException($"Invalid display resource on {member.Name}.");
+        var property=resource.GetProperty("ResourceManager",BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static);
+        var manager=property?.PropertyType==typeof(ResourceManager)?(ResourceManager?)property.GetValue(null):null;
+        manager??=new ResourceManager(resource);
+        // Check neutral resource availability without mutating the ambient culture.
+        if(manager.GetString(name,CultureInfo.InvariantCulture) is null)
+            throw new InvalidOperationException($"Missing neutral display resource {name}.");
+        return culture=>manager.GetString(name,culture);
+    }
+
+    private sealed record EnumLabels(Func<object?,CultureInfo,string?>? Format);
+    private static readonly ConditionalWeakTable<Type,EnumLabels> enumLabels=new();
+    internal static Func<object?,CultureInfo,string?>? EnumFormatter(Type type)
+    {
+        type=Nullable.GetUnderlyingType(type)??type;
+        if(!type.IsEnum)return null;
+        return enumLabels.GetValue(type,BuildEnum).Format;
+    }
+
+    private static EnumLabels BuildEnum(Type type)
+    {
+        var labels=new Dictionary<object,Func<CultureInfo,string?>>();
+        foreach(var field in type.GetFields(BindingFlags.Public|BindingFlags.Static).OrderBy(f=>f.MetadataToken))
+        {
+            var label=Label(field);
+            if(label is not null)labels.TryAdd(field.GetValue(null)!,label);
+        }
+        Func<object?,CultureInfo,string?> exact=(value,culture)=>
+            value is not null&&labels.TryGetValue(value,out var label)?label(culture):null;
+        if(!type.IsDefined(typeof(FlagsAttribute),false))
+            return new(labels.Count==0?null:exact);
+        return (EnumLabels)typeof(ReflectionPresentation).GetMethod(nameof(BuildFlags),BindingFlags.NonPublic|BindingFlags.Static)!
+            .MakeGenericMethod(type).Invoke(null,[exact])!;
+    }
+
+    private static EnumLabels BuildFlags<T>(Func<object?,CultureInfo,string?> exact) where T:struct,Enum
+        => new((value,culture)=>value is T v?InspectionRuntime.FormatFlags(v,
+            ReflectionFlagsPlan<T>.Bits(v),ReflectionFlagsPlan<T>.FromBits,exact,culture):null);
+}
