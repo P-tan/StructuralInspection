@@ -39,10 +39,16 @@ public sealed class GeneratedSchema<T>
         => Enumerate(defaultPlan.Value,before,after);
 
     public ValueTree Inspect(T value,InspectionOptions options)
-        => Bind(new GeneratedPlanContext(options),default).Inspect(value,new TraversalState());
+        => GetPlan(options).Inspect(value,new TraversalState());
 
     public IEnumerable<Change> Diff(T before,T after,InspectionOptions options)
-        => Enumerate(Bind(new GeneratedPlanContext(options),default),before,after);
+        => Enumerate(GetPlan(options),before,after);
+
+    private GeneratedPlan<T> GetPlan(InspectionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.GetPlan(this,()=>Bind(new GeneratedPlanContext(options),default));
+    }
 
     private static IEnumerable<Change> Enumerate(GeneratedPlan<T> plan,T before,T after)
     {
