@@ -42,7 +42,7 @@ MUTATIONS = [
      "PresentationContractTests"),
     ("generator-missing-resource-not-diagnosed", GEN,
      "if (file.Error != null || file.Keys?.Contains(name!) != true)",
-     "if (file.Error != null || file.Keys?.Contains(name!) == true)",
+     "if (file.Error != null)",
      "GeneratorDiagnosticTests"),
 ]
 
