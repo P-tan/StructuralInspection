@@ -11,7 +11,7 @@ public static partial class InspectionRuntime
     public static IEnumerable<Change> DiffScalar<T>(T a, T b, ValueStack<PathSegment> path)
     {
         if (!EqualityComparer<T>.Default.Equals(a, b))
-            yield return new(ChangeKind.Modified, path, new Scalar(a), new Scalar(b));
+            yield return new Modified(path, new Scalar(a), new Scalar(b));
     }
 
     public static string? FormatValue<TFormatter, T>(object? value, CultureInfo culture)
@@ -49,14 +49,12 @@ public static partial class InspectionRuntime
         while (removed != 0)
         {
             var flag = fromBits(TakeLowestBit(ref removed));
-            yield return new(ChangeKind.Removed, path.Push(MakeElement(flag, formatter)),
-                MakeScalar(flag, formatter), null);
+            yield return new Removed(path.Push(MakeElement(flag, formatter)), MakeScalar(flag, formatter));
         }
         while (added != 0)
         {
             var flag = fromBits(TakeLowestBit(ref added));
-            yield return new(ChangeKind.Added, path.Push(MakeElement(flag, formatter)),
-                null, MakeScalar(flag, formatter));
+            yield return new Added(path.Push(MakeElement(flag, formatter)), MakeScalar(flag, formatter));
         }
     }
 
@@ -121,7 +119,7 @@ public static partial class InspectionRuntime
     // references. Snapshot construction remains deferred until enumeration.
     public static IEnumerable<Change> DiffNullable<T>(T before,T after,ValueStack<PathSegment> path,Func<T,ValueTree> inspect)
     {
-        yield return new(ChangeKind.Modified,path,inspect(before),inspect(after));
+        yield return new Modified(path,inspect(before),inspect(after));
     }
 
     public static IEnumerable<Change> DiffScalarSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
@@ -138,11 +136,11 @@ public static partial class InspectionRuntime
         int common=Math.Min(before.Length,after.Length);
         for(int i=0;i<common;i++)
             if(!EqualityComparer<T>.Default.Equals(before[i],after[i]))
-                yield return new(ChangeKind.Modified,path.Push(new Index(i)),inspect(before[i]),inspect(after[i]));
+                yield return new Modified(path.Push(new Index(i)),inspect(before[i]),inspect(after[i]));
         for(int i=common;i<before.Length;i++)
-            yield return new(ChangeKind.Removed,path.Push(new Index(i)),inspect(before[i]),null,i);
+            yield return new Removed(path.Push(new Index(i)), inspect(before[i]), i);
         for(int i=common;i<after.Length;i++)
-            yield return new(ChangeKind.Added,path.Push(new Index(i)),null,inspect(after[i]),AfterIndex:i);
+            yield return new Added(path.Push(new Index(i)), inspect(after[i]), i);
     }
     private static IEnumerable<Change> DiffScalarSequenceCore<T>(IEnumerable<T> before,IEnumerable<T> after,
         ValueStack<PathSegment> path,Func<T,ValueTree> inspect,IEqualityComparer<T> comparer)
@@ -154,11 +152,11 @@ public static partial class InspectionRuntime
             int common = Math.Min(ba.Length, aa.Length);
             for (int j = 0; j < common; j++)
                 if (!comparer.Equals(ba[j], aa[j]))
-                    yield return new(ChangeKind.Modified, path.Push(new Index(j)), inspect(ba[j]), inspect(aa[j]));
+                    yield return new Modified(path.Push(new Index(j)), inspect(ba[j]), inspect(aa[j]));
             for (int j = common; j < ba.Length; j++)
-                yield return new(ChangeKind.Removed, path.Push(new Index(j)), inspect(ba[j]), null, j);
+                yield return new Removed(path.Push(new Index(j)), inspect(ba[j]), j);
             for (int j = common; j < aa.Length; j++)
-                yield return new(ChangeKind.Added, path.Push(new Index(j)), null, inspect(aa[j]), AfterIndex: j);
+                yield return new Added(path.Push(new Index(j)), inspect(aa[j]), j);
             yield break;
         }
         using var b = before.GetEnumerator();
@@ -174,12 +172,12 @@ public static partial class InspectionRuntime
                 var x = b.Current;
                 var y = a.Current;
                 if (!comparer.Equals(x, y))
-                    yield return new(ChangeKind.Modified, path.Push(new Index(i)), inspect(x), inspect(y));
+                    yield return new Modified(path.Push(new Index(i)), inspect(x), inspect(y));
             }
             else if (hasB)
-                yield return new(ChangeKind.Removed, path.Push(new Index(i)), inspect(b.Current), null, i);
+                yield return new Removed(path.Push(new Index(i)), inspect(b.Current), i);
             else
-                yield return new(ChangeKind.Added, path.Push(new Index(i)), null, inspect(a.Current), AfterIndex: i);
+                yield return new Added(path.Push(new Index(i)), inspect(a.Current), i);
             i++;
         }
     }
@@ -207,8 +205,8 @@ public static partial class InspectionRuntime
                 if (typeof(T).IsValueType || !ReferenceEquals(x,y))
                     foreach (var change in diff(x,y,path.Push(new Index(i)))) yield return change;
             }
-            else if (hasB) yield return new(ChangeKind.Removed,path.Push(new Index(i)),inspect(b.Current),null,i);
-            else yield return new(ChangeKind.Added,path.Push(new Index(i)),null,inspect(a.Current),AfterIndex:i);
+            else if (hasB) yield return new Removed(path.Push(new Index(i)), inspect(b.Current), i);
+            else yield return new Added(path.Push(new Index(i)), inspect(a.Current), i);
             i++;
         }
     }
@@ -232,8 +230,7 @@ public static partial class InspectionRuntime
             if (!a.Items.ContainsKey(k))
             {
                 var entry = b.Items[k];
-                yield return new(ChangeKind.Removed, path.Push(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy)), inspect(entry.Value), null,
-                    ordered ? entry.Index : null);
+                yield return new Removed(path.Push(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy)), inspect(entry.Value), ordered ? entry.Index : null);
             }
         foreach (var k in a.Order)
         {
@@ -244,8 +241,7 @@ public static partial class InspectionRuntime
                     foreach (var change in diff(old.Value,entry.Value,path.Push(MakeElement(k,keyFormatter,customKeyFormatter,keyPolicy)))) yield return change;
             }
             else
-                yield return new(ChangeKind.Added, path.Push(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy)), null, inspect(entry.Value),
-                    AfterIndex: ordered ? entry.Index : null);
+                yield return new Added(path.Push(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy)), inspect(entry.Value), ordered ? entry.Index : null);
         }
         if (ordered)
         {
@@ -259,9 +255,9 @@ public static partial class InspectionRuntime
                     previous = entry.Index;
                 }
             if (reordered)
-                yield return new(ChangeKind.Reordered, path,
-                    InspectSequence(b.Order.Where(a.Items.ContainsKey), x => keyPolicy is null ? new Scalar(x,customKeyFormatter,keyFormatter) : new Scalar(x,customKeyFormatter,keyFormatter).WithEquality(keyPolicy)),
-                    InspectSequence(a.Order.Where(b.Items.ContainsKey), x => keyPolicy is null ? new Scalar(x,customKeyFormatter,keyFormatter) : new Scalar(x,customKeyFormatter,keyFormatter).WithEquality(keyPolicy)));
+                yield return new Reordered(path,
+                    b.Order.Where(a.Items.ContainsKey).Select(x => MakeElement(x,keyFormatter,customKeyFormatter,keyPolicy)).ToValueArray(),
+                    a.Order.Where(b.Items.ContainsKey).Select(x => MakeElement(x,keyFormatter,customKeyFormatter,keyPolicy)).ToValueArray());
         }
     }
 

@@ -493,7 +493,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 StartInspect(n);
                 body.AppendLine($"return v.HasValue ? {inner.I}(v.Value) : new Scalar(null); }}");
                 StartDiff(n);
-                body.AppendLine($"if (a.HasValue && b.HasValue) {{ foreach (var change in {inner.D}(a.Value, b.Value, p)) yield return change; }} else if (a.HasValue != b.HasValue) yield return new Change(ChangeKind.Modified, p, {n.I}(a), {n.I}(b)); }}");
+                body.AppendLine($"if (a.HasValue && b.HasValue) {{ foreach (var change in {inner.D}(a.Value, b.Value, p)) yield return change; }} else if (a.HasValue != b.HasValue) yield return new global::StructuralInspection.Modified(p, {n.I}(a), {n.I}(b)); }}");
                 return;
             }
 
@@ -603,7 +603,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     if (DirectScalar(m.Node))
                     {
                         // Evaluate getters once, allocate a path and tree only on a difference.
-                        body.AppendLine($"{{ var x = a.{prop}; var y = b.{prop}; if (!EqualityComparer<{m.Node.Name}>.Default.Equals(x,y)) yield return new Change(ChangeKind.Modified,p.Push({m.Expression}),{m.Node.I}(x),{m.Node.I}(y)); }}");
+                        body.AppendLine($"{{ var x = a.{prop}; var y = b.{prop}; if (!EqualityComparer<{m.Node.Name}>.Default.Equals(x,y)) yield return new global::StructuralInspection.Modified(p.Push({m.Expression}),{m.Node.I}(x),{m.Node.I}(y)); }}");
                     }
                     else if (m.Node.Type.IsReferenceType)
                         body.AppendLine($"{{ var x=a.{prop}; var y=b.{prop}; if (!ReferenceEquals(x,y)) foreach (var change in {m.Node.D}(x,y,p.Push({m.Expression}))) yield return change; }}");
@@ -631,7 +631,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             if (n.Type.IsReferenceType)
             {
                 body.AppendLine("if (ReferenceEquals(a,b)) yield break;");
-                body.AppendLine($"if (a is null || b is null) {{ yield return new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b)); yield break; }}");
+                body.AppendLine($"if (a is null || b is null) {{ yield return new global::StructuralInspection.Modified(p,{n.I}(a),{n.I}(b)); yield break; }}");
             }
         }
 
@@ -649,7 +649,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 var standard = EnumFormatter(Unwrap(n.Type));
                 body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => new Scalar(v,{n.ValueFormat},{standard});");
-                body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b)); }}");
+                body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new global::StructuralInspection.Modified(p,{n.I}(a),{n.I}(b)); }}");
                 return;
             }
             var enumType = n.Type is INamedTypeSymbol nullable &&
@@ -660,7 +660,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var formatter = EnumFormatter(enumType);
                 body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => " +
                     (formatter == "null" ? "new Scalar(v);" : $"new Scalar(v, null, {formatter});"));
-                body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new Change(ChangeKind.Modified,p,{n.I}(a),{n.I}(b)); }}");
+                body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new global::StructuralInspection.Modified(p,{n.I}(a),{n.I}(b)); }}");
                 return;
             }
             body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => new Scalar(v);");
