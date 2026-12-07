@@ -60,7 +60,7 @@ public sealed class CollectionPolicyTests
         var b=new OrderedSample(new ValueOrderedDictionary<string,int>([new("B",2),new("A",1)],P));
         Assert.NotEqual(a.Inspect(),b.Inspect());
         var change=Assert.Single(a.Diff(b));Assert.Equal(ChangeKind.Reordered,change.Kind);
-        Assert.Equal(GroupKind.OrderedMap,Assert.IsType<Group>(Assert.IsType<Group>(a.Inspect()).Children[0].Value).Kind);
+        Assert.Equal(GroupKind.KeyedSequence,Assert.IsType<Group>(Assert.IsType<Group>(a.Inspect()).Children[0].Value).Kind);
         var unordered=new OrderedSample(new ValueDictionary<string,int>([new("a",1),new("b",2)],P));
         Assert.Equal(ChangeKind.Modified,Assert.Single(a.Diff(unordered)).Kind);
     }

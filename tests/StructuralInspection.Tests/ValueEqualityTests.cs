@@ -30,7 +30,11 @@ public sealed class ValueEqualityTests
         var map=new Group(GroupKind.Map,left);var other=new Group(GroupKind.Map,right);
         Assert.Equal(map,other);Assert.Equal(map.GetHashCode(),other.GetHashCode());
         Assert.Equal(a,map.Children[0]);Assert.Equal(b,other.Children[0]);
-        Assert.NotEqual(new Group(GroupKind.Sequence,left),new Group(GroupKind.Sequence,right));
+        Assert.NotEqual(new Group(GroupKind.KeyedSequence,left),new Group(GroupKind.KeyedSequence,right));
+        var p0 = new NamedValue(new Index(0), new Scalar(2));
+        var p1 = new NamedValue(new Index(1), new Scalar(4));
+        Assert.NotEqual(new Group(GroupKind.Sequence, [p0,p1]),
+            new Group(GroupKind.Sequence, [new NamedValue(p0.Name,p1.Value),new NamedValue(p1.Name,p0.Value)]));
         Assert.NotEqual(map,new Group(GroupKind.Set,left));
     }
 }

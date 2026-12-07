@@ -26,6 +26,37 @@ public sealed class ResultInvariantTests
     }
 
     [Fact]
+    public void Group_identity_kind_and_contiguous_indices_are_required()
+    {
+        NamedValue member = new(new Member("x"), new Scalar(1));
+        NamedValue element = new(new Element(1), new Scalar(1));
+        NamedValue zero = new(new Index(0), new Scalar(1));
+        NamedValue two = new(new Index(2), new Scalar(2));
+        Assert.Throws<ArgumentException>(() => new Group(GroupKind.Object, [element]));
+        Assert.Throws<ArgumentException>(() => new Group(GroupKind.Map, [member]));
+        Assert.Throws<ArgumentException>(() => new Group(GroupKind.Set, [zero]));
+        Assert.Throws<ArgumentException>(() => new Group(GroupKind.KeyedSequence, [member]));
+        Assert.Throws<ArgumentException>(() => new Group(GroupKind.Sequence, [element]));
+        Assert.Throws<ArgumentException>(() => new Group(GroupKind.Sequence, [zero, two]));
+        Assert.Throws<ArgumentException>(() => new Group(GroupKind.Sequence, [two, zero]));
+        Assert.Equal(GroupKind.Sequence, new Group(GroupKind.Sequence, [zero]).Kind);
+    }
+
+    [Fact]
+    public void Object_equality_uses_member_identity_not_presentation_order()
+    {
+        NamedValue a = new(new Member("a"), new Scalar(1));
+        NamedValue b = new(new Member("b"), new Scalar(2));
+        var first = new Group(GroupKind.Object, [a, b]);
+        var second = new Group(GroupKind.Object, [b, a]);
+        Assert.Equal(first, second);
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+        Assert.Equal(a, first.Children[0]);
+        Assert.Equal(b, second.Children[0]);
+        Assert.NotEqual(first, new Group(GroupKind.Object, [a, new NamedValue(b.Name, new Scalar(3))]));
+    }
+
+    [Fact]
     public void Invalid_presence_identifiers_and_indices_are_rejected()
     {
         Assert.Throws<ArgumentException>(()=>new Member(" "));
