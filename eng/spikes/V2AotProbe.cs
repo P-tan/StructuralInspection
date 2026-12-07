@@ -71,6 +71,16 @@ internal static class V2AotProbe
 
     public static void Run()
     {
+        // Exercise the actual v2 typed result-node factory in the packed native binary.
+        var left = StructuralInspection.Scalar.Create<string>("abc", StringComparer.OrdinalIgnoreCase);
+        var right = StructuralInspection.Scalar.Create<string>("ABC", StringComparer.OrdinalIgnoreCase);
+        Require(left.Equals(right) && left.GetHashCode() == right.GetHashCode(), "Typed scalar policy");
+        Require(!StructuralInspection.Scalar.Create<int?>(7).Equals(StructuralInspection.Scalar.Create(7)),
+            "Distinct declared domains");
+        var k1 = StructuralInspection.Element.Create(("abc", 10), new KeyComparer(), "tuple-v1");
+        var k2 = StructuralInspection.Element.Create(("ABC", 10), new KeyComparer(), "tuple-v1");
+        Require(k1.Equals(k2) && k1.GetHashCode() == k2.GetHashCode(), "Typed key semantic policy");
+
         var name = Resolve<Sample, string>(x => x.Name, nameof(Sample.Name),
             MemberTypes.Property, static x => x.Name);
         var id = Resolve<Sample, int>(x => x.Id, nameof(Sample.Id),
