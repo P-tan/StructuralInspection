@@ -336,16 +336,24 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             type is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
                 ? n.TypeArguments[0] : type;
 
+        private static bool KnownScalar(ITypeSymbol type)
+        {
+            type = Unwrap(type);
+            if (type.TypeKind == TypeKind.Enum) return !IsFlags(type);
+            return type is INamedTypeSymbol named && named.ContainingType is null &&
+                KnownScalarTypes.Contains(named.ContainingNamespace.ToDisplayString() + "." + named.MetadataName);
+        }
+
         private static bool ScalarShape(ITypeSymbol type, bool atomic = false)
         {
             atomic = atomic || Attr(type, "InspectionAtomic") != null;
-            if (atomic) return true;
+            if (atomic || KnownScalar(type)) return true;
             type = Unwrap(type);
             if (IsFlags(type)) return false;
-            if (type.TypeKind == TypeKind.Enum || type.SpecialType != SpecialType.None && type.SpecialType != SpecialType.System_Object)
-                return true;
             if (Interface(type, "IReadOnlyCollection", 1) != null || Interface(type, "IReadOnlyDictionary", 2) != null)
                 return false;
+            // Transitional compatibility with the current generator's struct fallback;
+            // removed when structural field/property descriptors are implemented.
             return type.IsValueType && type.TypeKind == TypeKind.Struct && !(type is INamedTypeSymbol n && n.IsRecord);
         }
 
@@ -464,12 +472,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         // Same classification as the scalar branch of Generate. Do not use
         // record equality or collection equality as a structural diff pre-pass.
         private static bool DirectScalar(Node n)
-        {
-            var t = n.Type;
-            return n.ValueFormat != null || n.Atomic || !IsFlags(t) && (t.TypeKind == TypeKind.Enum ||
-                t.SpecialType != SpecialType.None && t.SpecialType != SpecialType.System_Object ||
-                t.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan" or "System.DateOnly" or "System.TimeOnly");
-        }
+            => n.ValueFormat != null || n.Atomic || KnownScalar(n.Type);
 
         private void Generate(Node n)
         {
@@ -484,9 +487,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 Flags(n, (INamedTypeSymbol)t);
                 return;
             }
-            if (n.Atomic || t.TypeKind == TypeKind.Enum ||
-                t.SpecialType != SpecialType.None && t.SpecialType != SpecialType.System_Object ||
-                t.ToDisplayString() is "System.Guid" or "System.DateTimeOffset" or "System.TimeSpan" or "System.DateOnly" or "System.TimeOnly")
+            if (n.Atomic || KnownScalar(t))
             { Scalar(n); return; }
 
             if (t is INamedTypeSymbol nullable && nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
