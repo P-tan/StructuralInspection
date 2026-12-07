@@ -81,6 +81,23 @@ internal static class V2AotProbe
         var k2 = StructuralInspection.Element.Create(("ABC", 10), new KeyComparer(), "tuple-v1");
         Require(k1.Equals(k2) && k1.GetHashCode() == k2.GetHashCode(), "Typed key semantic policy");
 
+        // Actual options API: metadata-only selector registration and snapshot creation.
+        var builder = StructuralInspection.InspectionOptions.CreateBuilder();
+        builder.For<Sample>().Member(x => x.Id).Ignore();
+        var firstOptions = builder.Build();
+        builder.For<Sample>().Key(x => x.Name, x => x.Id, new KeyComparer(), "tuple-v1");
+        var secondOptions = builder.Build();
+        Require(!ReferenceEquals(firstOptions, secondOptions), "Independent options snapshots");
+        try
+        {
+            builder.For<Sample>().Member(x => x.Id).Include();
+            throw new InvalidOperationException("Conflicting option was accepted.");
+        }
+        catch (InvalidOperationException ex) when (ex.Message.StartsWith("Conflicting Projection rules", StringComparison.Ordinal))
+        {
+            // Expected conflict.
+        }
+
         var name = Resolve<Sample, string>(x => x.Name, nameof(Sample.Name),
             MemberTypes.Property, static x => x.Name);
         var id = Resolve<Sample, int>(x => x.Id, nameof(Sample.Id),

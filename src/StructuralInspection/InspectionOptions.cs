@@ -1,0 +1,249 @@
+using System.Collections.Frozen;
+using System.Globalization;
+using System.Linq.Expressions;
+using System.Reflection;
+
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("StructuralInspection.Tests")]
+
+namespace StructuralInspection;
+
+/// <summary>Immutable per-operation configuration. Comparers and delegates supplied by
+/// callers must themselves be stable and thread-safe.</summary>
+public sealed class InspectionOptions
+{
+    internal InspectionOptions(Dictionary<RuleAddress, OptionRule> rules)
+        => Rules = rules.ToFrozenDictionary();
+
+    internal FrozenDictionary<RuleAddress, OptionRule> Rules { get; }
+
+    // The containing declared type scopes a selected member; type-level
+    // decomposition/equality/formatting are scoped to its declared value type.
+    internal object? Resolve(Type containingType, MemberInfo? member, Type valueType,
+        OptionAxis axis, object? memberAttribute = null, object? typeAttribute = null,
+        object? defaultValue = null)
+    {
+        if (member is not null && Rules.TryGetValue(new(containingType,member,axis),out var local))
+            return local.Value;
+        if (Rules.TryGetValue(new(valueType,null,axis),out var global))
+            return global.Value;
+        return memberAttribute ?? typeAttribute ?? defaultValue;
+    }
+
+    public static InspectionOptions Empty { get; } = new([]);
+    public static InspectionOptionsBuilder CreateBuilder() => new();
+}
+
+internal enum OptionAxis { Projection, Decomposition, Equality, Identity, DisplayName, Formatter }
+internal enum Projection { Include, Ignore }
+internal enum Decomposition { Atomic, Structural }
+
+internal readonly record struct RuleAddress(Type DeclaredType, MemberInfo? Member, OptionAxis Axis);
+internal sealed record OptionRule(object Value);
+
+internal sealed record EqualityRule<T>(IEqualityComparer<T> Comparer, string? PolicyId)
+{
+    internal IInspectionEquality Policy => InspectionIdentity.CreateTyped(Comparer, PolicyId);
+}
+
+internal sealed record FormatterRule<T>(Func<T, CultureInfo, string?> Format);
+
+internal interface IKeyRule<T> { Type KeyType { get; } }
+internal sealed record PositionalRule<T> : IKeyRule<T>
+{
+    public Type KeyType => typeof(void);
+}
+
+// Selector metadata is retained; accessors are bound by the selected backend,
+// never via Expression.Compile.
+internal sealed record KeyRule<T, TKey>(MemberInfo First, MemberInfo? Second,
+    IEqualityComparer<TKey> Comparer, string? PolicyId) : IKeyRule<T>
+{
+    public Type KeyType => typeof(TKey);
+    internal IInspectionEquality Policy => InspectionIdentity.CreateTyped(Comparer,PolicyId);
+}
+
+internal static class InspectionSelector
+{
+    internal static MemberInfo Resolve<T, TValue>(Expression<Func<T, TValue>> selector)
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+        if (selector.Body is not MemberExpression member ||
+            member.Expression != selector.Parameters[0])
+            throw new ArgumentException("A direct instance property or field selector is required.", nameof(selector));
+
+        bool supported = member.Member switch
+        {
+            PropertyInfo p => p.GetMethod is { IsPublic: true, IsStatic: false } &&
+                p.GetIndexParameters().Length == 0 && p.PropertyType == typeof(TValue),
+            FieldInfo f => f.IsPublic && !f.IsStatic && f.FieldType == typeof(TValue),
+            _ => false
+        };
+        if (!supported)
+            throw new ArgumentException("The selector must identify a public readable instance member with its exact type.", nameof(selector));
+
+        return member.Member;
+    }
+}
+
+/// <summary>Mutable configuration builder. Build creates an independent immutable snapshot.</summary>
+public sealed class InspectionOptionsBuilder
+{
+    private readonly Dictionary<RuleAddress, OptionRule> rules = [];
+
+    public InspectionTypeOptions<T> For<T>() => new(this);
+
+    public InspectionOptions Build() => rules.Count == 0 ? InspectionOptions.Empty : new(rules);
+
+    internal void Add(Type type, MemberInfo? member, OptionAxis axis, object value)
+    {
+        var address = new RuleAddress(type, member, axis);
+        if (rules.TryGetValue(address, out var existing))
+        {
+            if (ReferenceEquals(existing.Value, value) ||
+                value is Enum && existing.Value.Equals(value) ||
+                value is string text && existing.Value is string previous && StringComparer.Ordinal.Equals(text, previous))
+                return;
+            throw new InvalidOperationException($"Conflicting {axis} rules for {type}.{member?.Name ?? "(type)"}.");
+        }
+        rules.Add(address, new(value));
+    }
+}
+
+/// <summary>Configuration of the exact declared type T.</summary>
+public sealed class InspectionTypeOptions<T>
+{
+    private readonly InspectionOptionsBuilder builder;
+    internal InspectionTypeOptions(InspectionOptionsBuilder builder) => this.builder = builder;
+
+    public InspectionMemberOptions<T,TValue> Member<TValue>(Expression<Func<T,TValue>> selector)
+        => new(builder, InspectionSelector.Resolve(selector));
+
+    public InspectionTypeOptions<T> Atomic() => Set(OptionAxis.Decomposition, Decomposition.Atomic);
+    public InspectionTypeOptions<T> Structural() => Set(OptionAxis.Decomposition, Decomposition.Structural);
+
+    public InspectionTypeOptions<T> Equality(IEqualityComparer<T> comparer, string? policyId = null)
+    {
+        ArgumentNullException.ThrowIfNull(comparer);
+        _ = InspectionIdentity.CreateTyped(comparer, policyId);
+        return Set(OptionAxis.Equality, new EqualityRule<T>(comparer, policyId));
+    }
+
+    public InspectionTypeOptions<T> Formatter(Func<T,CultureInfo,string?> formatter)
+        => Set(OptionAxis.Formatter,new FormatterRule<T>(formatter ?? throw new ArgumentNullException(nameof(formatter))));
+
+    public InspectionTypeOptions<T> Key<TKey>(Expression<Func<T,TKey>> selector,
+        IEqualityComparer<TKey>? comparer = null, string? policyId = null) where TKey:notnull
+    {
+        _ = InspectionIdentity.CreateTyped(comparer,policyId);
+        return Set(OptionAxis.Identity,new KeyRule<T,TKey>(InspectionSelector.Resolve(selector),null,
+            comparer ?? EqualityComparer<TKey>.Default,policyId));
+    }
+
+    public InspectionTypeOptions<T> Key<T1,T2>(Expression<Func<T,T1>> first, Expression<Func<T,T2>> second,
+        IEqualityComparer<(T1,T2)>? comparer = null, string? policyId = null)
+        where T1:notnull where T2:notnull
+    {
+        var a=InspectionSelector.Resolve(first);
+        var b=InspectionSelector.Resolve(second);
+        if (a.Equals(b)) throw new ArgumentException("Composite key components must be distinct.",nameof(second));
+        _ = InspectionIdentity.CreateTyped(comparer,policyId);
+        return Set(OptionAxis.Identity,new KeyRule<T,(T1,T2)>(a,b,comparer ?? EqualityComparer<(T1,T2)>.Default,policyId));
+    }
+
+    public InspectionTypeOptions<T> Positional() => Set(OptionAxis.Identity,new PositionalRule<T>());
+
+    private InspectionTypeOptions<T> Set(OptionAxis axis, object value)
+    {
+        builder.Add(typeof(T),null,axis,value);
+        return this;
+    }
+}
+
+/// <summary>Per-member configuration scoped to the declared containing type T.</summary>
+public sealed class InspectionMemberOptions<T,TValue>
+{
+    private readonly InspectionOptionsBuilder builder;
+    private readonly MemberInfo member;
+    internal InspectionMemberOptions(InspectionOptionsBuilder builder, MemberInfo member)
+    {
+        this.builder=builder;
+        this.member=member;
+    }
+
+    public InspectionMemberOptions<T,TValue> Ignore() => Set(OptionAxis.Projection,Projection.Ignore);
+    public InspectionMemberOptions<T,TValue> Include() => Set(OptionAxis.Projection,Projection.Include);
+    public InspectionMemberOptions<T,TValue> Atomic() => Set(OptionAxis.Decomposition,Decomposition.Atomic);
+    public InspectionMemberOptions<T,TValue> Structural() => Set(OptionAxis.Decomposition,Decomposition.Structural);
+
+    public InspectionMemberOptions<T,TValue> Equality(IEqualityComparer<TValue> comparer, string? policyId = null)
+    {
+        ArgumentNullException.ThrowIfNull(comparer);
+        _ = InspectionIdentity.CreateTyped(comparer,policyId);
+        return Set(OptionAxis.Equality,new EqualityRule<TValue>(comparer,policyId));
+    }
+
+    public InspectionMemberOptions<T,TValue> DisplayName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return Set(OptionAxis.DisplayName,name);
+    }
+
+    public InspectionMemberOptions<T,TValue> Formatter(Func<TValue,CultureInfo,string?> formatter)
+        => Set(OptionAxis.Formatter,new FormatterRule<TValue>(formatter ?? throw new ArgumentNullException(nameof(formatter))));
+
+    public InspectionElementOptions<T,TElement> Elements<TElement>()
+    {
+        if (!typeof(IReadOnlyCollection<TElement>).IsAssignableFrom(typeof(TValue)) ||
+            typeof(IReadOnlySet<TElement>).IsAssignableFrom(typeof(TValue)) ||
+            typeof(TValue).GetInterfaces().Append(typeof(TValue)).Any(i=>i.IsGenericType &&
+                i.GetGenericTypeDefinition()==typeof(IReadOnlyDictionary<,>)))
+            throw new InvalidOperationException("Explicit element keys require a compatible declared sequence.");
+        return new(builder,member);
+    }
+
+    private InspectionMemberOptions<T,TValue> Set(OptionAxis axis,object value)
+    {
+        builder.Add(typeof(T),member,axis,value);
+        return this;
+    }
+}
+
+/// <summary>Identity override for a specific declared collection member.</summary>
+public sealed class InspectionElementOptions<T,TElement>
+{
+    private readonly InspectionOptionsBuilder builder;
+    private readonly MemberInfo member;
+    internal InspectionElementOptions(InspectionOptionsBuilder builder,MemberInfo member)
+    {
+        this.builder=builder;
+        this.member=member;
+    }
+
+    public InspectionElementOptions<T,TElement> Positional()
+        => Set(new PositionalRule<TElement>());
+
+    public InspectionElementOptions<T,TElement> Key<TKey>(Expression<Func<TElement,TKey>> selector,
+        IEqualityComparer<TKey>? comparer = null, string? policyId = null) where TKey:notnull
+    {
+        _ = InspectionIdentity.CreateTyped(comparer,policyId);
+        return Set(new KeyRule<TElement,TKey>(InspectionSelector.Resolve(selector),null,
+            comparer ?? EqualityComparer<TKey>.Default,policyId));
+    }
+
+    public InspectionElementOptions<T,TElement> Key<T1,T2>(Expression<Func<TElement,T1>> first,
+        Expression<Func<TElement,T2>> second, IEqualityComparer<(T1,T2)>? comparer = null,
+        string? policyId = null) where T1:notnull where T2:notnull
+    {
+        var a=InspectionSelector.Resolve(first);
+        var b=InspectionSelector.Resolve(second);
+        if(a.Equals(b))throw new ArgumentException("Composite key components must be distinct.",nameof(second));
+        _ = InspectionIdentity.CreateTyped(comparer,policyId);
+        return Set(new KeyRule<TElement,(T1,T2)>(a,b,comparer ?? EqualityComparer<(T1,T2)>.Default,policyId));
+    }
+
+    private InspectionElementOptions<T,TElement> Set(IKeyRule<TElement> rule)
+    {
+        builder.Add(typeof(T),member,OptionAxis.Identity,rule);
+        return this;
+    }
+}
