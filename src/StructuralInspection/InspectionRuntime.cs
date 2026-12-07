@@ -106,6 +106,8 @@ public static partial class InspectionRuntime
         Func<object?,CultureInfo,string?>? customKeyFormatter,IEqualityComparer<TKey> comparer,
         IInspectionEquality? keyPolicy,IInspectionEquality? valuePolicy, Func<TKey,Element>? identity = null) where TKey:notnull
     {
+        if(kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set))
+            throw new ArgumentException("A keyed group kind is required.",nameof(kind));
         var capacity=values is IReadOnlyCollection<T> c ? c.Count : 0;
         var items = ImmutableArray.CreateBuilder<NamedValue>(capacity);
         var keys = new HashSet<TKey>(capacity,comparer);
