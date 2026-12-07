@@ -431,6 +431,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 string typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 formats[slot] = $"static (value,culture) => InspectionRuntime.FormatValue<{formatterName},{typeName}>(value,culture)";
             }
+            if(memberStructural&&formats[0]!=null)FormatError(p,"Structural decomposition cannot have a scalar formatter.");
             return Get(MemberType(p), memberAtomic, formats[0], formats[1], formats[2], memberStructural);
         }
 
