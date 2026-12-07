@@ -264,7 +264,7 @@ public sealed record Settings(
 
 辞書はキーに対応する値の追加・削除・再帰的変更を検出します。集合は値をキーとして扱い、主に追加・削除を検出します。通常の辞書・集合は順序非依存で、OrderedDictionary は順序変更も検出します。列挙順に依存した出力順序を永続フォーマットとして利用しないでください。
 
-対応する辞書・集合は固有のComparerでキーを照合します。既知の標準Comparerはポリシー識別子、それ以外は参照同一性で区別し、実効ポリシーの変更はコレクション全体のModifiedです。ネイティブの値ComparerはScalarの既定設定にのみ適用し、構造値を暗黙にAtomic化しません。集合のComparerは照合に使用し、展開された値の等価性とは独立です。未知のポリシーはNotSupportedExceptionです。詳細は[設計仕様](design.md)を参照してください。null キーと重複キーは Inspect または差分走査で ArgumentException。キー付きリストの null 要素も非対応です。同一参照で短絡した Diff は入力の妥当性検証を行いません。
+対応する辞書・集合は固有のComparerでキーを照合します。既知の標準Comparerはポリシー識別子、それ以外は参照同一性で区別し、実効ポリシーの変更はコレクション全体のModifiedです。ネイティブの値ComparerはScalarの既定設定にのみ適用し、構造値を暗黙にAtomic化しません。集合のComparerは照合に使用し、展開された値の等価性とは独立です。未知のポリシーはNotSupportedExceptionです。詳細は[設計仕様](design.md)を参照してください。Map と明示的なキー付きSequenceのnullキー・重複キーは Inspect または差分走査で ArgumentException。Setでは宣言型が許容するnull要素を保持します。Element.CreateSetElement<T> でnullを含む型付き集合識別子を構築できます。ネイティブ集合のComparerがnullと非nullを同じキーと見なす場合にも、Scalarの値等価性は独立して判定します。キー付きリストの null 要素は非対応です。同一参照で短絡した Diff は入力の妥当性検証を行いません。
 
 ### 6.4 等価性ドメインとComparer
 

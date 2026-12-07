@@ -62,7 +62,7 @@ public sealed class FlagsTests
     {
         var group = GetFlags(Sample);
         Assert.Equal(GroupKind.Set, group.Kind);
-        Assert.Equal(new[] { Permission.Read, Permission.Write }, group.Children.Select(c => (Permission)Assert.IsType<Element>(c.Name).Key));
+        Assert.Equal(new[] { Permission.Read, Permission.Write }, group.Children.Select(c => Assert.IsType<Permission>(Assert.IsType<Element>(c.Name).Key)));
         Assert.Equal(new[] { Permission.Read, Permission.Write }, group.Children.Select(c => (Permission)Assert.IsType<Scalar>(c.Value).Value!));
         Assert.Equal(new[] { "有効", "Write label" }, group.Children.Select(c => c.Name.GetDisplayName(Ja)));
         Assert.Equal(new[] { "Enabled label", "Write label" }, group.Children.Select(c => Assert.IsType<Scalar>(c.Value).GetDisplayValue(En)));
