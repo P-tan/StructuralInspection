@@ -42,7 +42,9 @@ internal static class ReflectionSchema
             return new(type,SchemaShape.Nullable,[inner],[]);
         if(type.IsEnum)
             return new(type,type.IsDefined(typeof(FlagsAttribute),false)?SchemaShape.Flags:SchemaShape.Scalar,[],[]);
-        if(KnownScalarTypes.Contains(type.FullName))
+        if(KnownScalarTypes.Contains(type.FullName) &&
+           (type.Assembly==typeof(object).Assembly || type==typeof(System.Numerics.BigInteger) ||
+            type==typeof(System.Numerics.Complex)))
             return new(type,SchemaShape.Scalar,[],[]);
 
         var interfaces=type.GetInterfaces().Append(type).Where(x=>x.IsGenericType).Distinct().ToArray();
@@ -81,7 +83,7 @@ internal static class ReflectionSchema
     private static ImmutableArray<SchemaMember> DiscoverMembers(Type type)
     {
         const BindingFlags flags=BindingFlags.Public|BindingFlags.Instance|BindingFlags.DeclaredOnly;
-        var members=new Dictionary<string,SchemaMember>(StringComparer.Ordinal);
+        var candidates=new Dictionary<string,List<SchemaMember>>(StringComparer.Ordinal);
         IEnumerable<Type> Owners()
         {
             if(type.IsInterface)
@@ -105,24 +107,25 @@ internal static class ReflectionSchema
                     _=>null
                 };
                 if(valueType is null)continue;
-                var next=new SchemaMember(member,valueType);
-                if(!members.TryGetValue(member.Name,out var existing))
-                {
-                    members.Add(member.Name,next);
-                    continue;
-                }
-                if(!type.IsInterface)continue; // most-derived class declaration wins
-                var oldOwner=existing.Member.DeclaringType!;
-                if(oldOwner==owner)
-                    throw new NotSupportedException($"Ambiguous member {member.Name} on {type}.");
-                if(oldOwner.IsAssignableFrom(owner))
-                    members[member.Name]=next;
-                else if(!owner.IsAssignableFrom(oldOwner))
-                    throw new NotSupportedException($"Ambiguous inherited member {member.Name} on {type}.");
+                if(!candidates.TryGetValue(member.Name,out var list))
+                    candidates.Add(member.Name,list=[]);
+                list.Add(new SchemaMember(member,valueType));
             }
+        }
+        var members=ImmutableArray.CreateBuilder<SchemaMember>(candidates.Count);
+        foreach(var pair in candidates.OrderBy(x=>x.Key,StringComparer.Ordinal))
+        {
+            var list=pair.Value;
+            // Select maximal declaring types, independent of interface enumeration order.
+            var maximal=list.Where(candidate=>!list.Any(other=>
+                other.Member.DeclaringType!=candidate.Member.DeclaringType &&
+                candidate.Member.DeclaringType!.IsAssignableFrom(other.Member.DeclaringType!))).ToArray();
+            if(maximal.Length!=1)
+                throw new NotSupportedException($"Ambiguous inherited member {pair.Key} on {type}.");
+            members.Add(maximal[0]);
         }
         // Keep ignored and unsupported member types here: options decide projection
         // before a selected member is recursively resolved into a plan.
-        return members.Values.OrderBy(m=>m.Name,StringComparer.Ordinal).ToImmutableArray();
+        return members.MoveToImmutable();
     }
 }
