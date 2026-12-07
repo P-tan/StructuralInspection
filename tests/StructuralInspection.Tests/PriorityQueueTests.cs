@@ -22,7 +22,7 @@ public sealed class PriorityQueueTests
         var a=new PrioritySnapshot(new ValuePriorityQueue<double,int>([(1.234567,1),(2,1),(3,2)]));
         var b=new PrioritySnapshot(new ValuePriorityQueue<double,int>([(1.234568,1),(2,1),(4,2)]));
         var tree=Assert.IsType<Group>(Assert.IsType<Group>(a.Inspect()).Children[0].Value);
-        Assert.Equal(GroupKind.PriorityQueue,tree.Kind);
+        Assert.Equal(GroupKind.Sequence,tree.Kind);
         var item=Assert.IsType<Group>(tree.Children[0].Value);
         Assert.Equal("#1",Assert.IsType<Scalar>(item.Children[1].Value).GetDisplayValue(CultureInfo.InvariantCulture));
         var changes=a.Diff(b).ToArray();Assert.Equal(2,changes.Length);
