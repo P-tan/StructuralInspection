@@ -219,6 +219,28 @@ Before/After の null はノードの不在を意味し、Scalar(null) は存在
 
 Path は ValueStack<PathSegment> で leaf-first（Peek が末端）です。ルートからの表示は RootFirst() を使います。Object の Diff は Member.Id の ordinal 順で走査し、Inspect の表示順とは独立です。Root 自体の差分では空 Path になる場合があります。
 
+### 表示パス・レポートの階層省略
+
+構造上のグループを残しながら、表示上だけ親メンバーを省略する場合は、属性 `[Display(Name = "")]`（recordの位置指定メンバーなら `[property: Display(Name = "")]`）、または次のOptionsを利用できます。
+
+```csharp
+builder.For<Document>().Member(x => x.Parameters).DisplayName("");
+```
+
+例えばDiffの表示パスでは、空のメンバー表示名だけを除外します。キー・indexは空の表示名でも意図的に除外しません。
+
+```csharp
+var context = PresentationContext.Current;
+var path = string.Join("/", change.Path.RootFirst()
+    .Select(segment => (Segment: segment, Label: segment.GetDisplayName(context)))
+    .Where(x => x.Segment is not Member || x.Label.Length != 0)
+    .Select(x => x.Label));
+```
+
+Inspectのレポートも同様に、表示名が空で値がGroupの場合は、見出しを描画せず現在の表示深度でその子を描画します。Scalarの空ラベルをどう表示するかは利用側で決定してください。nullの表示名は元の名前へのフォールバックを意味し、省略ではありません。
+
+この方法は表示のみを変更し、Group、Member.Id、Change.Path、等価性、ハッシュ、差分の意味論を維持します。表示名の一致は許容されるため、Flatten後に同名の葉が存在する場合があります。表示パスを一意な識別子や監査記録に使用せず、元の型付きPathを保持してください。構造そのものを平坦化する機能とは区別します。
+
 ```csharp
 foreach (var change in before.Diff(after))
 {
