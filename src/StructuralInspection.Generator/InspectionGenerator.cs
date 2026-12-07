@@ -112,7 +112,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private Node? currentNode;
         private bool hasUnsupported;
         private bool optionalGeneration;
-        private readonly List<(string Token,Node Owner,ISymbol Member,string Fallback)> optionalMembers=new();
+        private readonly List<(string Token,Node Owner,ISymbol? Member,string Fallback)> optionalMembers=new();
         private const int MaxGeneratedShapes = 4096;
         private const int MaxTypeComponents = 128;
         private readonly Compilation compilation;
@@ -560,7 +560,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 optionalGeneration=true;
                 try
                 {
-                    var node=PropertyNode(request.Member);
+                    var node=request.Member is { } member?PropertyNode(member):Get(request.Owner.Type,forceStructural:true);
                     for(int j=nodeCount;j<nodes.Count&&!hasUnsupported;j++)
                     {
                         currentNode=nodes[j];
@@ -569,10 +569,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     }
                     if(!hasUnsupported)
                     {
-                        var p=request.Member;
-                        var id=Attr(p,"InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string??p.Name;
-                        var expression=MemberExpression(p,id);
-                        if(!hasUnsupported)replacement=$"GeneratedMember<{request.Owner.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",request.Owner.Type,p)}, static () => {node.S}, ignored:true, field:{(p is IFieldSymbol?"true":"false")})";
+                        if(request.Member is { } p)
+                        {
+                            var id=Attr(p,"InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string??p.Name;
+                            var expression=MemberExpression(p,id);
+                            if(!hasUnsupported)replacement=$"GeneratedMember<{request.Owner.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",request.Owner.Type,p)}, static () => {node.S}, ignored:true, field:{(p is IFieldSymbol?"true":"false")})";
+                        }
+                        else replacement=$"static () => {node.S}";
                     }
                     if(hasUnsupported)
                     {
@@ -859,7 +862,17 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
         private void Scalar(Node n)
         {
-            n.SchemaExpression = $"GeneratedSchema<{n.Name}>.Scalar({n.I})";
+            // Generate an optional ordinary structural alternative only after
+            // the mandatory graph has been emitted. Its failure never breaks
+            // default atomic inspection.
+            string alternative="null";
+            if(n.Atomic && n.ValueFormat==null && !KnownScalar(n.Type) && !IsFlags(n.Type) &&
+                n.Type is INamedTypeSymbol named && named.TypeKind is TypeKind.Class or TypeKind.Struct or TypeKind.Interface)
+            {
+                alternative="/*optional-structural-"+optionalMembers.Count+"*/";
+                optionalMembers.Add((alternative,n,null,"null"));
+            }
+            n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Scalar({n.I},{alternative},{(n.ValueFormat!=null?"true":"false")})";
             if (n.ValueFormat != null)
             {
                 var standard = EnumFormatter(Unwrap(n.Type));
