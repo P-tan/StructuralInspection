@@ -247,6 +247,9 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         var formatter=Rule(type,owner,ruleMember,OptionAxis.Formatter);
         var attributeFormatter=formatter is null?ReflectionPresentation.Formatter(member,target??InspectionFormatTarget.Value,type):null;
         var nullable=Nullable.GetUnderlyingType(type);
+        if(decomposition is Decomposition.Atomic && ruleMember is not null &&
+            options.Rules.ContainsKey(new(owner??type,ruleMember,OptionAxis.Identity)))
+            throw new InvalidOperationException("Sequence identity override cannot be applied to an atomic collection.");
         if(decomposition is Decomposition.Atomic)
             return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,formatter,attributeFormatter);
         var schema=ReflectionSchema.Get(type);
