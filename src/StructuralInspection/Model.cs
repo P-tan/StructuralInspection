@@ -72,34 +72,92 @@ public sealed record Member(string Id) : PathSegment
 }
 // A comparer is semantic metadata, not presentation. The adapter also remembers
 // the declared type, so keys from different typed domains cannot compare equal.
+internal enum EqualityPolicyKind { Default, OrdinalString, OrdinalIgnoreCaseString, Explicit, Instance }
+
 internal interface IInspectionEquality
 {
     object Comparer { get; }
     Type ValueType { get; }
+    EqualityPolicyKind Kind { get; }
+    string? ExplicitId { get; }
     bool SameValue(object? a, object? b);
     int Hash(object? value);
 }
-internal sealed class InspectionEquality<T>(IEqualityComparer<T> comparer) : IInspectionEquality
+
+internal sealed class InspectionEquality<T> : IInspectionEquality
 {
+    private readonly IEqualityComparer<T> comparer;
+    internal static readonly InspectionEquality<T> Default = new(EqualityComparer<T>.Default);
+
+    internal InspectionEquality(IEqualityComparer<T> comparer, string? explicitId = null)
+    {
+        this.comparer = comparer ?? throw new ArgumentNullException(nameof(comparer));
+        if (explicitId is not null)
+        {
+            if (string.IsNullOrWhiteSpace(explicitId))
+                throw new ArgumentException("Policy ID must be nonempty.", nameof(explicitId));
+            Kind = EqualityPolicyKind.Explicit;
+            ExplicitId = explicitId;
+        }
+        else if (ReferenceEquals(comparer, EqualityComparer<T>.Default))
+            Kind = EqualityPolicyKind.Default;
+        else if (typeof(T) == typeof(string) && ReferenceEquals(comparer, StringComparer.Ordinal))
+            Kind = EqualityPolicyKind.OrdinalString;
+        else if (typeof(T) == typeof(string) && ReferenceEquals(comparer, StringComparer.OrdinalIgnoreCase))
+            Kind = EqualityPolicyKind.OrdinalIgnoreCaseString;
+        else
+            Kind = EqualityPolicyKind.Instance;
+    }
+
     public object Comparer => comparer;
     public Type ValueType => typeof(T);
+    public EqualityPolicyKind Kind { get; }
+    public string? ExplicitId { get; }
     public bool SameValue(object? a, object? b) =>
         a is null || b is null ? a is null && b is null :
-        a is T x && b is T y && comparer.Equals(x,y);
+        a is T x && b is T y && comparer.Equals(x, y);
     public int Hash(object? value) => value is T x ? comparer.GetHashCode(x) : 0;
 }
+
 internal static class InspectionIdentity
 {
+    // Legacy runtime adapters omit default metadata until their migration to typed nodes.
     internal static IInspectionEquality? Create<T>(IEqualityComparer<T> comparer)
-        => ReferenceEquals(comparer,EqualityComparer<T>.Default) ? null : new InspectionEquality<T>(comparer);
-    internal static bool SamePolicy(IInspectionEquality? a,IInspectionEquality? b)
-        => a is null ? b is null : b is not null && a.ValueType == b.ValueType && ReferenceEquals(a.Comparer,b.Comparer);
-    internal static int PolicyHash(IInspectionEquality? policy) => policy is null ? 0 :
-        HashCode.Combine(policy.ValueType,System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(policy.Comparer));
-    internal static bool Equal(IInspectionEquality? policy,object? a,object? b) =>
-        policy is null ? object.Equals(a,b) : policy.SameValue(a,b);
-    internal static int Hash(IInspectionEquality? policy,object? value) =>
-        policy is null ? value?.GetHashCode() ?? 0 : HashCode.Combine(PolicyHash(policy),policy.Hash(value));
+        => ReferenceEquals(comparer, EqualityComparer<T>.Default) ? null : new InspectionEquality<T>(comparer);
+
+    internal static IInspectionEquality CreateTyped<T>(IEqualityComparer<T>? comparer = null, string? explicitId = null)
+        => explicitId is null && (comparer is null || ReferenceEquals(comparer, EqualityComparer<T>.Default))
+            ? InspectionEquality<T>.Default
+            : new InspectionEquality<T>(comparer ?? EqualityComparer<T>.Default, explicitId);
+
+    internal static bool SamePolicy(IInspectionEquality? a, IInspectionEquality? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null || a.ValueType != b.ValueType || a.Kind != b.Kind) return false;
+        return a.Kind switch
+        {
+            EqualityPolicyKind.Explicit => StringComparer.Ordinal.Equals(a.ExplicitId, b.ExplicitId),
+            EqualityPolicyKind.Instance => ReferenceEquals(a.Comparer, b.Comparer),
+            _ => true
+        };
+    }
+
+    internal static int PolicyHash(IInspectionEquality? policy)
+    {
+        if (policy is null) return 0;
+        int identity = policy.Kind switch
+        {
+            EqualityPolicyKind.Explicit => StringComparer.Ordinal.GetHashCode(policy.ExplicitId!),
+            EqualityPolicyKind.Instance => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(policy.Comparer),
+            _ => 0
+        };
+        return HashCode.Combine(policy.ValueType, policy.Kind, identity);
+    }
+
+    internal static bool Equal(IInspectionEquality? policy, object? a, object? b) =>
+        policy is null ? object.Equals(a, b) : policy.SameValue(a, b);
+    internal static int Hash(IInspectionEquality? policy, object? value) =>
+        policy is null ? value?.GetHashCode() ?? 0 : HashCode.Combine(PolicyHash(policy), policy.Hash(value));
 }
 // One optional reference on default nodes. Nondefault metadata is immutable;
 // the ordinary no-format/no-policy path allocates no metadata object.
@@ -122,6 +180,17 @@ public sealed record Element(object Key) : PathSegment
     public object? CustomEqualityComparer => metadata?.Equality?.Comparer;
     /// <summary>Declared comparison type of the explicit comparer, or null for default equality.</summary>
     public Type? CustomEqualityType => metadata?.Equality?.ValueType;
+    /// <summary>Typed identity domain; legacy untyped construction infers the runtime key type.</summary>
+    public Type KeyType => metadata?.Equality?.ValueType ?? Key.GetType();
+    /// <summary>Caller-supplied semantic identity of the comparer, when explicitly configured.</summary>
+    public string? ExplicitEqualityPolicyId => metadata?.Equality?.ExplicitId;
+
+    /// <summary>Creates a typed key using the supplied comparer. Equal explicit IDs within the
+    /// same declared domain require equivalent equality and hash behavior.</summary>
+    public static Element Create<TKey>(TKey key, IEqualityComparer<TKey>? comparer = null,
+        string? policyId = null) where TKey : notnull
+        => new(key, null, null, InspectionIdentity.CreateTyped(comparer, policyId));
+
     internal Element(object key, Func<object?, CultureInfo, string?>? formatter,
         Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality? equality)
         : this(key) => metadata=NodeMetadata.Create(formatter,standardFormatter,equality);
@@ -165,6 +234,16 @@ public sealed record Scalar(object? Value) : ValueTree
     public object? CustomEqualityComparer => metadata?.Equality?.Comparer;
     /// <summary>Declared comparison type of the explicit comparer, or null for default equality.</summary>
     public Type? CustomEqualityType => metadata?.Equality?.ValueType;
+    /// <summary>Typed comparison domain; legacy untyped construction infers the runtime type.</summary>
+    public Type DeclaredType => metadata?.Equality?.ValueType ?? Value?.GetType() ?? typeof(object);
+    /// <summary>Caller-supplied semantic identity of the comparer, when explicitly configured.</summary>
+    public string? ExplicitEqualityPolicyId => metadata?.Equality?.ExplicitId;
+
+    /// <summary>Creates a scalar with an explicit declared comparison domain, including for null values.
+    /// Equal explicit policy IDs within the same domain require equivalent equality and hash behavior.</summary>
+    public static Scalar Create<T>(T value, IEqualityComparer<T>? comparer = null, string? policyId = null)
+        => new(value, NodeMetadata.Create(null, null, InspectionIdentity.CreateTyped(comparer, policyId)));
+
     private Scalar(object? value,NodeMetadata? metadata) : this(value) => this.metadata=metadata;
     internal Scalar WithEquality(IInspectionEquality policy) =>
         new(Value,NodeMetadata.Create(metadata?.Formatter,metadata?.StandardFormatter,policy));
