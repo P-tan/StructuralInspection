@@ -66,22 +66,49 @@ public sealed class ResultInvariantTests
         Assert.Throws<ArgumentNullException>(()=>new NamedValue(new Member("x"),null!));
         var path=ValueStack<PathSegment>.Empty;
         var value=new Scalar(null);
-        Assert.Throws<ArgumentException>(()=>new Change(ChangeKind.Added,path,value,value));
-        Assert.Throws<ArgumentException>(()=>new Change(ChangeKind.Removed,path,value,value));
-        Assert.Throws<ArgumentException>(()=>new Change(ChangeKind.Modified,path,null,value));
-        Assert.Throws<ArgumentException>(()=>new Change(ChangeKind.Reordered,path,value,value,BeforeIndex:0));
-        Assert.Throws<ArgumentOutOfRangeException>(()=>new Change(ChangeKind.Added,path,null,value,AfterIndex:-1));
-        Assert.Throws<ArgumentNullException>(()=>new Change(ChangeKind.Modified,null!,value,value));
-        Assert.Throws<ArgumentException>(()=>new Change(ChangeKind.Reordered,path,value,value));
-        Assert.Throws<ArgumentException>(()=>new Change(ChangeKind.Modified,new ValueStack<PathSegment>([],new PathComparer()),value,value));
-        var before=new Group(GroupKind.Sequence,[new NamedValue(new Index(0),new Scalar(1)),new NamedValue(new Index(1),new Scalar(2))]);
-        var after=new Group(GroupKind.Sequence,[new NamedValue(new Index(0),new Scalar(2)),new NamedValue(new Index(1),new Scalar(1))]);
-        var reorder=new Change(ChangeKind.Reordered,path,before,after);
-        Assert.Equal(ChangeKind.Reordered,reorder.Kind);
-        var added=new Change(ChangeKind.Added,path,null,value,AfterIndex:0);
-        Assert.Null(added.Before);Assert.Null(Assert.IsType<Scalar>(added.After).Value);
-        var (kind,p,b,a,bi,ai)=added;
-        Assert.Equal(ChangeKind.Added,kind);Assert.Same(path,p);Assert.Null(b);Assert.Same(value,a);Assert.Null(bi);Assert.Equal(0,ai);
+        Assert.Throws<ArgumentNullException>(()=>new Added(path,null!));
+        Assert.Throws<ArgumentNullException>(()=>new Removed(path,null!));
+        Assert.Throws<ArgumentNullException>(()=>new Modified(path,null!,value));
+        Assert.Throws<ArgumentNullException>(()=>new Modified(path,value,null!));
+        Assert.Throws<ArgumentOutOfRangeException>(()=>new Added(path,value,-1));
+        Assert.Throws<ArgumentOutOfRangeException>(()=>new Removed(path,value,-1));
+        Assert.Throws<ArgumentNullException>(()=>new Modified(null!,value,value));
+        Assert.Throws<ArgumentException>(()=>new Modified(new ValueStack<PathSegment>([],new PathComparer()),value,value));
+        Change added=new Added(path,value,0);
+        Assert.Equal(ChangeKind.Added,added.Kind);
+        Assert.Same(path,added.Path);
+        Assert.Null(added.Before);
+        Assert.Null(Assert.IsType<Scalar>(Assert.IsType<Added>(added).After).Value);
+        Assert.Null(added.BeforeIndex);
+        Assert.Equal(0,added.AfterIndex);
+
+    }
+
+    [Fact]
+    public void Reordered_requires_unique_equal_survivors_and_actual_order_change()
+    {
+        var path=ValueStack<PathSegment>.Empty;
+        var a=Element.Create("a",StringComparer.OrdinalIgnoreCase);
+        var b=Element.Create("b",StringComparer.OrdinalIgnoreCase);
+        var upperA=Element.Create("A",StringComparer.OrdinalIgnoreCase);
+        var upperB=Element.Create("B",StringComparer.OrdinalIgnoreCase);
+        var c=Element.Create("c",StringComparer.OrdinalIgnoreCase);
+        var change=new Reordered(path,[a,b],[upperB,upperA]);
+        Assert.Equal(ChangeKind.Reordered,change.Kind);
+        Assert.Equal(a,change.BeforeOrder[0]);
+        Assert.Equal(b,change.AfterOrder[0]);
+        Assert.Null(change.Before);
+        Assert.Null(change.After);
+        Assert.Null(change.GetScalarDisplay(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(change,new Reordered(path,[upperA,upperB],[b,a]));
+        Assert.Equal(change.GetHashCode(),new Reordered(path,[upperA,upperB],[b,a]).GetHashCode());
+        Assert.Throws<ArgumentException>(()=>new Reordered(path,[a,b],[upperA,upperB]));
+        Assert.Throws<ArgumentException>(()=>new Reordered(path,[a,a],[a,b]));
+        Assert.Throws<ArgumentException>(()=>new Reordered(path,[a,b],[b,b]));
+        Assert.Throws<ArgumentException>(()=>new Reordered(path,[a,b],[b,c]));
+        Assert.Throws<ArgumentException>(()=>new Reordered(path,[a,b],[a]));
+        Assert.Throws<ArgumentException>(()=>new Reordered(path,[a,null!],[b,a]));
+        Assert.Throws<ArgumentException>(()=>new Reordered(path,[a,b],[b,null!]));
     }
 
     [Fact]
