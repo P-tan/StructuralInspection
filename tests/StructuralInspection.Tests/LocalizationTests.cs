@@ -102,16 +102,16 @@ public sealed class EnumLocalizationTests
         Assert.Equal("Detection threshold", member.GetDisplayName(En));
         var scalar = Assert.IsType<Scalar>(Child(tree, "Mode"));
         Assert.Equal(LocalizedMode.Enabled, scalar.Value);
-        Assert.Equal(new Scalar(LocalizedMode.Enabled), scalar);
-        Assert.Equal(new Scalar(LocalizedMode.Enabled).GetHashCode(), scalar.GetHashCode());
+        Assert.Equal(Scalar.Create(LocalizedMode.Enabled), scalar);
+        Assert.Equal(Scalar.Create(LocalizedMode.Enabled).GetHashCode(), scalar.GetHashCode());
         Assert.Equal("有効", scalar.GetDisplayValue(Ja));
         Assert.Equal("Enabled label", scalar.GetDisplayValue(En));
         Assert.Equal("有効", Assert.IsType<Scalar>(Child(tree, "Optional")).GetDisplayValue(Ja));
         foreach (var name in new[] { "Map", "Set", "Items" })
         {
             var element = Assert.IsType<Element>(Assert.IsType<Group>(Child(tree, name)).Children[0].Name);
-            Assert.Equal(new Element(LocalizedMode.Enabled), element);
-            Assert.Equal(new Element(LocalizedMode.Enabled).GetHashCode(), element.GetHashCode());
+            Assert.Equal(Element.Create(LocalizedMode.Enabled), element);
+            Assert.Equal(Element.Create(LocalizedMode.Enabled).GetHashCode(), element.GetHashCode());
             Assert.Equal("有効", element.GetDisplayName(Ja));
             Assert.Equal("Enabled label", element.GetDisplayName(En));
         }
