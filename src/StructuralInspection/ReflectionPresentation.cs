@@ -28,7 +28,9 @@ internal static class ReflectionPresentation
         }
         if(display is null)return null;
         var composite=display.DataFormatString;
-        var nullText=display.NullDisplayText;
+        var explicitNullText=member.CustomAttributes.Single(a=>a.AttributeType==typeof(DisplayFormatAttribute))
+            .NamedArguments.Any(a=>a.MemberName==nameof(DisplayFormatAttribute.NullDisplayText));
+        var nullText=explicitNullText?display.NullDisplayText:null;
         if(!string.IsNullOrEmpty(composite))
         {
             _=string.Format(CultureInfo.InvariantCulture,composite,new object());
