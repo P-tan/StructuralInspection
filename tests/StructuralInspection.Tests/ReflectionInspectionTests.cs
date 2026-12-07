@@ -39,7 +39,7 @@ public sealed class ReflectionInspectionTests
     private readonly struct SampleStruct(int value)
     {
         public readonly int Field=value;
-        public int Property=>value+1;
+        public int Property=>Field+1;
     }
     private sealed class Empty;
     private sealed class UnsupportedMember
