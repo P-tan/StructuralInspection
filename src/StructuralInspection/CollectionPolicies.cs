@@ -168,15 +168,29 @@ public static partial class InspectionRuntime
             ao,keyFormatter,customKeyFormatter,ak,kp)) yield return c;
     }
 
-    public static Group InspectSet<T>(IReadOnlySet<T> set,Func<T,ValueTree> inspect,bool scalar,
-        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where T:notnull
+    // Dictionary cannot accept null keys, even when a native set can. A typed
+    // value wrapper preserves native comparer semantics without boxing keys or
+    // reserving an out-of-band key that could collide with a real element.
+    private readonly record struct SetKey<T>(T Value);
+    private sealed class SetKeyComparer<T>(IEqualityComparer<T> comparer) : IEqualityComparer<SetKey<T>>
     {
-        var c=SetPolicy(set);var p=InspectionIdentity.Create(c);
-        return InspectKeyedCore(set,x=>x,inspect,GroupKind.Set,keyFormatter,customKeyFormatter,c,p,null);
+        public bool Equals(SetKey<T> a, SetKey<T> b) => comparer.Equals(a.Value,b.Value);
+        public int GetHashCode(SetKey<T> key) => key.Value is null ? 0 : comparer.GetHashCode(key.Value);
     }
+
+    public static Group InspectSet<T>(IReadOnlySet<T> set,Func<T,ValueTree> inspect,bool scalar,
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter)
+    {
+        var c=SetPolicy(set);
+        var p=InspectionIdentity.CreateTyped(c);
+        return InspectKeyedCore(set,static x=>new SetKey<T>(x),inspect,GroupKind.Set,
+            keyFormatter,customKeyFormatter,new SetKeyComparer<T>(c),p,null,
+            k=>Element.CreateSetIdentity(k.Value,customKeyFormatter,keyFormatter,p));
+    }
+
     public static IEnumerable<Change> DiffSet<T>(IReadOnlySet<T> before,IReadOnlySet<T> after,
         ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,bool scalar,
-        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where T:notnull
+        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter)
     {
         if (ReferenceEquals(before,after)) yield break;
         var bc=SetPolicy(before);var ac=SetPolicy(after);
@@ -186,9 +200,10 @@ public static partial class InspectionRuntime
                 InspectSet(after,inspect,scalar,keyFormatter,customKeyFormatter));
             yield break;
         }
-        var p=InspectionIdentity.Create(ac);
-        foreach(var c in DiffKeyedCore(before,after,x=>x,path,inspect,
-            diff,false,keyFormatter,customKeyFormatter,ac,p)) yield return c;
+        var p=InspectionIdentity.CreateTyped(ac);
+        foreach(var c in DiffKeyedCore(before,after,static x=>new SetKey<T>(x),path,inspect,
+            diff,false,keyFormatter,customKeyFormatter,new SetKeyComparer<T>(ac),p,
+            k=>Element.CreateSetIdentity(k.Value,customKeyFormatter,keyFormatter,p))) yield return c;
     }
 
     // An InspectionKey already defines a different matching domain. Do not
