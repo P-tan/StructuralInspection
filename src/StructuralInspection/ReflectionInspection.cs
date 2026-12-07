@@ -287,7 +287,7 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         {
             if(decomposition is Decomposition.Structural)
                 throw new NotSupportedException("Structural override of non-object shapes is not implemented yet.");
-            return BindCollection(schema,nullNode,owner,member);
+            return BindCollection(schema,nullNode,target is null?owner:null,target is null?member:null);
         }
         if(schema.Members.Length==0)
             throw new NotSupportedException($"No eligible inspection members on {type}.");
