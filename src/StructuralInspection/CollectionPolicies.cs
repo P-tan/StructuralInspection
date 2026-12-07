@@ -59,12 +59,12 @@ public static partial class InspectionRuntime
         IValueQueue<T> => GroupKind.Sequence,
         IValueDeque<T> => GroupKind.Sequence,
         IValueList<T> => GroupKind.Sequence,
-        IValueCollection<T> or IReadOnlySet<T> =>
+        IValueCollection<T> or IReadOnlySet<T> or System.Collections.IDictionary =>
             throw new NotSupportedException("Collection domain erased or unsupported. Declare its semantic interface or use InspectionAtomic."),
         _ => GroupKind.Sequence
     };
     private static bool NeedsSequencePolicy<T>(IEnumerable<T> source)
-        => source is IValueCollection<T> or IReadOnlySet<T>;
+        => source is IValueCollection<T> or IReadOnlySet<T> or System.Collections.IDictionary;
 
     // Native value comparers supply defaults for scalar projection only.
     // A native collection policy never changes the declared decomposition.
