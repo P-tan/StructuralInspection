@@ -264,15 +264,15 @@ public sealed record Settings(
 
 辞書はキーに対応する値の追加・削除・再帰的変更を検出します。集合は値をキーとして扱い、主に追加・削除を検出します。通常の辞書・集合は順序非依存で、OrderedDictionary は順序変更も検出します。列挙順に依存した出力順序を永続フォーマットとして利用しないでください。
 
-対応する辞書・集合は固有のComparerでキーを照合します。Comparerの参照同一性が意味論に含まれ、異なるComparerはコレクション全体のModifiedです。既定以外の値Comparerは値全体を原子的に比較します。未知のポリシーはNotSupportedExceptionです。詳細は[設計仕様](design.md)を参照してください。null キーと重複キーは Inspect または差分走査で ArgumentException。キー付きリストの null 要素も非対応です。同一参照で短絡した Diff は入力の妥当性検証を行いません。
+対応する辞書・集合は固有のComparerでキーを照合します。既知の標準Comparerはポリシー識別子、それ以外は参照同一性で区別し、実効ポリシーの変更はコレクション全体のModifiedです。ネイティブの値ComparerはScalarの既定設定にのみ適用し、構造値を暗黙にAtomic化しません。集合のComparerは照合に使用し、展開された値の等価性とは独立です。未知のポリシーはNotSupportedExceptionです。詳細は[設計仕様](design.md)を参照してください。null キーと重複キーは Inspect または差分走査で ArgumentException。キー付きリストの null 要素も非対応です。同一参照で短絡した Diff は入力の妥当性検証を行いません。
 
 ### 6.4 等価性ドメインとComparer
 
-ValueCollections の等価性ポリシー、および既知の BCL Dictionary/HashSet/Immutable/Frozen の Comparer を使用します。キー照合と Element の等価性・ハッシュは同じ comparer identity に従います。OrderedDictionary は OrderedMap として順序を比較します。明示的な非 default 値 comparer は、その値全体を Scalar として比較する原子的なポリシーです。既定Comparerでは値の構造を走査します。異なる comparer インスタンス・ordered/unordered の違いはコレクション全体の Modified となります（空でも区別）。任意の comparer の同値性は推定しません。
+ValueCollections の等価性ポリシー、および既知の BCL Dictionary/HashSet/Immutable/Frozen の Comparer を使用します。キー照合と Element の等価性・ハッシュは同じ comparer identity に従います。OrderedDictionary は KeyedSequence として順序を比較します。ネイティブ値ComparerはScalarに適用し、構造値はメンバーを比較します。例えば大文字小文字を無視する集合で abc と ABC は同じキーとして照合されますが、既定の値等価性では Modified になります。Map のキーの表記だけの変更は差分になりません。実効ポリシー・ordered/unordered の違いはコレクション全体の Modified となります（空でも区別）。任意の comparer の同値性は推定しません。
 
-順序とハッシュ等価性の両方を明示できない BCL sorted collection は、非 string の既定順序（整合性は利用者の契約）または ordinal/ordinal-ignore-case string 順序のみ対応します。それ以外の未知の map/set は NotSupportedException です。ValueCollections の対応する型を利用するか InspectionAtomic を明示してください。InspectionKey と非 default sequence comparer の併用も拒否します。PriorityQueue は IValuePriorityQueue として宣言すると、dequeue 順の位置ベースの構造差分 (GroupKind.Sequence) を生成します。各要素は Element と Priority のペアです。重複と FIFO tie を保持し、順序・要素・優先度 comparer の変更はコレクション全体の Modified とします。InspectionFormatter の Element は要素、Key は優先度に適用します。PriorityQueueを一般のIReadOnlyCollectionに型消去した場合は明示的に拒否します。MultiMap は IValueMultiMap として宣言された場合に対応し、一般の IReadOnlyDictionary に型消去された場合には未知のポリシーとして拒否します。
+順序とハッシュ等価性の両方を明示できない BCL sorted collection は、非 string の既定順序（整合性は利用者の契約）または ordinal/ordinal-ignore-case string 順序のみ対応します。それ以外の未知の map/set は NotSupportedException です。ValueCollections の対応する型を利用するか InspectionAtomic を明示してください。InspectionKey と非 default sequence comparer の併用も拒否します。PriorityQueue は IValuePriorityQueue として宣言すると、dequeue 順の位置ベースの構造差分 (GroupKind.Sequence) を生成します。各要素は Element と Priority のペアです。重複と FIFO tie を保持し、順序ComparerおよびScalarに適用される実効値Comparerの変更はコレクション全体の Modified とします。InspectionFormatter の Element は要素、Key は優先度に適用します。PriorityQueueを一般のIReadOnlyCollectionに型消去した場合は明示的に拒否します。MultiMap は IValueMultiMap として宣言された場合に対応し、一般の IReadOnlyDictionary に型消去された場合には未知のポリシーとして拒否します。
 
-Stack、Queue、Deque、List、Arrayは列挙順のSequenceとして正規化します。キー付きSequenceおよびOrderedMapはKeyedSequenceです。Map、Set、Objectの順序は非意味的です。異なるドメインへの変更はコレクション全体のModifiedとして返ります。Change.PolicyChangesはDomain、KeyEquality、ValueEquality、Orderingを区別し、GroupのCustomKeyComparer、CustomValueComparer、OrderingComparerで元のComparerの参照を取得できます。これらはプロセス内の参照同一性であり、永続化用識別子ではありません。
+Stack、Queue、Deque、List、Arrayは列挙順のSequenceとして正規化します。キー付きSequenceおよびOrderedMapはKeyedSequenceです。Map、Set、Objectの順序は非意味的です。異なるドメインへの変更はコレクション全体のModifiedとして返ります。Change.PolicyChangesはDomain、KeyEquality、ValueEquality、Orderingを区別し、GroupのCustomKeyComparer、CustomValueComparer、OrderingComparerで元のComparerの参照を取得できます。Group.KeyTypeは空のキー付きグループでも宣言型を保持します。標準ポリシーの識別とプロセス内の参照同一性は永続化用識別子ではありません。
 
 ## 7. 多言語リソース
 
