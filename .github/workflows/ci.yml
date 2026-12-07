@@ -79,9 +79,19 @@ jobs:
           comparerBuilder.For<Sample>().Member(v => v.Value).Formatter((v,c) => v.ToString("D3",c));
           var formatted = (Group)x.Inspect(comparerBuilder.Build());
           if (((Scalar)formatted.Children[0].Value).GetDisplayValue() != "001") throw new Exception("configured generated formatting");
+          var keyBuilder = InspectionOptions.CreateBuilder();
+          keyBuilder.For<KeyedItem>().Key(v => v.Channel,v => v.Id,policyId:"pair-v1");
+          var keyOptions=keyBuilder.Build();
+          var ka=new KeyedRoot([new(1,2,3),new(2,3,4)]);
+          var kb=new KeyedRoot([new(2,3,5),new(1,2,3)]);
+          var kd=ka.Diff(kb,keyOptions).ToArray();
+          if (kd.Length != 2 || kd[1] is not Reordered order || order.AfterOrder[0].KeyType != typeof((int,int))) throw new Exception("configured generated composite key");
           V2AotProbe.Run();
           [GenerateInspection]
           public sealed record Sample([property: System.ComponentModel.DataAnnotations.Display(Name = "Value label")] int Value);
+          [GenerateInspection]
+          public sealed record KeyedRoot(System.Collections.Generic.IReadOnlyList<KeyedItem> Items);
+          public sealed record KeyedItem(int Channel,int Id,int Area);
           [GenerateInspection]
           public sealed record Measurement([property: System.ComponentModel.DataAnnotations.DisplayFormat(DataFormatString = "{0:F3}")] double Value);
           CS
