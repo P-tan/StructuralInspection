@@ -51,13 +51,13 @@ public static partial class InspectionRuntime
     private static IEqualityComparer<T> SequencePolicy<T>(IEnumerable<T> source)
         => (source as IValueSequence<T>)?.ElementComparer ?? EqualityComparer<T>.Default;
 
-    // Preserve known ordered value domains even through a read-only interface.
-    // Unknown value domains and erased sets cannot safely use sequence semantics.
+    // Normalize ordered value sequences to positional semantics. Unknown value
+    // domains and erased sets cannot safely use sequence semantics.
     private static GroupKind SequenceKind<T>(IEnumerable<T> source) => source switch
     {
-        IValueStack<T> => GroupKind.Stack,
-        IValueQueue<T> => GroupKind.Queue,
-        IValueDeque<T> => GroupKind.Deque,
+        IValueStack<T> => GroupKind.Sequence,
+        IValueQueue<T> => GroupKind.Sequence,
+        IValueDeque<T> => GroupKind.Sequence,
         IValueList<T> => GroupKind.Sequence,
         IValueCollection<T> or IReadOnlySet<T> =>
             throw new NotSupportedException("Collection domain erased or unsupported. Declare its semantic interface or use InspectionAtomic."),
@@ -131,7 +131,7 @@ public static partial class InspectionRuntime
         IEqualityComparer<K> key,IEqualityComparer<V> value,bool ordered) where K:notnull
     {
         var kp=InspectionIdentity.Create(key);var vp=InspectionIdentity.Create(value);
-        return InspectKeyedCore(map,x=>x.Key,x=>PolicyValue(x.Value,inspect,scalar,vp),ordered?GroupKind.OrderedMap:GroupKind.Map,
+        return InspectKeyedCore(map,x=>x.Key,x=>PolicyValue(x.Value,inspect,scalar,vp),ordered?GroupKind.KeyedSequence:GroupKind.Map,
             keyFormatter,customKeyFormatter,key,kp,vp);
     }
     public static IEnumerable<Change> DiffMap<K,V>(IReadOnlyDictionary<K,V> before,IReadOnlyDictionary<K,V> after,
@@ -190,7 +190,7 @@ public static partial class InspectionRuntime
         Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
     {
         RequireDefaultSequencePolicy(values);
-        return InspectKeyed(values,key,inspect,SequenceKind(values),keyFormatter,customKeyFormatter);
+        return InspectKeyed(values,key,inspect,GroupKind.KeyedSequence,keyFormatter,customKeyFormatter);
     }
     public static IEnumerable<Change> DiffKeyedSequence<T,K>(IEnumerable<T> before,IEnumerable<T> after,
         Func<T,K> key,ValueStack<PathSegment> path,Func<T,ValueTree> inspect,
@@ -213,7 +213,7 @@ public static partial class InspectionRuntime
     public static Group InspectMultiMap<K,V>(IValueMultiMap<K,V> map,
         Func<IValueSet<V>,ValueTree> inspect,Func<object?,CultureInfo,string?>? keyFormatter,
         Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
-        => InspectKeyedCore(map,x=>x.Key,x=>inspect(x.Value),GroupKind.MultiMap,keyFormatter,customKeyFormatter,
+        => InspectKeyedCore(map,x=>x.Key,x=>inspect(x.Value),GroupKind.Map,keyFormatter,customKeyFormatter,
             map.KeyComparer,InspectionIdentity.Create(map.KeyComparer),InspectionIdentity.Create(map.ValueComparer));
 
     public static IEnumerable<Change> DiffMultiMap<K,V>(IValueMultiMap<K,V> before,IValueMultiMap<K,V> after,
@@ -243,13 +243,13 @@ public static partial class InspectionRuntime
     {
         var ep=InspectionIdentity.Create(queue.ElementComparer);
         var pp=InspectionIdentity.Create(queue.PriorityComparer);
-        ValueTree Inspect((E Element,P Priority) item)=>new Group(GroupKind.Record,[
+        ValueTree Inspect((E Element,P Priority) item)=>new Group(GroupKind.Object,[
             new NamedValue(QueueElement,PolicyValue(item.Element,inspectElement,scalarElement,ep)),
             new NamedValue(QueuePriority,PolicyValue(item.Priority,inspectPriority,scalarPriority,pp))]);
         var items=ImmutableArray.CreateBuilder<NamedValue>(queue.Count);
         int i=0;
         foreach(var entry in queue)items.Add(new(new Index(i++),Inspect(entry)));
-        return new(GroupKind.PriorityQueue,(items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),
+        return new(GroupKind.Sequence,(items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),
             pp,ep,queue.OrderingComparer);
     }
 
@@ -273,7 +273,7 @@ public static partial class InspectionRuntime
         var pp=InspectionIdentity.Create(after.PriorityComparer);
         ValueTree Element(E v)=>PolicyValue(v,inspectElement,scalarElement,ep);
         ValueTree Priority(P v)=>PolicyValue(v,inspectPriority,scalarPriority,pp);
-        ValueTree Inspect((E Element,P Priority) item)=>new Group(GroupKind.Record,[
+        ValueTree Inspect((E Element,P Priority) item)=>new Group(GroupKind.Object,[
             new NamedValue(QueueElement,Element(item.Element)),new NamedValue(QueuePriority,Priority(item.Priority))]);
         IEnumerable<Change> Diff((E Element,P Priority) a,(E Element,P Priority) b,ValueStack<PathSegment> p)
         {
