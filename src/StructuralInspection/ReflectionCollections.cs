@@ -83,7 +83,7 @@ internal sealed partial class ReflectionPlanBuilder
                 var itemPlan=Build(element,owner,member,InspectionFormatTarget.Element);
                 if(rule is not null)
                     return (ReflectionPlan)Create(nameof(ConfiguredSequencePlan),[element],
-                        type,nullNode,itemPlan,rule);
+                        type,nullNode,itemPlan,rule,member);
                 if(rule is null)
                 {
                     var keys=ReflectionSchema.Get(element).Members
@@ -136,17 +136,21 @@ internal sealed partial class ReflectionPlanBuilder
     {
         public ReflectionPlan Positional()=>SequencePlan<T>(type,nullNode,item);
         public ReflectionPlan Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId) where K:notnull
-            => new ReflectionCollectionPlan<IEnumerable<T>>(type,nullNode,
+            {
+                var standard=ReflectionPresentation.EnumFormatter(typeof(K));
+                var custom=ReflectionPresentation.Formatter(collectionMember,InspectionFormatTarget.Key,typeof(K));
+                return new ReflectionCollectionPlan<IEnumerable<T>>(type,nullNode,
                 (values,state)=>InspectionRuntime.InspectConfiguredKeyedSequence(values,key,
-                    x=>item.Inspect(x,state),comparer,policyId),
+                    x=>item.Inspect(x,state),comparer,policyId,standard,custom),
                 (before,after,path,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequence(before,after,key,path,
-                    x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),comparer,policyId,x=>item.Inspect(x,as_),ReflectionPresentation.EnumFormatter(typeof(K)),ReflectionPresentation.Formatter(collectionMember,InspectionFormatTarget.Key,typeof(K))));
+                    x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),comparer,policyId,x=>item.Inspect(x,as_),standard,custom));
+            }
     }
 
     private static ReflectionPlan ConfiguredSequencePlan<T>(Type type,Func<ValueTree> nullNode,
-        ReflectionPlan item,object rule)
+        ReflectionPlan item,object rule,MemberInfo? collectionMember)
         => rule is IKeyRule<T> typed
-            ? typed.Bind(new ReflectionKeyAccessors<T>(),new ReflectionKeyPlanFactory<T>(type,nullNode,item))
+            ? typed.Bind(new ReflectionKeyAccessors<T>(),new ReflectionKeyPlanFactory<T>(type,nullNode,item,collectionMember))
             : throw new InvalidOperationException("Sequence identity rule has an incompatible element domain.");
 
     private static ReflectionPlan AttributeKeyedPlan<T,K>(Type type,Func<ValueTree> nullNode,
@@ -155,22 +159,34 @@ internal sealed partial class ReflectionPlanBuilder
             .Bind(new ReflectionKeyAccessors<T>(),new ReflectionKeyPlanFactory<T>(type,nullNode,item,collectionMember));
 
     private static ReflectionPlan MapPlan<K,V>(Type type,Func<ValueTree> nullNode,ReflectionPlan item,MemberInfo? member) where K:notnull
-        => new ReflectionCollectionPlan<IReadOnlyDictionary<K,V>>(type,nullNode,
-            (values,state)=>InspectionRuntime.InspectMap(values,x=>item.Inspect(x,state),item.UsesNativeScalarEquality,ReflectionPresentation.EnumFormatter(typeof(K)),ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(K))),
+    {
+        var standard=ReflectionPresentation.EnumFormatter(typeof(K));
+        var custom=ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(K));
+        return new ReflectionCollectionPlan<IReadOnlyDictionary<K,V>>(type,nullNode,
+            (values,state)=>InspectionRuntime.InspectMap(values,x=>item.Inspect(x,state),item.UsesNativeScalarEquality,standard,custom),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffMap(before,after,path,
-                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),item.UsesNativeScalarEquality,ReflectionPresentation.EnumFormatter(typeof(K)),ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(K)),x=>item.Inspect(x,as_)));
+                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),item.UsesNativeScalarEquality,standard,custom,x=>item.Inspect(x,as_)));
+    }
 
     private static ReflectionPlan SetPlan<T>(Type type,Func<ValueTree> nullNode,ReflectionPlan item,MemberInfo? member)
-        => new ReflectionCollectionPlan<IReadOnlySet<T>>(type,nullNode,
-            (values,state)=>InspectionRuntime.InspectSet(values,x=>item.Inspect(x,state),false,ReflectionPresentation.EnumFormatter(typeof(T)),ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(T))),
+    {
+        var standard=ReflectionPresentation.EnumFormatter(typeof(T));
+        var custom=ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(T));
+        return new ReflectionCollectionPlan<IReadOnlySet<T>>(type,nullNode,
+            (values,state)=>InspectionRuntime.InspectSet(values,x=>item.Inspect(x,state),false,standard,custom),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffSet(before,after,path,
-                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),false,ReflectionPresentation.EnumFormatter(typeof(T)),ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(T)),x=>item.Inspect(x,as_)));
+                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),false,standard,custom,x=>item.Inspect(x,as_)));
+    }
 
     private static ReflectionPlan MultiMapPlan<K,V>(Type type,Func<ValueTree> nullNode,ReflectionPlan item,MemberInfo? member) where K:notnull
-        => new ReflectionCollectionPlan<IValueMultiMap<K,V>>(type,nullNode,
-            (values,state)=>InspectionRuntime.InspectMultiMap(values,x=>item.Inspect(x,state),null,null),
+    {
+        var standard=ReflectionPresentation.EnumFormatter(typeof(K));
+        var custom=ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(K));
+        return new ReflectionCollectionPlan<IValueMultiMap<K,V>>(type,nullNode,
+            (values,state)=>InspectionRuntime.InspectMultiMap(values,x=>item.Inspect(x,state),standard,custom),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffMultiMap(before,after,path,
-                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),ReflectionPresentation.EnumFormatter(typeof(K)),ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(K)),x=>item.Inspect(x,as_)));
+                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),standard,custom,x=>item.Inspect(x,as_)));
+    }
 
     private static ReflectionPlan PriorityPlan<E,P>(Type type,Func<ValueTree> nullNode,
         ReflectionPlan element,ReflectionPlan priority) where P:notnull
