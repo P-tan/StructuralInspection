@@ -100,7 +100,7 @@ public static partial class InspectionRuntime
         var bc=SequencePolicy(before);var ac=SequencePolicy(after);
         if (bk!=ak || !ReferenceEquals(bc,ac))
         {
-            yield return new(ChangeKind.Modified,path,InspectCollection(before,inspect,scalar),InspectCollection(after,inspect,scalar));
+            yield return new Modified(path,InspectCollection(before,inspect,scalar),InspectCollection(after,inspect,scalar));
             yield break;
         }
         if (IsDefault(ac))
@@ -117,7 +117,7 @@ public static partial class InspectionRuntime
     private static IEnumerable<Change> DiffPolicyValue<T>(T before,T after,ValueStack<PathSegment> path,
         Func<T,ValueTree> inspect,IEqualityComparer<T> comparer)
     {
-        if (!comparer.Equals(before,after)) yield return new(ChangeKind.Modified,path,inspect(before),inspect(after));
+        if (!comparer.Equals(before,after)) yield return new Modified(path,inspect(before),inspect(after));
     }
 
     public static Group InspectMap<K,V>(IReadOnlyDictionary<K,V> map,Func<V,ValueTree> inspect,bool scalar,
@@ -142,7 +142,7 @@ public static partial class InspectionRuntime
         var (bk,bv,bo)=MapPolicy(before);var (ak,av,ao)=MapPolicy(after);
         if (bo!=ao || !ReferenceEquals(bk,ak)||!ReferenceEquals(bv,av))
         {
-            yield return new(ChangeKind.Modified,path,InspectMapCore(before,inspect,scalar,keyFormatter,customKeyFormatter,bk,bv,bo),
+            yield return new Modified(path,InspectMapCore(before,inspect,scalar,keyFormatter,customKeyFormatter,bk,bv,bo),
                 InspectMapCore(after,inspect,scalar,keyFormatter,customKeyFormatter,ak,av,ao));
             yield break;
         }
@@ -167,7 +167,7 @@ public static partial class InspectionRuntime
         var bc=SetPolicy(before);var ac=SetPolicy(after);
         if (!ReferenceEquals(bc,ac))
         {
-            yield return new(ChangeKind.Modified,path,InspectSet(before,inspect,scalar,keyFormatter,customKeyFormatter),
+            yield return new Modified(path,InspectSet(before,inspect,scalar,keyFormatter,customKeyFormatter),
                 InspectSet(after,inspect,scalar,keyFormatter,customKeyFormatter));
             yield break;
         }
@@ -201,7 +201,7 @@ public static partial class InspectionRuntime
         RequireDefaultSequencePolicy(before);RequireDefaultSequencePolicy(after);
         if(SequenceKind(before)!=SequenceKind(after))
         {
-            yield return new(ChangeKind.Modified,path,InspectKeyedSequence(before,key,inspect,keyFormatter,customKeyFormatter),
+            yield return new Modified(path,InspectKeyedSequence(before,key,inspect,keyFormatter,customKeyFormatter),
                 InspectKeyedSequence(after,key,inspect,keyFormatter,customKeyFormatter));
             yield break;
         }
@@ -224,7 +224,7 @@ public static partial class InspectionRuntime
         if (ReferenceEquals(before,after)) yield break;
         if (!ReferenceEquals(before.KeyComparer,after.KeyComparer)||!ReferenceEquals(before.ValueComparer,after.ValueComparer))
         {
-            yield return new(ChangeKind.Modified,path,InspectMultiMap(before,inspect,keyFormatter,customKeyFormatter),
+            yield return new Modified(path,InspectMultiMap(before,inspect,keyFormatter,customKeyFormatter),
                 InspectMultiMap(after,inspect,keyFormatter,customKeyFormatter));
             yield break;
         }
@@ -264,7 +264,7 @@ public static partial class InspectionRuntime
             !ReferenceEquals(before.PriorityComparer,after.PriorityComparer)||
             !ReferenceEquals(before.ElementComparer,after.ElementComparer))
         {
-            yield return new(ChangeKind.Modified,path,
+            yield return new Modified(path,
                 InspectPriorityQueue(before,inspectElement,inspectPriority,scalarElement,scalarPriority),
                 InspectPriorityQueue(after,inspectElement,inspectPriority,scalarElement,scalarPriority));
             yield break;
