@@ -137,7 +137,7 @@ internal sealed partial class ReflectionPlanBuilder
         {
             // A selector must identify the effective declared member, not a
             // hidden base slot or a member outside the selected schema.
-            if(!ReflectionSchema.Get(typeof(T)).Members.Any(m=>m.Member.Equals(member)&&m.ValueType==typeof(TValue)))
+            if(!ReflectionSchema.Get(typeof(T)).Members.Any(m=>RuleAddress.SameMember(m.Member,member)&&m.ValueType==typeof(TValue)))
                 throw new ArgumentException("Key selector does not identify an effective declared member.");
             return ReflectionAccessors.CreateTyped<T,TValue>(member);
         }
