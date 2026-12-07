@@ -101,6 +101,7 @@ internal interface IInspectionEquality
     EqualityPolicyKind Kind { get; }
     string? ExplicitId { get; }
     bool SameValue(object? a, object? b);
+    bool SameKey(object? a, object? b);
     int Hash(object? value);
 }
 
@@ -136,6 +137,11 @@ internal sealed class InspectionEquality<T> : IInspectionEquality
     public bool SameValue(object? a, object? b) =>
         a is null || b is null ? a is null && b is null :
         a is T x && b is T y && comparer.Equals(x, y);
+    public bool SameKey(object? a, object? b)
+        => (a is T || a is null && default(T) is null) &&
+           (b is T || b is null && default(T) is null) &&
+           comparer.Equals((T)a!, (T)b!);
+
     public int Hash(object? value) => value is T x ? comparer.GetHashCode(x) : 0;
 }
 
@@ -176,6 +182,8 @@ internal static class InspectionIdentity
 
     internal static bool Equal(IInspectionEquality? policy, object? a, object? b) =>
         policy is null ? object.Equals(a, b) : policy.SameValue(a, b);
+    internal static bool KeyEqual(IInspectionEquality? policy, object? a, object? b) =>
+        policy is null ? object.Equals(a, b) : policy.SameKey(a, b);
     internal static int Hash(IInspectionEquality? policy, object? value) =>
         policy is null ? value?.GetHashCode() ?? 0 : HashCode.Combine(PolicyHash(policy), policy.Hash(value));
 }
@@ -198,16 +206,17 @@ internal static class DefaultNodeMetadata<T>
 }
 
 internal sealed record GroupMetadata(IInspectionEquality? Key,IInspectionEquality? Value,object? Ordering);
-public sealed record Element(object Key) : PathSegment
+public sealed record Element : PathSegment
 {
-    public object Key { get; } = Key ?? throw new ArgumentNullException(nameof(Key));
+    public object? Key { get; }
+    public Element(object key) => Key = key ?? throw new ArgumentNullException(nameof(key));
     private readonly NodeMetadata? metadata;
     /// <summary>Explicit nondefault equality comparer; null means default equality.</summary>
     public object? CustomEqualityComparer => metadata?.Equality is { Kind: not EqualityPolicyKind.Default } policy ? policy.Comparer : null;
     /// <summary>Declared comparison type of the explicit comparer, or null for default equality.</summary>
     public Type? CustomEqualityType => metadata?.Equality is { Kind: not EqualityPolicyKind.Default } policy ? policy.ValueType : null;
     /// <summary>Typed identity domain; legacy untyped construction infers the runtime key type.</summary>
-    public Type KeyType => metadata?.Equality?.ValueType ?? Key.GetType();
+    public Type KeyType => metadata?.Equality?.ValueType ?? Key!.GetType();
     /// <summary>Caller-supplied semantic identity of the comparer, when explicitly configured.</summary>
     public string? ExplicitEqualityPolicyId => metadata?.Equality?.ExplicitId;
 
@@ -226,7 +235,25 @@ public sealed record Element(object Key) : PathSegment
             ? DefaultNodeMetadata<TKey>.Instance
             : NodeMetadata.Create(formatter, standardFormatter, policy ?? InspectionEquality<TKey>.Default));
 
-    private Element(object key, NodeMetadata? metadata) : this(key) => this.metadata = metadata;
+    private Element(object? key, NodeMetadata? metadata, bool allowNull = false)
+    {
+        if (!allowNull) ArgumentNullException.ThrowIfNull(key);
+        Key = key;
+        this.metadata = metadata;
+    }
+
+    /// <summary>Creates a native set identity; null is supported when T permits it.
+    /// Map and explicit sequence keys still require non-null values.</summary>
+    public static Element CreateSetElement<T>(T value, IEqualityComparer<T>? comparer = null,
+        string? policyId = null)
+        => CreateSetIdentity(value, null, null, InspectionIdentity.CreateTyped(comparer, policyId));
+
+    internal static Element CreateSetIdentity<T>(T value, Func<object?, CultureInfo, string?>? formatter,
+        Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality policy)
+        => new(value, ReferenceEquals(policy, InspectionEquality<T>.Default) &&
+            formatter is null && standardFormatter is null
+            ? DefaultNodeMetadata<T>.Instance
+            : NodeMetadata.Create(formatter, standardFormatter, policy), allowNull: true);
 
     internal Element(object key, Func<object?, CultureInfo, string?>? formatter,
         Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality? equality)
@@ -245,7 +272,7 @@ public sealed record Element(object Key) : PathSegment
     }
 
     public bool Equals(Element? other) => other is not null &&
-        InspectionIdentity.SamePolicy(metadata?.Equality,other.metadata?.Equality) && InspectionIdentity.Equal(metadata?.Equality,Key,other.Key);
+        InspectionIdentity.SamePolicy(metadata?.Equality,other.metadata?.Equality) && InspectionIdentity.KeyEqual(metadata?.Equality,Key,other.Key);
     public override int GetHashCode() => InspectionIdentity.Hash(metadata?.Equality,Key);
 }
 public sealed record Index(int Position) : PathSegment
@@ -375,7 +402,8 @@ public sealed record Group : ValueTree
             {
                 GroupKind.Object => child.Name is Member,
                 GroupKind.Sequence => child.Name is Index index && index.Position == i,
-                GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set => child.Name is Element,
+                GroupKind.KeyedSequence or GroupKind.Map => child.Name is Element { Key: not null },
+                GroupKind.Set => child.Name is Element,
                 _ => false
             };
             if (!valid) throw new ArgumentException("Child identity is incompatible with the group kind.", nameof(children));
