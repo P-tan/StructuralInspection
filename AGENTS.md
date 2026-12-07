@@ -1,24 +1,24 @@
-# Repository harness
+# リポジトリ開発Harness
 
-Canonical development policy for humans and coding agents. Read this file before changes; README and linked current specifications define the product contract, not old PRs.
+人間とコーディングエージェントが共通して遵守する開発規約。変更前に本ファイルを読むこと。製品契約の正本はREADMEとそこから参照する現行仕様であり、過去のPRではない。ドキュメント（README、設計仕様、利用ガイド、開発規約、変更履歴、リリース手順、ベンチマーク報告）は日本語で作成・更新する。API識別子、コード、コマンド、原文引用などは必要に応じて原表記を維持する。
 
-## Public contract and SemVer
+## 公開契約とSemVer
 
-All public/protected members of the distributed runtime assembly, including attributes, result records, runtime helpers called by generated source and extension methods, are public API. Generated Inspect/Diff signatures, diagnostic IDs/default severities, supported model shapes, path identity, change classification, comparer semantics, laziness and display behavior are public contracts. Internal generator implementation, generated private names, process-local hashes, unordered iteration order and measured timings are not stable contracts. Maintain analyzer release tracking and test generator output against real compilations.
+配布するランタイムアセンブリのpublic/protectedメンバーはすべて公開APIとする。属性、結果record、生成コードから呼び出すランタイムヘルパー、拡張メソッドを含む。生成されたInspect/Diffのシグネチャ、診断ID・既定severity、対応モデル形状、パスの同一性、変更分類、Comparerの意味論、遅延評価、表示動作も公開契約である。Generator内部実装、生成されたprivate名、プロセスローカルなハッシュ値、順序なしコレクションの列挙順、計測時間は安定契約としない。AnalyzerReleasesの管理を維持し、実際のコンパイルによって生成コードを検証する。
 
-Follow SemVer 2.0.0: major = incompatible public or behavioral change; minor = compatible feature or deprecation; patch = compatible fix. Before 1.0.0, breakage is allowed with explicit release notes; do not preserve obsolete APIs solely for compatibility. From 1.0.0, preserve source, binary and documented behavior within the major. NuGet versions use canonical lowercase SemVer without build metadata or leading zeroes; tags are vVERSION. Never overwrite a tag/package. Stable major approval requires explicit review in eng/release-policy.json; do not mark a major approved merely to satisfy CI.
+SemVer 2.0.0に従う。majorは公開APIまたは動作の非互換変更、minorは互換性のある機能追加または非推奨化、patchは互換性のある修正。1.0.0以前は変更履歴に明示すれば破壊的変更を許容し、互換性だけを目的とした旧APIを残さない。1.0.0以降は同一major内のソース・バイナリ・文書化された動作の互換性を維持する。NuGetバージョンはビルドメタデータや先頭ゼロを含まない小文字の正規SemVer、タグはvVERSIONとする。既存タグ・パッケージを上書きしない。安定版majorの承認はeng/release-policy.jsonに明示的なレビュー結果を記録し、CI通過だけを目的として承認しない。
 
-## Change workflow
+## 変更ワークフロー
 
-1. State the contract and falsifiable acceptance criteria. Prefer types, generic constraints, compiler/Analyzer diagnostics and immutable representation invariants to runtime heuristics.
-2. Prefer deterministic verification: exact assertions, exhaustive small domains and fixed-seed independent reference models. Cover boundaries, invalid input, equality/hash laws, custom policies, concurrency and snapshot persistence as applicable. Avoid sleeps, unseeded randomness, environmental expected values and timing assertions. Static checks are not proofs of all runtime semantics; benchmark evidence is separate from correctness.
-3. Run eng/validate.py, restore/build/test/pack with warnings as errors, and the package harness. Never suppress warnings or compatibility failures just to pass.
-4. The package harness checks the actual nupkg against the latest stable same-major release with pinned Microsoft ApiCompat. Patch releases use strict API comparison. Execute the packed QuickStart with warnings as errors. APICompat cannot prove source overload resolution or behavioral compatibility: maintain deterministic tests and review API changes.
-5. README is the first-read guide; docs are current-state contracts; examples are executable. History, migration details and past decisions belong in CHANGELOG.md or release notes. Benchmark history belongs in benchmark reports. Update existing sections rather than append dated amendments. README sample must match examples/QuickStart/Program.cs.
-6. Open a PR with scope, tests, API/version impact and limitations. Merge only after required checks pass. Record unresolved issues; never claim unexecuted checks succeeded.
+1. 契約と反証可能な受入条件を定義する。実行時のヒューリスティックより、型、ジェネリック制約、コンパイラ・Analyzer診断、不変表現の不変条件を優先する。
+2. 厳密なアサーション、小規模ドメインの全列挙、固定seedの独立参照モデルなど、決定的な検証を優先する。必要に応じて境界、不正入力、等価性・ハッシュの法則、カスタムポリシー、並行性、スナップショットの永続性を検証する。sleep、seed未固定の乱数、環境依存の期待値、実行時間のアサーションを避ける。静的検査は全実行時意味論の証明ではなく、ベンチマークの根拠は正しさの検証と分離する。
+3. eng/validate.py、restore/build/test/pack、パッケージHarnessを警告エラー扱いで実行する。警告や互換性違反をCI通過のためだけに抑制しない。
+4. パッケージHarnessでは固定バージョンのMicrosoft ApiCompatを用い、実際のnupkgを同一majorの最新安定版と比較する。patchはstrictモードで比較する。配布パッケージを使用したQuickStartを警告エラー扱いで実行する。ApiCompatだけではソースのオーバーロード解決や動作互換性を保証できないため、決定的なテストとレビューも維持する。
+5. READMEは最初に読むガイド、docsは現行契約、examplesは実行可能な例とする。履歴・移行詳細・過去の判断はCHANGELOG.mdまたはリリースノートに、ベンチマーク履歴は計測報告に記載する。日付付きの追記を積み重ねず既存セクションを更新する。READMEのサンプルはexamples/QuickStart/Program.csと一致させる。
+6. PRに対象範囲、テスト、API・バージョンへの影響、制限事項を記載する。必須チェック通過後にのみマージする。未解決事項を記録し、実行していない検証を成功と報告しない。関連変更は一つのPRにまとめてよいが、品質ゲートは省略しない。
 
-Release requires version/changelog alignment, reviewed stable major, passing package validation and a compatible published ValueCollections dependency. Do not publish outside requested scope.
+リリースにはバージョンと変更履歴の整合、安定版majorのレビュー・承認、パッケージ検証成功、互換性のある公開済みValueCollections依存関係が必要。依頼範囲外の公開は行わない。
 
-## Planning and publication
+## 計画と公開
 
-Use GitHub Issues and version milestones to track features, dependencies, acceptance criteria and release readiness. A milestone is not authorization to publish. Prerelease versions (alpha, beta, preview, rc) are built, tested and packed as expiring CI artifacts, not automatically published to a package registry or GitHub Release. Stable publication requires explicit release approval and passing gates. Exceptional prerelease publication requires a separate reviewed decision. Do not delete or overwrite existing releases or registry versions.
+GitHub IssuesとバージョンMilestoneで機能、依存関係、受入条件、リリース準備状況を管理する。Milestoneの設定は公開承認ではない。プレリリース（alpha、beta、preview、rc）はCIでビルド・テスト・packし、期限付きのCI Artifactとして保持する。パッケージレジストリやGitHub Releaseに自動公開しない。安定版の公開には明示的なリリース承認と品質ゲート通過が必要。例外的なプレリリース公開には別途レビュー・決定が必要。既存リリース・レジストリ上のバージョンを削除・上書きしない。
