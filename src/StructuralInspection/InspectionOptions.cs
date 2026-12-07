@@ -40,9 +40,11 @@ internal sealed record PositionalRule<T> : IKeyRule<T>
 
 // Selector metadata is retained; accessors are bound by the selected backend,
 // never via Expression.Compile.
-internal sealed record KeyRule<T, TKey>(MemberInfo First, MemberInfo? Second) : IKeyRule<T>
+internal sealed record KeyRule<T, TKey>(MemberInfo First, MemberInfo? Second,
+    IEqualityComparer<TKey> Comparer, string? PolicyId) : IKeyRule<T>
 {
     public Type KeyType => typeof(TKey);
+    internal IInspectionEquality Policy => InspectionIdentity.CreateTyped(Comparer,PolicyId);
 }
 
 internal static class InspectionSelector
@@ -114,16 +116,23 @@ public sealed class InspectionTypeOptions<T>
     public InspectionTypeOptions<T> Formatter(Func<T,CultureInfo,string?> formatter)
         => Set(OptionAxis.Formatter,new FormatterRule<T>(formatter ?? throw new ArgumentNullException(nameof(formatter))));
 
-    public InspectionTypeOptions<T> Key<TKey>(Expression<Func<T,TKey>> selector) where TKey:notnull
-        => Set(OptionAxis.Identity,new KeyRule<T,TKey>(InspectionSelector.Resolve(selector),null));
+    public InspectionTypeOptions<T> Key<TKey>(Expression<Func<T,TKey>> selector,
+        IEqualityComparer<TKey>? comparer = null, string? policyId = null) where TKey:notnull
+    {
+        _ = InspectionIdentity.CreateTyped(comparer,policyId);
+        return Set(OptionAxis.Identity,new KeyRule<T,TKey>(InspectionSelector.Resolve(selector),null,
+            comparer ?? EqualityComparer<TKey>.Default,policyId));
+    }
 
-    public InspectionTypeOptions<T> Key<T1,T2>(Expression<Func<T,T1>> first, Expression<Func<T,T2>> second)
+    public InspectionTypeOptions<T> Key<T1,T2>(Expression<Func<T,T1>> first, Expression<Func<T,T2>> second,
+        IEqualityComparer<(T1,T2)>? comparer = null, string? policyId = null)
         where T1:notnull where T2:notnull
     {
         var a=InspectionSelector.Resolve(first);
         var b=InspectionSelector.Resolve(second);
         if (a.Equals(b)) throw new ArgumentException("Composite key components must be distinct.",nameof(second));
-        return Set(OptionAxis.Identity,new KeyRule<T,(T1,T2)>(a,b));
+        _ = InspectionIdentity.CreateTyped(comparer,policyId);
+        return Set(OptionAxis.Identity,new KeyRule<T,(T1,T2)>(a,b,comparer ?? EqualityComparer<(T1,T2)>.Default,policyId));
     }
 
     public InspectionTypeOptions<T> Positional() => Set(OptionAxis.Identity,new PositionalRule<T>());
@@ -170,7 +179,9 @@ public sealed class InspectionMemberOptions<T,TValue>
     public InspectionElementOptions<T,TElement> Elements<TElement>()
     {
         if (!typeof(IReadOnlyCollection<TElement>).IsAssignableFrom(typeof(TValue)) ||
-            typeof(IReadOnlySet<TElement>).IsAssignableFrom(typeof(TValue)))
+            typeof(IReadOnlySet<TElement>).IsAssignableFrom(typeof(TValue)) ||
+            typeof(TValue).GetInterfaces().Append(typeof(TValue)).Any(i=>i.IsGenericType &&
+                i.GetGenericTypeDefinition()==typeof(IReadOnlyDictionary<,>)))
             throw new InvalidOperationException("Explicit element keys require a compatible declared sequence.");
         return new(builder,member);
     }
@@ -196,17 +207,23 @@ public sealed class InspectionElementOptions<T,TElement>
     public InspectionElementOptions<T,TElement> Positional()
         => Set(new PositionalRule<TElement>());
 
-    public InspectionElementOptions<T,TElement> Key<TKey>(Expression<Func<TElement,TKey>> selector)
-        where TKey:notnull
-        => Set(new KeyRule<TElement,TKey>(InspectionSelector.Resolve(selector),null));
+    public InspectionElementOptions<T,TElement> Key<TKey>(Expression<Func<TElement,TKey>> selector,
+        IEqualityComparer<TKey>? comparer = null, string? policyId = null) where TKey:notnull
+    {
+        _ = InspectionIdentity.CreateTyped(comparer,policyId);
+        return Set(new KeyRule<TElement,TKey>(InspectionSelector.Resolve(selector),null,
+            comparer ?? EqualityComparer<TKey>.Default,policyId));
+    }
 
     public InspectionElementOptions<T,TElement> Key<T1,T2>(Expression<Func<TElement,T1>> first,
-        Expression<Func<TElement,T2>> second) where T1:notnull where T2:notnull
+        Expression<Func<TElement,T2>> second, IEqualityComparer<(T1,T2)>? comparer = null,
+        string? policyId = null) where T1:notnull where T2:notnull
     {
         var a=InspectionSelector.Resolve(first);
         var b=InspectionSelector.Resolve(second);
         if(a.Equals(b))throw new ArgumentException("Composite key components must be distinct.",nameof(second));
-        return Set(new KeyRule<TElement,(T1,T2)>(a,b));
+        _ = InspectionIdentity.CreateTyped(comparer,policyId);
+        return Set(new KeyRule<TElement,(T1,T2)>(a,b,comparer ?? EqualityComparer<(T1,T2)>.Default,policyId));
     }
 
     private InspectionElementOptions<T,TElement> Set(IKeyRule<TElement> rule)
