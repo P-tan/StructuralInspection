@@ -61,6 +61,8 @@ public sealed class V2TypedPolicyTests
         Assert.Equal(namedA, namedB);
         Assert.Equal(namedA.GetHashCode(), namedB.GetHashCode());
         Assert.NotEqual(namedA, Scalar.Create(1, b, "parity-v2"));
+        Assert.NotEqual(namedA, Scalar.Create(1, b, "Parity-v1"));
+        Assert.NotEqual(Element.Create(1,a,"parity-v1"),Element.Create(1,b,"Parity-v1"));
         Assert.NotEqual(namedA, Scalar.Create(1, a));
         Assert.NotEqual(namedA, Scalar.Create(1));
         Assert.Throws<ArgumentException>(() => Scalar.Create(1, a, " "));

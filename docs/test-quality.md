@@ -23,7 +23,7 @@ v2.0.0-alpha.1の品質強化。既存のテストを維持し、形式仕様・
 
 Dafny 4.11.0とZ3 4.12.1をCIの検証ジョブに限定する。本番ライブラリ・NuGetパッケージの依存には追加しない。`eng/formal/Reordered.dfy`は整数の残存旧位置列について、隣接要素の非増加検出が全ての位置ペアの厳密な昇順性の否定と同値であることを証明する。キー照合自体、Comparer実装、C#の走査・例外処理は証明対象外。旧位置列が残存する一意のキーの旧位置を表すことは呼び出し側の前提である。
 
-CIでは `dafny verify`、`dafny audit`、`dafny run --target:cs` を実行し、コンパイル済み参照実装の65ベクトルをxUnitの4経路と比較する。通常のxUnit実行では同じベクトルを独立した順序比較で評価し、formalジョブでは参照出力が必須。明示的な証明バイパスを禁止する。証明・監査結果と参照出力をArtifactへ保存する。初回のSolver導入後の検証では4件の検証成功・監査指摘0件を確認したが、Dafny生成C#のCS0162でコンパイルが停止した。判定を単一出口に変更し、警告抑制なしで再検証する。変更後の証明・生成C#実行は未確認。
+CIでは `dafny verify`、`dafny audit`、`dafny run --target:cs` を実行し、コンパイル済み参照実装の65ベクトルをxUnitの4経路と比較する。通常のxUnit実行では同じベクトルを独立した順序比較で評価し、formalジョブでは参照出力が必須。明示的な証明バイパスを禁止する。証明・監査結果と参照出力をArtifactへ保存する。単一出口への変更後、[CI 47928101810](https://github.com/P-tan/StructuralInspection/actions/runs/47928101810)で4件の検証成功、監査指摘0件、生成C#コンパイル・実行、65ベクトルの4経路照合すべてに成功した。
 
 参考：Dafny 4.11.0公式資料 https://dafny.org/v4.11.0/ 、C#連携 https://dafny.org/v4.11.0/DafnyRef/integration-cs/IntegrationCS 。
 
@@ -47,4 +47,13 @@ Linux CIでCoverlet 6.0.4のCobertura XML・TRXを保存する。未検証分岐
 
 上位未検証箇所を確認し、Generatorの不正XML・DTD・値欠落・リソースファミリー曖昧性の診断5ケース、BCL辞書6種×集合5種の30組での4経路適合性、非対応の文化依存順序Comparerの明示拒否を追加した。単なる網羅率向上のために到達不能分岐や内部防御コードをテストしない。KnownScalarTypesのGenerator側分岐やその他の診断・公開APIの境界は再測定後に優先順位を判断する。
 
-証明実行の失敗を警告抑制で回避せず、単一出口への変更で生成コードの問題を解消する方針。実際のCI結果が揃うまでマージ・安定版公開は行わない。
+証明実行の失敗を警告抑制で回避せず、単一出口への変更で生成コードの問題を解消した。後続の再測定結果を参照する。
+
+
+## 再測定と追加品質監査
+
+[CI 47928101810](https://github.com/P-tan/StructuralInspection/actions/runs/47928101810)でLinux/Windows各225件成功、pack・Linux Native AOT・Dafny形式証明と参照出力照合に成功。ランタイムLine 93.3%/Branch 87.0%、Generator Line 79.8%/Branch 68.1%。対象分岐を効率的に補強し、全登録Scalarの境界値と未定義enum、明示的ポリシーIDの大文字小文字の区別を追加検証する。
+
+`eng/mutation_audit.py`は8個の選択した非等価変異（位置Scalarの比較、キー削除、残存順序、Tree順序、ポリシーID、Ignore、表示衝突、Generatorのリソース欠落診断）を独立に適用する。各変異の基準テスト成功、警告エラー扱いのビルド成功、同一テスト件数、TRXに基づく失敗検出を確認し、ソースを復元する。コンパイル失敗・実行基盤エラーは検出扱いしない。対象外の変異に対するMutation Scoreを保証しない。通常のPRへの負荷を避け、監査PR（v2/mutation-audit系統）またはworkflow_dispatchで実行する。隔離作業コピーを使用する。試験結果は未取得で、成功確認後に公開判断を行う。
+
+形式検証の保証はReorderedの整数列判定に限定される。実行時のキー抽出、カスタムComparer、C#コード全体の正しさはテストと入力契約に依存する。

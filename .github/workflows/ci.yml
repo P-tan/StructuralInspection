@@ -257,6 +257,31 @@ jobs:
           name: formal-results
           path: formal-results
           if-no-files-found: error
+  mutation-audit:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/mutation-audit'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run selected non-equivalent mutations in an isolated checkout
+        shell: bash
+        run: python3 eng/mutation_audit.py
+      - name: Record mutation report
+        if: always()
+        shell: bash
+        run: |
+          if test -f mutation-results/summary.md; then cat mutation-results/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: mutation-results
+          path: mutation-results
+          if-no-files-found: error
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(needs.verify.outputs.version, '-')
     needs: [verify, windows, formal]
