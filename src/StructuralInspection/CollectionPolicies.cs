@@ -237,6 +237,29 @@ public static partial class InspectionRuntime
         foreach(var change in DiffKeyed(before,after,key,path,inspect,diff,true,keyFormatter,customKeyFormatter))yield return change;
     }
 
+    // Options specify a separate typed identity policy. Preserve the existing
+    // allocation-minimal default generator entrypoints above.
+    internal static Group InspectConfiguredKeyedSequence<T,K>(IEnumerable<T> values,
+        Func<T,K> key,Func<T,ValueTree> inspect,IEqualityComparer<K> comparer,string? policyId) where K:notnull
+    {
+        RequireDefaultSequencePolicy(values);
+        var policy=InspectionIdentity.CreateTyped(comparer,policyId);
+        return InspectKeyedCore(values,key,inspect,GroupKind.KeyedSequence,null,null,comparer,policy,null);
+    }
+
+    internal static IEnumerable<Change> DiffConfiguredKeyedSequence<T,K>(IEnumerable<T> before,IEnumerable<T> after,
+        Func<T,K> key,ValueStack<PathSegment> path,Func<T,ValueTree> inspect,
+        Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,
+        IEqualityComparer<K> comparer,string? policyId) where K:notnull
+    {
+        if(ReferenceEquals(before,after))yield break;
+        RequireDefaultSequencePolicy(before);
+        RequireDefaultSequencePolicy(after);
+        var policy=InspectionIdentity.CreateTyped(comparer,policyId);
+        foreach(var change in DiffKeyedCore(before,after,key,path,inspect,diff,true,null,null,comparer,policy))
+            yield return change;
+    }
+
     // These types require dedicated traversal semantics. An erased multimap is
     // rejected by MapPolicy; a statically recognized one is handled explicitly.
     public static Group InspectMultiMap<K,V>(IValueMultiMap<K,V> map,
