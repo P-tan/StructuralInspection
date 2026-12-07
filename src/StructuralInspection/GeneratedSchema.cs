@@ -13,10 +13,13 @@ public sealed class GeneratedSchema<T>
 {
     private readonly Func<T,ValueTree>? scalar;
     private readonly GeneratedMember<T>[]? members;
-    private GeneratedSchema(Func<T,ValueTree>? scalar,GeneratedMember<T>[]? members)
+    private readonly Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder;
+    private GeneratedSchema(Func<T,ValueTree>? scalar,GeneratedMember<T>[]? members,
+        Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder=null)
     {
         this.scalar=scalar;
         this.members=members;
+        this.binder=binder;
     }
 
     public static GeneratedSchema<T> Scalar(Func<T,ValueTree> inspect)
@@ -24,6 +27,9 @@ public sealed class GeneratedSchema<T>
     public static GeneratedSchema<T> Object(params GeneratedMember<T>[] members)
         => new(null,(GeneratedMember<T>[])members.Clone());
     public static GeneratedSchema<T> Unavailable() => new(null,null);
+    internal static GeneratedSchema<T> FromBinder(Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>> binder)
+        => new(null,null,binder);
+    internal IKeyAccessorSource<T> KeyAccessors()=>new GeneratedKeyAccessors<T>(members??[]);
 
     public ValueTree Inspect(T value,InspectionOptions options)
         => Bind(new GeneratedPlanContext(options),default).Inspect(value,new TraversalState());
@@ -64,7 +70,15 @@ public sealed class GeneratedSchema<T>
                     bool same=a is null||b is null?a is null&&b is null:comparer.Equals(a,b);
                     if(!same)yield return new Modified(path,Inspect(a,bs),Inspect(b,as_));
                 }
-                return new GeneratedPlan<T>(Inspect,Diff);
+                return new GeneratedPlan<T>(Inspect,Diff,()=>policy is null);
+            }
+            if(binder is not null)
+            {
+                if(decomposition is Decomposition.Structural)
+                    throw new NotSupportedException("Explicit structural override on this generated shape is not supported.");
+                if(equality is not null||formatter is not null)
+                    throw new InvalidOperationException("Scalar equality or formatting requires scalar decomposition.");
+                return binder(context,address);
             }
             if(members is null)
                 throw new NotSupportedException($"Configured generated inspection cannot expand {typeof(T)} with this schema.");
@@ -121,6 +135,7 @@ public abstract class GeneratedMember<T>
 {
     private protected GeneratedMember() { }
     internal abstract GeneratedAddress Address { get; }
+    internal abstract object Getter { get; }
     internal abstract BoundGeneratedMember<T>? Bind(GeneratedPlanContext context);
 
     public static GeneratedMember<T> Create<TValue>(Member name,Func<T,TValue> getter,
@@ -131,6 +146,7 @@ public abstract class GeneratedMember<T>
 internal sealed class TypedGeneratedMember<T,TValue>(Member name,Func<T,TValue> getter,
     Func<GeneratedSchema<TValue>> schema,bool ignored,bool isField):GeneratedMember<T>
 {
+    internal override object Getter => getter;
     internal override GeneratedAddress Address => new(typeof(T),name.DeclaringType,name.OriginalName,
         isField?MemberTypes.Field:MemberTypes.Property);
 
@@ -151,7 +167,25 @@ internal sealed record BoundGeneratedMember<T>(Member Name,Func<T,TraversalState
     Func<T,T,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> Diff);
 
 internal sealed record GeneratedPlan<T>(Func<T,TraversalState,ValueTree> Inspect,
-    Func<T,T,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> Diff);
+    Func<T,T,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> Diff,
+    Func<bool>? NativeScalar = null)
+{
+    internal bool UsesNativeScalarEquality => NativeScalar?.Invoke() ?? false;
+}
+
+internal sealed class GeneratedKeyAccessors<T>(GeneratedMember<T>[] members):IKeyAccessorSource<T>
+{
+    public Func<T,TValue> Get<TValue>(MemberInfo member)
+    {
+        foreach(var candidate in members)
+        {
+            var address=candidate.Address;
+            if(address.Declaring==member.DeclaringType&&address.Name==member.Name&&address.Kind==member.MemberType&&
+                candidate.Getter is Func<T,TValue> typed)return typed;
+        }
+        throw new NotSupportedException($"No generated key accessor for {typeof(T)}.{member.Name}.");
+    }
+}
 
 internal readonly record struct GeneratedAddress(Type? Owner,Type? Declaring,string? Name,MemberTypes Kind);
 
@@ -176,8 +210,7 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
             if(pair.Key.DeclaredType!=owner||pair.Key.Member is not MemberInfo member)continue;
             if(!available.Contains(new(owner,member.DeclaringType,member.Name,member.MemberType)))
                 throw new NotSupportedException($"No generated descriptor for {owner}.{member.Name}.");
-            if(pair.Key.Axis==OptionAxis.Identity)
-                throw new NotSupportedException("Configured generated collection identity is not implemented yet.");
+
         }
     }
 
@@ -187,7 +220,7 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
         if(plans.TryGetValue(key,out var existing))return (GeneratedPlan<T>)existing;
         if(plans.Count>=4096)throw new NotSupportedException("Generated plan complexity limit exceeded.");
         GeneratedPlan<T>? target=null;
-        var slot=new GeneratedPlan<T>((v,s)=>target!.Inspect(v,s),(a,b,p,bs,as_)=>target!.Diff(a,b,p,bs,as_));
+        var slot=new GeneratedPlan<T>((v,s)=>target!.Inspect(v,s),(a,b,p,bs,as_)=>target!.Diff(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality);
         plans.Add(key,slot);
         target=build();
         return slot;
