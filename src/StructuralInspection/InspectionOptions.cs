@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("StructuralInspection.Tests")]
+
 namespace StructuralInspection;
 
 /// <summary>Immutable per-operation configuration. Comparers and delegates supplied by
@@ -13,6 +15,19 @@ public sealed class InspectionOptions
         => Rules = rules.ToFrozenDictionary();
 
     internal FrozenDictionary<RuleAddress, OptionRule> Rules { get; }
+
+    // The containing declared type scopes a selected member; type-level
+    // decomposition/equality/formatting are scoped to its declared value type.
+    internal object? Resolve(Type containingType, MemberInfo? member, Type valueType,
+        OptionAxis axis, object? memberAttribute = null, object? typeAttribute = null,
+        object? defaultValue = null)
+    {
+        if (member is not null && Rules.TryGetValue(new(containingType,member,axis),out var local))
+            return local.Value;
+        if (Rules.TryGetValue(new(valueType,null,axis),out var global))
+            return global.Value;
+        return memberAttribute ?? typeAttribute ?? defaultValue;
+    }
 
     public static InspectionOptions Empty { get; } = new([]);
     public static InspectionOptionsBuilder CreateBuilder() => new();
