@@ -92,7 +92,24 @@ jobs:
           var atomic=new AtomicSample(1);
           if (atomic.Inspect() is not Scalar || atomic.Inspect(atomicOptions) is not Group || atomic.Diff(new AtomicSample(2),atomicOptions).Single().Path.Count != 1)
               throw new Exception("configured structural alternative");
+          var includeBuilder=InspectionOptions.CreateBuilder();
+          includeBuilder.For<OptionalSample>().Member(v=>v.Hidden).Include();
+          var includeOptions=includeBuilder.Build();
+          var oa=new OptionalSample(1,new HiddenSample(2));
+          var ob=new OptionalSample(1,new HiddenSample(3));
+          if(oa.Diff(ob).Any() || oa.Diff(ob,includeOptions).Single().Path.Count!=2 ||
+              !oa.Inspect(includeOptions).Diff(ob.Inspect(includeOptions)).SequenceEqual(oa.Diff(ob,includeOptions)))
+              throw new Exception("configured ignored structural graph");
+          var ra=new RecursiveSample(1,[]);
+          var rb=new RecursiveSample(2,[]);
+          if(!ra.Diff(rb).Any() || ra.Inspect().Diff(rb.Inspect()).Count()!=1)
+              throw new Exception("guarded recursive generated path");
           V2AotProbe.Run();
+          [GenerateInspection]
+          public sealed record OptionalSample(int Id,[property:InspectionIgnore] HiddenSample Hidden);
+          public sealed record HiddenSample(int Value);
+          [GenerateInspection]
+          public sealed record RecursiveSample(int Value,System.Collections.Generic.IReadOnlyList<RecursiveSample> Children);
           [GenerateInspection, InspectionAtomic]
           public sealed record AtomicSample(int Value);
           [GenerateInspection]
