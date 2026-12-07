@@ -145,12 +145,12 @@ Group(Record)
     Member(Parameters.Window) -> Scalar(7)
   Member(Document.Peaks) -> Group(Sequence)
     Element(1) -> Group(Record)
-      Member(Peak.Id) -> Scalar(1)
+      Member(Id) -> Scalar(1)
       Member(Peak.Area) -> Scalar(135)
     Element(3) -> ...
 ```
 
-Member.Id の実際の既定値は宣言型の名前空間を含む名前とプロパティ名です。表示時に Member.GetDisplayName() を使います。
+Member.Id の既定値はローカルのメンバー名です。表示時に Member.GetDisplayName() を使います。
 
 次はツリーをレポート用のインデント付き文字列にする例です。利用アプリ側に置く純粋な変換処理であり、StructuralInspection の組み込み renderer ではありません。
 
@@ -205,7 +205,7 @@ before.Diff(after) は IEnumerable<Change> を返します。空であれば **�
 
 Before/After の null はノードの不在を意味し、Scalar(null) は存在する null 値です。追加・削除時は要素の部分ツリーを保持します。Nullable や参照型が null から非 null に変わる場合は、既存メンバーの Modified です。
 
-Path は ValueStack<PathSegment> で leaf-first（Peek が末端）です。ルートからの表示は RootFirst() を使います。Root 自体の差分では空 Path になる場合があります。
+Path は ValueStack<PathSegment> で leaf-first（Peek が末端）です。ルートからの表示は RootFirst() を使います。Object の Diff は Member.Id の ordinal 順で走査し、Inspect の表示順とは独立です。Root 自体の差分では空 Path になる場合があります。
 
 ```csharp
 foreach (var change in before.Diff(after))
@@ -276,7 +276,7 @@ Stack、Queue、Deque、List、Arrayは列挙順のSequenceとして正規化し
 
 ## 7. 多言語リソース
 
-Member.Id と表示名は別の情報です。Member.Id は構造的識別子で、既定値は宣言型名 + "." + プロパティ名です。型やメンバーを改名しても識別子を維持したい場合は InspectionId を明示します。表示名や現在の文化は Member の等価性・ハッシュに影響しません。
+Member.Id と表示名は別の情報です。Member.Id は構造的識別子で、既定値はローカルのメンバー名です。OriginalName と DeclaringType は識別子から独立したメタデータです。型やメンバーを改名しても識別子を維持したい場合は InspectionId を明示します。表示名や現在の文化は Member の等価性・ハッシュに影響しません。
 
 ### 7.1 固定ラベル
 
@@ -345,7 +345,7 @@ finally
 }
 ```
 
-実アプリではアプリの言語設定に従います。既存のリソースアクセサが独自の Culture を設定している場合はその規則に従います。DisplayAttribute がない、Name が未指定、または getter が null を返す場合は Member.Id にフォールバックします。アクセサが例外を送出した場合は呼び出し元に伝播します。Name 以外の Description/GroupName/Order 等は未対応です。
+実アプリではアプリの言語設定に従います。既存のリソースアクセサが独自の Culture を設定している場合はその規則に従います。DisplayAttribute がない、Name が未指定、または getter が null を返す場合は Member.OriginalName にフォールバックします。アクセサが例外を送出した場合は呼び出し元に伝播します。Name 以外の Description/GroupName/Order 等は未対応です。
 
 ### 7.3 CultureInfo の明示指定と enum の翻訳
 
