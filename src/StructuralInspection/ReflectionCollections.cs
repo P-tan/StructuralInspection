@@ -58,11 +58,12 @@ internal sealed class ReflectionFlagsPlan<T> : ReflectionPlan where T:struct,Enu
         _=>Convert.ToUInt64(value,CultureInfo.InvariantCulture)
     };
     internal static T FromBits(ulong bits)=>(T)Enum.ToObject(typeof(T),bits);
+    private readonly Func<object?,CultureInfo,string?>? formatter=ReflectionPresentation.EnumFormatter(typeof(T));
     internal override ValueTree Inspect(object? value,TraversalState state)
-        => InspectionRuntime.InspectFlags(Bits((T)value!),FromBits,ReflectionPresentation.EnumFormatter(typeof(T)));
+        => InspectionRuntime.InspectFlags(Bits((T)value!),FromBits,formatter);
     internal override IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
         TraversalState beforeState,TraversalState afterState)
-        => InspectionRuntime.DiffFlags(Bits((T)before!),Bits((T)after!),path,FromBits,null);
+        => InspectionRuntime.DiffFlags(Bits((T)before!),Bits((T)after!),path,FromBits,formatter);
 }
 
 internal sealed partial class ReflectionPlanBuilder
@@ -101,8 +102,15 @@ internal sealed partial class ReflectionPlanBuilder
             case SchemaShape.Set:
                 return (ReflectionPlan)Create(nameof(SetPlan),args,type,nullNode,Build(args[0],owner,member,InspectionFormatTarget.Element),member);
             case SchemaShape.MultiMap:
-                return (ReflectionPlan)Create(nameof(MultiMapPlan),args,type,nullNode,
-                    Build(typeof(IValueSet<>).MakeGenericType(args[1])),member);
+            {
+                var setType=typeof(IValueSet<>).MakeGenericType(args[1]);
+                var setNull=(Func<ValueTree>)Create(nameof(NullFactory),[setType]);
+                // Outer Key formatting belongs only to the outer Map. Element
+                // formatting belongs to values inside each normalized Set.
+                var value=Build(args[1],owner,member,InspectionFormatTarget.Element);
+                var set=(ReflectionPlan)Create(nameof(SetPlan),[args[1]],setType,setNull,value,null);
+                return (ReflectionPlan)Create(nameof(MultiMapPlan),args,type,nullNode,set,member);
+            }
             case SchemaShape.PriorityQueue:
                 return (ReflectionPlan)Create(nameof(PriorityPlan),args,type,nullNode,Build(args[0],owner,member,InspectionFormatTarget.Element),Build(args[1],owner,member,InspectionFormatTarget.Key));
             default:
