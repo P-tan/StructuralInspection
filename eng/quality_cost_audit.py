@@ -1,4 +1,4 @@
-"""同じ変異集合でFsCheck追加前後の検出力・実行コストを比較する。"""
+"""Stryker重点監査と、移行時のみ実施するPBTの同一条件比較。"""
 from collections import Counter
 from pathlib import Path
 import argparse
@@ -6,12 +6,13 @@ import json
 import statistics
 import subprocess
 import time
+import xml.etree.ElementTree as ET
 
 ROOT=Path(__file__).resolve().parent.parent
 TEST=ROOT/"tests/StructuralInspection.Tests"
 PROJECT=TEST/"StructuralInspection.Tests.csproj"
 RESULTS=ROOT/"quality-cost-results"
-EXCLUDE="FullyQualifiedName!~FsCheckQualityTests"
+EXCLUDE="FullyQualifiedName!~QualityProperties.Random_baseline"
 
 def run(args, log, cwd=ROOT, timeout=600):
     start=time.perf_counter()
@@ -34,19 +35,39 @@ def scope():
         "**/InspectionRuntime.cs{"+str(offset(source.index(a)))+".."+str(offset(source.index(b)))+"}"
         for a,b in spans]
 
-def ordinary():
+def compare_pbt():
     run(["dotnet","restore",str(PROJECT),"-warnaserror"],RESULTS/"restore.log")
     run(["dotnet","build",str(PROJECT),"-c","Release","--no-restore","-warnaserror"],RESULTS/"build.log")
     base=["dotnet","test",str(PROJECT),"-c","Release","--no-build","--no-restore"]
-    modes={"without-fscheck":["--filter",EXCLUDE],"with-fscheck":[],"fscheck-only":["--filter","FullyQualifiedName~FsCheckQualityTests"]}
-    times={key:[] for key in modes}
-    # Warm one pass in each mode; alternate ordering to reduce warm-cache bias.
-    for name,args in modes.items():
-        run(base+args,RESULTS/f"{name}-warm.log")
-    for i in range(3):
+    modes={"random":"FullyQualifiedName~QualityProperties.Random_baseline",
+           "fscheck":"FullyQualifiedName~QualityProperties.Mixed_nested_models_obey_equality_inverse_and_backend_parity"}
+    times={name:[] for name in modes}
+    def measure(name,label):
+        folder=RESULTS/f"{name}-{label}"
+        folder.mkdir()
+        wall=run(base+["--filter",modes[name],"--logger","trx;LogFileName=result.trx","--results-directory",str(folder)],
+                 RESULTS/f"{name}-{label}.log")
+        trx=ET.parse(folder/"result.trx").getroot()
+        results=trx.findall(".//{*}UnitTestResult")
+        if len(results)!=1 or results[0].attrib["outcome"]!="Passed":
+            raise RuntimeError(f"Expected one successful test: {name}")
+        duration=results[0].attrib["duration"]
+        hours,minutes,seconds=duration.split(":")
+        case_seconds=int(hours)*3600+int(minutes)*60+float(seconds)
+        print(f"{name}-{label}: test body {case_seconds:.4f}s",flush=True)
+        return {"wall":wall,"test":case_seconds}
+    for name in modes:
+        measure(name,"warm")
+    for i in range(5):
         for name in (list(modes) if i%2==0 else list(reversed(modes))):
-            times[name].append(run(base+modes[name],RESULTS/f"{name}-{i}.log"))
-    return times
+            times[name].append(measure(name,str(i)))
+    (RESULTS/"pbt-times.json").write_text(json.dumps(times,indent=2),encoding="utf-8")
+    lines=["# PBT実行時間比較（144ケース×4設定、同じProperty本体）","",
+           "| Mode | CLI wall median (s) | TRX test median (s) |","|---|---:|---:|"]
+    for name,values in times.items():
+        lines.append(f"| {name} | {statistics.median(v['wall'] for v in values):.4f} | {statistics.median(v['test'] for v in values):.4f} |")
+    lines+=["","入力の分布は同一の範囲・構造、乱数列自体は異なる。TRXの時間は生成・アサーション・runnerを含む。"]
+    return "\n".join(lines)+"\n"
 
 def mutation(tool,name,filter_text=None):
     config={"stryker-config":{"project":"StructuralInspection.csproj","configuration":"Release",
@@ -80,68 +101,31 @@ def mutation(tool,name,filter_text=None):
         raise RuntimeError("No mutants produced")
     return elapsed,mutants
 
-def summarize(times,runs):
-    lines=["# FsCheck / Stryker.NET コスト比較","",
-        "通常テストはRelease・既存ビルド・3回のプロセス実時間の中央値（起動コスト込み）。",
-        "| Test mode | 1 | 2 | 3 | Median (s) |","|---|---:|---:|---:|---:|"]
-    for name,values in times.items():
-        lines.append("| "+name+" | "+" | ".join(f"{v:.2f}" for v in values)+f" | {statistics.median(values):.2f} |")
-    lines+=["","| Mutation mode | Wall (s) | Killed | Survived | NoCoverage | Timeout | Other | Killed/min |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|"]
-    for name,(elapsed,mutants) in runs.items():
-        c=Counter(mutants.values())
-        lines.append(f"| {name} | {elapsed:.2f} | {c['Killed']} | {c['Survived']} | {c['NoCoverage']} | {c['Timeout']} | {sum(c.values())-sum(c[x] for x in ('Killed','Survived','NoCoverage','Timeout'))} | {60*c['Killed']/elapsed:.2f} |")
-        lines.append("")
-        lines.append(f"{name} statuses: "+json.dumps(dict(c),sort_keys=True))
-    old=runs["without-fscheck"][1]
-    new=runs["with-fscheck"][1]
-    if old.keys()!=new.keys():
-        raise RuntimeError("Mutant populations differ; cannot compare directly")
-    added=[k for k in old if old[k] in ("Survived","NoCoverage") and new[k]=="Killed"]
-    lost=[k for k in old if old[k]=="Killed" and new[k]!="Killed"]
-    lines+=["",f"共通変異数: {len(old)}; 追加検出: {len(added)}; 検出喪失: {len(lost)}",
-        "Timeout・CompileErrorはKilledと分離。全プロジェクトのMutation Scoreではない。",
-        "各変異の状態と位置はJSON/HTMLを参照。"]
-    return "\n".join(lines)+"\n"
-
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--stryker",required=True)
-    parser.add_argument("--compare",action="store_true",help="Repeat the FsCheck cost experiment; default is one targeted audit.")
+    parser.add_argument("--compare-pbt",action="store_true",help="Compare the temporary baseline before removing it.")
     args=parser.parse_args()
     RESULTS.mkdir(exist_ok=False)
-    if not args.compare:
-        elapsed,mutants=mutation(args.stryker,"targeted-audit",EXCLUDE)
-        counts=Counter(mutants.values())
-        evaluated=sum(counts[x] for x in ("Killed","Survived","NoCoverage","Timeout"))
-        if evaluated==0:
-            raise RuntimeError("No executable mutants")
-        lines=["# Stryker targeted audit","",
-               f"Wall time: {elapsed:.2f}s",
-               f"Statuses: {json.dumps(dict(counts),sort_keys=True)}",
-               f"Killed / executable: {counts['Killed']}/{evaluated} ({100*counts['Killed']/evaluated:.2f}%)",
-               "", "| Status | File | Location | Mutation |", "|---|---|---|---|"]
-        for (file,location,mutator,replacement),status in mutants.items():
-            if status not in ("Survived","NoCoverage","Timeout"):
-                continue
-            loc=json.loads(location)["start"]
-            lines.append(f"| {status} | {Path(file).name} | {loc['line']}:{loc['column']} | {mutator}: {replacement.replace('|',chr(92)+'|')} |")
-        report="\n".join(lines)+"\n"
-        (RESULTS/"summary.md").write_text(report,encoding="utf-8")
-        print(report)
-        raise SystemExit(0)
-    times=ordinary()
-    # Preserve ordinary-test timings even when a later mutation run fails.
-    (RESULTS/"ordinary-times.json").write_text(json.dumps(times,indent=2),encoding="utf-8")
-    print("通常テスト中央値（秒）: "+json.dumps({k:round(statistics.median(v),3) for k,v in times.items()}),flush=True)
-    # Same checkout, runner, mutation level and source spans. Only the test filter changes.
-    runs={}
-    for name,filter_text in (("without-fscheck",EXCLUDE),("with-fscheck",None)):
-        elapsed,mutants=mutation(args.stryker,name,filter_text)
-        runs[name]=(elapsed,mutants)
-        partial={"elapsed_seconds":elapsed,"statuses":dict(Counter(mutants.values()))}
-        (RESULTS/f"{name}-metrics.json").write_text(json.dumps(partial,indent=2),encoding="utf-8")
-        print(name+": "+json.dumps(partial),flush=True)
-    report=summarize(times,runs)
+    comparison=compare_pbt() if args.compare_pbt else ""
+    if comparison:
+        (RESULTS/"pbt-summary.md").write_text(comparison,encoding="utf-8")
+        print(comparison,flush=True)
+    elapsed,mutants=mutation(args.stryker,"targeted-audit",EXCLUDE)
+    counts=Counter(mutants.values())
+    evaluated=sum(counts[x] for x in ("Killed","Survived","NoCoverage","Timeout"))
+    if evaluated==0:
+        raise RuntimeError("No executable mutants")
+    lines=["# Stryker targeted audit","",
+           f"Wall time: {elapsed:.2f}s",
+           f"Statuses: {json.dumps(dict(counts),sort_keys=True)}",
+           f"Killed / executable: {counts['Killed']}/{evaluated} ({100*counts['Killed']/evaluated:.2f}%)",
+           "", "| Status | File | Location | Mutation |", "|---|---|---|---|---|"]
+    for (file,location,mutator,replacement),status in mutants.items():
+        if status not in ("Survived","NoCoverage","Timeout"):
+            continue
+        loc=json.loads(location)["start"]
+        lines.append(f"| {status} | {Path(file).name} | {loc['line']}:{loc['column']} | {mutator}: {replacement.replace('|',chr(92)+'|')} |")
+    report=comparison+"\n".join(lines)+"\n"
     (RESULTS/"summary.md").write_text(report,encoding="utf-8")
     print(report)
