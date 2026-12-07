@@ -56,6 +56,7 @@ internal sealed class TraversalState
 internal abstract class ReflectionPlan
 {
     internal virtual bool UsesNativeScalarEquality => false;
+    internal virtual IInspectionEquality? ExplicitScalarPolicy => null;
     internal abstract ValueTree Inspect(object? value,TraversalState state);
     internal abstract IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
         TraversalState beforeState,TraversalState afterState);
@@ -65,6 +66,7 @@ internal sealed class DeferredReflectionPlan : ReflectionPlan
 {
     internal ReflectionPlan Target { get; set; } = null!;
     internal override bool UsesNativeScalarEquality => Target.UsesNativeScalarEquality;
+    internal override IInspectionEquality? ExplicitScalarPolicy => Target.ExplicitScalarPolicy;
     internal override ValueTree Inspect(object? value,TraversalState state)=>Target.Inspect(value,state);
     internal override IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
         TraversalState beforeState,TraversalState afterState)=>Target.Diff(before,after,path,beforeState,afterState);
@@ -74,6 +76,7 @@ internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,Formatte
     Func<object?,CultureInfo,string?>? attributeFormatter) : ReflectionPlan
 {
     internal override bool UsesNativeScalarEquality => policy is null;
+    internal override IInspectionEquality? ExplicitScalarPolicy => policy is {Kind:not EqualityPolicyKind.Default}?policy:null;
     private readonly IEqualityComparer<T> comparer=equality?.Comparer??EqualityComparer<T>.Default;
     private readonly IInspectionEquality? policy=equality?.Policy;
     private readonly Func<object?,CultureInfo,string?>? format=formatter is null?attributeFormatter:
