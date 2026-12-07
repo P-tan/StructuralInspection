@@ -1,0 +1,162 @@
+using System.ComponentModel;
+using System.Globalization;
+using ValueCollections;
+
+namespace StructuralInspection;
+
+/// <summary>Typed shape factories used by generated descriptors.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public static class GeneratedShapes
+{
+    private static GeneratedPlan<C> Collection<C>(
+        Func<C,TraversalState,ValueTree> inspect,
+        Func<C,C,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> diff)
+    {
+        bool track=!typeof(C).IsValueType;
+        ValueTree Inspect(C value,TraversalState state)
+        {
+            if(value is null)return Scalar.Create(value);
+            state.Enter(value,track);
+            try{return inspect(value,state);}
+            finally{state.Exit(value,track);}
+        }
+        IEnumerable<Change> Diff(C a,C b,ValueStack<PathSegment> path,TraversalState bs,TraversalState as_)
+        {
+            if(track&&ReferenceEquals(a,b))yield break;
+            if(a is null||b is null)
+            {
+                if(a is not null||b is not null)yield return new Modified(path,Inspect(a,bs),Inspect(b,as_));
+                yield break;
+            }
+            bs.Enter(a,track);
+            try
+            {
+                as_.Enter(b,track);
+                try
+                {
+                    foreach(var change in diff(a,b,path,bs,as_))yield return change;
+                }
+                finally{as_.Exit(b,track);}
+            }
+            finally{bs.Exit(a,track);}
+        }
+        return new(Inspect,Diff);
+    }
+
+    public static GeneratedSchema<T> Flags<T>(Func<T,ValueTree> inspect,
+        Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff) where T:struct,Enum
+        => GeneratedSchema<T>.FromBinder((_,_)=>new((v,_)=>inspect(v),(a,b,p,_,_)=>diff(a,b,p)));
+
+    public static GeneratedSchema<T?> Nullable<T>(Func<GeneratedSchema<T>> schema) where T:struct
+        => GeneratedSchema<T?>.FromBinder((context,address)=>
+        {
+            var plan=schema().Bind(context,default);
+            ValueTree Inspect(T? v,TraversalState state)=>v.HasValue?plan.Inspect(v.Value,state):Scalar.Create(v);
+            IEnumerable<Change> Diff(T? a,T? b,ValueStack<PathSegment> p,TraversalState bs,TraversalState as_)
+            {
+                if(a.HasValue&&b.HasValue)
+                {
+                    foreach(var c in plan.Diff(a.Value,b.Value,p,bs,as_))yield return c;
+                }
+                else if(a.HasValue!=b.HasValue)yield return new Modified(p,Inspect(a,bs),Inspect(b,as_));
+            }
+            return new(Inspect,Diff);
+        });
+
+    private sealed class SequenceFactory<C,T>(Func<C,IReadOnlyCollection<T>> convert,GeneratedPlan<T> item)
+        : IKeyPlanFactory<T,GeneratedPlan<C>>
+    {
+        public GeneratedPlan<C> Positional()=>Collection<C>(
+            (v,s)=>InspectionRuntime.InspectCollection(convert(v),x=>item.Inspect(x,s),item.UsesNativeScalarEquality),
+            (a,b,p,bs,as_)=>InspectionRuntime.DiffCollection(convert(a),convert(b),p,
+                x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,false,
+                x=>item.Inspect(x,as_)));
+        public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId) where K:notnull
+            =>Collection<C>(
+                (v,s)=>InspectionRuntime.InspectConfiguredKeyedSequence(convert(v),key,x=>item.Inspect(x,s),comparer,policyId),
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequence(convert(a),convert(b),key,p,
+                    x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),comparer,policyId,x=>item.Inspect(x,as_)));
+    }
+
+    public static GeneratedSchema<C> Sequence<C,T>(Func<C,IReadOnlyCollection<T>> convert,
+        Func<GeneratedSchema<T>> schema)
+        => SequenceCore(convert,schema,static factory=>factory.Positional());
+
+    public static GeneratedSchema<C> KeyedSequence<C,T,K>(Func<C,IReadOnlyCollection<T>> convert,
+        Func<GeneratedSchema<T>> schema,Func<T,K> key,
+        Func<object?,CultureInfo,string?>? keyFormatter=null,
+        Func<object?,CultureInfo,string?>? customKeyFormatter=null) where K:notnull
+        =>SequenceCore(convert,schema,factory=>factory.Keyed(v=>
+        {
+            if(v is null)throw new ArgumentException("A keyed sequence element cannot be null.");
+            return key(v);
+        },EqualityComparer<K>.Default,null));
+
+    private static GeneratedSchema<C> SequenceCore<C,T>(Func<C,IReadOnlyCollection<T>> convert,
+        Func<GeneratedSchema<T>> schema,Func<SequenceFactory<C,T>,GeneratedPlan<C>> defaultPlan)
+        =>GeneratedSchema<C>.FromBinder((context,address)=>
+        {
+            var descriptor=schema();
+            var item=descriptor.Bind(context,default);
+            var factory=new SequenceFactory<C,T>(convert,item);
+            var rule=context.Rule(typeof(T),address,OptionAxis.Identity);
+            return rule is null?defaultPlan(factory):
+                rule is IKeyRule<T> typed?typed.Bind(descriptor.KeyAccessors(),factory):
+                throw new InvalidOperationException("Sequence identity rule has an incompatible element domain.");
+        });
+
+    public static GeneratedSchema<C> Map<C,K,V>(Func<C,IReadOnlyDictionary<K,V>> convert,
+        Func<GeneratedSchema<V>> schema,Func<object?,CultureInfo,string?>? formatter,
+        Func<object?,CultureInfo,string?>? customFormatter) where K:notnull
+        =>GeneratedSchema<C>.FromBinder((context,address)=>
+        {
+            var item=schema().Bind(context,default);
+            return Collection<C>(
+                (v,s)=>InspectionRuntime.InspectMap(convert(v),x=>item.Inspect(x,s),item.UsesNativeScalarEquality,formatter,customFormatter),
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffMap(convert(a),convert(b),p,
+                    x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,
+                    formatter,customFormatter,x=>item.Inspect(x,as_)));
+        });
+
+    public static GeneratedSchema<C> Set<C,T>(Func<C,IReadOnlySet<T>> convert,
+        Func<GeneratedSchema<T>> schema,Func<object?,CultureInfo,string?>? formatter,
+        Func<object?,CultureInfo,string?>? customFormatter)
+        =>GeneratedSchema<C>.FromBinder((context,address)=>
+        {
+            var item=schema().Bind(context,default);
+            return Collection<C>(
+                (v,s)=>InspectionRuntime.InspectSet(convert(v),x=>item.Inspect(x,s),false,formatter,customFormatter),
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffSet(convert(a),convert(b),p,
+                    x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),false,
+                    formatter,customFormatter,x=>item.Inspect(x,as_)));
+        });
+
+    public static GeneratedSchema<C> MultiMap<C,K,V>(Func<C,IValueMultiMap<K,V>> convert,
+        Func<GeneratedSchema<IValueSet<V>>> schema,Func<object?,CultureInfo,string?>? formatter,
+        Func<object?,CultureInfo,string?>? customFormatter) where K:notnull
+        =>GeneratedSchema<C>.FromBinder((context,address)=>
+        {
+            var item=schema().Bind(context,default);
+            return Collection<C>(
+                (v,s)=>InspectionRuntime.InspectMultiMap(convert(v),x=>item.Inspect(x,s),formatter,customFormatter),
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffMultiMap(convert(a),convert(b),p,
+                    x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),formatter,customFormatter,
+                    x=>item.Inspect(x,as_)));
+        });
+
+    public static GeneratedSchema<C> PriorityQueue<C,E,P>(Func<C,IValuePriorityQueue<E,P>> convert,
+        Func<GeneratedSchema<E>> elementSchema,Func<GeneratedSchema<P>> prioritySchema) where P:notnull
+        =>GeneratedSchema<C>.FromBinder((context,address)=>
+        {
+            var element=elementSchema().Bind(context,default);
+            var priority=prioritySchema().Bind(context,default);
+            return Collection<C>(
+                (v,s)=>InspectionRuntime.InspectPriorityQueue(convert(v),x=>element.Inspect(x,s),x=>priority.Inspect(x,s),
+                    element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality),
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffPriorityQueue(convert(a),convert(b),p,
+                    x=>element.Inspect(x,bs),x=>priority.Inspect(x,bs),
+                    (x,y,q)=>element.Diff(x,y,q,bs,as_),(x,y,q)=>priority.Diff(x,y,q,bs,as_),
+                    element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,
+                    x=>element.Inspect(x,as_),x=>priority.Inspect(x,as_)));
+        });
+}
