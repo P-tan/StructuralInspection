@@ -1,9 +1,7 @@
-# Diff benchmark
+# Diffベンチマーク
 
-Run `dotnet run --project benchmarks/DiffBenchmarks -c Release`. The baseline is the actual eager runtime and generator at b10675f7ae8dcf9d3e80668494cd258e051ce853, with namespace renamed solely to avoid collision. Both versions run on equivalent inputs in the same process. Full measures immutable materialization; Any measures first-match short-circuiting. Sequence and keyed cases cover no, first, last, and all changes. Median wall-clock and thread-local allocated bytes are reported over seven alternating calibrated rounds. This lightweight benchmark is not BenchmarkDotNet or a statistical significance test; shared CI runners are noisy. The PR CI writes the table to its summary and artifact. Do not infer production latency without representative hardware and datasets.
+`dotnet run --project benchmarks/DiffBenchmarks -c Release`で実行する。基準はb10675f7ae8dcf9d3e80668494cd258e051ce853の実際のEagerランタイム・Generatorで、衝突を避けるため名前空間のみ変更している。両バージョンを同一プロセス内の等価な入力で比較する。Fullは不変コレクションへの実体化、Anyは最初の変更での短絡を計測する。Sequence・キー付きケースについて変更なし、先頭、末尾、全件変更を対象とする。交互に実行する7回の校正済み測定から実時間とスレッドローカルな割り当てバイト数の中央値を報告する。この軽量ベンチマークはBenchmarkDotNetや統計的有意性検定ではない。共有CI runnerにはノイズがある。PR CIは結果表をsummaryとArtifactへ出力する。代表的なハードウェア・データセットで測定せず本番レイテンシを推定しない。
 
-## Historical evidence
+## 過去の計測結果
 
-
-
-Metadata allocations at N=4096 (Inspect / full enumeration, bytes): default 491936 / 1049112; formatter 655776 / 1376792; custom comparer 786976 / 1639024; both 950816 / 1966704. [CI measurement](https://github.com/P-tan/StructuralInspection/actions/runs/47698170521). Exploratory shared-runner timings are not correctness gates.
+N=4096におけるメタデータの割り当て量（Inspect / 全列挙、byte）：既定 491936 / 1049112、Formatter 655776 / 1376792、カスタムComparer 786976 / 1639024、両方 950816 / 1966704。[CI計測](https://github.com/P-tan/StructuralInspection/actions/runs/47698170521)。共有runnerでの探索的な時間計測は正しさのゲートではない。
