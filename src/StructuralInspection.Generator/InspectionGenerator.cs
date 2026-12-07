@@ -446,7 +446,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                             p.GetMethod?.DeclaredAccessibility==Accessibility.Public&&
                             p.ExplicitInterfaceImplementations.IsEmpty,
                         IFieldSymbol f => !f.IsStatic&&f.DeclaredAccessibility==Accessibility.Public&&
-                            (owner.IsTupleType?SymbolEqualityComparer.Default.Equals(f,f.CorrespondingTupleField):!f.IsImplicitlyDeclared),
+                            (owner.IsTupleType?f.CorrespondingTupleField is null||SymbolEqualityComparer.Default.Equals(f,f.CorrespondingTupleField):!f.IsImplicitlyDeclared),
                         _ => false
                     };
                     if(!eligible)continue;
@@ -630,11 +630,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 var item = Get(collection.TypeArguments[0], valueFormat: n.ElementFormat);
                 var keys = item.Type is INamedTypeSymbol named ? Members(named).Where(p => Attr(p, "InspectionKey") != null).ToArray() : Array.Empty<ISymbol>();
-                if (keys.Length > 1) Error(item.Type, "Exactly one InspectionKey property is allowed.");
+                if (keys.Length > 1) Error(item.Type, "Exactly one InspectionKey member is allowed.");
+                if(keys.Length==1&&!IsRepresentable(MemberType(keys[0])))
+                { Error(keys[0],"Inspection key must be boxable and accessible."); return; }
                 if (keys.Length == 1)
                 {
-                    n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(MemberType(keys[0]))}>(static v => v,static () => {item.S},static x => x.{Prop(keys[0])},{EnumFormatter(MemberType(keys[0]))},{n.KeyFormat ?? "null"})";
-                    Keyed(n, "x => x." + Prop(keys[0]), item.I, item.D, MemberType(keys[0]));
+                    n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(MemberType(keys[0]))}>(static v => v,static () => {item.S},static x => {ReadMember("x",item.Type,keys[0])},{EnumFormatter(MemberType(keys[0]))},{n.KeyFormat ?? "null"})";
+                    Keyed(n, "x => " + ReadMember("x",item.Type,keys[0]), item.I, item.D, MemberType(keys[0]));
                 }
                 else
                 {
@@ -697,7 +699,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     var expression=MemberExpression(p,id!);
                     var node=PropertyNode(p);
                     members.Add((p,id!,expression,node));
-                    descriptors.Add($"GeneratedMember<{n.Name}>.Create<{node.Name}>({expression}, static value => value.{Prop(p)}, static () => {node.S}, field:{isField})");
+                    descriptors.Add($"GeneratedMember<{n.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",n.Type,p)}, static () => {node.S}, field:{isField})");
                 }
                 n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Object({string.Join(",",descriptors)})";
                 StartInspect(n);
