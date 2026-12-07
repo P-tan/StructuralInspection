@@ -76,7 +76,7 @@ public sealed class ReflectionSchemaTests
         var schema=ReflectionSchema.Get(typeof(Child));
         Assert.Same(schema,ReflectionSchema.Get(typeof(Child)));
         Assert.Equal(new[]{"Field","Hidden","Value"},schema.Members.Select(m=>m.Name));
-        Assert.IsType<FieldInfo>(schema.Members[0].Member,exactMatch:false);
+        Assert.IsAssignableFrom<FieldInfo>(schema.Members[0].Member);
         Assert.Equal(typeof(Child),schema.Members[1].Member.DeclaringType);
         Assert.Equal(typeof(string),schema.Members[1].ValueType);
         Assert.Equal(typeof(Parent),schema.Members[2].Member.DeclaringType);
@@ -89,7 +89,7 @@ public sealed class ReflectionSchemaTests
     [Fact]
     public void Generated_known_scalars_preserve_declared_domains_and_tree_parity()
     {
-        var a=new V2ScalarRegistrySample((Half)1,2,3,4,5,new BigInteger(6),new Complex(7,8),new DateOnly(2026,1,1),9);
+        var a=new V2ScalarRegistrySample((Half)1,(Int128)2,(UInt128)3,(nint)4,(nuint)5,new BigInteger(6),new Complex(7,8),new DateOnly(2026,1,1),9);
         var b=a with {Wide=10,ComplexValue=new Complex(7,9),Optional=null};
         var tree=Assert.IsType<Group>(a.Inspect());
         Assert.All(tree.Children,c=>Assert.IsType<Scalar>(c.Value));
