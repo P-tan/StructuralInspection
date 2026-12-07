@@ -171,6 +171,12 @@ internal sealed record NodeMetadata(
         => formatter is null && standardFormatter is null && equality is null ? null :
             new(formatter,standardFormatter,equality);
 }
+// Share the immutable default policy metadata per closed declared type.
+internal static class DefaultNodeMetadata<T>
+{
+    internal static readonly NodeMetadata Instance = new(null, null, InspectionEquality<T>.Default);
+}
+
 internal sealed record GroupMetadata(IInspectionEquality? Key,IInspectionEquality? Value,object? Ordering);
 public sealed record Element(object Key) : PathSegment
 {
@@ -189,7 +195,18 @@ public sealed record Element(object Key) : PathSegment
     /// same declared domain require equivalent equality and hash behavior.</summary>
     public static Element Create<TKey>(TKey key, IEqualityComparer<TKey>? comparer = null,
         string? policyId = null) where TKey : notnull
-        => new(key, null, null, InspectionIdentity.CreateTyped(comparer, policyId));
+        => new(key, comparer is null && policyId is null
+            ? DefaultNodeMetadata<TKey>.Instance
+            : NodeMetadata.Create(null, null, InspectionIdentity.CreateTyped(comparer, policyId)));
+
+    internal static Element CreateFormatted<TKey>(TKey key, Func<object?, CultureInfo, string?>? formatter,
+        Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality? policy)
+        where TKey : notnull
+        => new(key, formatter is null && standardFormatter is null && policy is null
+            ? DefaultNodeMetadata<TKey>.Instance
+            : NodeMetadata.Create(formatter, standardFormatter, policy ?? InspectionEquality<TKey>.Default));
+
+    private Element(object key, NodeMetadata? metadata) : this(key) => this.metadata = metadata;
 
     internal Element(object key, Func<object?, CultureInfo, string?>? formatter,
         Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality? equality)
@@ -242,7 +259,15 @@ public sealed record Scalar(object? Value) : ValueTree
     /// <summary>Creates a scalar with an explicit declared comparison domain, including for null values.
     /// Equal explicit policy IDs within the same domain require equivalent equality and hash behavior.</summary>
     public static Scalar Create<T>(T value, IEqualityComparer<T>? comparer = null, string? policyId = null)
-        => new(value, NodeMetadata.Create(null, null, InspectionIdentity.CreateTyped(comparer, policyId)));
+        => new(value, comparer is null && policyId is null
+            ? DefaultNodeMetadata<T>.Instance
+            : NodeMetadata.Create(null, null, InspectionIdentity.CreateTyped(comparer, policyId)));
+
+    internal static Scalar CreateFormatted<T>(T value, Func<object?, CultureInfo, string?>? formatter,
+        Func<object?, CultureInfo, string?>? standardFormatter)
+        => new(value, formatter is null && standardFormatter is null
+            ? DefaultNodeMetadata<T>.Instance
+            : NodeMetadata.Create(formatter, standardFormatter, InspectionEquality<T>.Default));
 
     private Scalar(object? value,NodeMetadata? metadata) : this(value) => this.metadata=metadata;
     internal Scalar WithEquality(IInspectionEquality policy) =>
