@@ -129,10 +129,10 @@ public abstract class GeneratedMember<T>
 }
 
 internal sealed class TypedGeneratedMember<T,TValue>(Member name,Func<T,TValue> getter,
-    Func<GeneratedSchema<TValue>> schema,bool ignored,bool field):GeneratedMember<T>
+    Func<GeneratedSchema<TValue>> schema,bool ignored,bool isField):GeneratedMember<T>
 {
     internal override GeneratedAddress Address => new(typeof(T),name.DeclaringType,name.OriginalName,
-        field?MemberTypes.Field:MemberTypes.Property);
+        isField?MemberTypes.Field:MemberTypes.Property);
 
     internal override BoundGeneratedMember<T>? Bind(GeneratedPlanContext context)
     {
