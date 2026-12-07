@@ -177,9 +177,9 @@ public sealed record Element(object Key) : PathSegment
     public object Key { get; } = Key ?? throw new ArgumentNullException(nameof(Key));
     private readonly NodeMetadata? metadata;
     /// <summary>Explicit nondefault equality comparer; null means default equality.</summary>
-    public object? CustomEqualityComparer => metadata?.Equality?.Comparer;
+    public object? CustomEqualityComparer => metadata?.Equality is { Kind: not EqualityPolicyKind.Default } policy ? policy.Comparer : null;
     /// <summary>Declared comparison type of the explicit comparer, or null for default equality.</summary>
-    public Type? CustomEqualityType => metadata?.Equality?.ValueType;
+    public Type? CustomEqualityType => metadata?.Equality is { Kind: not EqualityPolicyKind.Default } policy ? policy.ValueType : null;
     /// <summary>Typed identity domain; legacy untyped construction infers the runtime key type.</summary>
     public Type KeyType => metadata?.Equality?.ValueType ?? Key.GetType();
     /// <summary>Caller-supplied semantic identity of the comparer, when explicitly configured.</summary>
@@ -231,9 +231,9 @@ public sealed record Scalar(object? Value) : ValueTree
     public object? Value { get; } = Value;
     private readonly NodeMetadata? metadata;
     /// <summary>Explicit nondefault equality comparer; null means default equality.</summary>
-    public object? CustomEqualityComparer => metadata?.Equality?.Comparer;
+    public object? CustomEqualityComparer => metadata?.Equality is { Kind: not EqualityPolicyKind.Default } policy ? policy.Comparer : null;
     /// <summary>Declared comparison type of the explicit comparer, or null for default equality.</summary>
-    public Type? CustomEqualityType => metadata?.Equality?.ValueType;
+    public Type? CustomEqualityType => metadata?.Equality is { Kind: not EqualityPolicyKind.Default } policy ? policy.ValueType : null;
     /// <summary>Typed comparison domain; legacy untyped construction infers the runtime type.</summary>
     public Type DeclaredType => metadata?.Equality?.ValueType ?? Value?.GetType() ?? typeof(object);
     /// <summary>Caller-supplied semantic identity of the comparer, when explicitly configured.</summary>
