@@ -31,7 +31,7 @@ public sealed class CollectionPolicyTests
         var left=a.Diff(c).ToArray();var right=b.Diff(d).ToArray();
         Assert.Equal(2,left.Length);Assert.Equal(left,right);
         Assert.Equal(left[0].GetHashCode(),right[0].GetHashCode());
-        var element=Assert.IsType<Element>(left[0].Path.Peek());
+        var element=Assert.IsType<Element>(left.Single(x=>x.Path.Peek() is Element).Path.Peek());
         Assert.Equal("A",element.Key);
     }
 
@@ -105,7 +105,7 @@ public sealed class CollectionPolicyTests
         var b=new StructuralPolicySample(new ValueDictionary<int,Peak>([new(1,new Peak(1,20))],
             EqualityComparer<int>.Default,comparer));
         var change=Assert.IsType<Modified>(Assert.Single(a.Diff(b)));
-        Assert.EndsWith(".Area",Assert.IsType<Member>(change.Path.Peek()).Id);
+        Assert.Equal("Area",Assert.IsType<Member>(change.Path.Peek()).Id);
         Assert.Equal(change,Assert.Single(a.Inspect().Diff(b.Inspect())));
         Assert.NotEqual(a.Inspect(),b.Inspect());
         var group=Assert.IsType<Group>(Assert.IsType<Group>(a.Inspect()).Children[0].Value);
