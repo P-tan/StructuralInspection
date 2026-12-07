@@ -14,12 +14,14 @@ public sealed class GeneratedSchema<T>
     private readonly Func<T,ValueTree>? scalar;
     private readonly GeneratedMember<T>[]? members;
     private readonly Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder;
+    private readonly Lazy<GeneratedPlan<T>> defaultPlan;
     private GeneratedSchema(Func<T,ValueTree>? scalar,GeneratedMember<T>[]? members,
         Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder=null)
     {
         this.scalar=scalar;
         this.members=members;
         this.binder=binder;
+        defaultPlan=new(()=>Bind(new GeneratedPlanContext(InspectionOptions.Empty),default));
     }
 
     public static GeneratedSchema<T> Scalar(Func<T,ValueTree> inspect)
@@ -31,18 +33,21 @@ public sealed class GeneratedSchema<T>
         => new(null,null,binder);
     internal IKeyAccessorSource<T> KeyAccessors()=>new GeneratedKeyAccessors<T>(members??[]);
 
+    public ValueTree InspectDefault(T value)=>defaultPlan.Value.Inspect(value,new TraversalState());
+
+    public IEnumerable<Change> DiffDefault(T before,T after)
+        => Enumerate(defaultPlan.Value,before,after);
+
     public ValueTree Inspect(T value,InspectionOptions options)
         => Bind(new GeneratedPlanContext(options),default).Inspect(value,new TraversalState());
 
     public IEnumerable<Change> Diff(T before,T after,InspectionOptions options)
+        => Enumerate(Bind(new GeneratedPlanContext(options),default),before,after);
+
+    private static IEnumerable<Change> Enumerate(GeneratedPlan<T> plan,T before,T after)
     {
-        var plan=Bind(new GeneratedPlanContext(options),default);
-        return Enumerate();
-        IEnumerable<Change> Enumerate()
-        {
-            foreach(var change in plan.Diff(before,after,ValueStack<PathSegment>.Empty,new(),new()))
-                yield return change;
-        }
+        foreach(var change in plan.Diff(before,after,ValueStack<PathSegment>.Empty,new(),new()))
+            yield return change;
     }
 
     internal GeneratedPlan<T> Bind(GeneratedPlanContext context,GeneratedAddress address)
@@ -192,6 +197,7 @@ internal readonly record struct GeneratedAddress(Type? Owner,Type? Declaring,str
 internal sealed class GeneratedPlanContext(InspectionOptions options)
 {
     private readonly Dictionary<(object,GeneratedAddress),object> plans=[];
+    private int depth;
     internal object? Rule(Type valueType,GeneratedAddress address,OptionAxis axis,object? fallback=null)
     {
         if(address.Owner is not null)
@@ -218,11 +224,12 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
     {
         var key=((object)schema,address);
         if(plans.TryGetValue(key,out var existing))return (GeneratedPlan<T>)existing;
-        if(plans.Count>=4096)throw new NotSupportedException("Generated plan complexity limit exceeded.");
+        if(plans.Count>=4096||depth>=512)throw new NotSupportedException("Generated plan complexity limit exceeded.");
         GeneratedPlan<T>? target=null;
         var slot=new GeneratedPlan<T>((v,s)=>target!.Inspect(v,s),(a,b,p,bs,as_)=>target!.Diff(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality);
         plans.Add(key,slot);
-        target=build();
-        return slot;
+        depth++;
+        try { target=build();return slot; }
+        finally { depth--; }
     }
 }
