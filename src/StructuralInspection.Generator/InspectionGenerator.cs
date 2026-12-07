@@ -482,6 +482,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private static bool DirectScalar(Node n)
             => n.ValueFormat != null || n.Atomic || KnownScalar(n.Type);
 
+        private static string TypeName(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+
         private void Generate(Node n)
         {
             var t = n.Type;
@@ -501,6 +503,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             if (t is INamedTypeSymbol nullable && nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             {
                 var inner = Get(nullable.TypeArguments[0]);
+                n.SchemaExpression=$"GeneratedShapes.Nullable<{inner.Name}>(static () => {inner.S})";
                 StartInspect(n);
                 body.AppendLine($"return v.HasValue ? {inner.I}(v.Value) : Scalar.Create(v); }}");
                 StartDiff(n);
@@ -514,6 +517,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var mapType=Interface(t,"IReadOnlyDictionary",2)!;
                 var value=Get(mapType.TypeArguments[1]);
                 var formatter=EnumFormatter(multi.TypeArguments[0]);
+                n.SchemaExpression=$"GeneratedShapes.MultiMap<{n.Name},{TypeName(multi.TypeArguments[0])},{TypeName(multi.TypeArguments[1])}>(static v => v,static () => {value.S},{formatter},{n.KeyFormat ?? "null"})";
                 StartInspect(n);
                 body.AppendLine($"return InspectionRuntime.InspectMultiMap(v,{value.I},{formatter},{n.KeyFormat ?? "null"}); }}");
                 StartDiff(n);
@@ -527,6 +531,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var rank=Get(priority.TypeArguments[1],valueFormat:n.KeyFormat);
                 var scalarElement=ScalarShape(element.Type,element.Atomic)||element.ValueFormat!=null?"true":"false";
                 var scalarRank=ScalarShape(rank.Type,rank.Atomic)||rank.ValueFormat!=null?"true":"false";
+                n.SchemaExpression=$"GeneratedShapes.PriorityQueue<{n.Name},{element.Name},{rank.Name}>(static v => v,static () => {element.S},static () => {rank.S})";
                 StartInspect(n);
                 body.AppendLine($"return InspectionRuntime.InspectPriorityQueue(v,{element.I},{rank.I},{scalarElement},{scalarRank}); }}");
                 StartDiff(n);
@@ -540,6 +545,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var value = Get(map.TypeArguments[1], valueFormat: n.ElementFormat);
                 var formatter=EnumFormatter(map.TypeArguments[0]);
                 var scalar=ScalarShape(value.Type,value.Atomic) || value.ValueFormat != null ? "true" : "false";
+                n.SchemaExpression=$"GeneratedShapes.Map<{n.Name},{TypeName(map.TypeArguments[0])},{value.Name}>(static v => v,static () => {value.S},{formatter},{n.KeyFormat ?? "null"})";
                 StartInspect(n);
                 body.AppendLine($"return InspectionRuntime.InspectMap(v,{value.I},{scalar},{formatter},{n.KeyFormat ?? "null"}); }}");
                 StartDiff(n);
@@ -553,6 +559,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var item = Get(set.TypeArguments[0], valueFormat: n.ElementFormat);
                 var formatter=EnumFormatter(set.TypeArguments[0]);
                 var scalar=ScalarShape(item.Type,item.Atomic) || item.ValueFormat != null ? "true" : "false";
+                n.SchemaExpression=$"GeneratedShapes.Set<{n.Name},{item.Name}>(static v => v,static () => {item.S},{formatter},{n.KeyFormat ?? "null"})";
                 StartInspect(n);
                 body.AppendLine($"return InspectionRuntime.InspectSet(v,{item.I},{scalar},{formatter},{n.KeyFormat ?? "null"}); }}");
                 StartDiff(n);
@@ -567,9 +574,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var keys = item.Type is INamedTypeSymbol named ? Properties(named).Where(p => Attr(p, "InspectionKey") != null).ToArray() : Array.Empty<IPropertySymbol>();
                 if (keys.Length > 1) Error(item.Type, "Exactly one InspectionKey property is allowed.");
                 if (keys.Length == 1)
+                {
+                    n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(keys[0].Type)}>(static v => v,static () => {item.S},static x => x.{Prop(keys[0])},{EnumFormatter(keys[0].Type)},{n.KeyFormat ?? "null"})";
                     Keyed(n, "x => x." + Prop(keys[0]), item.I, item.D, keys[0].Type);
+                }
                 else
                 {
+                    n.SchemaExpression=$"GeneratedShapes.Sequence<{n.Name},{item.Name}>(static v => v,static () => {item.S})";
                     StartInspect(n);
                     var scalar=ScalarShape(item.Type,item.Atomic) || item.ValueFormat != null ? "true" : "false";
                     var direct=DirectScalar(item) ? "true" : "false";
@@ -670,6 +681,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         {
             var formatter = EnumFormatter(type);
             var fromBits = FlagFromBits(type);
+            n.SchemaExpression=$"GeneratedShapes.Flags<{n.Name}>({n.I},{n.D})";
             body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => InspectionRuntime.InspectFlags<{n.Name}>({FlagBits(type, "v")}, {fromBits}, {formatter});");
             body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) => InspectionRuntime.DiffFlags<{n.Name}>({FlagBits(type, "a")}, {FlagBits(type, "b")}, p, {fromBits}, {formatter});");
         }
