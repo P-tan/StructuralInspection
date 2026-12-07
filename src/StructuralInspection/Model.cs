@@ -571,14 +571,14 @@ public sealed record Reordered : Change
 
         var remaining = new HashSet<Element>(beforeOrder.Count);
         foreach (var key in beforeOrder)
-            if (key is null || !remaining.Add(key))
+            if (key is null || key.Key is null || !remaining.Add(key))
                 throw new ArgumentException("Before order must contain unique non-null identities.", nameof(beforeOrder));
 
         bool changed = false;
         for (int i = 0; i < afterOrder.Count; i++)
         {
             var key = afterOrder[i];
-            if (key is null || !remaining.Remove(key))
+            if (key is null || key.Key is null || !remaining.Remove(key))
                 throw new ArgumentException("After order must contain exactly the surviving identities once.", nameof(afterOrder));
             changed |= !beforeOrder[i].Equals(key);
         }
