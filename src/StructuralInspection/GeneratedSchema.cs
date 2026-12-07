@@ -15,23 +15,33 @@ public sealed class GeneratedSchema<T>
     private readonly GeneratedMember<T>[]? members;
     private readonly Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder;
     private readonly Lazy<GeneratedPlan<T>> defaultPlan;
+    private readonly Func<GeneratedSchema<T>>? structural;
+    private readonly bool hasScalarFormatter;
     private GeneratedSchema(Func<T,ValueTree>? scalar,GeneratedMember<T>[]? members,
-        Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder=null)
+        Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder=null,
+        Func<GeneratedSchema<T>>? structural=null,bool hasScalarFormatter=false)
     {
         this.scalar=scalar;
         this.members=members;
         this.binder=binder;
+        this.structural=structural;
+        this.hasScalarFormatter=hasScalarFormatter;
         defaultPlan=new(()=>Bind(new GeneratedPlanContext(InspectionOptions.Empty),default));
     }
 
     public static GeneratedSchema<T> Scalar(Func<T,ValueTree> inspect)
         => new(inspect??throw new ArgumentNullException(nameof(inspect)),null);
+    public static GeneratedSchema<T> Scalar(Func<T,ValueTree> inspect,
+        Func<GeneratedSchema<T>>? structural,bool hasScalarFormatter)
+        => new(inspect??throw new ArgumentNullException(nameof(inspect)),null,
+            structural:structural,hasScalarFormatter:hasScalarFormatter);
     public static GeneratedSchema<T> Object(params GeneratedMember<T>[] members)
         => new(null,(GeneratedMember<T>[])members.Clone());
     public static GeneratedSchema<T> Unavailable() => new(null,null);
     internal static GeneratedSchema<T> FromBinder(Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>> binder)
         => new(null,null,binder);
-    internal IKeyAccessorSource<T> KeyAccessors()=>new GeneratedKeyAccessors<T>(members??[]);
+    internal IKeyAccessorSource<T> KeyAccessors()=>members is not null?new GeneratedKeyAccessors<T>(members):
+        structural?.Invoke().KeyAccessors()??new GeneratedKeyAccessors<T>([]);
 
     public ValueTree InspectDefault(T value)=>defaultPlan.Value.Inspect(value,new TraversalState());
 
@@ -84,6 +94,14 @@ public sealed class GeneratedSchema<T>
                     if(!same)yield return new Modified(path,Inspect(a,bs),Inspect(b,as_));
                 }
                 return new GeneratedPlan<T>(Inspect,Diff,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null);
+            }
+            if(scalar is not null&&decomposition is Decomposition.Structural)
+            {
+                if(equality is not null||formatter is not null||hasScalarFormatter)
+                    throw new InvalidOperationException("Scalar equality or formatting requires scalar decomposition.");
+                if(structural is null)
+                    throw new NotSupportedException($"No generated structural descriptor for {typeof(T)}.");
+                return structural().Bind(context,address);
             }
             if(binder is not null)
             {
