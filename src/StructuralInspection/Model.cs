@@ -322,6 +322,8 @@ public sealed record Scalar(object? Value) : ValueTree
     private Scalar(object? value,NodeMetadata? metadata) : this(value) => this.metadata=metadata;
     internal Scalar WithEquality(IInspectionEquality policy) =>
         new(Value,NodeMetadata.Create(metadata?.Formatter,metadata?.StandardFormatter,policy));
+    internal Scalar WithFormatter(Func<object?,CultureInfo,string?> formatter) =>
+        new(Value,NodeMetadata.Create(formatter,metadata?.StandardFormatter,metadata?.Equality));
 
     public Scalar(object? value, Func<object?, CultureInfo, string?> formatter)
         : this(value,formatter??throw new ArgumentNullException(nameof(formatter)),null) { }
