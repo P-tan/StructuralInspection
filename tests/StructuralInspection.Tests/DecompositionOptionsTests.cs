@@ -46,7 +46,7 @@ public sealed class DecompositionOptionsTests
         });
         Assert.Equal(changes,ReflectionInspection.Diff(a,b,options).ToArray());
         Assert.Equal(changes,at.Diff(bt).ToArray());
-        Assert.All(a.Diff(b),c=>Assert.Equal(1,c.Path.Count));
+        Assert.All(a.Diff(b),c=>Assert.Single(c.Path));
     }
 
     [Fact]
