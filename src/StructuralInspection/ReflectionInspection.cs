@@ -254,8 +254,21 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
             options.Rules.ContainsKey(new(owner??type,ruleMember,OptionAxis.Identity)))
             throw new InvalidOperationException("Sequence identity override cannot be applied to an atomic collection.");
         if(decomposition is Decomposition.Atomic)
+        {
+            // A dynamic Atomic override can leave previously valid collection
+            // presentation rules unused. An explicitly atomic schema cannot
+            // declare element/key formatting in the first place.
+            if(target is null&&(AttributeDecomposition(member) is Decomposition.Atomic||
+                AttributeDecomposition(type) is Decomposition.Atomic))
+                ReflectionPresentation.ValidateTargets(member,false,false);
             return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,formatter,attributeFormatter);
+        }
         var schema=ReflectionSchema.Get(type);
+        if(target is null)
+        {
+            bool collection=schema.Shape is SchemaShape.Sequence or SchemaShape.Map or SchemaShape.Set or SchemaShape.MultiMap or SchemaShape.PriorityQueue;
+            ReflectionPresentation.ValidateTargets(member,collection,collection);
+        }
         bool knownScalar=schema.Shape==SchemaShape.Scalar||
             nullable is not null&&ReflectionSchema.Get(nullable).Shape==SchemaShape.Scalar;
         if(decomposition is not Decomposition.Structural&&knownScalar)
