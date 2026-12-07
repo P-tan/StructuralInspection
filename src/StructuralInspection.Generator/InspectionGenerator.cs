@@ -97,6 +97,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         public string Name => Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         public string I => "Inspect_" + Id;
         public string D => "Diff_" + Id;
+        public string S => "Schema_" + Id;
+        public string? SchemaExpression;
     }
 
     private sealed class Emitter
@@ -464,7 +466,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 source.AppendLine($"public static ValueTree Inspect(this {n.Name} value) => {n.I}(value);");
                 source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after) => {n.D}(before, after, ValueStack<PathSegment>.Empty);");
+                source.AppendLine($"public static ValueTree Inspect(this {n.Name} value, InspectionOptions options) => options is null || options == InspectionOptions.Empty ? {n.I}(value) : ConfiguredSchemas.{n.S}.Inspect(value,options);");
+                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after, InspectionOptions options) => options is null || options == InspectionOptions.Empty ? {n.D}(before,after,ValueStack<PathSegment>.Empty) : ConfiguredSchemas.{n.S}.Diff(before,after,options);");
             }
+            source.AppendLine("private static class ConfiguredSchemas {");
+            foreach(var n in nodes)
+                source.AppendLine($"internal static readonly GeneratedSchema<{n.Name}> {n.S} = {n.SchemaExpression ?? $"GeneratedSchema<{n.Name}>.Unavailable()"};");
+            source.AppendLine("}");
             source.Append(body).AppendLine("}");
             context.AddSource("StructuralInspection.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
         }
@@ -594,6 +602,26 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     { Error(p, "Inspection member IDs must be nonempty and unique within a record."); continue; }
                     members.Add((p, id!, MemberExpression(p, id!), PropertyNode(p)));
                 }
+                var descriptors = members.Select(m => $"GeneratedMember<{n.Name}>.Create<{m.Node.Name}>({m.Expression}, static value => value.{Prop(m.Property)}, static () => {m.Node.S})").ToList();
+                // Ignored properties are not part of the default generated graph.
+                // Retain supported scalar getters so Include can restore them.
+                foreach(var p in record.GetMembers().OfType<IPropertySymbol>())
+                {
+                    if(p.IsStatic || p.IsIndexer || p.GetMethod?.DeclaredAccessibility != Accessibility.Public ||
+                        Attr(p,"InspectionIgnore") == null || !IsRepresentable(p.Type)) continue;
+                    var valueType=p.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    var id=Attr(p,"InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string ?? p.Name;
+                    if(string.IsNullOrWhiteSpace(id)) continue;
+                    var declaring=p.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    var name=$"new Member({Q(id)}, {Q(p.Name)}, typeof({declaring}))";
+                    var simple=KnownScalar(p.Type) && Attr(p,"InspectionFormatter")==null &&
+                        !p.GetAttributes().Any(x=>x.AttributeClass?.ToDisplayString()=="System.ComponentModel.DataAnnotations.DisplayFormatAttribute" ||
+                            x.AttributeClass?.ToDisplayString()=="System.ComponentModel.DataAnnotations.DisplayAttribute");
+                    var schema=simple?$"GeneratedSchema<{valueType}>.Scalar(static v => Scalar.Create(v))":
+                        $"GeneratedSchema<{valueType}>.Unavailable()";
+                    descriptors.Add($"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, static value => value.{Prop(p)}, static () => {schema}, ignored:true)");
+                }
+                n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Object({string.Join(",",descriptors)})";
                 StartInspect(n);
                 body.AppendLine($"var items = ImmutableArray.CreateBuilder<NamedValue>({members.Count});");
                 foreach (var m in members)
@@ -648,6 +676,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
         private void Scalar(Node n)
         {
+            n.SchemaExpression = $"GeneratedSchema<{n.Name}>.Scalar({n.I})";
             if (n.ValueFormat != null)
             {
                 var standard = EnumFormatter(Unwrap(n.Type));
