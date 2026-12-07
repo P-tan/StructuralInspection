@@ -384,7 +384,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var set = atomic ? null : Interface(MemberType(p), "IReadOnlySet", 1);
             var collection = atomic ? null : Interface(MemberType(p), "IReadOnlyCollection", 1);
             var priority = atomic ? null : Interface(MemberType(p),"IValuePriorityQueue",2,"ValueCollections");
-            ITypeSymbol? elementType = priority?.TypeArguments[0] ?? map?.TypeArguments[1] ?? set?.TypeArguments[0] ?? collection?.TypeArguments[0];
+            var multi = atomic ? null : Interface(MemberType(p),"IValueMultiMap",2,"ValueCollections");
+            ITypeSymbol? elementType = priority?.TypeArguments[0] ?? multi?.TypeArguments[1] ?? map?.TypeArguments[1] ?? set?.TypeArguments[0] ?? collection?.TypeArguments[0];
             ITypeSymbol? keyType = priority?.TypeArguments[1] ?? map?.TypeArguments[0] ?? set?.TypeArguments[0];
             if (keyType == null && elementType is INamedTypeSymbol item)
             {
@@ -675,7 +676,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             if (multi != null)
             {
                 var mapType=Interface(t,"IReadOnlyDictionary",2)!;
-                var value=Get(mapType.TypeArguments[1]);
+                var value=Get(mapType.TypeArguments[1],elementFormat:n.ElementFormat);
                 var formatter=EnumFormatter(multi.TypeArguments[0]);
                 n.SchemaExpression=$"GeneratedShapes.MultiMap<{n.Name},{TypeName(multi.TypeArguments[0])},{TypeName(multi.TypeArguments[1])}>(static v => v,static () => {value.S},{formatter},{n.KeyFormat ?? "null"})";
                 StartInspect(n);
