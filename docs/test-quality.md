@@ -57,3 +57,20 @@ Linux CIでCoverlet 6.0.4のCobertura XML・TRXを保存する。未検証分岐
 `eng/mutation_audit.py`は8個の選択した非等価変異（位置Scalarの比較、キー削除、残存順序、Tree順序、ポリシーID、Ignore、表示衝突、Generatorのリソース欠落診断）を独立に適用する。各変異の基準テスト成功、警告エラー扱いのビルド成功、同一テスト件数、TRXに基づく失敗検出を確認し、ソースを復元する。コンパイル失敗・実行基盤エラーは検出扱いしない。対象外の変異に対するMutation Scoreを保証しない。通常のPRへの負荷を避け、監査PR（v2/mutation-audit系統）またはworkflow_dispatchで実行する。隔離作業コピーを使用する。試験結果は未取得で、成功確認後に公開判断を行う。
 
 形式検証の保証はReorderedの整数列判定に限定される。実行時のキー抽出、カスタムComparer、C#コード全体の正しさはテストと入力契約に依存する。
+
+
+## FsCheckとStryker.NETの費用対効果試験
+
+[CI 47930355205](https://github.com/P-tan/StructuralInspection/actions/runs/47930355205)で226件成功、選択的変異8/8検出。通常テスト約8秒、選択的変異監査ジョブ約140秒、formalジョブ約42秒（ジョブ全体とテスト本体の時間は直接比較できない）。
+
+FsCheck.Xunit 3.6.0（xUnit v2対応）をテスト専用固定依存として導入する。固定Replayの各100ケース、位置比較とキー比較の2性質を独立Oracleに照合し、実入力配列のshrinkingを利用する。キー重複除去によりshrinking中も妥当なキー入力を保つ。既存の全列挙・混合構造PBTは維持し、追加効果を測定する。Dafnyと本番パッケージの依存は変えない。
+
+Stryker.NET 5.2.0（.NET 10）を隔離CIジョブに固定する。Standard、perTest、2並列。試験範囲はValueTreeInspection.cs全体とInspectionRuntime.csのDiffDefaultArray・DiffKeyedCore。変異対象・設定・runnerを固定し、FsCheckテストのみ除外した場合と含む場合を比較する。通常テストは各構成をwarmup後に3回実行し、CLI起動を含むwall time中央値を測定する。Strykerは各構成1回、Killed/Survived/NoCoverage/Timeout/その他を分離し、変異位置・演算子・置換が一致する集合で追加検出と喪失を分析する。TimeoutやCompileErrorはKilledに数えない。JSON/HTML・ログをArtifact保存。各変異実行を12分、ジョブを35分に制限し、時間超過の場合は対象縮小を検討する。全ソースMutation Scoreではない。
+
+まず通常PRのFsCheck少数ケースと既存テスト、Dafnyを維持し、自動変異は品質監査PR・手動実行に限定する。実測後、既存の固定seed PBTの重複削減、FsCheckの試行数調整、Strykerの差分対象・広域監査の運用を判断する。手動8変異は比較基準として一時的に保持する。自動変異で検証できない仕様固有の変異だけを残すかを検討する。Mutation Scoreの閾値は初回試験では設定しない（break=0）。Stryker結果は未取得。
+
+公式資料：
+- https://www.nuget.org/packages/dotnet-stryker/5.2.0
+- https://stryker-mutator.io/docs/stryker-net/configuration/
+- https://www.nuget.org/packages/FsCheck.Xunit/3.6.0
+- https://fscheck.github.io/FsCheck/RunningTests
