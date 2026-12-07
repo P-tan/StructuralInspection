@@ -195,12 +195,18 @@ public sealed record Element(object Key) : PathSegment
     /// same declared domain require equivalent equality and hash behavior.</summary>
     public static Element Create<TKey>(TKey key, IEqualityComparer<TKey>? comparer = null,
         string? policyId = null) where TKey : notnull
-        => new(key, null, null, InspectionIdentity.CreateTyped(comparer, policyId));
+        => new(key, comparer is null && policyId is null
+            ? DefaultNodeMetadata<TKey>.Instance
+            : NodeMetadata.Create(null, null, InspectionIdentity.CreateTyped(comparer, policyId)));
 
     internal static Element CreateFormatted<TKey>(TKey key, Func<object?, CultureInfo, string?>? formatter,
         Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality? policy)
         where TKey : notnull
-        => new(key, formatter, standardFormatter, policy ?? InspectionEquality<TKey>.Default);
+        => new(key, formatter is null && standardFormatter is null && policy is null
+            ? DefaultNodeMetadata<TKey>.Instance
+            : NodeMetadata.Create(formatter, standardFormatter, policy ?? InspectionEquality<TKey>.Default));
+
+    private Element(object key, NodeMetadata? metadata) : this(key) => this.metadata = metadata;
 
     internal Element(object key, Func<object?, CultureInfo, string?>? formatter,
         Func<object?, CultureInfo, string?>? standardFormatter, IInspectionEquality? equality)
