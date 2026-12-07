@@ -47,19 +47,74 @@ internal sealed record EqualityRule<T>(IEqualityComparer<T> Comparer, string? Po
 
 internal sealed record FormatterRule<T>(Func<T, CultureInfo, string?> Format);
 
-internal interface IKeyRule<T> { Type KeyType { get; } }
+// The backend provides accessors; rule registration supplies the closed typed
+// composition. This does not require runtime tuple construction or Compile().
+internal interface IKeyAccessorSource<T>
+{
+    Func<T,TValue> Get<TValue>(MemberInfo member);
+}
+
+internal interface IKeyPlanFactory<T,TPlan>
+{
+    TPlan Positional();
+    TPlan Keyed<TKey>(Func<T,TKey> key, IEqualityComparer<TKey> comparer,
+        string? policyId) where TKey:notnull;
+}
+
+internal interface IKeyRule<T>
+{
+    Type KeyType { get; }
+    TPlan Bind<TPlan>(IKeyAccessorSource<T> accessors, IKeyPlanFactory<T,TPlan> factory);
+}
+
 internal sealed record PositionalRule<T> : IKeyRule<T>
 {
     public Type KeyType => typeof(void);
+    public TPlan Bind<TPlan>(IKeyAccessorSource<T> accessors,IKeyPlanFactory<T,TPlan> factory)
+        => factory.Positional();
 }
 
-// Selector metadata is retained; accessors are bound by the selected backend,
-// never via Expression.Compile.
-internal sealed record KeyRule<T, TKey>(MemberInfo First, MemberInfo? Second,
-    IEqualityComparer<TKey> Comparer, string? PolicyId) : IKeyRule<T>
+internal sealed record KeyRule<T,TKey>(MemberInfo First, MemberInfo? Second,
+    IEqualityComparer<TKey> Comparer,string? PolicyId,
+    Func<IKeyAccessorSource<T>,Func<T,TKey>> BindKey) : IKeyRule<T> where TKey:notnull
 {
     public Type KeyType => typeof(TKey);
     internal IInspectionEquality Policy => InspectionIdentity.CreateTyped(Comparer,PolicyId);
+    public TPlan Bind<TPlan>(IKeyAccessorSource<T> accessors,IKeyPlanFactory<T,TPlan> factory)
+        => factory.Keyed(BindKey(accessors),Comparer,PolicyId);
+}
+
+internal static class KeyRules
+{
+    internal static KeyRule<T,K> Single<T,K>(MemberInfo member,IEqualityComparer<K>? comparer,string? policyId)
+        where K:notnull
+        => new(member,null,comparer??EqualityComparer<K>.Default,policyId,source=>
+        {
+            var read=source.Get<K>(member);
+            return value=>
+            {
+                if(value is null)throw new ArgumentException("A keyed sequence element cannot be null.");
+                var key=read(value);
+                if(key is null)throw new ArgumentException("Inspection keys cannot be null.");
+                return key;
+            };
+        });
+
+    internal static KeyRule<T,(A,B)> Pair<T,A,B>(MemberInfo first,MemberInfo second,
+        IEqualityComparer<(A,B)>? comparer,string? policyId) where A:notnull where B:notnull
+        => new(first,second,comparer??EqualityComparer<(A,B)>.Default,policyId,source=>
+        {
+            var readFirst=source.Get<A>(first);
+            var readSecond=source.Get<B>(second);
+            return value=>
+            {
+                if(value is null)throw new ArgumentException("A keyed sequence element cannot be null.");
+                var a=readFirst(value);
+                var b=readSecond(value);
+                if(a is null||b is null)throw new ArgumentException("Inspection key components cannot be null.");
+                return (a,b);
+            };
+        });
 }
 
 internal static class InspectionSelector
@@ -135,8 +190,7 @@ public sealed class InspectionTypeOptions<T>
         IEqualityComparer<TKey>? comparer = null, string? policyId = null) where TKey:notnull
     {
         _ = InspectionIdentity.CreateTyped(comparer,policyId);
-        return Set(OptionAxis.Identity,new KeyRule<T,TKey>(InspectionSelector.Resolve(selector),null,
-            comparer ?? EqualityComparer<TKey>.Default,policyId));
+        return Set(OptionAxis.Identity,KeyRules.Single<T,TKey>(InspectionSelector.Resolve(selector),comparer,policyId));
     }
 
     public InspectionTypeOptions<T> Key<T1,T2>(Expression<Func<T,T1>> first, Expression<Func<T,T2>> second,
@@ -147,7 +201,7 @@ public sealed class InspectionTypeOptions<T>
         var b=InspectionSelector.Resolve(second);
         if (a.Equals(b)) throw new ArgumentException("Composite key components must be distinct.",nameof(second));
         _ = InspectionIdentity.CreateTyped(comparer,policyId);
-        return Set(OptionAxis.Identity,new KeyRule<T,(T1,T2)>(a,b,comparer ?? EqualityComparer<(T1,T2)>.Default,policyId));
+        return Set(OptionAxis.Identity,KeyRules.Pair<T,T1,T2>(a,b,comparer,policyId));
     }
 
     public InspectionTypeOptions<T> Positional() => Set(OptionAxis.Identity,new PositionalRule<T>());
@@ -226,8 +280,7 @@ public sealed class InspectionElementOptions<T,TElement>
         IEqualityComparer<TKey>? comparer = null, string? policyId = null) where TKey:notnull
     {
         _ = InspectionIdentity.CreateTyped(comparer,policyId);
-        return Set(new KeyRule<TElement,TKey>(InspectionSelector.Resolve(selector),null,
-            comparer ?? EqualityComparer<TKey>.Default,policyId));
+        return Set(KeyRules.Single<TElement,TKey>(InspectionSelector.Resolve(selector),comparer,policyId));
     }
 
     public InspectionElementOptions<T,TElement> Key<T1,T2>(Expression<Func<TElement,T1>> first,
@@ -238,7 +291,7 @@ public sealed class InspectionElementOptions<T,TElement>
         var b=InspectionSelector.Resolve(second);
         if(a.Equals(b))throw new ArgumentException("Composite key components must be distinct.",nameof(second));
         _ = InspectionIdentity.CreateTyped(comparer,policyId);
-        return Set(new KeyRule<TElement,(T1,T2)>(a,b,comparer ?? EqualityComparer<(T1,T2)>.Default,policyId));
+        return Set(KeyRules.Pair<TElement,T1,T2>(a,b,comparer,policyId));
     }
 
     private InspectionElementOptions<T,TElement> Set(IKeyRule<TElement> rule)

@@ -164,6 +164,12 @@ internal static class ReflectionAccessors
     private delegate TValue StructGetter<T,TValue>(ref T receiver);
     internal static Func<object,object?> Create<T,TValue>(MemberInfo member)
     {
+        var getter=CreateTyped<T,TValue>(member);
+        return receiver=>getter((T)receiver);
+    }
+
+    internal static Func<T,TValue> CreateTyped<T,TValue>(MemberInfo member)
+    {
         if(member is PropertyInfo p)
         {
             try
@@ -171,16 +177,16 @@ internal static class ReflectionAccessors
                 if(typeof(T).IsValueType)
                 {
                     var getter=p.GetMethod!.CreateDelegate<StructGetter<T,TValue>>();
-                    return receiver=>{var copy=(T)receiver;return getter(ref copy);};
+                    return receiver=>{var copy=receiver;return getter(ref copy);};
                 }
                 var referenceGetter=p.GetMethod!.CreateDelegate<Func<T,TValue>>();
-                return receiver=>referenceGetter((T)receiver);
+                return referenceGetter;
             }
             catch(ArgumentException) { }
             catch(MemberAccessException) { }
             return receiver=>
             {
-                try { return p.GetValue(receiver); }
+                try { return (TValue)p.GetValue(receiver)!; }
                 catch(TargetInvocationException ex) when(ex.InnerException is not null)
                 {
                     ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
@@ -188,7 +194,8 @@ internal static class ReflectionAccessors
                 }
             };
         }
-        return ((FieldInfo)member).GetValue;
+        var field=(FieldInfo)member;
+        return receiver=>(TValue)field.GetValue(receiver)!;
     }
 }
 

@@ -80,11 +80,10 @@ internal sealed partial class ReflectionPlanBuilder
             {
                 var element=args[0];
                 var rule=Rule(element,owner,member,OptionAxis.Identity);
-                // Configured typed keys will be bound in the next integration
-                // step; never silently ignore a requested identity policy.
-                if(rule is not null && rule.GetType()!=typeof(PositionalRule<>).MakeGenericType(element))
-                    throw new NotSupportedException("Configured sequence key binding is not implemented yet.");
                 var itemPlan=Build(element);
+                if(rule is not null)
+                    return (ReflectionPlan)Create(nameof(ConfiguredSequencePlan),[element],
+                        type,nullNode,itemPlan,rule);
                 if(rule is null)
                 {
                     var keys=ReflectionSchema.Get(element).Members
@@ -127,20 +126,40 @@ internal sealed partial class ReflectionPlanBuilder
                 x=>Snapshot(item,x,bs,as_),(a,b,p)=>item.Diff(a,b,p,bs,as_),
                 item.UsesNativeScalarEquality,false));
 
+    private sealed class ReflectionKeyAccessors<T> : IKeyAccessorSource<T>
+    {
+        public Func<T,TValue> Get<TValue>(MemberInfo member)
+        {
+            // A selector must identify the effective declared member, not a
+            // hidden base slot or a member outside the selected schema.
+            if(!ReflectionSchema.Get(typeof(T)).Members.Any(m=>m.Member.Equals(member)&&m.ValueType==typeof(TValue)))
+                throw new ArgumentException("Key selector does not identify an effective declared member.");
+            return ReflectionAccessors.CreateTyped<T,TValue>(member);
+        }
+    }
+
+    private sealed class ReflectionKeyPlanFactory<T>(Type type,Func<ValueTree> nullNode,ReflectionPlan item)
+        : IKeyPlanFactory<T,ReflectionPlan>
+    {
+        public ReflectionPlan Positional()=>SequencePlan<T>(type,nullNode,item);
+        public ReflectionPlan Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId) where K:notnull
+            => new ReflectionCollectionPlan<IEnumerable<T>>(type,nullNode,
+                (values,state)=>InspectionRuntime.InspectConfiguredKeyedSequence(values,key,
+                    x=>item.Inspect(x,state),comparer,policyId),
+                (before,after,path,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequence(before,after,key,path,
+                    x=>Snapshot(item,x,bs,as_),(a,b,p)=>item.Diff(a,b,p,bs,as_),comparer,policyId));
+    }
+
+    private static ReflectionPlan ConfiguredSequencePlan<T>(Type type,Func<ValueTree> nullNode,
+        ReflectionPlan item,object rule)
+        => rule is IKeyRule<T> typed
+            ? typed.Bind(new ReflectionKeyAccessors<T>(),new ReflectionKeyPlanFactory<T>(type,nullNode,item))
+            : throw new InvalidOperationException("Sequence identity rule has an incompatible element domain.");
+
     private static ReflectionPlan AttributeKeyedPlan<T,K>(Type type,Func<ValueTree> nullNode,
         ReflectionPlan item,MemberInfo member) where K:notnull
-    {
-        var read=ReflectionAccessors.Create<T,K>(member);
-        K Key(T value)
-        {
-            if(value is null)throw new ArgumentException("A keyed sequence element cannot be null.");
-            return (K)read(value)!;
-        }
-        return new ReflectionCollectionPlan<IEnumerable<T>>(type,nullNode,
-            (values,state)=>InspectionRuntime.InspectKeyedSequence(values,Key,x=>item.Inspect(x,state),null,null),
-            (before,after,path,bs,as_)=>InspectionRuntime.DiffKeyedSequence(before,after,Key,path,
-                x=>Snapshot(item,x,bs,as_),(a,b,p)=>item.Diff(a,b,p,bs,as_),null,null));
-    }
+        => KeyRules.Single<T,K>(member,null,null)
+            .Bind(new ReflectionKeyAccessors<T>(),new ReflectionKeyPlanFactory<T>(type,nullNode,item));
 
     private static ReflectionPlan MapPlan<K,V>(Type type,Func<ValueTree> nullNode,ReflectionPlan item) where K:notnull
         => new ReflectionCollectionPlan<IReadOnlyDictionary<K,V>>(type,nullNode,
