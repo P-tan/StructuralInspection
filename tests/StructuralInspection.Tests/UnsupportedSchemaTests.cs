@@ -8,7 +8,9 @@ namespace StructuralInspection.Tests;
 public sealed class UnsupportedSchemaTests
 {
     [Theory]
-    [InlineData("[GenerateInspection] public record Open(int X);")]
+    [InlineData("[GenerateInspection] public class Empty { }")]
+    [InlineData("[GenerateInspection] public sealed record Root(int[,] X);")]
+    [InlineData("[GenerateInspection] public sealed record Root(IAmbiguous X); public interface ILeft { int Value { get; } } public interface IRight { int Value { get; } } public interface IAmbiguous : ILeft, IRight { }")]
     [InlineData("[GenerateInspection] public sealed record Generic<T>(T X);")]
     [InlineData("[GenerateInspection] file sealed record FileLocal(int X);")]
     [InlineData("[GenerateInspection] public ref struct RefLike { public int X => 1; }")]
