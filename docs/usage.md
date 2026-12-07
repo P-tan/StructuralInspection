@@ -1,6 +1,6 @@
 # StructuralInspection 利用ガイド
 
-対象: .NET 10。実装仕様の背景は [design.md](design.md)、動作例は [テスト](../tests/StructuralInspection.Tests/) を参照してください。
+対象: .NET 10、v2開発版。公開済みv1.0.0にはv2固有のAPIは含まれません。実装仕様の背景は [design.md](design.md)、動作例は [テスト](../tests/StructuralInspection.Tests/) を参照してください。
 
 ## 目次
 
@@ -98,9 +98,8 @@ Inspect と Diff はビルド時に拡張メソッドとして生成されます
 
 | 型 | 構造解釈 |
 | --- | --- |
-| sealed record class | public getter を持つ非 static・非 indexer プロパティを再帰的に走査 |
-| record struct | 同様にメンバーを走査 |
-| プリミティブ・string・通常の enum・日時・Guid・一般の値型 | Scalar として扱う（record struct 等の構造対象を除く） |
+| class・struct・interface（recordを含む） | 宣言型のpublicインスタンスフィールド・読み取り可能な非indexerプロパティを再帰走査 |
+| 既知の数値型・bool・char・string・通常のenum・日時・Guid | Scalarとして扱う |
 | [Flags] enum | 有効ビットごとの Group(Set)。InspectionAtomic で Scalar に変更可能 |
 | nullable | null は Scalar(null)。存在する値は型に応じて処理 |
 | IReadOnlyDictionary<TKey,TValue> | Map / OrderedMap、キーによる対応 |
@@ -108,17 +107,18 @@ Inspect と Diff はビルド時に拡張メソッドとして生成されます
 | IValuePriorityQueue<TElement,TPriority> | Sequence、dequeue順の位置比較 |
 | IReadOnlySet<T> | Set、要素の値による対応 |
 | IReadOnlyList<T> / IReadOnlyCollection<T> | Sequence / KeyedSequence、列挙順またはInspectionKeyによる対応 |
-| その他の参照型 | InspectionAtomic を明示するか、SI001 の対象 |
+| 表現不能型・曖昧な継承・非対応コレクション | SI001。表現可能な型は明示Atomicで扱える場合がある |
 
 ルートはアクセス可能な非ジェネリック型を基本とします。ネスト型には GenerateInspection は不要ですが、ネスト型単体に対する拡張メソッドを生成する場合はルートとして指定します。任意のインターフェース実装や派生型の実行時探索は行いません。
 
 | 属性 | 対象 | 意味 |
 | --- | --- | --- |
 | GenerateInspection | 型 | Inspect/Diff 拡張メソッドの生成 |
-| InspectionKey | 要素型のプロパティ | ID による要素対応（1つのみ） |
-| InspectionIgnore | プロパティ | 両方の走査から除外 |
-| InspectionAtomic | 型またはプロパティ | 展開せず一つの値として扱う |
-| InspectionId("id") | プロパティ | Member.Id を明示 |
+| InspectionKey | 要素型のプロパティ・フィールド | キーによる要素照合（属性では1つのみ） |
+| InspectionIgnore | プロパティ・フィールド | 投影から除外。キー照合は独立 |
+| InspectionAtomic | 型・プロパティ・フィールド | 展開せず一つの値として扱う |
+| InspectionStructural | 型・プロパティ・フィールド | 対応する通常構造型の明示展開 |
+| InspectionId("id") | プロパティ・フィールド | Member.Id を明示 |
 | Display(Name=..., ResourceType=...) | プロパティ・enum フィールド | 表示名の設定 |
 | InspectionFormatter(typeof(...), Target=...) | プロパティ | 型付きの表示Formatter |
 | DisplayFormat | Scalarプロパティ | 標準の複合書式とnull表示 |
@@ -132,21 +132,33 @@ public sealed record Measurement(
 public sealed record DataReference(string ContentId, long Length);
 ```
 
-位置指定 record では必ず property: を使用します。InspectionAtomic はハッシュ化・コピー・要約を自動で行うものではありません。EqualityComparer<T>.Default の比較と元の値の保持を行います。巨大配列や参照等価性の型には、値等価性を持つ小さな記述子を用意する方が適切です。InspectionIgnore は Inspect にも Diff にも適用されます。
+位置指定 record では必ず property: を使用します。InspectionAtomic はハッシュ化・コピー・要約を自動で行うものではありません。EqualityComparer<T>.Default の比較と元の値の保持を行います。巨大配列や参照等価性の型には、値等価性を持つ小さな記述子を用意する方が適切です。InspectionIgnoreはInspect・Diffの投影から除外しますが、Identity用のキーGetterは実行される場合があります。機密保持を保証するものではありません。
+
+### 動的Optionsと明示Reflection（v2 alpha）
+
+```csharp
+var builder = InspectionOptions.CreateBuilder();
+builder.For<Peak>().Member(x => x.Area).Ignore();
+var options = builder.Build();
+var configured = before.Diff(after, options);
+var reflected = ReflectionInspection.Diff(before, after, options);
+```
+
+Buildで作成したOptionsは不変です。生成経路ではReflectionへ暗黙にフォールバックしません。ReflectionはGenerateInspection属性を必要としませんが、Native AOT・trimmingは保証対象外です。Includeは対応する除外メンバーを復元できます。非対応の生成Descriptorは明示的に拒否します。For<T>().Key(x => x.Id)や2成分のKeyでSequenceのIdentityを指定でき、コレクション単位のElements<T>().Positional()で位置比較に切り替えられます。詳細な対応境界は[現行設計仕様](design.md)を参照してください。
 
 ## 4. Inspect：レポート・設定一覧
 
 Inspect は値を翻訳済みの文字列に変換せず、型付きの値と名前のツリーを返します。
 
 ```text
-Group(Record)
-  Member(Document.Parameters) -> Group(Record)
-    Member(Parameters.Threshold) -> Scalar(0.05)
-    Member(Parameters.Window) -> Scalar(7)
-  Member(Document.Peaks) -> Group(Sequence)
-    Element(1) -> Group(Record)
+Group(Object)
+  Member(Parameters) -> Group(Object)
+    Member(Threshold) -> Scalar(0.05)
+    Member(Window) -> Scalar(7)
+  Member(Peaks) -> Group(KeyedSequence)
+    Element(1) -> Group(Object)
       Member(Id) -> Scalar(1)
-      Member(Peak.Area) -> Scalar(135)
+      Member(Area) -> Scalar(135)
     Element(3) -> ...
 ```
 
