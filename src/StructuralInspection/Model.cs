@@ -47,6 +47,26 @@ public sealed record Member(string Id) : PathSegment
 {
     public string Id { get; } = !string.IsNullOrWhiteSpace(Id) ? Id :
         throw new ArgumentException("Member ID must be nonempty.", nameof(Id));
+    /// <summary>Original declared member name, independent of the stable identity.</summary>
+    public string OriginalName { get; } = Id;
+    /// <summary>Declaring type metadata; not part of member identity.</summary>
+    public Type? DeclaringType { get; }
+
+    public Member(string id, string originalName, Type declaringType) : this(id)
+    {
+        OriginalName = !string.IsNullOrWhiteSpace(originalName) ? originalName :
+            throw new ArgumentException("Original name must be nonempty.", nameof(originalName));
+        DeclaringType = declaringType ?? throw new ArgumentNullException(nameof(declaringType));
+    }
+
+    public Member(string id, string originalName, Type declaringType,
+        Func<string?> displayName, Func<CultureInfo, string?> localizedDisplayName)
+        : this(id, originalName, declaringType)
+    {
+        this.displayName = displayName ?? throw new ArgumentNullException(nameof(displayName));
+        this.localizedDisplayName = localizedDisplayName ?? throw new ArgumentNullException(nameof(localizedDisplayName));
+    }
+
     private readonly Func<string?>? displayName;
     private readonly Func<CultureInfo, string?>? localizedDisplayName;
 
@@ -54,7 +74,7 @@ public sealed record Member(string Id) : PathSegment
         => this.displayName = displayName ?? throw new ArgumentNullException(nameof(displayName));
 
     /// <summary>Resolves the name at display time, using the resource accessor's current UI culture.</summary>
-    public override string GetDisplayName() => displayName?.Invoke() ?? Id;
+    public override string GetDisplayName() => displayName?.Invoke() ?? OriginalName;
 
     public Member(string id, Func<string?> displayName, Func<CultureInfo, string?> localizedDisplayName)
         : this(id, displayName)
@@ -63,7 +83,7 @@ public sealed record Member(string Id) : PathSegment
     public override string GetDisplayName(CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(culture);
-        return localizedDisplayName is null ? GetDisplayName() : localizedDisplayName(culture) ?? Id;
+        return localizedDisplayName is null ? GetDisplayName() : localizedDisplayName(culture) ?? OriginalName;
     }
 
     // Presentation metadata must not affect identity, equality, or path hashing.
