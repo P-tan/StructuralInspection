@@ -328,9 +328,11 @@ public sealed record Group : ValueTree
     private ValueHashSet<NamedValue>? unordered;
     private readonly GroupMetadata? metadata;
     /// <summary>Explicit nondefault key (or priority) equality comparer; null means default or not applicable.</summary>
-    public object? CustomKeyComparer => metadata?.Key?.Comparer;
+    public object? CustomKeyComparer => metadata?.Key is { Kind: not EqualityPolicyKind.Default } policy ? policy.Comparer : null;
+    /// <summary>Declared key comparison domain, including for empty keyed groups.</summary>
+    public Type? KeyType => metadata?.Key?.ValueType;
     /// <summary>Explicit nondefault element or value equality comparer; null means default or not applicable.</summary>
-    public object? CustomValueComparer => metadata?.Value?.Comparer;
+    public object? CustomValueComparer => metadata?.Value is { Kind: not EqualityPolicyKind.Default } policy ? policy.Comparer : null;
     /// <summary>Ordering comparer where order is semantic (priority queue); otherwise null.</summary>
     public object? OrderingComparer => metadata?.Ordering;
 
