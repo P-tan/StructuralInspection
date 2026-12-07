@@ -1,11 +1,11 @@
-# Private NuGet dependency
+# プライベートNuGet依存関係
 
-StructuralInspection 1.x requires a stable ValueCollections package, pinned to a reviewed compatible version from the P-tan GitHub Packages registry. No source vendoring, git submodules, or floating versions. The package dependency is included in the StructuralInspection nupkg metadata and consumed transitively. The source generator is still bundled as an analyzer.
+StructuralInspectionはP-tan GitHub Packages Registryの安定版ValueCollectionsを、互換性のレビューを経た厳密なバージョンに固定して使用する。ソースのvendoring、git submodule、フローティングバージョンは使用しない。依存関係はStructuralInspectionのnupkgメタデータに含まれ、推移的に解決される。Source GeneratorはAnalyzerとして同梱する。
 
-Producer publication: ValueCollections uses a versioned release request and verified publish workflow; see its docs/release.md. Verify private package visibility. Under package settings / Manage Actions access grant P-tan/StructuralInspection Read. GitHub Actions uses the repository GITHUB_TOKEN with packages: read, and NuGetPackageSourceCredentials_github. Local restore needs a user-level credential or environment variable containing a classic PAT with read:packages. Do not commit credentials.
+ValueCollectionsの公開にはバージョン指定のリリース要求と検証済みの公開Workflowを使用する（同リポジトリのdocs/release.md参照）。非公開パッケージの可視性を確認し、パッケージ設定のManage Actions accessでP-tan/StructuralInspectionにReadを付与する。GitHub Actionsはpackages: read権限のGITHUB_TOKENとNuGetPackageSourceCredentials_githubを使用する。ローカルrestoreにはユーザー単位の認証情報、またはread:packages権限を持つclassic PATを含む環境変数が必要。認証情報をコミットしない。
 
-For downstream projects using local StructuralInspection release assets, add a local feed mapping StructuralInspection to that feed and map ValueCollections to GitHub Packages. The CI smoke test exercises this configuration and checks the transitive dependency.
+下流プロジェクトでStructuralInspectionのローカルリリース資産を使用する場合、StructuralInspectionをローカルFeedへ、ValueCollectionsをGitHub Packagesへマッピングする。CI Smoke Testはこの構成を使用し、推移的依存関係を検証する。
 
-CI checks package restoration, transitive dependencies, generated code and scalar display collision behavior before release.
+CIはリリース前にパッケージrestore、推移的依存関係、生成コード、Scalar表示衝突動作を検証する。v2 alphaはCI Artifactのみであり、自動公開しない。
 
-https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry
+公式手順：[GitHub PackagesのNuGet Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)
