@@ -34,8 +34,8 @@ public sealed class LargeSnapshotTests
         Assert.Equal(ChangeKind.Modified,change.Kind);
         Assert.Equal(depth,change.Path.Count);
         var root=change.Path.RootFirst();
-        for(int i=0;i<depth-1;i++)Assert.EndsWith(".Next",Assert.IsType<Member>(root[i]).Id);
-        Assert.EndsWith(".Value",Assert.IsType<Member>(root[^1]).Id);
+        for(int i=0;i<depth-1;i++)Assert.Equal("Next",Assert.IsType<Member>(root[i]).Id);
+        Assert.Equal("Value",Assert.IsType<Member>(root[^1]).Id);
         Assert.Equal(-1,Assert.IsType<Scalar>(change.Before).Value);
         Assert.Equal(-2,Assert.IsType<Scalar>(change.After).Value);
         Assert.Equal(change,Assert.Single(b.Diff(MakeChain(depth,-2))));
@@ -93,7 +93,7 @@ public sealed class LargeSnapshotTests
         Assert.Equal(expected.Count+1,changes.Length);
         Assert.True(a.Diff(b).Any());
         var reorder=Assert.IsType<Reordered>(Assert.Single(changes, x=>x.Kind==ChangeKind.Reordered));
-        Assert.EndsWith(".Peaks",Assert.IsType<Member>(reorder.Path.Peek()).Id);
+        Assert.Equal("Peaks",Assert.IsType<Member>(reorder.Path.Peek()).Id);
         int[] ReorderKeys(ValueArray<Element> order)=>order.Select(x=>Assert.IsType<int>(x.Key)).ToArray();
         Assert.Equal(beforePeaks.Where(p=>ap.ContainsKey(p.Id)).Select(p=>p.Id),ReorderKeys(reorder.BeforeOrder));
         Assert.Equal(afterPeaks.Where(p=>bp.ContainsKey(p.Id)).Select(p=>p.Id),ReorderKeys(reorder.AfterOrder));
@@ -109,7 +109,7 @@ public sealed class LargeSnapshotTests
                 if(value is null)return null;
                 if(value is Scalar scalar)return scalar.Value;
                 var group=Assert.IsType<Group>(value);
-                return Assert.IsType<Scalar>(group.Children.Single(x=>Assert.IsType<Member>(x.Name).Id.EndsWith(".Area")).Value).Value;
+                return Assert.IsType<Scalar>(group.Children.Single(x=>Assert.IsType<Member>(x.Name).Id == "Area").Value).Value;
             }
             Assert.Equal(pair.Before,Read(c.Before));Assert.Equal(pair.After,Read(c.After));
             if(c.Kind==ChangeKind.Added)Assert.Null(c.Before);
