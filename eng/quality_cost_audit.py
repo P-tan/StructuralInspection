@@ -107,8 +107,29 @@ def summarize(times,runs):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("--stryker",required=True)
+    parser.add_argument("--compare",action="store_true",help="Repeat the FsCheck cost experiment; default is one targeted audit.")
     args=parser.parse_args()
     RESULTS.mkdir(exist_ok=False)
+    if not args.compare:
+        elapsed,mutants=mutation(args.stryker,"targeted-audit",EXCLUDE)
+        counts=Counter(mutants.values())
+        evaluated=sum(counts[x] for x in ("Killed","Survived","NoCoverage","Timeout"))
+        if evaluated==0:
+            raise RuntimeError("No executable mutants")
+        lines=["# Stryker targeted audit","",
+               f"Wall time: {elapsed:.2f}s",
+               f"Statuses: {json.dumps(dict(counts),sort_keys=True)}",
+               f"Killed / executable: {counts['Killed']}/{evaluated} ({100*counts['Killed']/evaluated:.2f}%)",
+               "", "| Status | File | Location | Mutation |", "|---|---|---|---|"]
+        for (file,location,mutator,replacement),status in mutants.items():
+            if status not in ("Survived","NoCoverage","Timeout"):
+                continue
+            loc=json.loads(location)["start"]
+            lines.append(f"| {status} | {Path(file).name} | {loc['line']}:{loc['column']} | {mutator}: {replacement.replace('|',chr(92)+'|')} |")
+        report="\n".join(lines)+"\n"
+        (RESULTS/"summary.md").write_text(report,encoding="utf-8")
+        print(report)
+        raise SystemExit(0)
     times=ordinary()
     # Preserve ordinary-test timings even when a later mutation run fails.
     (RESULTS/"ordinary-times.json").write_text(json.dumps(times,indent=2),encoding="utf-8")
