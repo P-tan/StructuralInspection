@@ -212,7 +212,7 @@ public static partial class InspectionRuntime
                     foreach (var change in diff(x,y,path.Push(new Index(i)))) yield return change;
             }
             else if (hasB) yield return new Removed(path.Push(new Index(i)), inspect(b.Current), i);
-            else yield return new Added(path.Push(new Index(i)), inspect(a.Current), i);
+            else yield return new Added(path.Push(new Index(i)), inspectAfter(a.Current), i);
             i++;
         }
     }
