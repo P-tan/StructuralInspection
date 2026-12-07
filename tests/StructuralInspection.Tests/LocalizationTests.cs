@@ -44,7 +44,7 @@ public sealed class LocalizationTests
             Assert.Equal("検出閾値", member.GetDisplayName());
             Assert.Equal("検出閾値", diffMember.GetDisplayName());
             Assert.Contains(tree.Children, x => x.Name is Member m && m.GetDisplayName() == "Window");
-            Assert.Contains(tree.Children, x => x.Name is Member m && m.Id.EndsWith(".Untitled") && m.GetDisplayName() == m.Id);
+            Assert.Contains(tree.Children, x => x.Name is Member m && m.Id == "Untitled" && m.GetDisplayName() == m.Id);
         }
         finally { CultureInfo.CurrentUICulture = original; }
     }
@@ -90,7 +90,7 @@ public sealed class EnumLocalizationTests
         LocalizedFlags.A | LocalizedFlags.B);
 
     private static ValueTree Child(Group tree, string name) =>
-        tree.Children.Single(c => c.Name is Member m && m.Id.EndsWith("." + name, StringComparison.Ordinal)).Value;
+        tree.Children.Single(c => c.Name is Member m && m.Id == name).Value;
 
     [Fact]
     public void Tree_preserves_values_and_resolves_names_in_explicit_cultures()
@@ -135,10 +135,10 @@ public sealed class EnumLocalizationTests
             Items = before.Items.Reverse().ToArray()
         };
         var changes = before.Diff(after);
-        var mode = changes.Single(c => c.Path.Peek() is Member m && m.Id.EndsWith(".Mode"));
+        var mode = changes.Single(c => c.Path.Peek() is Member m && m.Id == "Mode");
         Assert.Equal("有効", Assert.IsType<Scalar>(mode.Before).GetDisplayValue(Ja));
         Assert.Equal("Disabled label", Assert.IsType<Scalar>(mode.After).GetDisplayValue(Ja));
-        var optional = changes.Single(c => c.Path.Peek() is Member m && m.Id.EndsWith(".Optional"));
+        var optional = changes.Single(c => c.Path.Peek() is Member m && m.Id == "Optional");
         Assert.Equal("有効", Assert.IsType<Scalar>(optional.Before).GetDisplayValue(Ja));
         Assert.Null(Assert.IsType<Scalar>(optional.After).Value);
         Assert.Contains(changes, c => c.Kind == ChangeKind.Modified && c.Path.Peek() is Element e && e.GetDisplayName(Ja) == "有効");

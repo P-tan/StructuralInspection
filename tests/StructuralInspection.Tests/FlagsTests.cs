@@ -52,7 +52,7 @@ public sealed class FlagsTests
         new HashSet<Permission> { Permission.ReadWrite });
 
     private static ValueTree Child(Group tree, string name) =>
-        tree.Children.Single(c => c.Name is Member m && m.Id.EndsWith("." + name, StringComparison.Ordinal)).Value;
+        tree.Children.Single(c => c.Name is Member m && m.Id == name).Value;
 
     private static Group GetFlags(FlagSettings settings, string name = "Flags") =>
         Assert.IsType<Group>(Child(Assert.IsType<Group>(settings.Inspect()), name));

@@ -46,7 +46,7 @@ public sealed class ScalarFormattingTests
         Assert.Equal("missing",Assert.IsType<Scalar>(tree.Children[5].Value).GetDisplayValue(Culture));
         var changes=a.Diff(Make(1.234568)).ToArray();
         Assert.Equal(5,changes.Length);
-        var area=changes.Single(x=>x.Path.Peek() is Member m && m.Id.EndsWith(".Area"));
+        var area=changes.Single(x=>x.Path.Peek() is Member m && m.Id == "Area");
         var display=area.GetScalarDisplay(Culture)!;
         Assert.True(display.CustomDisplayCollision);
         Assert.False(display.StandardDisplayCollision);

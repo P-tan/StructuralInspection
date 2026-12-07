@@ -16,13 +16,13 @@ public sealed class V2TypedProducerTests
             new Dictionary<int,string>{{1,"old"}});
         var tree = Assert.IsType<Group>(sample.Inspect());
         Scalar ScalarMember(string name) => Assert.IsType<Scalar>(tree.Children.Single(x =>
-            x.Name is Member m && m.Id.EndsWith("." + name, StringComparison.Ordinal)).Value);
+            x.Name is Member m && m.Id == name).Value);
 
         Assert.Equal(Scalar.Create(7),ScalarMember("Count"));
         Assert.Equal(Scalar.Create<int?>(null),ScalarMember("Optional"));
         Assert.Equal(Scalar.Create<string?>(null),ScalarMember("Label"));
         var map = Assert.IsType<Group>(tree.Children.Single(x =>
-            x.Name is Member m && m.Id.EndsWith(".Map", StringComparison.Ordinal)).Value);
+            x.Name is Member m && m.Id == "Map").Value);
         Assert.Equal(Element.Create(1),map.Children[0].Name);
         Assert.Equal(Scalar.Create("old"),map.Children[0].Value);
         Assert.NotEqual(ScalarMember("Optional"),ScalarMember("Label"));
