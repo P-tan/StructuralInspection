@@ -70,7 +70,7 @@ public static class GeneratedShapes
         public GeneratedPlan<C> Positional()=>Collection<C>(
             (v,s)=>InspectionRuntime.InspectCollection(convert(v),x=>item.Inspect(x,s),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
             (a,b,p,bs,as_)=>InspectionRuntime.DiffCollection(convert(a),convert(b),p,
-                x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,false,
+                x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.UsesNativeScalarEquality,
                 x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
         public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
             Func<object?,CultureInfo,string?>? standardFormatter) where K:notnull

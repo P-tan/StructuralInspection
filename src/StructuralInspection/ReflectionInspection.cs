@@ -94,7 +94,7 @@ internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,Formatte
     {
         bool equal=before is null || after is null?before is null && after is null:
             comparer.Equals((T)before,(T)after);
-        if(!equal)yield return new Modified(path,Inspect(before,beforeState),Inspect(after,afterState));
+        return equal?Array.Empty<Change>():[new Modified(path,Inspect(before,beforeState),Inspect(after,afterState))];
     }
 }
 
