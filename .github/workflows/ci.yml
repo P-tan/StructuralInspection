@@ -86,7 +86,15 @@ jobs:
           var kb=new KeyedRoot([new(2,3,5),new(1,2,3)]);
           var kd=ka.Diff(kb,keyOptions).ToArray();
           if (kd.Length != 2 || kd[1] is not Reordered order || order.AfterOrder[0].KeyType != typeof((int,int))) throw new Exception("configured generated composite key");
+          var atomicBuilder=InspectionOptions.CreateBuilder();
+          atomicBuilder.For<AtomicSample>().Structural();
+          var atomicOptions=atomicBuilder.Build();
+          var atomic=new AtomicSample(1);
+          if (atomic.Inspect() is not Scalar || atomic.Inspect(atomicOptions) is not Group || atomic.Diff(new AtomicSample(2),atomicOptions).Single().Path.Count != 1)
+              throw new Exception("configured structural alternative");
           V2AotProbe.Run();
+          [GenerateInspection, InspectionAtomic]
+          public sealed record AtomicSample(int Value);
           [GenerateInspection]
           public sealed record Sample([property: System.ComponentModel.DataAnnotations.Display(Name = "Value label")] int Value);
           [GenerateInspection]
