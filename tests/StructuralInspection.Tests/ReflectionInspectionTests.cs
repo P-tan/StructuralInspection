@@ -138,7 +138,7 @@ public sealed class ReflectionInspectionTests
     public void Invalid_schema_and_incoherent_policy_are_rejected_at_call()
     {
         Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Diff(new Empty(),new Empty()));
-        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Diff(new[]{1},new[]{2}));
+        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Diff(new int[1,1],new int[1,1]));
         var builder=InspectionOptions.CreateBuilder();
         builder.For<Node>().Equality(EqualityComparer<Node>.Default);
         Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Diff(new Node(),new Node(),builder.Build()));
