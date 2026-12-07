@@ -65,13 +65,13 @@ public sealed class ScalarFormattingTests
         Assert.Equal(b,double.Parse(y.GetDisplayValue(Culture),Culture));
         var custom=new Scalar(a,static (_,_)=>"same");
         Assert.Equal(x,custom); Assert.Equal(x.GetHashCode(),custom.GetHashCode());
-        var change=new Change(ChangeKind.Modified,ValueStack<PathSegment>.Empty,custom,new Scalar(b,static (_,_)=>"same"));
+        var change=new Modified(ValueStack<PathSegment>.Empty,custom,new Scalar(b,static (_,_)=>"same"));
         Assert.True(change.GetScalarDisplay(Culture)!.CustomDisplayCollision);
         Assert.Equal("1",change.GetScalarDisplay(Culture)!.Before);
         var dt=new DateTime(2020,1,2,3,4,5,DateTimeKind.Utc).AddTicks(1);
         Assert.Equal(dt.ToString("O",Culture),new Scalar(dt).GetDisplayValue(Culture));
         Assert.Equal("(null)",new Scalar(null).GetDisplayValue(Culture));
-        var ambiguous=new Change(ChangeKind.Modified,ValueStack<PathSegment>.Empty,new Scalar(new Collision(1)),new Scalar(new Collision(2)));
+        var ambiguous=new Modified(ValueStack<PathSegment>.Empty,new Scalar(new Collision(1)),new Scalar(new Collision(2)));
         Assert.True(ambiguous.GetScalarDisplay(Culture)!.StandardDisplayCollision);
     }
 
