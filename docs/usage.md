@@ -104,10 +104,10 @@ Inspect と Diff はビルド時に拡張メソッドとして生成されます
 | [Flags] enum | 有効ビットごとの Group(Set)。InspectionAtomic で Scalar に変更可能 |
 | nullable | null は Scalar(null)。存在する値は型に応じて処理 |
 | IReadOnlyDictionary<TKey,TValue> | Map / OrderedMap、キーによる対応 |
-| IValueMultiMap<TKey,TValue> | MultiMap、キーと内部集合による対応 |
-| IValuePriorityQueue<TElement,TPriority> | PriorityQueue、dequeue順の位置比較 |
+| IValueMultiMap<TKey,TValue> | Map of Set、キーと内部集合による対応 |
+| IValuePriorityQueue<TElement,TPriority> | Sequence、dequeue順の位置比較 |
 | IReadOnlySet<T> | Set、要素の値による対応 |
-| IReadOnlyList<T> / IReadOnlyCollection<T> | Sequence / Stack / Queue / Deque、列挙順またはInspectionKeyによる対応 |
+| IReadOnlyList<T> / IReadOnlyCollection<T> | Sequence / KeyedSequence、列挙順またはInspectionKeyによる対応 |
 | その他の参照型 | InspectionAtomic を明示するか、SI001 の対象 |
 
 ルートはアクセス可能な非ジェネリック型を基本とします。ネスト型には GenerateInspection は不要ですが、ネスト型単体に対する拡張メソッドを生成する場合はルートとして指定します。任意のインターフェース実装や派生型の実行時探索は行いません。
@@ -216,7 +216,7 @@ foreach (var change in before.Diff(after))
 }
 ```
 
-Path は path.Equals(otherPath) で値等価性を比較できます。Group.Children は ValueArray で、Group 自体は Map/Set/MultiMap の順序を無視して比較します。Record/Sequence/Stack/Queue/Deque/OrderedMap/PriorityQueue は順序付きです。Change や ValueTree 全体の値等価性は record の Equals で利用できます。
+Path は path.Equals(otherPath) で値等価性を比較できます。Group.Children は ValueArray で、Group 自体は Object/Map/Set の順序を無視して比較します。Sequence/KeyedSequence は順序付きです。Change や ValueTree 全体の値等価性は record の Equals で利用できます。
 
 差分は変更表示用データであり、汎用パッチや完全な操作履歴ではありません。Undo/Redo は元の Snapshot を管理してください。
 
@@ -270,9 +270,9 @@ public sealed record Settings(
 
 ValueCollections の等価性ポリシー、および既知の BCL Dictionary/HashSet/Immutable/Frozen の Comparer を使用します。キー照合と Element の等価性・ハッシュは同じ comparer identity に従います。OrderedDictionary は OrderedMap として順序を比較します。明示的な非 default 値 comparer は、その値全体を Scalar として比較する原子的なポリシーです。既定Comparerでは値の構造を走査します。異なる comparer インスタンス・ordered/unordered の違いはコレクション全体の Modified となります（空でも区別）。任意の comparer の同値性は推定しません。
 
-順序とハッシュ等価性の両方を明示できない BCL sorted collection は、非 string の既定順序（整合性は利用者の契約）または ordinal/ordinal-ignore-case string 順序のみ対応します。それ以外の未知の map/set は NotSupportedException です。ValueCollections の対応する型を利用するか InspectionAtomic を明示してください。InspectionKey と非 default sequence comparer の併用も拒否します。PriorityQueue は IValuePriorityQueue として宣言すると、dequeue 順の位置ベースの構造差分 (GroupKind.PriorityQueue) を生成します。各要素は Element と Priority のペアです。重複と FIFO tie を保持し、順序・要素・優先度 comparer の変更はコレクション全体の Modified とします。InspectionFormatter の Element は要素、Key は優先度に適用します。PriorityQueueを一般のIReadOnlyCollectionに型消去した場合は明示的に拒否します。MultiMap は IValueMultiMap として宣言された場合に対応し、一般の IReadOnlyDictionary に型消去された場合には未知のポリシーとして拒否します。
+順序とハッシュ等価性の両方を明示できない BCL sorted collection は、非 string の既定順序（整合性は利用者の契約）または ordinal/ordinal-ignore-case string 順序のみ対応します。それ以外の未知の map/set は NotSupportedException です。ValueCollections の対応する型を利用するか InspectionAtomic を明示してください。InspectionKey と非 default sequence comparer の併用も拒否します。PriorityQueue は IValuePriorityQueue として宣言すると、dequeue 順の位置ベースの構造差分 (GroupKind.Sequence) を生成します。各要素は Element と Priority のペアです。重複と FIFO tie を保持し、順序・要素・優先度 comparer の変更はコレクション全体の Modified とします。InspectionFormatter の Element は要素、Key は優先度に適用します。PriorityQueueを一般のIReadOnlyCollectionに型消去した場合は明示的に拒否します。MultiMap は IValueMultiMap として宣言された場合に対応し、一般の IReadOnlyDictionary に型消去された場合には未知のポリシーとして拒否します。
 
-Stack、Queue、DequeはIReadOnlyCollectionを介してもそれぞれの等価性ドメインを保持します。ListとArrayはSequenceとして等価です。Map、Set、MultiMapの順序は非意味的ですがOrderedMapの順序は意味的です。異なるドメインへの変更はコレクション全体のModifiedとして返ります。Change.PolicyChangesはDomain、KeyEquality、ValueEquality、Orderingを区別し、GroupのCustomKeyComparer、CustomValueComparer、OrderingComparerで元のComparerの参照を取得できます。これらはプロセス内の参照同一性であり、永続化用識別子ではありません。
+Stack、Queue、Deque、List、Arrayは列挙順のSequenceとして正規化します。キー付きSequenceおよびOrderedMapはKeyedSequenceです。Map、Set、Objectの順序は非意味的です。異なるドメインへの変更はコレクション全体のModifiedとして返ります。Change.PolicyChangesはDomain、KeyEquality、ValueEquality、Orderingを区別し、GroupのCustomKeyComparer、CustomValueComparer、OrderingComparerで元のComparerの参照を取得できます。これらはプロセス内の参照同一性であり、永続化用識別子ではありません。
 
 ## 7. 多言語リソース
 
@@ -474,7 +474,7 @@ Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (
 | Change(Kind, Path, Before, After, BeforeIndex?, AfterIndex?) | 個別差分 |
 | InspectionPath.RootFirst(path) | ValueArray<PathSegment> |
 
-GroupKind: Record / Sequence / Map / Set / OrderedMap / PriorityQueue / Stack / Queue / Deque / MultiMap。ChangeKind: Added / Removed / Modified / Reordered。InspectionRuntime は生成コード用の実装補助であり、通常の利用側から直接呼ぶことは想定していません。生成拡張メソッドを持つクラスは internal のため、別アセンブリに公開する場合はアプリ自身が必要なラッパーを提供します。
+GroupKind: Object / Sequence / KeyedSequence / Map / Set。ChangeKind: Added / Removed / Modified / Reordered。InspectionRuntime は生成コード用の実装補助であり、通常の利用側から直接呼ぶことは想定していません。生成拡張メソッドを持つクラスは internal のため、別アセンブリに公開する場合はアプリ自身が必要なラッパーを提供します。
 
 ## 10. 設計上の契約・性能・監査
 
