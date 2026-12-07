@@ -38,8 +38,6 @@ internal sealed class TraversalState
     private const int MaxDepth=256;
     private readonly HashSet<object> active=new(ReferenceEqualityComparer.Instance);
     private int depth;
-    internal TraversalState(int initialDepth=0) => depth=initialDepth;
-    internal int Depth => depth;
     internal void Enter(object value,bool trackReference)
     {
         if(depth>=MaxDepth)throw new InvalidOperationException("Inspection depth limit exceeded.");

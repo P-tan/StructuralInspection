@@ -110,21 +110,14 @@ internal sealed partial class ReflectionPlanBuilder
         }
     }
 
-    // Shared matching helpers take one snapshot delegate for both operands.
-    // A fresh snapshot traversal preserves the remaining depth budget and
-    // detects cycles within the requested subtree, without mixing operand
-    // active-reference sets. Ordinary paired traversal retains both states.
-    private static ValueTree Snapshot<T>(ReflectionPlan plan,T value,TraversalState before,TraversalState after)
-        => plan.Inspect(value,new TraversalState(Math.Max(before.Depth,after.Depth)));
-
     private static ReflectionPlan FlagsPlan<T>() where T:struct,Enum => new ReflectionFlagsPlan<T>();
 
     private static ReflectionPlan SequencePlan<T>(Type type,Func<ValueTree> nullNode,ReflectionPlan item)
         => new ReflectionCollectionPlan<IReadOnlyCollection<T>>(type,nullNode,
             (values,state)=>InspectionRuntime.InspectCollection(values,x=>item.Inspect(x,state),item.UsesNativeScalarEquality),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffCollection(before,after,path,
-                x=>Snapshot(item,x,bs,as_),(a,b,p)=>item.Diff(a,b,p,bs,as_),
-                item.UsesNativeScalarEquality,false));
+                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),
+                item.UsesNativeScalarEquality,false,x=>item.Inspect(x,as_)));
 
     private sealed class ReflectionKeyAccessors<T> : IKeyAccessorSource<T>
     {
@@ -147,7 +140,7 @@ internal sealed partial class ReflectionPlanBuilder
                 (values,state)=>InspectionRuntime.InspectConfiguredKeyedSequence(values,key,
                     x=>item.Inspect(x,state),comparer,policyId),
                 (before,after,path,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequence(before,after,key,path,
-                    x=>Snapshot(item,x,bs,as_),(a,b,p)=>item.Diff(a,b,p,bs,as_),comparer,policyId));
+                    x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),comparer,policyId,x=>item.Inspect(x,as_)));
     }
 
     private static ReflectionPlan ConfiguredSequencePlan<T>(Type type,Func<ValueTree> nullNode,
@@ -165,19 +158,19 @@ internal sealed partial class ReflectionPlanBuilder
         => new ReflectionCollectionPlan<IReadOnlyDictionary<K,V>>(type,nullNode,
             (values,state)=>InspectionRuntime.InspectMap(values,x=>item.Inspect(x,state),item.UsesNativeScalarEquality,null,null),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffMap(before,after,path,
-                x=>Snapshot(item,x,bs,as_),(a,b,p)=>item.Diff(a,b,p,bs,as_),item.UsesNativeScalarEquality,null,null));
+                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),item.UsesNativeScalarEquality,null,null,x=>item.Inspect(x,as_)));
 
     private static ReflectionPlan SetPlan<T>(Type type,Func<ValueTree> nullNode,ReflectionPlan item)
         => new ReflectionCollectionPlan<IReadOnlySet<T>>(type,nullNode,
             (values,state)=>InspectionRuntime.InspectSet(values,x=>item.Inspect(x,state),false,null,null),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffSet(before,after,path,
-                x=>Snapshot(item,x,bs,as_),(a,b,p)=>item.Diff(a,b,p,bs,as_),false,null,null));
+                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),false,null,null,x=>item.Inspect(x,as_)));
 
     private static ReflectionPlan MultiMapPlan<K,V>(Type type,Func<ValueTree> nullNode,ReflectionPlan item) where K:notnull
         => new ReflectionCollectionPlan<IValueMultiMap<K,V>>(type,nullNode,
             (values,state)=>InspectionRuntime.InspectMultiMap(values,x=>item.Inspect(x,state),null,null),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffMultiMap(before,after,path,
-                x=>Snapshot(item,x,bs,as_),(a,b,p)=>item.Diff(a,b,p,bs,as_),null,null));
+                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),null,null,x=>item.Inspect(x,as_)));
 
     private static ReflectionPlan PriorityPlan<E,P>(Type type,Func<ValueTree> nullNode,
         ReflectionPlan element,ReflectionPlan priority) where P:notnull
@@ -185,7 +178,8 @@ internal sealed partial class ReflectionPlanBuilder
             (values,state)=>InspectionRuntime.InspectPriorityQueue(values,x=>element.Inspect(x,state),
                 x=>priority.Inspect(x,state),element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffPriorityQueue(before,after,path,
-                x=>Snapshot(element,x,bs,as_),x=>Snapshot(priority,x,bs,as_),
+                x=>element.Inspect(x,bs),x=>priority.Inspect(x,bs),
                 (a,b,p)=>element.Diff(a,b,p,bs,as_),(a,b,p)=>priority.Diff(a,b,p,bs,as_),
-                element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality));
+                element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,
+                x=>element.Inspect(x,as_),x=>priority.Inspect(x,as_)));
 }
