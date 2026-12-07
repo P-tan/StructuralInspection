@@ -58,6 +58,27 @@ public sealed class GeneratorDiagnosticTests
         => Assert.Contains(Run("Good", Neutral(), new Resource("Labels.ja.resx", "<root />")),
             d => d.Id == "SI003" && d.Severity == DiagnosticSeverity.Error);
 
+    [Theory]
+    [InlineData("<not-root />")]
+    [InlineData("<root><data name='Good'>")]
+    [InlineData("<root><data name='Good'/></root>")]
+    [InlineData("<!DOCTYPE root [<!ENTITY x 'test'>]><root><data name='Good'><value>&x;</value></data></root>")]
+    public void Malformed_or_unsafe_resources_report_diagnostics_without_generator_failure(string xml)
+    {
+        var diagnostics=Run("Good",new Resource("Labels.resx",xml));
+        Assert.Contains(diagnostics,d=>d.Id=="SI003"&&d.Severity==DiagnosticSeverity.Error);
+        Assert.DoesNotContain(diagnostics,d=>d.Id=="CS8785");
+    }
+
+    [Fact]
+    public void Ambiguous_resource_families_are_rejected()
+    {
+        var diagnostics=Run("Good",
+            new Resource("one/Labels.resx","<root><data name='Good'><value>A</value></data></root>"),
+            new Resource("two/Labels.ja.resx","<root><data name='Good'><value>B</value></data></root>"));
+        Assert.Contains(diagnostics,d=>d.Id=="SI003"&&d.Severity==DiagnosticSeverity.Error);
+    }
+
     [Fact]
     public void Missing_neutral_file_is_an_error()
         => Assert.Contains(Run("Good", Japanese()), d => d.Id == "SI003");
