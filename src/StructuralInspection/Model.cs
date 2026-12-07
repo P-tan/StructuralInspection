@@ -5,13 +5,15 @@ namespace StructuralInspection;
 
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
 public sealed class GenerateInspectionAttribute : Attribute;
-[AttributeUsage(AttributeTargets.Property)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class InspectionKeyAttribute : Attribute;
-[AttributeUsage(AttributeTargets.Property)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class InspectionIgnoreAttribute : Attribute;
-[AttributeUsage(AttributeTargets.Property | AttributeTargets.Class | AttributeTargets.Struct)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface)]
 public sealed class InspectionAtomicAttribute : Attribute;
-[AttributeUsage(AttributeTargets.Property)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface)]
+public sealed class InspectionStructuralAttribute : Attribute;
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class InspectionIdAttribute(string id) : Attribute
 {
     public string Id { get; } = id;
@@ -20,7 +22,7 @@ public sealed class InspectionIdAttribute(string id) : Attribute
 /// <summary>Explicit scope of a property-level presentation override.</summary>
 public enum InspectionFormatTarget { Value, Element, Key }
 
-[AttributeUsage(AttributeTargets.Property, AllowMultiple = true)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = true)]
 public sealed class InspectionFormatterAttribute(Type formatterType) : Attribute
 {
     public Type FormatterType { get; } = formatterType;
