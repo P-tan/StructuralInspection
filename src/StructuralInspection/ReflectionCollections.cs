@@ -114,10 +114,10 @@ internal sealed partial class ReflectionPlanBuilder
 
     private static ReflectionPlan SequencePlan<T>(Type type,Func<ValueTree> nullNode,ReflectionPlan item)
         => new ReflectionCollectionPlan<IReadOnlyCollection<T>>(type,nullNode,
-            (values,state)=>InspectionRuntime.InspectCollection(values,x=>item.Inspect(x,state),item.UsesNativeScalarEquality),
+            (values,state)=>InspectionRuntime.InspectCollection(values,x=>item.Inspect(x,state),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffCollection(before,after,path,
                 x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),
-                item.UsesNativeScalarEquality,false,x=>item.Inspect(x,as_)));
+                item.UsesNativeScalarEquality,false,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
 
     private sealed class ReflectionKeyAccessors<T> : IKeyAccessorSource<T>
     {
@@ -141,7 +141,7 @@ internal sealed partial class ReflectionPlanBuilder
                 var custom=ReflectionPresentation.Formatter(collectionMember,InspectionFormatTarget.Key,typeof(K));
                 return new ReflectionCollectionPlan<IEnumerable<T>>(type,nullNode,
                 (values,state)=>InspectionRuntime.InspectConfiguredKeyedSequence(values,key,
-                    x=>item.Inspect(x,state),comparer,policyId,standard,custom),
+                    x=>item.Inspect(x,state),comparer,policyId,standard,custom,item.ExplicitScalarPolicy),
                 (before,after,path,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequence(before,after,key,path,
                     x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),comparer,policyId,x=>item.Inspect(x,as_),standard,custom));
             }
@@ -163,9 +163,9 @@ internal sealed partial class ReflectionPlanBuilder
         var standard=ReflectionPresentation.EnumFormatter(typeof(K));
         var custom=ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(K));
         return new ReflectionCollectionPlan<IReadOnlyDictionary<K,V>>(type,nullNode,
-            (values,state)=>InspectionRuntime.InspectMap(values,x=>item.Inspect(x,state),item.UsesNativeScalarEquality,standard,custom),
+            (values,state)=>InspectionRuntime.InspectMap(values,x=>item.Inspect(x,state),item.UsesNativeScalarEquality,standard,custom,item.ExplicitScalarPolicy),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffMap(before,after,path,
-                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),item.UsesNativeScalarEquality,standard,custom,x=>item.Inspect(x,as_)));
+                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),item.UsesNativeScalarEquality,standard,custom,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
     }
 
     private static ReflectionPlan SetPlan<T>(Type type,Func<ValueTree> nullNode,ReflectionPlan item,MemberInfo? member)
@@ -173,9 +173,9 @@ internal sealed partial class ReflectionPlanBuilder
         var standard=ReflectionPresentation.EnumFormatter(typeof(T));
         var custom=ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(T));
         return new ReflectionCollectionPlan<IReadOnlySet<T>>(type,nullNode,
-            (values,state)=>InspectionRuntime.InspectSet(values,x=>item.Inspect(x,state),false,standard,custom),
+            (values,state)=>InspectionRuntime.InspectSet(values,x=>item.Inspect(x,state),false,standard,custom,item.ExplicitScalarPolicy),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffSet(before,after,path,
-                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),false,standard,custom,x=>item.Inspect(x,as_)));
+                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),false,standard,custom,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
     }
 
     private static ReflectionPlan MultiMapPlan<K,V>(Type type,Func<ValueTree> nullNode,ReflectionPlan item,MemberInfo? member) where K:notnull
@@ -192,10 +192,10 @@ internal sealed partial class ReflectionPlanBuilder
         ReflectionPlan element,ReflectionPlan priority) where P:notnull
         => new ReflectionCollectionPlan<IValuePriorityQueue<E,P>>(type,nullNode,
             (values,state)=>InspectionRuntime.InspectPriorityQueue(values,x=>element.Inspect(x,state),
-                x=>priority.Inspect(x,state),element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality),
+                x=>priority.Inspect(x,state),element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffPriorityQueue(before,after,path,
                 x=>element.Inspect(x,bs),x=>priority.Inspect(x,bs),
                 (a,b,p)=>element.Diff(a,b,p,bs,as_),(a,b,p)=>priority.Diff(a,b,p,bs,as_),
                 element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,
-                x=>element.Inspect(x,as_),x=>priority.Inspect(x,as_)));
+                x=>element.Inspect(x,as_),x=>priority.Inspect(x,as_),element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy));
 }

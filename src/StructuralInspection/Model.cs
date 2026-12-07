@@ -623,10 +623,15 @@ public sealed record Reordered : Change
         if (beforeOrder.Count != afterOrder.Count || beforeOrder.Count < 2)
             throw new ArgumentException("A reorder requires the same surviving identities in both orders.");
 
+        var first = beforeOrder[0] ?? throw new ArgumentException("Before order must contain non-null identities.",nameof(beforeOrder));
         var remaining = new HashSet<Element>(beforeOrder.Count);
         foreach (var key in beforeOrder)
+        {
             if (key is null || key.Key is null || !remaining.Add(key))
                 throw new ArgumentException("Before order must contain unique non-null identities.", nameof(beforeOrder));
+            if(key.KeyType!=first.KeyType||!InspectionIdentity.SamePolicy(key.IdentityPolicy,first.IdentityPolicy))
+                throw new ArgumentException("Reorder identities must use one declared domain and policy.",nameof(beforeOrder));
+        }
 
         bool changed = false;
         for (int i = 0; i < afterOrder.Count; i++)

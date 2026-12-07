@@ -67,16 +67,16 @@ public static class GeneratedShapes
         : IKeyPlanFactory<T,GeneratedPlan<C>>
     {
         public GeneratedPlan<C> Positional()=>Collection<C>(
-            (v,s)=>InspectionRuntime.InspectCollection(convert(v),x=>item.Inspect(x,s),item.UsesNativeScalarEquality),
+            (v,s)=>InspectionRuntime.InspectCollection(convert(v),x=>item.Inspect(x,s),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
             (a,b,p,bs,as_)=>InspectionRuntime.DiffCollection(convert(a),convert(b),p,
                 x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,false,
-                x=>item.Inspect(x,as_)));
+                x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
         public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId) where K:notnull
             =>KeyedFormatted(key,comparer,policyId,null,null);
         internal GeneratedPlan<C> KeyedFormatted<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
             Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
             =>Collection<C>(
-                (v,s)=>InspectionRuntime.InspectConfiguredKeyedSequence(convert(v),key,x=>item.Inspect(x,s),comparer,policyId,keyFormatter,customKeyFormatter),
+                (v,s)=>InspectionRuntime.InspectConfiguredKeyedSequence(convert(v),key,x=>item.Inspect(x,s),comparer,policyId,keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequence(convert(a),convert(b),key,p,
                     x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),comparer,policyId,x=>item.Inspect(x,as_),keyFormatter,customKeyFormatter));
     }
@@ -115,10 +115,10 @@ public static class GeneratedShapes
         {
             var item=schema().Bind(context,default);
             return Collection<C>(
-                (v,s)=>InspectionRuntime.InspectMap(convert(v),x=>item.Inspect(x,s),item.UsesNativeScalarEquality,formatter,customFormatter),
+                (v,s)=>InspectionRuntime.InspectMap(convert(v),x=>item.Inspect(x,s),item.UsesNativeScalarEquality,formatter,customFormatter,item.ExplicitScalarPolicy),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffMap(convert(a),convert(b),p,
                     x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,
-                    formatter,customFormatter,x=>item.Inspect(x,as_)));
+                    formatter,customFormatter,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
         });
 
     public static GeneratedSchema<C> Set<C,T>(Func<C,IReadOnlySet<T>> convert,
@@ -128,10 +128,10 @@ public static class GeneratedShapes
         {
             var item=schema().Bind(context,default);
             return Collection<C>(
-                (v,s)=>InspectionRuntime.InspectSet(convert(v),x=>item.Inspect(x,s),false,formatter,customFormatter),
+                (v,s)=>InspectionRuntime.InspectSet(convert(v),x=>item.Inspect(x,s),false,formatter,customFormatter,item.ExplicitScalarPolicy),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffSet(convert(a),convert(b),p,
                     x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),false,
-                    formatter,customFormatter,x=>item.Inspect(x,as_)));
+                    formatter,customFormatter,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
         });
 
     public static GeneratedSchema<C> MultiMap<C,K,V>(Func<C,IValueMultiMap<K,V>> convert,
@@ -155,11 +155,11 @@ public static class GeneratedShapes
             var priority=prioritySchema().Bind(context,default);
             return Collection<C>(
                 (v,s)=>InspectionRuntime.InspectPriorityQueue(convert(v),x=>element.Inspect(x,s),x=>priority.Inspect(x,s),
-                    element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality),
+                    element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffPriorityQueue(convert(a),convert(b),p,
                     x=>element.Inspect(x,bs),x=>priority.Inspect(x,bs),
                     (x,y,q)=>element.Diff(x,y,q,bs,as_),(x,y,q)=>priority.Diff(x,y,q,bs,as_),
                     element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,
-                    x=>element.Inspect(x,as_),x=>priority.Inspect(x,as_)));
+                    x=>element.Inspect(x,as_),x=>priority.Inspect(x,as_),element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy));
         });
 }
