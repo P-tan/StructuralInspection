@@ -2,6 +2,8 @@ using System.Collections.Frozen;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using ValueCollections;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("StructuralInspection.Tests")]
 
@@ -15,6 +17,20 @@ public sealed class InspectionOptions
         => Rules = rules.ToFrozenDictionary();
 
     internal FrozenDictionary<RuleAddress, OptionRule> Rules { get; }
+
+    // Cache ownership follows the immutable options snapshot. Weak keys avoid
+    // rooting otherwise collectible schema types or generated descriptor sets.
+    private readonly ConditionalWeakTable<object,Lazy<object>> plans = new();
+    internal TPlan GetPlan<TPlan>(object key,Func<TPlan> factory) where TPlan:class
+        => (TPlan)plans.GetValue(key,_=>new Lazy<object>(()=>factory())).Value;
+
+    internal void ValidateMembers(Type owner,IEnumerable<MemberInfo> members)
+    {
+        var available=members.ToHashSet();
+        foreach(var pair in Rules)
+            if(pair.Key.DeclaredType==owner&&pair.Key.Member is MemberInfo member&&!available.Contains(member))
+                throw new NotSupportedException($"No effective declared member for {owner}.{member.Name}.");
+    }
 
     // The containing declared type scopes a selected member; type-level
     // decomposition/equality/formatting are scoped to its declared value type.
@@ -250,7 +266,8 @@ public sealed class InspectionMemberOptions<T,TValue>
         if (!typeof(IReadOnlyCollection<TElement>).IsAssignableFrom(typeof(TValue)) ||
             typeof(IReadOnlySet<TElement>).IsAssignableFrom(typeof(TValue)) ||
             typeof(TValue).GetInterfaces().Append(typeof(TValue)).Any(i=>i.IsGenericType &&
-                i.GetGenericTypeDefinition()==typeof(IReadOnlyDictionary<,>)))
+                (i.GetGenericTypeDefinition()==typeof(IReadOnlyDictionary<,>) ||
+                 i.GetGenericTypeDefinition()==typeof(IValuePriorityQueue<,>))))
             throw new InvalidOperationException("Explicit element keys require a compatible declared sequence.");
         return new(builder,member);
     }
