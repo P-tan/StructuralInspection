@@ -320,14 +320,23 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 a.AttributeClass?.ToDisplayString() == Prefix + shortName + "Attribute");
 
         private Node Get(ITypeSymbol type, bool atomic = false, string? valueFormat = null,
-            string? elementFormat = null, string? keyFormat = null)
+            string? elementFormat = null, string? keyFormat = null, bool forceStructural=false)
         {
             if (!IsRepresentable(type))
             {
                 Error(type, "Inspection requires accessible boxable closed types with at most 128 type components.");
                 return new Node(compilation.GetSpecialType(SpecialType.System_Object),true,nodes.Count,null,null,null);
             }
-            atomic = atomic || Attr(type, "InspectionAtomic") != null;
+            bool typeAtomic=Attr(type,"InspectionAtomic")!=null;
+            bool typeStructural=Attr(type,"InspectionStructural")!=null;
+            if(typeAtomic&&typeStructural)Error(type,"Conflicting decomposition attributes.");
+            forceStructural=forceStructural||(!atomic&&typeStructural);
+            atomic=!forceStructural&&(atomic||typeAtomic);
+            if(forceStructural&&(KnownScalar(type)||IsFlags(type)||
+                type is INamedTypeSymbol nullable&&nullable.OriginalDefinition.SpecialType==SpecialType.System_Nullable_T||
+                Interface(type,"IReadOnlyCollection",1)!=null||Interface(type,"IReadOnlyDictionary",2)!=null||
+                Interface(type,"IValuePriorityQueue",2,"ValueCollections")!=null))
+                Error(type,"Explicit structural decomposition of this shape is not supported.");
             var existing = nodes.FirstOrDefault(n => n.Atomic == atomic &&
                 n.ValueFormat == valueFormat && n.ElementFormat == elementFormat && n.KeyFormat == keyFormat &&
                 SymbolEqualityComparer.Default.Equals(n.Type, type));
@@ -367,7 +376,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
         private Node PropertyNode(ISymbol p)
         {
-            bool atomic = Attr(p, "InspectionAtomic") != null || Attr(MemberType(p), "InspectionAtomic") != null;
+            bool memberAtomic=Attr(p,"InspectionAtomic")!=null;
+            bool memberStructural=Attr(p,"InspectionStructural")!=null;
+            if(memberAtomic&&memberStructural)Error(p,"Conflicting decomposition attributes.");
+            bool atomic=memberAtomic||(!memberStructural&&Attr(MemberType(p),"InspectionAtomic")!=null);
             var map = atomic ? null : Interface(MemberType(p), "IReadOnlyDictionary", 2);
             var set = atomic ? null : Interface(MemberType(p), "IReadOnlySet", 1);
             var collection = atomic ? null : Interface(MemberType(p), "IReadOnlyCollection", 1);
@@ -419,7 +431,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 string typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 formats[slot] = $"static (value,culture) => InspectionRuntime.FormatValue<{formatterName},{typeName}>(value,culture)";
             }
-            return Get(MemberType(p), atomic, formats[0], formats[1], formats[2]);
+            return Get(MemberType(p), memberAtomic, formats[0], formats[1], formats[2], memberStructural);
         }
 
         private void FormatError(ISymbol p, string message) => DisplayDiagnostic(InvalidFormat, p, message);
@@ -746,6 +758,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 }
                 return;
             }
+
+            if(t.AllInterfaces.Any(x=>x.SpecialType==SpecialType.System_Collections_IEnumerable)||
+                t.SpecialType==SpecialType.System_Collections_IEnumerable)
+            { Error(t,"An arbitrary IEnumerable is not a supported collection domain."); return; }
 
             if (t is INamedTypeSymbol record && record.TypeKind is TypeKind.Class or TypeKind.Struct or TypeKind.Interface)
             {
