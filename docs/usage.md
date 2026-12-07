@@ -489,7 +489,7 @@ Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (
 
 ## 9. APIリファレンス
 
-公開型の定義は [Model.cs](../src/StructuralInspection/Model.cs) が正本です。
+公開型の定義は [Model.cs](../src/StructuralInspection/Model.cs) が正本です。手動構築では宣言型を保持する `Scalar.Create<T>`、`Element.Create<TKey>`、`Element.CreateSetElement<T>` を推奨します。型なしコンストラクターの結果は型付きノードと等価とは限りません。[移行ガイド](v2-migration.md)も参照してください。
 
 | API | 戻り値・意味 |
 | --- | --- |
@@ -543,6 +543,6 @@ dotnet build -p:EmitCompilerGeneratedFiles=true
 
 ## 手動で結果モデルを構築する場合
 
-Scalar・Element・Member・Index・NamedValue・Changeの値や識別子は構築時に確定します。`with`で値やキーだけを書き換えることはできません。新しい値は新しいノードとして構築します。Groupは子の識別子の重複、nullの子、既定以外の子要素Comparer、およびキー型・識別ポリシーの混在を拒否します。キー付きGroupは Group.CreateKeyed<TKey>(kind, children, comparer, policyId) で空の場合も宣言型とポリシーを指定できます。非空の手動Groupは型付きElementから推定します。Changeは4種類のsealed recordで、各型が必要なペイロードのみを保持します。Reorderedは重複のない同じ識別子集合の異なる順序を要求し、Pathには既定のPathSegment Comparerを使用します。Scalar(null)はnull値の存在を表します。移行期間中のChange.Before/Afterとインデックスは読み取り専用の投影であり、ReorderedではBeforeOrder/AfterOrderを参照します。
+Scalar・Element・Member・Index・NamedValue・Changeの値や識別子は構築時に確定します。`with`で値やキーだけを書き換えることはできません。新しい値は新しいノードとして構築します。Groupは子の識別子の重複、nullの子、既定以外の子要素Comparer、およびキー型・識別ポリシーの混在を拒否します。キー付きGroupは Group.CreateKeyed<TKey>(kind, children, comparer, policyId) で空の場合も宣言型とポリシーを指定できます。非空の手動Groupは型付きElementから推定します。Changeは4種類のsealed recordで、各型が必要なペイロードのみを保持します。Reorderedは重複のない同じ識別子集合の異なる順序を要求し、Pathには既定のPathSegment Comparerを使用します。Scalar(null)はnull値の存在を表します。Change.Before/Afterとインデックスは読み取り専用の利便性APIであり、ReorderedではBeforeOrder/AfterOrderを参照します。
 
 スキーマは有限の型グラフとし、生成する異なる形状は最大4096、個々の型の構成要素（ネストした型引数を含む）は最大128とします。再帰的に型引数が増大するジェネリックモデル、file-local型、ref struct、ポインターはSI001で拒否します。通常の有限・非循環スナップショットを対象とします。
