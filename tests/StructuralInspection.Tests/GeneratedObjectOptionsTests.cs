@@ -61,7 +61,7 @@ public sealed class GeneratedObjectOptionsTests
     }
 
     [Fact]
-    public void Atomic_override_and_unsupported_collection_boundary_are_explicit()
+    public void Atomic_override_and_collection_projection_are_explicit()
     {
         var builder=InspectionOptions.CreateBuilder();
         builder.For<GeneratedOptionChild>().Atomic();
@@ -70,9 +70,10 @@ public sealed class GeneratedObjectOptionsTests
         var modified=Assert.IsType<Modified>(Assert.Single(a.Diff(b,builder.Build())));
         Assert.Equal(Scalar.Create(a.Child),modified.Before);
         Assert.Equal(Scalar.Create(b.Child),modified.After);
-        var unsupported=InspectionOptions.CreateBuilder();
-        unsupported.For<DescriptorRoot>().Member(x=>x.Values).DisplayName("Values");
+        var configured=InspectionOptions.CreateBuilder();
+        configured.For<DescriptorRoot>().Member(x=>x.Values).DisplayName("Configured values");
         var collection=new DescriptorRoot([],[]);
-        Assert.Throws<NotSupportedException>(()=>collection.Inspect(unsupported.Build()));
+        var group=Assert.IsType<Group>(collection.Inspect(configured.Build()));
+        Assert.Equal("Configured values",Assert.Single(group.Children,x=>x.Name is Member m&&m.Id=="Values").Name.GetDisplayName());
     }
 }
