@@ -48,9 +48,10 @@ InspectはValueTree、Diffは遅延評価のIEnumerable<Change>を返します�
 - [利用ガイド](docs/usage.md)：導入・属性・表示・差分・コレクション。
 - [現行設計仕様](docs/design.md)：比較契約・入力制約・出力モデル・性能。
 - [v2統合設計仕様](docs/v2-design.md)：承認済みの目標契約と技術検証事項。
+- [v1→v2移行ガイド](docs/v2-migration.md)、[v2リリース監査](docs/v2-release-review.md)。
 - [NuGet設定](docs/nuget.md)、[リリース手順](docs/release.md)。
 - [開発Harness](AGENTS.md)、[品質ゲート](docs/build-quality.md)、[stable major判定](docs/v1-readiness.md)。
-- [変更履歴](CHANGELOG.md)、[リリース](https://github.com/P-tan/StructuralInspection/releases)、[ベンチマーク](benchmarks/DiffBenchmarks/README.md)。
+- [変更履歴](CHANGELOG.md)、[リリース](https://github.com/P-tan/StructuralInspection/releases)、[ベンチマーク](benchmarks/DiffBenchmarks/README.md)、[v1/v2パッケージ性能比較](benchmarks/PackageComparison/README.md)。
 
 ## 開発
 

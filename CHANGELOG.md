@@ -8,7 +8,9 @@
 - 型付き不変結果モデル、宣言型に基づく構造展開、共通の比較エンジン、明示的Reflection経路、InspectionOptionsと型付きGenerator Descriptorを実装。
 - 単一・2成分複合キー、コレクションの正規化、循環参照・深度ガード、弱参照Planキャッシュ、PresentationContextと表示衝突通知を追加。表示衝突時の自動フォールバックを廃止。
 - Ignoreメンバーの追加Descriptor生成、Structural属性の優先順位、無効なIdentity設定の拒否を改善。日本語ドキュメントを正本とする規約を追加。
-- v2の対応範囲と未解決事項は[現行設計仕様](docs/design.md)を参照。
+- 独立参照モデルによる4経路の適合性、実配布パッケージのNative AOT、v1/v2性能比較を検証。設定付きScalar比較の不要な割り当てを削減。
+- 継承メンバーの設定Identityとネストしたコレクションの書式スコープを修正。
+- v2の対応範囲は[現行設計仕様](docs/design.md)、破壊的変更は[移行ガイド](docs/v2-migration.md)、公開前の確認事項は[リリース監査](docs/v2-release-review.md)を参照。
 
 ## 1.0.0
 
