@@ -1,0 +1,99 @@
+using System.Globalization;
+using Xunit;
+
+namespace StructuralInspection.Tests;
+
+public sealed record ConfiguredPresentationItem(LocalizedMode Mode,int Id,int AlternateId,int Count);
+[GenerateInspection]
+public sealed record ConfiguredPresentationRoot(IReadOnlyList<ConfiguredPresentationItem> Items);
+
+public sealed record ConfiguredFormatItem([property:InspectionKey] int Id,int AlternateId,string Code,int Count);
+[GenerateInspection]
+public sealed record ConfiguredFormatRoot(
+    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)]
+    IReadOnlyList<ConfiguredFormatItem> Items);
+
+public sealed record InvalidScopeScalar(
+    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)] int Value);
+public sealed record InvalidScopeSequence(
+    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)] IReadOnlyList<int> Values);
+public sealed record InvalidScopeTarget(
+    [property:InspectionFormatter(typeof(KeyFormatter),Target=(InspectionFormatTarget)999)] int Value);
+
+public sealed class ConfiguredKeyPresentationTests
+{
+    private static readonly CultureInfo Ja=CultureInfo.GetCultureInfo("ja-JP");
+    private static readonly CultureInfo En=CultureInfo.GetCultureInfo("en-US");
+
+    private static Element Key(ValueTree tree)
+        => Assert.IsType<Element>(Assert.Single(Assert.IsType<Group>(
+            Assert.Single(Assert.IsType<Group>(tree).Children).Value).Children).Name);
+
+    [Fact]
+    public void Configured_enum_identity_has_the_same_localization_in_all_paths()
+    {
+        var a=new ConfiguredPresentationRoot([new(LocalizedMode.Enabled,1,2,10)]);
+        var b=new ConfiguredPresentationRoot([new(LocalizedMode.Enabled,1,2,20)]);
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<ConfiguredPresentationItem>().Key(x=>x.Mode);
+        var options=builder.Build();
+        var before=a.Inspect(options);
+        var after=b.Inspect(options);
+        var reflected=ReflectionInspection.Inspect(a,options);
+        Assert.Equal(before,reflected);
+        foreach(var tree in new[]{before,reflected,after})
+        {
+            Assert.Equal("有効",Key(tree).GetDisplayName(Ja));
+            Assert.Equal("Enabled label",Key(tree).GetDisplayName(En));
+        }
+        var changes=a.Diff(b,options).ToArray();
+        foreach(var candidate in new[]{changes,ReflectionInspection.Diff(a,b,options).ToArray(),before.Diff(after).ToArray()})
+        {
+            Assert.Equal(changes,candidate);
+            var element=Assert.Single(Assert.Single(candidate).Path.OfType<Element>());
+            Assert.Equal("有効",element.GetDisplayName(Ja));
+            Assert.Equal("Enabled label",element.GetDisplayName(En));
+        }
+    }
+
+    [Fact]
+    public void Configured_key_preserves_compatible_attribute_formatter()
+    {
+        var a=new ConfiguredFormatRoot([new(1,2,"a",10)]);
+        var b=new ConfiguredFormatRoot([new(1,2,"a",20)]);
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<ConfiguredFormatItem>().Key(x=>x.AlternateId);
+        var options=builder.Build();
+        var before=a.Inspect(options);
+        var after=b.Inspect(options);
+        Assert.Equal("#2",Key(before).GetDisplayName(En));
+        Assert.Equal("#2",Key(ReflectionInspection.Inspect(a,options)).GetDisplayName(En));
+        var changes=a.Diff(b,options).ToArray();
+        foreach(var candidate in new[]{changes,ReflectionInspection.Diff(a,b,options).ToArray(),before.Diff(after).ToArray()})
+        {
+            Assert.Equal(changes,candidate);
+            Assert.Equal("#2",Assert.Single(Assert.Single(candidate).Path.OfType<Element>()).GetDisplayName(En));
+        }
+    }
+
+    [Fact]
+    public void Incompatible_key_domain_is_rejected_before_traversal()
+    {
+        var empty=new ConfiguredFormatRoot([]);
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<ConfiguredFormatItem>().Key(x=>x.Code);
+        var options=builder.Build();
+        Assert.Throws<InvalidOperationException>(()=>empty.Inspect(options));
+        Assert.Throws<InvalidOperationException>(()=>empty.Diff(empty,options));
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(empty,options));
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Diff(empty,empty,options));
+    }
+
+    [Fact]
+    public void Reflection_rejects_nonexistent_formatter_targets()
+    {
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(new InvalidScopeScalar(1)));
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(new InvalidScopeSequence([])));
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(new InvalidScopeTarget(1)));
+    }
+}
