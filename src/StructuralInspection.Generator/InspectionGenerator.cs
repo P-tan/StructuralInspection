@@ -595,7 +595,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 body.AppendLine($"var items = ImmutableArray.CreateBuilder<NamedValue>({members.Count});");
                 foreach (var m in members)
                     body.AppendLine($"items.Add(new NamedValue({m.Expression}, {m.Node.I}(v.{Prop(m.Property)})));");
-                body.AppendLine("return new Group(GroupKind.Record, items.MoveToImmutable().ToValueArray()); }");
+                body.AppendLine("return new Group(GroupKind.Object, items.MoveToImmutable().ToValueArray()); }");
                 StartDiff(n);
                 foreach (var m in members)
                 {
