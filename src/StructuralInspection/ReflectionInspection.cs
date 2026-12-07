@@ -70,17 +70,19 @@ internal sealed class DeferredReflectionPlan : ReflectionPlan
         TraversalState beforeState,TraversalState afterState)=>Target.Diff(before,after,path,beforeState,afterState);
 }
 
-internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,FormatterRule<T>? formatter) : ReflectionPlan
+internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,FormatterRule<T>? formatter,
+    Func<object?,CultureInfo,string?>? attributeFormatter) : ReflectionPlan
 {
     internal override bool UsesNativeScalarEquality => policy is null;
     private readonly IEqualityComparer<T> comparer=equality?.Comparer??EqualityComparer<T>.Default;
     private readonly IInspectionEquality? policy=equality?.Policy;
-    private readonly Func<object?,CultureInfo,string?>? format=formatter is null?null:
+    private readonly Func<object?,CultureInfo,string?>? format=formatter is null?attributeFormatter:
         (value,culture)=>formatter.Format((T)value!,culture);
 
+    private readonly Func<object?,CultureInfo,string?>? standard=ReflectionPresentation.EnumFormatter(typeof(T));
     internal override ValueTree Inspect(object? value,TraversalState state)
     {
-        var scalar=Scalar.CreateFormatted((T)value!,format,null);
+        var scalar=Scalar.CreateFormatted((T)value!,format,standard);
         return policy is null?scalar:scalar.WithEquality(policy);
     }
 
@@ -203,20 +205,20 @@ internal static class ReflectionAccessors
 // traversal state is never retained by a resolved plan.
 internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
 {
-    private readonly record struct Address(Type Type,Type? Owner,MemberInfo? Member);
+    private readonly record struct Address(Type Type,Type? Owner,MemberInfo? Member,InspectionFormatTarget? Target);
     private readonly Dictionary<Address,DeferredReflectionPlan> plans=[];
     private int depth;
 
-    internal ReflectionPlan Build(Type type,Type? owner=null,MemberInfo? member=null)
+    internal ReflectionPlan Build(Type type,Type? owner=null,MemberInfo? member=null,InspectionFormatTarget? target=null)
     {
-        var address=new Address(type,owner,member);
+        var address=new Address(type,owner,member,target);
         if(plans.TryGetValue(address,out var existing))return existing;
         if(plans.Count>=4096||depth>=128)
             throw new NotSupportedException("Inspection schema exceeds the supported complexity.");
         var slot=new DeferredReflectionPlan();
         plans.Add(address,slot);
         depth++;
-        try { slot.Target=Resolve(type,owner,member);return slot; }
+        try { slot.Target=Resolve(type,owner,member,target);return slot; }
         finally { depth--; }
     }
 
@@ -233,24 +235,26 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         return atomic?Decomposition.Atomic:structural?Decomposition.Structural:null;
     }
 
-    private ReflectionPlan Resolve(Type type,Type? owner,MemberInfo? member)
+    private ReflectionPlan Resolve(Type type,Type? owner,MemberInfo? member,InspectionFormatTarget? target)
     {
         if(type.ContainsGenericParameters||type.IsByRefLike||type.IsPointer||type.IsByRef||
             type.IsFunctionPointer||type==typeof(void))
             throw new NotSupportedException($"Unrepresentable inspection type: {type}.");
-        var decomposition=Rule(type,owner,member,OptionAxis.Decomposition,
-            AttributeDecomposition(member),AttributeDecomposition(type));
-        var equality=Rule(type,owner,member,OptionAxis.Equality);
-        var formatter=Rule(type,owner,member,OptionAxis.Formatter);
+        var ruleMember=target is null?member:null;
+        var decomposition=Rule(type,owner,ruleMember,OptionAxis.Decomposition,
+            AttributeDecomposition(ruleMember),AttributeDecomposition(type));
+        var equality=Rule(type,owner,ruleMember,OptionAxis.Equality);
+        var formatter=Rule(type,owner,ruleMember,OptionAxis.Formatter);
+        var attributeFormatter=formatter is null?ReflectionPresentation.Formatter(member,target??InspectionFormatTarget.Value,type):null;
         var nullable=Nullable.GetUnderlyingType(type);
         if(decomposition is Decomposition.Atomic)
-            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,formatter);
+            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,formatter,attributeFormatter);
         var schema=ReflectionSchema.Get(type);
         bool knownScalar=schema.Shape==SchemaShape.Scalar||
             nullable is not null&&ReflectionSchema.Get(nullable).Shape==SchemaShape.Scalar;
         if(decomposition is not Decomposition.Structural&&knownScalar)
-            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,formatter);
-        if(equality is not null||formatter is not null)
+            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,formatter,attributeFormatter);
+        if(equality is not null||formatter is not null||attributeFormatter is not null)
             throw new InvalidOperationException("Scalar equality or formatting requires scalar decomposition.");
         var nullNode=(Func<ValueTree>)Create(nameof(NullFactory),[type]);
         if(nullable is not null)
@@ -279,16 +283,10 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
             if(projection is Projection.Ignore)continue;
             if(string.IsNullOrWhiteSpace(candidate.Id)||!ids.Add(candidate.Id))
                 throw new InvalidOperationException($"Invalid or duplicate inspection member ID on {type}.");
-            var display=Rule(candidate.ValueType,type,candidate.Member,OptionAxis.DisplayName);
-            var attribute=candidate.Member.GetCustomAttribute<DisplayAttribute>();
-            if(display is null&&attribute?.ResourceType is not null)
-                throw new NotSupportedException("Reflection resource display binding is not implemented yet.");
-            if(candidate.Member.IsDefined(typeof(InspectionFormatterAttribute),false)||
-                candidate.Member.IsDefined(typeof(DisplayFormatAttribute),false))
-                throw new NotSupportedException("Reflection formatter attributes are not implemented yet.");
-            var label=display as string??attribute?.Name;
+            var display=Rule(candidate.ValueType,type,candidate.Member,OptionAxis.DisplayName) as string;
+            var label=display is not null?new Func<CultureInfo,string?>(_=>display):ReflectionPresentation.Label(candidate.Member);
             var name=label is null?new Member(candidate.Id,candidate.Name,candidate.Member.DeclaringType!):
-                new Member(candidate.Id,candidate.Name,candidate.Member.DeclaringType!,()=>label,_=>label);
+                new Member(candidate.Id,candidate.Name,candidate.Member.DeclaringType!,()=>label(CultureInfo.CurrentUICulture),label);
             var getter=(Func<object,object?>)Create(nameof(Accessor),
                 [candidate.Member.DeclaringType!,candidate.ValueType],candidate.Member);
             members.Add(new(name,getter,Build(candidate.ValueType,type,candidate.Member)));
@@ -307,8 +305,9 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         }
     }
 
-    private static ReflectionPlan ScalarPlan<T>(object? equality,object? formatter)
-        => new ReflectionScalarPlan<T>((EqualityRule<T>?)equality,(FormatterRule<T>?)formatter);
+    private static ReflectionPlan ScalarPlan<T>(object? equality,object? formatter,object? attributeFormatter)
+        => new ReflectionScalarPlan<T>((EqualityRule<T>?)equality,(FormatterRule<T>?)formatter,
+            (Func<object?,CultureInfo,string?>?)attributeFormatter);
     private static Func<ValueTree> NullFactory<T>()=>static ()=>Scalar.Create(default(T));
     private static Func<object,object?> Accessor<T,TValue>(MemberInfo member)
         => ReflectionAccessors.Create<T,TValue>(member);
