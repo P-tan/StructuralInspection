@@ -138,6 +138,22 @@ jobs:
           dotnet build benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release -warnaserror
           dotnet run --project benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release --no-build | tee diff-benchmark.md
           cat diff-benchmark.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare released v1 and current v2 packages
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/performance-audit')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -o pipefail
+          bash benchmarks/PackageComparison/run.sh "$VERSION" | tee package-benchmark.md
+          cat package-benchmark.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/performance-audit')
+        with:
+          name: package-benchmark
+          path: package-benchmark.md
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'pull_request'
         with:
