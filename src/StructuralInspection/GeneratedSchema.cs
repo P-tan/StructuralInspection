@@ -91,7 +91,7 @@ public sealed class GeneratedSchema<T>
                 IEnumerable<Change> Diff(T a,T b,ValueStack<PathSegment> path,TraversalState bs,TraversalState as_)
                 {
                     bool same=a is null||b is null?a is null&&b is null:comparer.Equals(a,b);
-                    if(!same)yield return new Modified(path,Inspect(a,bs),Inspect(b,as_));
+                    return same?Array.Empty<Change>():[new Modified(path,Inspect(a,bs),Inspect(b,as_))];
                 }
                 return new GeneratedPlan<T>(Inspect,Diff,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null);
             }
