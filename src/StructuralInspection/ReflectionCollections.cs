@@ -117,7 +117,7 @@ internal sealed partial class ReflectionPlanBuilder
             (values,state)=>InspectionRuntime.InspectCollection(values,x=>item.Inspect(x,state),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffCollection(before,after,path,
                 x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),
-                item.UsesNativeScalarEquality,false,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy)));
+                item.UsesNativeScalarEquality,false,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
 
     private sealed class ReflectionKeyAccessors<T> : IKeyAccessorSource<T>
     {
