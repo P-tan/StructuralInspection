@@ -29,7 +29,7 @@ public sealed class InspectionTests
         Assert.Equal(6, group.Children.Count);
         var threshold = group.Children.Single(x => x.Name == new Member("threshold"));
         Assert.Equal(1d, Assert.IsType<Scalar>(threshold.Value).Value);
-        var peaks = Assert.IsType<Group>(group.Children.Single(x => x.Name is Member m && m.Id.EndsWith(".Peaks")).Value);
+        var peaks = Assert.IsType<Group>(group.Children.Single(x => x.Name is Member m && m.Id == "Peaks").Value);
         Assert.Equal(Element.Create(2), peaks.Children[1].Name);
     }
 
@@ -79,7 +79,7 @@ public sealed class InspectionTests
         Assert.Equal(6, changes.Count());
         Assert.Contains(changes, x => x.Path.Peek() == Element.Create("a") && x.Kind == ChangeKind.Modified);
         Assert.Contains(changes, x => x.Path.Peek() == new Index(1) && x.Kind == ChangeKind.Modified);
-        var optional = changes.Single(x => x.Path.Peek() is Member m && m.Id.EndsWith(".Optional"));
+        var optional = changes.Single(x => x.Path.Peek() is Member m && m.Id == "Optional");
         Assert.Null(Assert.IsType<Scalar>(optional.Before).Value);
     }
 
