@@ -31,7 +31,7 @@ public sealed class InspectionOptionsTests
         Assert.Equal(Projection.Ignore,first.Resolve(typeof(Model),field,typeof(int),OptionAxis.Projection));
         Assert.Null(first.Resolve(typeof(Model),property,typeof(int),OptionAxis.Decomposition));
         Assert.Equal(Decomposition.Atomic,second.Resolve(typeof(Model),property,typeof(int),OptionAxis.Decomposition));
-        Assert.Equal(1,first.Rules.Count);
+        Assert.Single(first.Rules);
         Assert.Equal(2,second.Rules.Count);
         Assert.Same(InspectionOptions.Empty,InspectionOptions.CreateBuilder().Build());
     }
