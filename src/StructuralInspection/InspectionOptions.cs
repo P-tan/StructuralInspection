@@ -26,9 +26,9 @@ public sealed class InspectionOptions
 
     internal void ValidateMembers(Type owner,IEnumerable<MemberInfo> members)
     {
-        var available=members.ToHashSet();
+        var available=members.ToArray();
         foreach(var pair in Rules)
-            if(pair.Key.DeclaredType==owner&&pair.Key.Member is MemberInfo member&&!available.Contains(member))
+            if(pair.Key.DeclaredType==owner&&pair.Key.Member is MemberInfo member&&!available.Any(candidate=>RuleAddress.SameMember(candidate,member)))
                 throw new NotSupportedException($"No effective declared member for {owner}.{member.Name}.");
     }
 
@@ -53,7 +53,20 @@ internal enum OptionAxis { Projection, Decomposition, Equality, Identity, Displa
 internal enum Projection { Include, Ignore }
 internal enum Decomposition { Atomic, Structural }
 
-internal readonly record struct RuleAddress(Type DeclaredType, MemberInfo? Member, OptionAxis Axis);
+internal readonly record struct RuleAddress(Type DeclaredType, MemberInfo? Member, OptionAxis Axis)
+{
+    // Reflection may expose the same inherited member through a different
+    // ReflectedType. The declared slot, not that lookup context, is its identity.
+    internal static bool SameMember(MemberInfo? a,MemberInfo? b)
+        => ReferenceEquals(a,b)||a is not null&&b is not null&&
+            a.DeclaringType==b.DeclaringType&&a.MemberType==b.MemberType&&
+            StringComparer.Ordinal.Equals(a.Name,b.Name);
+
+    public bool Equals(RuleAddress other)
+        => DeclaredType==other.DeclaredType&&Axis==other.Axis&&SameMember(Member,other.Member);
+    public override int GetHashCode()
+        => HashCode.Combine(DeclaredType,Axis,Member?.DeclaringType,Member?.MemberType,Member?.Name);
+}
 internal sealed record OptionRule(object Value);
 
 internal sealed record EqualityRule<T>(IEqualityComparer<T> Comparer, string? PolicyId)
@@ -217,7 +230,7 @@ public sealed class InspectionTypeOptions<T>
     {
         var a=InspectionSelector.Resolve(first);
         var b=InspectionSelector.Resolve(second);
-        if (a.Equals(b)) throw new ArgumentException("Composite key components must be distinct.",nameof(second));
+        if (RuleAddress.SameMember(a,b)) throw new ArgumentException("Composite key components must be distinct.",nameof(second));
         _ = InspectionIdentity.CreateTyped(comparer,policyId);
         return Set(OptionAxis.Identity,KeyRules.Pair<T,T1,T2>(a,b,comparer,policyId));
     }
