@@ -222,7 +222,7 @@ public sealed record Index(int Position) : PathSegment
     }
 }
 
-public enum GroupKind { Record, Sequence, Map, Set, OrderedMap, PriorityQueue, Stack, Queue, Deque, MultiMap }
+public enum GroupKind { Object, Sequence, KeyedSequence, Map, Set }
 public abstract record ValueTree;
 public sealed record Scalar(object? Value) : ValueTree
 {
@@ -295,7 +295,7 @@ internal static class DisplayFormatting
             _ => value.ToString() ?? ""
         };
 }
-/// <summary>Presentation order is preserved; Map, Set and MultiMap equality is order-independent.</summary>
+/// <summary>Presentation order is preserved; Object, Map and Set equality is order-independent.</summary>
 public sealed record Group : ValueTree
 {
     public GroupKind Kind { get; }
@@ -310,16 +310,31 @@ public sealed record Group : ValueTree
     public object? OrderingComparer => metadata?.Ordering;
 
     public Group(GroupKind kind, ValueArray<NamedValue> children)
-        : this(kind,ValidateChildren(children),null,null,null) { }
+        : this(kind,ValidateChildren(kind, children),null,null,null) { }
 
     // Generated record groups are usually small; avoid allocating a HashSet
     // for them. Runtime-created sequence/keyed groups validate their own
     // identities during traversal and use the internal constructor.
-    private static ValueArray<NamedValue> ValidateChildren(ValueArray<NamedValue> children)
+    private static ValueArray<NamedValue> ValidateChildren(GroupKind kind, ValueArray<NamedValue> children)
     {
+        if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
         ArgumentNullException.ThrowIfNull(children);
         if (!ReferenceEquals(children.ElementComparer, EqualityComparer<NamedValue>.Default))
             throw new ArgumentException("Group children must use default NamedValue equality.", nameof(children));
+        for (int i = 0; i < children.Count; i++)
+        {
+            var child = children[i] ?? throw new ArgumentException("Group children cannot be null.", nameof(children));
+            bool valid = kind switch
+            {
+                GroupKind.Object => child.Name is Member,
+                GroupKind.Sequence => child.Name is Index index && index.Position == i,
+                GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set => child.Name is Element,
+                _ => false
+            };
+            if (!valid) throw new ArgumentException("Child identity is incompatible with the group kind.", nameof(children));
+        }
+        // Contiguous positional indices are already unique.
+        if (kind == GroupKind.Sequence) return children;
         if (children.Count <= 8)
         {
             for (int i=0;i<children.Count;i++)
@@ -360,7 +375,7 @@ public sealed record Group : ValueTree
         return result;
     }
 
-    private bool IsUnordered => Kind is GroupKind.Map or GroupKind.Set or GroupKind.MultiMap;
+    private bool IsUnordered => Kind is GroupKind.Object or GroupKind.Map or GroupKind.Set;
 
     // Generated groups have unique member/element identities. Cache the unordered
     // projection only when needed; it is excluded from equality and display.
