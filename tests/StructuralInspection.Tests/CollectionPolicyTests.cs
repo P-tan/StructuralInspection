@@ -12,6 +12,8 @@ public sealed record OrderedSample(IReadOnlyDictionary<string,int> Map);
 public sealed record MultiSample(IValueMultiMap<string,string> Map);
 [GenerateInspection]
 public sealed record KeyedPolicySample(IReadOnlyList<Peak> Items);
+[GenerateInspection]
+public sealed record StructuralPolicySample(IReadOnlyDictionary<int,Peak> Map);
 
 public sealed class CollectionPolicyTests
 {
