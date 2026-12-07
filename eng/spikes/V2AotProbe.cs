@@ -1,0 +1,119 @@
+using System;
+using System.Collections.Generic;
+using System.Linq.Expressions;
+using System.Reflection;
+
+// Standalone spike executed in a packed consumer under Native AOT.
+// Descriptors mimic what a future generator emits; no runtime model scanning
+// or expression compilation is used by this prototype.
+internal static class V2AotProbe
+{
+    private readonly record struct Sample(int Channel, string Name)
+    {
+        public readonly int Id = Channel * 10;
+    }
+
+    private interface IMember<T>
+    {
+        bool Equal(T before, T after);
+    }
+
+    private sealed class Member<T, TValue>(
+        Func<T, TValue> getter, IEqualityComparer<TValue> comparer) : IMember<T>
+    {
+        public bool Equal(T before, T after)
+            => comparer.Equals(getter(before), getter(after));
+    }
+
+    private static Func<T, TValue> Resolve<T, TValue>(
+        Expression<Func<T, TValue>> selector,
+        string name, MemberTypes kind, Func<T, TValue> generatedGetter)
+    {
+        if (selector.Body is not MemberExpression
+            {
+                Expression: ParameterExpression parameter
+            } member
+            || parameter != selector.Parameters[0]
+            || member.Member.DeclaringType != typeof(T)
+            || member.Member.Name != name
+            || member.Member.MemberType != kind)
+            throw new ArgumentException("Selector does not match generated descriptor.", nameof(selector));
+
+        return generatedGetter;
+    }
+
+    private static Func<T, (T1, T2)> Compose<T, T1, T2>(
+        Func<T, T1> first, Func<T, T2> second)
+        => item =>
+        {
+            var a = first(item);
+            var b = second(item);
+            if (a is null || b is null)
+                throw new ArgumentException("Null key component.");
+            return (a, b);
+        };
+
+    private sealed class KeyComparer : IEqualityComparer<(string, int)>
+    {
+        public bool Equals((string, int) x, (string, int) y)
+            => StringComparer.OrdinalIgnoreCase.Equals(x.Item1, y.Item1)
+                && x.Item2 == y.Item2;
+
+        public int GetHashCode((string, int) value)
+            => HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(value.Item1), value.Item2);
+    }
+
+    private static void Require(bool condition, string description)
+    {
+        if (!condition)
+            throw new InvalidOperationException(description);
+    }
+
+    public static void Run()
+    {
+        var name = Resolve<Sample, string>(x => x.Name, nameof(Sample.Name),
+            MemberTypes.Property, static x => x.Name);
+        var id = Resolve<Sample, int>(x => x.Id, nameof(Sample.Id),
+            MemberTypes.Field, static x => x.Id);
+        IMember<Sample>[] members =
+        [
+            new Member<Sample, string>(name, StringComparer.OrdinalIgnoreCase),
+            new Member<Sample, int>(id, EqualityComparer<int>.Default)
+        ];
+
+        var a = new Sample(1, "abc");
+        var b = new Sample(2, "ABC");
+        Require(members[0].Equal(a, b), "Typed string comparer");
+        Require(!members[1].Equal(a, b), "Typed field comparison");
+
+        var key = Compose(name, id);
+        var index = new Dictionary<(string, int), Sample>(new KeyComparer())
+        {
+            [key(a)] = a,
+            [key(b)] = b
+        };
+        Require(index[("ABC", 10)] == a, "Composite key comparer and hash");
+        Require(index[("abc", 20)] == b, "Composite key lookup");
+
+        try
+        {
+            _ = key(default);
+            throw new InvalidOperationException("Null component was accepted.");
+        }
+        catch (ArgumentException)
+        {
+            // Expected; default struct has a null Name.
+        }
+
+        try
+        {
+            _ = Resolve<Sample, int>(x => x.Id + 1, nameof(Sample.Id),
+                MemberTypes.Field, static x => x.Id);
+            throw new InvalidOperationException("Computed selector was accepted.");
+        }
+        catch (ArgumentException)
+        {
+            // Expected; only direct member access is accepted.
+        }
+    }
+}
