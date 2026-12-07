@@ -417,9 +417,15 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
         private static string Q(string value) => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, true);
         private static string Prop(ISymbol p) => "@" + p.Name;
+        private static string ReadMember(string receiver,ITypeSymbol owner,ISymbol member)
+            => SymbolEqualityComparer.Default.Equals(owner,member.ContainingType)
+                ? receiver+"."+Prop(member)
+                : "(("+TypeName(member.ContainingType)+")"+receiver+")."+Prop(member);
+
 
         private List<ISymbol> Members(INamedTypeSymbol type)
         {
+            if(type.IsTupleType && type.TupleUnderlyingType is INamedTypeSymbol underlying)type=underlying;
             var candidates = new Dictionary<string,List<ISymbol>>(StringComparer.Ordinal);
             IEnumerable<INamedTypeSymbol> Owners()
             {
@@ -439,7 +445,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         IPropertySymbol p => !p.IsStatic&&!p.IsIndexer&&
                             p.GetMethod?.DeclaredAccessibility==Accessibility.Public&&
                             p.ExplicitInterfaceImplementations.IsEmpty,
-                        IFieldSymbol f => !f.IsStatic&&f.DeclaredAccessibility==Accessibility.Public&&!f.IsImplicitlyDeclared,
+                        IFieldSymbol f => !f.IsStatic&&f.DeclaredAccessibility==Accessibility.Public&&
+                            (owner.IsTupleType?SymbolEqualityComparer.Default.Equals(f,f.CorrespondingTupleField):!f.IsImplicitlyDeclared),
                         _ => false
                     };
                     if(!eligible)continue;
@@ -471,13 +478,20 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             return result;
         }
 
-        private static INamedTypeSymbol? Interface(ITypeSymbol type, string name, int arity, string ns = "System.Collections.Generic")
+        private INamedTypeSymbol? Interface(ITypeSymbol type, string name, int arity, string ns = "System.Collections.Generic")
         {
-            if (type is INamedTypeSymbol named && Match(named)) return named;
-            return type.AllInterfaces.FirstOrDefault(Match);
             bool Match(INamedTypeSymbol t) =>
                 t.Name == name && t.Arity == arity &&
                 t.ContainingNamespace.ToDisplayString() == ns;
+            var matches=type.AllInterfaces.Where(Match).ToList();
+            if(type is INamedTypeSymbol named && Match(named)) matches.Add(named);
+            var distinct=matches.Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default).ToArray();
+            if(distinct.Length>1)
+            {
+                Error(type,"Ambiguous collection domain: "+name);
+                return null;
+            }
+            return distinct.SingleOrDefault();
         }
 
         public void Emit()
@@ -550,6 +564,11 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 return;
             }
 
+            var mapShape=Interface(t,"IReadOnlyDictionary",2);
+            var setShape=Interface(t,"IReadOnlySet",1);
+            var queueShape=Interface(t,"IValuePriorityQueue",2,"ValueCollections");
+            if((mapShape!=null&&setShape!=null)||(queueShape!=null&&(mapShape!=null||setShape!=null)))
+            { Error(t,"Ambiguous collection domains."); return; }
             var multi = Interface(t, "IValueMultiMap", 2, "ValueCollections");
             if (multi != null)
             {
@@ -672,7 +691,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                                 x.AttributeClass?.ToDisplayString()=="System.ComponentModel.DataAnnotations.DisplayAttribute");
                         var schema=simple?$"GeneratedSchema<{valueType}>.Scalar(static v => Scalar.Create(v))":
                             $"GeneratedSchema<{valueType}>.Unavailable()";
-                        descriptors.Add($"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, static value => value.{Prop(p)}, static () => {schema}, ignored:true, field:{isField})");
+                        descriptors.Add($"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, static value => {ReadMember("value",n.Type,p)}, static () => {schema}, ignored:true, field:{isField})");
                         continue;
                     }
                     var expression=MemberExpression(p,id!);
@@ -684,21 +703,22 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 StartInspect(n);
                 body.AppendLine($"var items = ImmutableArray.CreateBuilder<NamedValue>({members.Count});");
                 foreach (var m in members)
-                    body.AppendLine($"items.Add(new NamedValue({m.Expression}, {m.Node.I}(v.{Prop(m.Property)})));");
+                    body.AppendLine($"items.Add(new NamedValue({m.Expression}, {m.Node.I}({ReadMember("v",n.Type,m.Property)})));");
                 body.AppendLine("return new Group(GroupKind.Object, items.MoveToImmutable().ToValueArray()); }");
                 StartDiff(n);
                 foreach (var m in members.OrderBy(m => m.Id, StringComparer.Ordinal))
                 {
-                    var prop = Prop(m.Property);
+                    var left = ReadMember("a",n.Type,m.Property);
+                    var right = ReadMember("b",n.Type,m.Property);
                     if (DirectScalar(m.Node))
                     {
                         // Evaluate getters once, allocate a path and tree only on a difference.
-                        body.AppendLine($"{{ var x = a.{prop}; var y = b.{prop}; if (!EqualityComparer<{m.Node.Name}>.Default.Equals(x,y)) yield return new global::StructuralInspection.Modified(p.Push({m.Expression}),{m.Node.I}(x),{m.Node.I}(y)); }}");
+                        body.AppendLine($"{{ var x = {left}; var y = {right}; if (!EqualityComparer<{m.Node.Name}>.Default.Equals(x,y)) yield return new global::StructuralInspection.Modified(p.Push({m.Expression}),{m.Node.I}(x),{m.Node.I}(y)); }}");
                     }
                     else if (m.Node.Type.IsReferenceType)
-                        body.AppendLine($"{{ var x=a.{prop}; var y=b.{prop}; if (!ReferenceEquals(x,y)) foreach (var change in {m.Node.D}(x,y,p.Push({m.Expression}))) yield return change; }}");
+                        body.AppendLine($"{{ var x={left}; var y={right}; if (!ReferenceEquals(x,y)) foreach (var change in {m.Node.D}(x,y,p.Push({m.Expression}))) yield return change; }}");
                     else
-                        body.AppendLine($"foreach (var change in {m.Node.D}(a.{prop}, b.{prop}, p.Push({m.Expression}))) yield return change;");
+                        body.AppendLine($"foreach (var change in {m.Node.D}({left}, {right}, p.Push({m.Expression}))) yield return change;");
                 }
                 body.AppendLine("yield break; }");
                 return;
