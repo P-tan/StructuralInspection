@@ -127,28 +127,29 @@ public static partial class InspectionRuntime
     }
 
     public static IEnumerable<Change> DiffScalarSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
-        ValueStack<PathSegment> path, Func<T, ValueTree> inspect)
+        ValueStack<PathSegment> path, Func<T, ValueTree> inspect, Func<T,ValueTree>? inspectAfter=null)
     {
         if(ReferenceEquals(before,after))return Array.Empty<Change>();
         // Keep the default comparer in a separate array-specialized iterator
         // to permit JIT devirtualization for primitive value types.
-        if(before is T[] b && after is T[] a)return DiffDefaultArray(b,a,path,inspect);
-        return DiffScalarSequenceCore(before,after,path,inspect,EqualityComparer<T>.Default);
+        if(before is T[] b && after is T[] a)return DiffDefaultArray(b,a,path,inspect,inspectAfter??inspect);
+        return DiffScalarSequenceCore(before,after,path,inspect,EqualityComparer<T>.Default,inspectAfter);
     }
-    private static IEnumerable<Change> DiffDefaultArray<T>(T[] before,T[] after,ValueStack<PathSegment> path,Func<T,ValueTree> inspect)
+    private static IEnumerable<Change> DiffDefaultArray<T>(T[] before,T[] after,ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,ValueTree> inspectAfter)
     {
         int common=Math.Min(before.Length,after.Length);
         for(int i=0;i<common;i++)
             if(!EqualityComparer<T>.Default.Equals(before[i],after[i]))
-                yield return new Modified(path.Push(new Index(i)),inspect(before[i]),inspect(after[i]));
+                yield return new Modified(path.Push(new Index(i)),inspect(before[i]),inspectAfter(after[i]));
         for(int i=common;i<before.Length;i++)
             yield return new Removed(path.Push(new Index(i)), inspect(before[i]), i);
         for(int i=common;i<after.Length;i++)
-            yield return new Added(path.Push(new Index(i)), inspect(after[i]), i);
+            yield return new Added(path.Push(new Index(i)), inspectAfter(after[i]), i);
     }
     private static IEnumerable<Change> DiffScalarSequenceCore<T>(IEnumerable<T> before,IEnumerable<T> after,
-        ValueStack<PathSegment> path,Func<T,ValueTree> inspect,IEqualityComparer<T> comparer)
+        ValueStack<PathSegment> path,Func<T,ValueTree> inspect,IEqualityComparer<T> comparer,Func<T,ValueTree>? inspectAfter=null)
     {
+        inspectAfter??=inspect;
         if (ReferenceEquals(before, after)) yield break;
         // Arrays have guaranteed O(1) indexing; do not assume that for IReadOnlyList.
         if (before is T[] ba && after is T[] aa)
@@ -156,11 +157,11 @@ public static partial class InspectionRuntime
             int common = Math.Min(ba.Length, aa.Length);
             for (int j = 0; j < common; j++)
                 if (!PolicyEquals(ba[j], aa[j], comparer))
-                    yield return new Modified(path.Push(new Index(j)), inspect(ba[j]), inspect(aa[j]));
+                    yield return new Modified(path.Push(new Index(j)), inspect(ba[j]), inspectAfter(aa[j]));
             for (int j = common; j < ba.Length; j++)
                 yield return new Removed(path.Push(new Index(j)), inspect(ba[j]), j);
             for (int j = common; j < aa.Length; j++)
-                yield return new Added(path.Push(new Index(j)), inspect(aa[j]), j);
+                yield return new Added(path.Push(new Index(j)), inspectAfter(aa[j]), j);
             yield break;
         }
         using var b = before.GetEnumerator();
@@ -176,12 +177,12 @@ public static partial class InspectionRuntime
                 var x = b.Current;
                 var y = a.Current;
                 if (!PolicyEquals(x, y, comparer))
-                    yield return new Modified(path.Push(new Index(i)), inspect(x), inspect(y));
+                    yield return new Modified(path.Push(new Index(i)), inspect(x), inspectAfter(y));
             }
             else if (hasB)
                 yield return new Removed(path.Push(new Index(i)), inspect(b.Current), i);
             else
-                yield return new Added(path.Push(new Index(i)), inspect(a.Current), i);
+                yield return new Added(path.Push(new Index(i)), inspectAfter(a.Current), i);
             i++;
         }
     }
@@ -189,8 +190,9 @@ public static partial class InspectionRuntime
     public static IEnumerable<Change> DiffSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
         ValueStack<PathSegment> path,
         Func<T, ValueTree> inspect,
-        Func<T, T, ValueStack<PathSegment>, IEnumerable<Change>> diff)
+        Func<T, T, ValueStack<PathSegment>, IEnumerable<Change>> diff, Func<T,ValueTree>? inspectAfter=null)
     {
+        inspectAfter??=inspect;
         if (ReferenceEquals(before, after)) yield break;
         // Enumerate rather than index: persistent lists may have nonconstant index access.
         using var b = before.GetEnumerator();
@@ -225,8 +227,9 @@ public static partial class InspectionRuntime
         Func<T,TKey> key,ValueStack<PathSegment> path,Func<T,ValueTree> inspect,
         Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,bool ordered,
         Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,
-        IEqualityComparer<TKey> comparer,IInspectionEquality? keyPolicy, Func<TKey,Element>? identity = null) where TKey:notnull
+        IEqualityComparer<TKey> comparer,IInspectionEquality? keyPolicy, Func<TKey,Element>? identity = null, Func<T,ValueTree>? inspectAfter=null) where TKey:notnull
     {
+        inspectAfter??=inspect;
         if (ReferenceEquals(before, after)) yield break;
         Element MakeIdentity(TKey k) => identity is null ? MakeElement(k,keyFormatter,customKeyFormatter,keyPolicy) : identity(k);
         var b = IndexByKey(before, key,comparer);
@@ -246,7 +249,7 @@ public static partial class InspectionRuntime
                     foreach (var change in diff(old.Value,entry.Value,path.Push(MakeIdentity(k)))) yield return change;
             }
             else
-                yield return new Added(path.Push(MakeIdentity(k)), inspect(entry.Value), ordered ? entry.Index : null);
+                yield return new Added(path.Push(MakeIdentity(k)), inspectAfter(entry.Value), ordered ? entry.Index : null);
         }
         if (ordered)
         {
