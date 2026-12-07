@@ -1,9 +1,11 @@
-# Build quality
+# ビルド品質
 
-Every repository project inherits TreatWarningsAsErrors from Directory.Build.props. CI uses MSBuild -warnaserror for restore, build and pack, including the benchmark project and isolated package consumer. No blanket warning suppressions. Fix the cause of new compiler, analyzer, NuGet and MSBuild warnings. Generator diagnostics retain their published default severity for external consumers; SI004 becomes an error in this repository through the build policy. Maintain AnalyzerReleases files when adding/changing diagnostic descriptors. BenchmarkDotNet/statistical measurement warnings and GitHub Actions platform annotations are not compiler diagnostics and require independent interpretation.
+全プロジェクトはDirectory.Build.propsのTreatWarningsAsErrorsを継承する。CIはベンチマークと隔離パッケージConsumerを含め、restore、build、packにMSBuildの-warnaserrorを指定する。一律の警告抑制は行わず、コンパイラ、Analyzer、NuGet、MSBuildの新規警告は原因を修正する。Generator診断は外部Consumer向けの公開済み既定severityを維持する。SI004は本リポジトリのビルドポリシーによりエラーとなる。診断追加・変更時はAnalyzerReleasesファイルを更新する。BenchmarkDotNet・統計計測の警告、GitHub Actionsプラットフォームの通知はコンパイラ診断とは区別して評価する。
 
-GitHub-hosted workflows use explicit official action release versions targeting Node.js 24. The action runtime deprecation is separate from .NET warning policy. Upgrade action versions when their runtime becomes unsupported; do not suppress runner deprecation diagnostics.
+GitHub-hosted workflowではNode.js 24を対象とする明示的な公式Actionリリースを使用する。Actionランタイムの非推奨化は.NET警告ポリシーとは別である。ランタイムが非対応になればActionのバージョンを更新し、runnerの非推奨診断を抑制しない。
 
-## Deterministic harness
+## 決定的なHarness
 
-Run `python3 -m unittest discover -s eng` and `python3 eng/validate.py`. The latter checks canonical NuGet SemVer, monotonic tag precedence, stable-major approval, changelog heading, warning overrides, relative documentation links and executable README alignment. After packing, `python3 eng/validate.py --package` compares the actual nupkg with the latest stable same-major package (or itself before a baseline is available) via the pinned ApiCompat tool, and builds/runs the README example from a fresh package cache. Before v1, rebuilding an already-released version still checks against that version; new v0 versions may break API. Patch-level v1+ comparisons use strict mode. Compatibility of behavior, overload resolution, and generated code requires additional tests and review. Network access to private release assets and package feeds is required for the package step; no timing thresholds are used for correctness.
+`python3 -m unittest discover -s eng`と`python3 eng/validate.py`を実行する。後者は正規NuGet SemVer、タグの単調な優先順位、安定版majorの承認、変更履歴の見出し、警告設定の上書き、相対ドキュメントリンク、READMEと実行可能サンプルの整合性を検査する。
+
+pack後の`python3 eng/validate.py --package`は固定版ApiCompatで実際のnupkgを同一majorの最新安定版（基準がなければ自身）と比較し、新しいパッケージキャッシュでREADMEサンプルをビルド・実行する。v1以前も公開済み版を再ビルドする場合はその版との比較が必要で、新しいv0ではAPIの破壊的変更を許容する。v1以降のpatch比較はstrictモードを使用する。動作、オーバーロード解決、生成コードの互換性には別途テストとレビューが必要。パッケージ検証は非公開リリース資産とパッケージFeedへのネットワークアクセスを必要とする。時間閾値を正しさの判定には使用しない。
