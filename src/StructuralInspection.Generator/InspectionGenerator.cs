@@ -127,7 +127,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             => context.ReportDiagnostic(Diagnostic.Create(descriptor,
                 symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None, message));
 
-        private string MemberExpression(IPropertySymbol property, string id)
+        private string MemberExpression(ISymbol property, string id)
         {
             var display = DisplayExpressions(property);
             var declaring = property.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -347,31 +347,28 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         }
 
         private static bool ScalarShape(ITypeSymbol type, bool atomic = false)
-        {
-            atomic = atomic || Attr(type, "InspectionAtomic") != null;
-            if (atomic || KnownScalar(type)) return true;
-            type = Unwrap(type);
-            if (IsFlags(type)) return false;
-            if (Interface(type, "IReadOnlyCollection", 1) != null || Interface(type, "IReadOnlyDictionary", 2) != null)
-                return false;
-            // Transitional compatibility with the current generator's struct fallback;
-            // removed when structural field/property descriptors are implemented.
-            return type.IsValueType && type.TypeKind == TypeKind.Struct && !(type is INamedTypeSymbol n && n.IsRecord);
-        }
+            => atomic || Attr(type,"InspectionAtomic") != null || KnownScalar(type);
 
-        private Node PropertyNode(IPropertySymbol p)
+        private static ITypeSymbol MemberType(ISymbol member) => member switch
         {
-            bool atomic = Attr(p, "InspectionAtomic") != null || Attr(p.Type, "InspectionAtomic") != null;
-            var map = atomic ? null : Interface(p.Type, "IReadOnlyDictionary", 2);
-            var set = atomic ? null : Interface(p.Type, "IReadOnlySet", 1);
-            var collection = atomic ? null : Interface(p.Type, "IReadOnlyCollection", 1);
-            var priority = atomic ? null : Interface(p.Type,"IValuePriorityQueue",2,"ValueCollections");
+            IPropertySymbol p => p.Type,
+            IFieldSymbol f => f.Type,
+            _ => throw new InvalidOperationException("Not an inspection member.")
+        };
+
+        private Node PropertyNode(ISymbol p)
+        {
+            bool atomic = Attr(p, "InspectionAtomic") != null || Attr(MemberType(p), "InspectionAtomic") != null;
+            var map = atomic ? null : Interface(MemberType(p), "IReadOnlyDictionary", 2);
+            var set = atomic ? null : Interface(MemberType(p), "IReadOnlySet", 1);
+            var collection = atomic ? null : Interface(MemberType(p), "IReadOnlyCollection", 1);
+            var priority = atomic ? null : Interface(MemberType(p),"IValuePriorityQueue",2,"ValueCollections");
             ITypeSymbol? elementType = priority?.TypeArguments[0] ?? map?.TypeArguments[1] ?? set?.TypeArguments[0] ?? collection?.TypeArguments[0];
             ITypeSymbol? keyType = priority?.TypeArguments[1] ?? map?.TypeArguments[0] ?? set?.TypeArguments[0];
             if (keyType == null && elementType is INamedTypeSymbol item)
             {
-                var keys = Properties(item).Where(x => Attr(x, "InspectionKey") != null).ToArray();
-                if (keys.Length == 1) keyType = keys[0].Type;
+                var keys = Members(item).Where(x => Attr(x, "InspectionKey") != null).ToArray();
+                if (keys.Length == 1) keyType = MemberType(keys[0]);
             }
 
             string?[] formats = new string?[3];
@@ -379,7 +376,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 "System.ComponentModel.DataAnnotations.DisplayFormatAttribute");
             if (display != null)
             {
-                if (!ScalarShape(p.Type, atomic)) FormatError(p, "DisplayFormat applies only to a Scalar property.");
+                if (!ScalarShape(MemberType(p), atomic)) FormatError(p, "DisplayFormat applies only to a Scalar property.");
                 else
                 {
                     var format = display.NamedArguments.FirstOrDefault(x => x.Key == "DataFormatString").Value.Value as string;
@@ -398,7 +395,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var target = attr.NamedArguments.FirstOrDefault(x => x.Key == "Target").Value.Value;
                 int slot = target is int i ? i : 0;
                 if (slot < 0 || slot > 2) { FormatError(p, "Unknown InspectionFormatTarget."); continue; }
-                var type = slot == 0 ? p.Type : slot == 1 ? elementType : keyType;
+                var type = slot == 0 ? MemberType(p) : slot == 1 ? elementType : keyType;
                 if (type == null || (slot != 2 || priority != null) && !ScalarShape(type, slot == 0 && atomic))
                 { FormatError(p, "Formatter target must exist and be a scalar value (or a key). Use InspectionAtomic for a scalar property."); continue; }
                 if (formats[slot] != null)
@@ -413,34 +410,88 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 string typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 formats[slot] = $"static (value,culture) => InspectionRuntime.FormatValue<{formatterName},{typeName}>(value,culture)";
             }
-            return Get(p.Type, atomic, formats[0], formats[1], formats[2]);
+            return Get(MemberType(p), atomic, formats[0], formats[1], formats[2]);
         }
 
-        private void FormatError(IPropertySymbol p, string message) => DisplayDiagnostic(InvalidFormat, p, message);
+        private void FormatError(ISymbol p, string message) => DisplayDiagnostic(InvalidFormat, p, message);
 
         private static string Q(string value) => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, true);
-        private static string Prop(IPropertySymbol p) => "@" + p.Name;
+        private static string Prop(ISymbol p) => "@" + p.Name;
+        private static string ReadMember(string receiver,ITypeSymbol owner,ISymbol member)
+            => SymbolEqualityComparer.Default.Equals(owner,member.ContainingType)
+                ? receiver+"."+Prop(member)
+                : "(("+TypeName(member.ContainingType)+")"+receiver+")."+Prop(member);
 
-        private static List<IPropertySymbol> Properties(INamedTypeSymbol type)
+
+        private List<ISymbol> Members(INamedTypeSymbol type)
         {
-            var result = new List<IPropertySymbol>();
-            var names = new HashSet<string>(StringComparer.Ordinal);
-            for (var current = type; current != null; current = current.BaseType)
-                foreach (var p in current.GetMembers().OfType<IPropertySymbol>())
-                    if (!p.IsStatic && !p.IsIndexer &&
-                        p.GetMethod?.DeclaredAccessibility == Accessibility.Public &&
-                        names.Add(p.Name) && Attr(p, "InspectionIgnore") == null)
-                        result.Add(p);
+            if(type.IsTupleType && type.TupleUnderlyingType is INamedTypeSymbol underlying)type=underlying;
+            var candidates = new Dictionary<string,List<ISymbol>>(StringComparer.Ordinal);
+            IEnumerable<INamedTypeSymbol> Owners()
+            {
+                if(type.TypeKind==TypeKind.Interface)
+                {
+                    yield return type;
+                    foreach(var parent in type.AllInterfaces) yield return parent;
+                }
+                else
+                    for(var current=type;current!=null;current=current.BaseType)yield return current;
+            }
+            foreach(var owner in Owners())
+                foreach(var member in owner.GetMembers())
+                {
+                    bool eligible=member switch
+                    {
+                        IPropertySymbol p => !p.IsStatic&&!p.IsIndexer&&
+                            p.GetMethod?.DeclaredAccessibility==Accessibility.Public&&
+                            p.ExplicitInterfaceImplementations.IsEmpty,
+                        IFieldSymbol f => !f.IsStatic&&f.DeclaredAccessibility==Accessibility.Public&&
+                            (owner.IsTupleType?f.CorrespondingTupleField is null||SymbolEqualityComparer.Default.Equals(f,f.CorrespondingTupleField):!f.IsImplicitlyDeclared),
+                        _ => false
+                    };
+                    if(!eligible)continue;
+                    if(!candidates.TryGetValue(member.Name,out var list))
+                        candidates.Add(member.Name,list=new List<ISymbol>());
+                    list.Add(member);
+                }
+
+            bool Inherits(INamedTypeSymbol derived,INamedTypeSymbol parent)
+            {
+                if(derived.AllInterfaces.Any(i=>SymbolEqualityComparer.Default.Equals(i,parent)))return true;
+                for(var b=derived.BaseType;b!=null;b=b.BaseType)
+                    if(SymbolEqualityComparer.Default.Equals(b,parent))return true;
+                return false;
+            }
+            var result=new List<ISymbol>();
+            foreach(var pair in candidates)
+            {
+                var maximal=pair.Value.Where(member=>!pair.Value.Any(other=>
+                    !SymbolEqualityComparer.Default.Equals(other.ContainingType,member.ContainingType)&&
+                    Inherits(other.ContainingType,member.ContainingType))).ToArray();
+                if(maximal.Length!=1)
+                {
+                    Error(type,"Ambiguous inherited inspection member: "+pair.Key);
+                    continue;
+                }
+                result.Add(maximal[0]);
+            }
             return result;
         }
 
-        private static INamedTypeSymbol? Interface(ITypeSymbol type, string name, int arity, string ns = "System.Collections.Generic")
+        private INamedTypeSymbol? Interface(ITypeSymbol type, string name, int arity, string ns = "System.Collections.Generic")
         {
-            if (type is INamedTypeSymbol named && Match(named)) return named;
-            return type.AllInterfaces.FirstOrDefault(Match);
             bool Match(INamedTypeSymbol t) =>
                 t.Name == name && t.Arity == arity &&
                 t.ContainingNamespace.ToDisplayString() == ns;
+            var matches=type.AllInterfaces.Where(Match).ToList();
+            if(type is INamedTypeSymbol named && Match(named)) matches.Add(named);
+            var distinct=matches.Distinct<INamedTypeSymbol>(SymbolEqualityComparer.Default).ToArray();
+            if(distinct.Length>1)
+            {
+                Error(type,"Ambiguous collection domain: "+name);
+                return null;
+            }
+            return distinct.SingleOrDefault();
         }
 
         public void Emit()
@@ -487,6 +538,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private void Generate(Node n)
         {
             var t = n.Type;
+            if(!n.Atomic && t is IArrayTypeSymbol array && !array.IsSZArray)
+            { Error(t,"Only single-dimensional zero-based arrays are supported."); return; }
             if (n.ValueFormat != null)
             {
                 Scalar(n);
@@ -511,6 +564,11 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 return;
             }
 
+            var mapShape=Interface(t,"IReadOnlyDictionary",2);
+            var setShape=Interface(t,"IReadOnlySet",1);
+            var queueShape=Interface(t,"IValuePriorityQueue",2,"ValueCollections");
+            if((mapShape!=null&&setShape!=null)||(queueShape!=null&&(mapShape!=null||setShape!=null)))
+            { Error(t,"Ambiguous collection domains."); return; }
             var multi = Interface(t, "IValueMultiMap", 2, "ValueCollections");
             if (multi != null)
             {
@@ -571,12 +629,14 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             if (collection != null)
             {
                 var item = Get(collection.TypeArguments[0], valueFormat: n.ElementFormat);
-                var keys = item.Type is INamedTypeSymbol named ? Properties(named).Where(p => Attr(p, "InspectionKey") != null).ToArray() : Array.Empty<IPropertySymbol>();
-                if (keys.Length > 1) Error(item.Type, "Exactly one InspectionKey property is allowed.");
+                var keys = item.Type is INamedTypeSymbol named ? Members(named).Where(p => Attr(p, "InspectionKey") != null).ToArray() : Array.Empty<ISymbol>();
+                if (keys.Length > 1) Error(item.Type, "Exactly one InspectionKey member is allowed.");
+                if(keys.Length==1&&!IsRepresentable(MemberType(keys[0])))
+                { Error(keys[0],"Inspection key must be boxable and accessible."); return; }
                 if (keys.Length == 1)
                 {
-                    n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(keys[0].Type)}>(static v => v,static () => {item.S},static x => x.{Prop(keys[0])},{EnumFormatter(keys[0].Type)},{n.KeyFormat ?? "null"})";
-                    Keyed(n, "x => x." + Prop(keys[0]), item.I, item.D, keys[0].Type);
+                    n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(MemberType(keys[0]))}>(static v => v,static () => {item.S},static x => {ReadMember("x",item.Type,keys[0])},{EnumFormatter(MemberType(keys[0]))},{n.KeyFormat ?? "null"})";
+                    Keyed(n, "x => " + ReadMember("x",item.Type,keys[0]), item.I, item.D, MemberType(keys[0]));
                 }
                 else
                 {
@@ -598,66 +658,75 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 return;
             }
 
-            if (t is INamedTypeSymbol record && record.IsRecord)
+            if (t is INamedTypeSymbol record && record.TypeKind is TypeKind.Class or TypeKind.Struct or TypeKind.Interface)
             {
-                if (record.IsReferenceType && !record.IsSealed)
-                    Error(record, "Record classes must be sealed or InspectionAtomic: " + record);
+                var candidates=Members(record);
+                if(candidates.Count==0)
+                    Error(record,"No eligible inspection members: "+record);
                 var ids = new HashSet<string>(StringComparer.Ordinal);
-                var members = new List<(IPropertySymbol Property, string Id, string Expression, Node Node)>();
-                foreach (var p in Properties(record))
+                var members = new List<(ISymbol Property, string Id, string Expression, Node Node)>();
+                var descriptors=new List<string>();
+                foreach (var p in candidates)
                 {
                     var idAttribute = Attr(p, "InspectionId");
                     var id = idAttribute == null ? p.Name :
                         idAttribute.ConstructorArguments.FirstOrDefault().Value as string;
-                    if (string.IsNullOrWhiteSpace(id) || !ids.Add(id!))
-                    { Error(p, "Inspection member IDs must be nonempty and unique within a record."); continue; }
-                    members.Add((p, id!, MemberExpression(p, id!), PropertyNode(p)));
-                }
-                var descriptors = members.Select(m => $"GeneratedMember<{n.Name}>.Create<{m.Node.Name}>({m.Expression}, static value => value.{Prop(m.Property)}, static () => {m.Node.S})").ToList();
-                // Ignored properties are not part of the default generated graph.
-                // Retain supported scalar getters so Include can restore them.
-                foreach(var p in record.GetMembers().OfType<IPropertySymbol>())
-                {
-                    if(p.IsStatic || p.IsIndexer || p.GetMethod?.DeclaredAccessibility != Accessibility.Public ||
-                        Attr(p,"InspectionIgnore") == null || !IsRepresentable(p.Type)) continue;
-                    var valueType=p.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                    var id=Attr(p,"InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string ?? p.Name;
-                    if(string.IsNullOrWhiteSpace(id)) continue;
-                    var declaring=p.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                    var name=$"new Member({Q(id)}, {Q(p.Name)}, typeof({declaring}))";
-                    var simple=KnownScalar(p.Type) && Attr(p,"InspectionFormatter")==null &&
-                        !p.GetAttributes().Any(x=>x.AttributeClass?.ToDisplayString()=="System.ComponentModel.DataAnnotations.DisplayFormatAttribute" ||
-                            x.AttributeClass?.ToDisplayString()=="System.ComponentModel.DataAnnotations.DisplayAttribute");
-                    var schema=simple?$"GeneratedSchema<{valueType}>.Scalar(static v => Scalar.Create(v))":
-                        $"GeneratedSchema<{valueType}>.Unavailable()";
-                    descriptors.Add($"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, static value => value.{Prop(p)}, static () => {schema}, ignored:true)");
+                    bool ignored=Attr(p,"InspectionIgnore")!=null;
+                    if(string.IsNullOrWhiteSpace(id)||(!ignored&&!ids.Add(id!)))
+                    {
+                        if(!ignored)Error(p,"Inspection member IDs must be nonempty and unique within an object.");
+                        continue;
+                    }
+                    var type=MemberType(p);
+                    var valueType=TypeName(type);
+                    var isField=p is IFieldSymbol?"true":"false";
+                    if(ignored)
+                    {
+                        if(!IsRepresentable(type))continue;
+                        var declaring=TypeName(p.ContainingType);
+                        var name=$"new Member({Q(id!)}, {Q(p.Name)}, typeof({declaring}))";
+                        // Restore known scalar/atomic members without pulling otherwise
+                        // unsupported ignored graphs into the default compilation.
+                        bool simple=ScalarShape(type,Attr(p,"InspectionAtomic")!=null)&&
+                            Attr(p,"InspectionFormatter")==null&&
+                            !p.GetAttributes().Any(x=>x.AttributeClass?.ToDisplayString()=="System.ComponentModel.DataAnnotations.DisplayFormatAttribute"||
+                                x.AttributeClass?.ToDisplayString()=="System.ComponentModel.DataAnnotations.DisplayAttribute");
+                        var schema=simple?$"GeneratedSchema<{valueType}>.Scalar(static v => Scalar.Create(v))":
+                            $"GeneratedSchema<{valueType}>.Unavailable()";
+                        descriptors.Add($"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, static value => {ReadMember("value",n.Type,p)}, static () => {schema}, ignored:true, field:{isField})");
+                        continue;
+                    }
+                    var expression=MemberExpression(p,id!);
+                    var node=PropertyNode(p);
+                    members.Add((p,id!,expression,node));
+                    descriptors.Add($"GeneratedMember<{n.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",n.Type,p)}, static () => {node.S}, field:{isField})");
                 }
                 n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Object({string.Join(",",descriptors)})";
                 StartInspect(n);
                 body.AppendLine($"var items = ImmutableArray.CreateBuilder<NamedValue>({members.Count});");
                 foreach (var m in members)
-                    body.AppendLine($"items.Add(new NamedValue({m.Expression}, {m.Node.I}(v.{Prop(m.Property)})));");
+                    body.AppendLine($"items.Add(new NamedValue({m.Expression}, {m.Node.I}({ReadMember("v",n.Type,m.Property)})));");
                 body.AppendLine("return new Group(GroupKind.Object, items.MoveToImmutable().ToValueArray()); }");
                 StartDiff(n);
                 foreach (var m in members.OrderBy(m => m.Id, StringComparer.Ordinal))
                 {
-                    var prop = Prop(m.Property);
+                    var left = ReadMember("a",n.Type,m.Property);
+                    var right = ReadMember("b",n.Type,m.Property);
                     if (DirectScalar(m.Node))
                     {
                         // Evaluate getters once, allocate a path and tree only on a difference.
-                        body.AppendLine($"{{ var x = a.{prop}; var y = b.{prop}; if (!EqualityComparer<{m.Node.Name}>.Default.Equals(x,y)) yield return new global::StructuralInspection.Modified(p.Push({m.Expression}),{m.Node.I}(x),{m.Node.I}(y)); }}");
+                        body.AppendLine($"{{ var x = {left}; var y = {right}; if (!EqualityComparer<{m.Node.Name}>.Default.Equals(x,y)) yield return new global::StructuralInspection.Modified(p.Push({m.Expression}),{m.Node.I}(x),{m.Node.I}(y)); }}");
                     }
                     else if (m.Node.Type.IsReferenceType)
-                        body.AppendLine($"{{ var x=a.{prop}; var y=b.{prop}; if (!ReferenceEquals(x,y)) foreach (var change in {m.Node.D}(x,y,p.Push({m.Expression}))) yield return change; }}");
+                        body.AppendLine($"{{ var x={left}; var y={right}; if (!ReferenceEquals(x,y)) foreach (var change in {m.Node.D}(x,y,p.Push({m.Expression}))) yield return change; }}");
                     else
-                        body.AppendLine($"foreach (var change in {m.Node.D}(a.{prop}, b.{prop}, p.Push({m.Expression}))) yield return change;");
+                        body.AppendLine($"foreach (var change in {m.Node.D}({left}, {right}, p.Push({m.Expression}))) yield return change;");
                 }
                 body.AppendLine("yield break; }");
                 return;
             }
 
-            if (t.IsValueType && t.TypeKind == TypeKind.Struct) { Scalar(n); return; }
-            Error(t, "Unsupported structural type; use a sealed record, IReadOnlyCollection, or InspectionAtomic: " + t);
+            Error(t, "Unsupported structural type; use a supported declared shape or InspectionAtomic: " + t);
             Scalar(n);
         }
 
