@@ -491,7 +491,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 var inner = Get(nullable.TypeArguments[0]);
                 StartInspect(n);
-                body.AppendLine($"return v.HasValue ? {inner.I}(v.Value) : new Scalar(null); }}");
+                body.AppendLine($"return v.HasValue ? {inner.I}(v.Value) : Scalar.Create(v); }}");
                 StartDiff(n);
                 body.AppendLine($"if (a.HasValue && b.HasValue) {{ foreach (var change in {inner.D}(a.Value, b.Value, p)) yield return change; }} else if (a.HasValue != b.HasValue) yield return new global::StructuralInspection.Modified(p, {n.I}(a), {n.I}(b)); }}");
                 return;
@@ -622,7 +622,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private void StartInspect(Node n)
         {
             body.AppendLine($"private static ValueTree {n.I}({n.Name} v) {{");
-            if (n.Type.IsReferenceType) body.AppendLine("if (v is null) return new Scalar(null);");
+            if (n.Type.IsReferenceType) body.AppendLine("if (v is null) return Scalar.Create(v);");
         }
 
         private void StartDiff(Node n)
@@ -648,7 +648,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             if (n.ValueFormat != null)
             {
                 var standard = EnumFormatter(Unwrap(n.Type));
-                body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => new Scalar(v,{n.ValueFormat},{standard});");
+                body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => InspectionRuntime.InspectScalar(v,{n.ValueFormat},{standard});");
                 body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new global::StructuralInspection.Modified(p,{n.I}(a),{n.I}(b)); }}");
                 return;
             }
@@ -659,11 +659,11 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 var formatter = EnumFormatter(enumType);
                 body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => " +
-                    (formatter == "null" ? "new Scalar(v);" : $"new Scalar(v, null, {formatter});"));
+                    (formatter == "null" ? "Scalar.Create(v);" : $"InspectionRuntime.InspectScalar(v, null, {formatter});"));
                 body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new global::StructuralInspection.Modified(p,{n.I}(a),{n.I}(b)); }}");
                 return;
             }
-            body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => new Scalar(v);");
+            body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => Scalar.Create(v);");
             body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) => InspectionRuntime.DiffScalar(a,b,p);");
         }
 
