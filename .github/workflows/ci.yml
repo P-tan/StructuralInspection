@@ -32,7 +32,21 @@ jobs:
       - run: python3 eng/validate.py
       - run: dotnet restore StructuralInspection.slnx -warnaserror
       - run: dotnet build StructuralInspection.slnx -c Release --no-restore -warnaserror
-      - run: dotnet test StructuralInspection.slnx -c Release --no-build --logger trx
+      - run: dotnet test StructuralInspection.slnx -c Release --no-build --logger trx --collect "XPlat Code Coverage" --results-directory TestResults
+      - name: Verify coverage report exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          report=$(find TestResults -name coverage.cobertura.xml -print -quit)
+          test -n "$report"
+          python3 eng/coverage_summary.py "$report" | tee TestResults/coverage-summary.md
+          cat TestResults/coverage-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: linux-test-results
+          path: TestResults
+          if-no-files-found: error
       - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts -warnaserror
       - name: Validate package and executable documentation
         env:
@@ -165,9 +179,87 @@ jobs:
           retention-days: 7
           path: artifacts/*.nupkg
           if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    env:
+      NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - run: python -m unittest discover -s eng
+      - run: python eng/validate.py
+      - run: dotnet restore StructuralInspection.slnx -warnaserror
+      - run: dotnet build StructuralInspection.slnx -c Release --no-restore -warnaserror
+      - run: dotnet test StructuralInspection.slnx -c Release --no-build --logger trx --results-directory TestResults
+      - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts -warnaserror
+      - run: python eng/validate.py --package
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: windows-test-results
+          path: TestResults
+          if-no-files-found: error
+  formal:
+    runs-on: ubuntu-latest
+    env:
+      NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Install pinned Dafny
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/dafny-nuget.config" <<'XML'
+          <configuration><packageSources><clear/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources></configuration>
+          XML
+          dotnet tool install dafny --version 4.11.0 --tool-path "$RUNNER_TEMP/dafny" --configfile "$RUNNER_TEMP/dafny-nuget.config"
+          echo "$RUNNER_TEMP/dafny" >> "$GITHUB_PATH"
+          # The .NET tool does not bundle the SMT solver. Use the exact solver
+          # version expected by Dafny 4.11.0, from the official release.
+          curl --fail --show-error --silent --location --retry 3 https://github.com/Z3Prover/z3/releases/download/z3-4.12.1/z3-4.12.1-x64-glibc-2.35.zip -o "$RUNNER_TEMP/z3.zip"
+          unzip -q "$RUNNER_TEMP/z3.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/z3-4.12.1-x64-glibc-2.35/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/z3-4.12.1-x64-glibc-2.35/bin/z3" --version
+      - name: Verify and audit mathematical model
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p formal-results
+          dafny --version | tee formal-results/version.txt
+          z3 --version | tee formal-results/z3-version.txt
+          solver=$(command -v z3)
+          # Do not allow explicit proof bypasses in this self-contained experiment.
+          if grep -nE '\b(assume|axiom|extern)\b|verify[[:space:]]+false' eng/formal/*.dfy; then exit 1; fi
+          dafny verify --solver-path "$solver" eng/formal/Reordered.dfy | tee formal-results/verify.txt
+          dafny audit eng/formal/Reordered.dfy | tee formal-results/audit.txt
+          dafny run --target:cs --solver-path "$solver" eng/formal/Reordered.dfy | tee formal-results/run.txt
+          grep '^SI_ORACLE|' formal-results/run.txt > formal-results/oracle.txt
+          test "$(wc -l < formal-results/oracle.txt)" -eq 65
+      - name: Compare compiled reference vectors to production C#
+        shell: bash
+        run: |
+          set -euo pipefail
+          SI_REQUIRE_DAFNY=1 SI_DAFNY_ORACLE="$PWD/formal-results/oracle.txt" dotnet test tests/StructuralInspection.Tests/StructuralInspection.Tests.csproj -c Release -warnaserror --filter FullyQualifiedName~DafnyOracleTests --logger trx --results-directory formal-results
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: formal-results
+          path: formal-results
+          if-no-files-found: error
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(needs.verify.outputs.version, '-')
-    needs: verify
+    needs: [verify, windows, formal]
     runs-on: ubuntu-latest
     concurrency:
       group: structuralinspection-release
