@@ -30,7 +30,7 @@ public sealed class InspectionTests
         var threshold = group.Children.Single(x => x.Name == new Member("threshold"));
         Assert.Equal(1d, Assert.IsType<Scalar>(threshold.Value).Value);
         var peaks = Assert.IsType<Group>(group.Children.Single(x => x.Name is Member m && m.Id.EndsWith(".Peaks")).Value);
-        Assert.Equal(new Element(2), peaks.Children[1].Name);
+        Assert.Equal(Element.Create(2), peaks.Children[1].Name);
     }
 
     [Fact]
@@ -50,12 +50,12 @@ public sealed class InspectionTests
         var c = b.Diff(a);
         Assert.Equal(3, c.Count());
         var removed = Assert.Single(c, x => x.Kind == ChangeKind.Removed);
-        Assert.Equal(new Element(3), removed.Path.Peek());
+        Assert.Equal(Element.Create(3), removed.Path.Peek());
         Assert.Equal(2, removed.BeforeIndex);
         var added = Assert.Single(c, x => x.Kind == ChangeKind.Added);
-        Assert.Equal(new Element(4), added.Path.Peek());
+        Assert.Equal(Element.Create(4), added.Path.Peek());
         var modified = Assert.Single(c, x => x.Kind == ChangeKind.Modified);
-        Assert.Equal(new Element(2), modified.Path.RootFirst()[1]);
+        Assert.Equal(Element.Create(2), modified.Path.RootFirst()[1]);
         Assert.Equal(20d, Assert.IsType<Scalar>(modified.Before).Value);
     }
 
@@ -77,7 +77,7 @@ public sealed class InspectionTests
             Points = new[] { 1, 7, 8 }, Optional = 5 };
         var changes = b.Diff(a);
         Assert.Equal(6, changes.Count());
-        Assert.Contains(changes, x => x.Path.Peek() == new Element("a") && x.Kind == ChangeKind.Modified);
+        Assert.Contains(changes, x => x.Path.Peek() == Element.Create("a") && x.Kind == ChangeKind.Modified);
         Assert.Contains(changes, x => x.Path.Peek() == new Index(1) && x.Kind == ChangeKind.Modified);
         var optional = changes.Single(x => x.Path.Peek() is Member m && m.Id.EndsWith(".Optional"));
         Assert.Null(Assert.IsType<Scalar>(optional.Before).Value);
