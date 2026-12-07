@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 2.0.0-alpha.1
+
+- Begin next-major redesign; approved specification and initial technical feasibility tests. Existing v1 APIs remain in this initial branch until staged implementation replaces them. CI artifacts only; no stable approval or publication.
+
 ## 1.0.0
 
 - First stable release, with ValueCollections 1.0.0 as its pinned dependency. The public result model, generated signatures and diagnostic IDs/severities form the same-major compatibility contract.
