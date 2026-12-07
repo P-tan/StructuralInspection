@@ -37,7 +37,7 @@ public static partial class InspectionRuntime
             var flag = fromBits(TakeLowestBit(ref bits));
             items.Add(new(MakeElement(flag, formatter), MakeScalar(flag, formatter)));
         }
-        return new(GroupKind.Set, items.ToImmutable().ToValueArray());
+        return new(GroupKind.Set, items.ToImmutable().ToValueArray(), InspectionEquality<T>.Default, null);
     }
 
     public static IEnumerable<Change> DiffFlags<T>(ulong before, ulong after, ValueStack<PathSegment> path,
@@ -116,7 +116,7 @@ public static partial class InspectionRuntime
                 throw new ArgumentException("Inspection keys must be non-null and unique.");
             items.Add(new(MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy), inspect(value)));
         }
-        return new(kind,(items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),keyPolicy,valuePolicy);
+        return new(kind,(items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),keyPolicy ?? InspectionEquality<TKey>.Default,valuePolicy);
     }
 
     // Called by generated non-iterator dispatch methods for nullable collection
@@ -155,7 +155,7 @@ public static partial class InspectionRuntime
         {
             int common = Math.Min(ba.Length, aa.Length);
             for (int j = 0; j < common; j++)
-                if (!comparer.Equals(ba[j], aa[j]))
+                if (!PolicyEquals(ba[j], aa[j], comparer))
                     yield return new Modified(path.Push(new Index(j)), inspect(ba[j]), inspect(aa[j]));
             for (int j = common; j < ba.Length; j++)
                 yield return new Removed(path.Push(new Index(j)), inspect(ba[j]), j);
@@ -175,7 +175,7 @@ public static partial class InspectionRuntime
             {
                 var x = b.Current;
                 var y = a.Current;
-                if (!comparer.Equals(x, y))
+                if (!PolicyEquals(x, y, comparer))
                     yield return new Modified(path.Push(new Index(i)), inspect(x), inspect(y));
             }
             else if (hasB)
