@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace StructuralInspection;
 
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct)]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface)]
 public sealed class GenerateInspectionAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class InspectionKeyAttribute : Attribute;
