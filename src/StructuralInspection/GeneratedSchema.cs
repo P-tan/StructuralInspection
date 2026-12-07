@@ -167,17 +167,21 @@ public abstract class GeneratedMember<T>
     private protected GeneratedMember() { }
     internal abstract GeneratedAddress Address { get; }
     internal abstract object Getter { get; }
+    internal abstract Func<object?,CultureInfo,string?>? KeyFormatter { get; }
     internal abstract BoundGeneratedMember<T>? Bind(GeneratedPlanContext context);
 
     public static GeneratedMember<T> Create<TValue>(Member name,Func<T,TValue> getter,
-        Func<GeneratedSchema<TValue>> schema,bool ignored=false,bool field=false)
-        => new TypedGeneratedMember<T,TValue>(name,getter,schema,ignored,field);
+        Func<GeneratedSchema<TValue>> schema,bool ignored=false,bool field=false,
+        Func<object?,CultureInfo,string?>? keyFormatter=null)
+        => new TypedGeneratedMember<T,TValue>(name,getter,schema,ignored,field,keyFormatter);
 }
 
 internal sealed class TypedGeneratedMember<T,TValue>(Member name,Func<T,TValue> getter,
-    Func<GeneratedSchema<TValue>> schema,bool ignored,bool isField):GeneratedMember<T>
+    Func<GeneratedSchema<TValue>> schema,bool ignored,bool isField,
+    Func<object?,CultureInfo,string?>? keyFormatter):GeneratedMember<T>
 {
     internal override object Getter => getter;
+    internal override Func<object?,CultureInfo,string?>? KeyFormatter => keyFormatter;
     internal override GeneratedAddress Address => new(typeof(T),name.DeclaringType,name.OriginalName,
         isField?MemberTypes.Field:MemberTypes.Property);
 
@@ -207,6 +211,17 @@ internal sealed record GeneratedPlan<T>(Func<T,TraversalState,ValueTree> Inspect
 
 internal sealed class GeneratedKeyAccessors<T>(GeneratedMember<T>[] members):IKeyAccessorSource<T>
 {
+    public Func<object?,CultureInfo,string?>? GetKeyFormatter(MemberInfo member)
+    {
+        foreach(var candidate in members)
+        {
+            var address=candidate.Address;
+            if(address.Declaring==member.DeclaringType&&address.Name==member.Name&&address.Kind==member.MemberType)
+                return candidate.KeyFormatter;
+        }
+        throw new NotSupportedException($"No generated key accessor for {typeof(T)}.{member.Name}.");
+    }
+
     public Func<T,TValue> Get<TValue>(MemberInfo member)
     {
         foreach(var candidate in members)

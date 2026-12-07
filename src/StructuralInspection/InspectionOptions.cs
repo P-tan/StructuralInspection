@@ -68,13 +68,14 @@ internal sealed record FormatterRule<T>(Func<T, CultureInfo, string?> Format);
 internal interface IKeyAccessorSource<T>
 {
     Func<T,TValue> Get<TValue>(MemberInfo member);
+    Func<object?,CultureInfo,string?>? GetKeyFormatter(MemberInfo member);
 }
 
 internal interface IKeyPlanFactory<T,TPlan>
 {
     TPlan Positional();
     TPlan Keyed<TKey>(Func<T,TKey> key, IEqualityComparer<TKey> comparer,
-        string? policyId) where TKey:notnull;
+        string? policyId,Func<object?,CultureInfo,string?>? standardFormatter) where TKey:notnull;
 }
 
 internal interface IKeyRule<T>
@@ -97,7 +98,8 @@ internal sealed record KeyRule<T,TKey>(MemberInfo First, MemberInfo? Second,
     public Type KeyType => typeof(TKey);
     internal IInspectionEquality Policy => InspectionIdentity.CreateTyped(Comparer,PolicyId);
     public TPlan Bind<TPlan>(IKeyAccessorSource<T> accessors,IKeyPlanFactory<T,TPlan> factory)
-        => factory.Keyed(BindKey(accessors),Comparer,PolicyId);
+        => factory.Keyed(BindKey(accessors),Comparer,PolicyId,
+            Second is null?accessors.GetKeyFormatter(First):null);
 }
 
 internal static class KeyRules

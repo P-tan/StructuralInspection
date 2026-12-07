@@ -95,6 +95,7 @@ internal sealed partial class ReflectionPlanBuilder
                         return (ReflectionPlan)Create(nameof(AttributeKeyedPlan),[element,keys[0].ValueType],
                             type,nullNode,itemPlan,keys[0].Member,member);
                 }
+                ReflectionPresentation.ValidateTargets(member,true,false);
                 return (ReflectionPlan)Create(nameof(SequencePlan),args,type,nullNode,itemPlan);
             }
             case SchemaShape.Map:
@@ -129,6 +130,9 @@ internal sealed partial class ReflectionPlanBuilder
 
     private sealed class ReflectionKeyAccessors<T> : IKeyAccessorSource<T>
     {
+        public Func<object?,CultureInfo,string?>? GetKeyFormatter(MemberInfo member)
+            => ReflectionPresentation.EnumFormatter(member is PropertyInfo p?p.PropertyType:((FieldInfo)member).FieldType);
+
         public Func<T,TValue> Get<TValue>(MemberInfo member)
         {
             // A selector must identify the effective declared member, not a
@@ -143,9 +147,10 @@ internal sealed partial class ReflectionPlanBuilder
         : IKeyPlanFactory<T,ReflectionPlan>
     {
         public ReflectionPlan Positional()=>SequencePlan<T>(type,nullNode,item);
-        public ReflectionPlan Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId) where K:notnull
+        public ReflectionPlan Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
+            Func<object?,CultureInfo,string?>? standardFormatter) where K:notnull
             {
-                var standard=ReflectionPresentation.EnumFormatter(typeof(K));
+                var standard=standardFormatter;
                 var custom=ReflectionPresentation.Formatter(collectionMember,InspectionFormatTarget.Key,typeof(K));
                 return new ReflectionCollectionPlan<IEnumerable<T>>(type,nullNode,
                 (values,state)=>InspectionRuntime.InspectConfiguredKeyedSequence(values,key,

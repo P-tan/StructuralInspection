@@ -63,7 +63,8 @@ public static class GeneratedShapes
             return new(Inspect,Diff);
         });
 
-    private sealed class SequenceFactory<C,T>(Func<C,IReadOnlyCollection<T>> convert,GeneratedPlan<T> item)
+    private sealed class SequenceFactory<C,T>(Func<C,IReadOnlyCollection<T>> convert,GeneratedPlan<T> item,
+        Type? declaredKeyType,Func<object?,CultureInfo,string?>? declaredKeyFormatter)
         : IKeyPlanFactory<T,GeneratedPlan<C>>
     {
         public GeneratedPlan<C> Positional()=>Collection<C>(
@@ -71,8 +72,13 @@ public static class GeneratedShapes
             (a,b,p,bs,as_)=>InspectionRuntime.DiffCollection(convert(a),convert(b),p,
                 x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,false,
                 x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
-        public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId) where K:notnull
-            =>KeyedFormatted(key,comparer,policyId,null,null);
+        public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
+            Func<object?,CultureInfo,string?>? standardFormatter) where K:notnull
+        {
+            if(declaredKeyFormatter is not null&&declaredKeyType!=typeof(K))
+                throw new InvalidOperationException("Collection key formatter requires the exact configured key domain.");
+            return KeyedFormatted(key,comparer,policyId,standardFormatter,declaredKeyFormatter);
+        }
         internal GeneratedPlan<C> KeyedFormatted<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
             Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
             =>Collection<C>(
@@ -93,15 +99,16 @@ public static class GeneratedShapes
         {
             if(v is null)throw new ArgumentException("A keyed sequence element cannot be null.");
             return key(v);
-        },EqualityComparer<K>.Default,null,keyFormatter,customKeyFormatter));
+        },EqualityComparer<K>.Default,null,keyFormatter,customKeyFormatter),typeof(K),customKeyFormatter);
 
     private static GeneratedSchema<C> SequenceCore<C,T>(Func<C,IReadOnlyCollection<T>> convert,
-        Func<GeneratedSchema<T>> schema,Func<SequenceFactory<C,T>,GeneratedPlan<C>> defaultPlan)
+        Func<GeneratedSchema<T>> schema,Func<SequenceFactory<C,T>,GeneratedPlan<C>> defaultPlan,
+        Type? declaredKeyType=null,Func<object?,CultureInfo,string?>? declaredKeyFormatter=null)
         =>GeneratedSchema<C>.FromBinder((context,address)=>
         {
             var descriptor=schema();
             var item=descriptor.Bind(context,default);
-            var factory=new SequenceFactory<C,T>(convert,item);
+            var factory=new SequenceFactory<C,T>(convert,item,declaredKeyType,declaredKeyFormatter);
             var rule=context.Rule(typeof(T),address,OptionAxis.Identity);
             return rule is null?defaultPlan(factory):
                 rule is IKeyRule<T> typed?typed.Bind(descriptor.KeyAccessors(),factory):

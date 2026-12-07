@@ -10,6 +10,23 @@ namespace StructuralInspection;
 // binding a plan; actual translations and formatter calls occur on display.
 internal static class ReflectionPresentation
 {
+    internal static void ValidateTargets(MemberInfo? member,bool elements,bool keys)
+    {
+        if(member is null)return;
+        foreach(var attribute in member.GetCustomAttributes<InspectionFormatterAttribute>())
+        {
+            bool supported=attribute.Target switch
+            {
+                InspectionFormatTarget.Value=>true,
+                InspectionFormatTarget.Element=>elements,
+                InspectionFormatTarget.Key=>keys,
+                _=>false
+            };
+            if(!supported)
+                throw new InvalidOperationException($"Formatter target {attribute.Target} is not available on {member.Name}.");
+        }
+    }
+
     internal static Func<object?,CultureInfo,string?>? Formatter(MemberInfo? member,InspectionFormatTarget target,Type valueType)
     {
         if(member is null)return null;

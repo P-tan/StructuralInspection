@@ -573,7 +573,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         {
                             var id=Attr(p,"InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string??p.Name;
                             var expression=MemberExpression(p,id);
-                            if(!hasUnsupported)replacement=$"GeneratedMember<{request.Owner.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",request.Owner.Type,p)}, static () => {node.S}, ignored:true, field:{(p is IFieldSymbol?"true":"false")})";
+                            if(!hasUnsupported)replacement=$"GeneratedMember<{request.Owner.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",request.Owner.Type,p)}, static () => {node.S}, ignored:true, field:{(p is IFieldSymbol?"true":"false")}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))})";
                         }
                         else replacement=$"static () => {node.S}";
                     }
@@ -804,7 +804,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     var expression=MemberExpression(p,id!);
                     var node=PropertyNode(p);
                     members.Add((p,id!,expression,node));
-                    descriptors.Add($"GeneratedMember<{n.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",n.Type,p)}, static () => {node.S}, field:{isField})");
+                    descriptors.Add($"GeneratedMember<{n.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",n.Type,p)}, static () => {node.S}, field:{isField}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))})");
                 }
                 n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Object({string.Join(",",descriptors)})";
                 StartInspect(n);
