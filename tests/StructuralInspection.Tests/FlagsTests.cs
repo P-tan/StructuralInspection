@@ -69,7 +69,7 @@ public sealed class FlagsTests
         Assert.Empty(Sample.Diff(Sample with { Flags = Permission.Alias | Permission.Write }));
         Assert.Empty(GetFlags(Sample with { Flags = Permission.None }).Children);
         Assert.Equal(2, GetFlags(Sample, "Optional").Children.Count);
-        Assert.Equal(group.Children[0].Name, new Element(Permission.Read));
+        Assert.Equal(group.Children[0].Name, Element.Create(Permission.Read));
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public sealed class FlagsTests
             removed =>
             {
                 Assert.Equal(ChangeKind.Removed, removed.Kind);
-                Assert.Equal(new Element(Permission.Write), removed.Path.Peek());
+                Assert.Equal(Element.Create(Permission.Write), removed.Path.Peek());
                 Assert.Equal("Write label", Assert.IsType<Scalar>(removed.Before).GetDisplayValue(Ja));
                 Assert.Null(removed.After);
                 Assert.Null(removed.BeforeIndex);
@@ -88,7 +88,7 @@ public sealed class FlagsTests
             added =>
             {
                 Assert.Equal(ChangeKind.Added, added.Kind);
-                Assert.Equal(new Element(Permission.Execute), added.Path.Peek());
+                Assert.Equal(Element.Create(Permission.Execute), added.Path.Peek());
                 Assert.Equal(Permission.Execute, Assert.IsType<Scalar>(added.After).Value);
                 Assert.Null(added.Before);
                 Assert.Null(added.AfterIndex);
@@ -112,7 +112,7 @@ public sealed class FlagsTests
         foreach (var name in new[] { "Map", "Set" })
         {
             var element = Assert.Single(Assert.IsType<Group>(Child(tree, name)).Children);
-            Assert.Equal(new Element(Permission.ReadWrite), element.Name);
+            Assert.Equal(Element.Create(Permission.ReadWrite), element.Name);
             Assert.Equal(atomic.GetDisplayValue(Ja), element.Name.GetDisplayName(Ja));
         }
         var setItem = Assert.Single(Assert.IsType<Group>(Child(tree, "Set")).Children);
@@ -133,7 +133,7 @@ public sealed class FlagsTests
         Assert.Equal(unknown, Assert.IsType<Element>(group.Children[1].Name).Key);
         Assert.Equal("128", group.Children[1].Name.GetDisplayName(Ja));
         var removed = Assert.Single((Sample with { Flags = Permission.Read | unknown }).Diff(Sample with { Flags = Permission.Read }));
-        Assert.Equal(new Element(unknown), removed.Path.Peek());
+        Assert.Equal(Element.Create(unknown), removed.Path.Peek());
 
         var widths = new WidthSettings(SignedFlags.All, Signed16Flags.High, Signed32Flags.High, Signed64Flags.High, WideFlags.High);
         var tree = Assert.IsType<Group>(widths.Inspect());
