@@ -1,9 +1,9 @@
-# Private release procedure
+# プライベートリリース手順
 
-The version in Directory.Build.props is the NuGet package version and vVERSION is the release tag. Follow [AGENTS.md](../AGENTS.md) and [stable-major readiness](v1-readiness.md). Record the version in CHANGELOG.md, verify dependency availability and review API compatibility. A stable major requires explicit approval in eng/release-policy.json.
+Directory.Build.propsのバージョンがNuGetパッケージバージョン、vVERSIONがリリースタグとなる。[開発Harness](../AGENTS.md)と[安定版majorの判定基準](v1-readiness.md)に従う。CHANGELOG.mdにバージョンを記録し、依存関係の利用可能性とAPI互換性をレビューする。安定版majorはeng/release-policy.jsonで明示承認する必要がある。
 
-Merge the version change only after CI succeeds. Main CI packs and validates the actual package and an isolated consumer. The release job creates a private GitHub Release for the version if absent and uploads the nupkg and SHA256SUMS.txt, then downloads both to verify checksums and byte equality. It never replaces a previously published asset. Retain tags and release assets as immutable API baselines. Consumers download the nupkg and configure the ValueCollections feed as described in [NuGet setup](nuget.md). If a release fails, inspect the failure and rerun the same commit; never repoint a tag or overwrite a package. Use a new version if the published version is defective.
+CI成功後にのみバージョン変更をマージする。main CIは実際のパッケージをpack・検証し、隔離Consumerで動作確認する。リリースjobは対象バージョンのプライベートGitHub Releaseがなければ作成し、nupkgとSHA256SUMS.txtをアップロードする。その後双方をダウンロードし、チェックサムとバイト単位の一致を検証する。公開済み資産を置換しない。タグとリリース資産は不変のAPI基準として保持する。Consumerはnupkgを取得し、[NuGet設定](nuget.md)に従ってValueCollections Feedを設定する。失敗時は原因を確認し同一コミットを再実行する。タグの付け替え・パッケージ上書きは禁止する。公開版に欠陥があれば新バージョンを使用する。
 
-## Prerelease validation
+## プレリリース検証
 
-Build and test canonical SemVer prereleases normally, including ApiCompat against the latest stable same-major package. CI keeps the nupkg as a seven-day Actions artifact; download it into a local NuGet feed for downstream validation. Prereleases do not create tags or GitHub Releases automatically and are not uploaded to a package registry. An exceptional publication requires a separately reviewed change. Retain stable release assets and checksums as permanent compatibility baselines. Track new release scope in the corresponding GitHub milestone.
+正規SemVerのプレリリースも通常どおりビルド・テストし、同一major最新安定版とのApiCompatを含めて検証する。CIはnupkgを7日間のActions Artifactとして保持する。下流検証にはローカルNuGet Feedへ取得する。プレリリースでタグ・GitHub Releaseを自動作成せず、パッケージレジストリにもアップロードしない。例外的公開には別途レビュー済み変更が必要。安定版の資産・チェックサムは永続的な互換性基準として保持する。新リリースの対象範囲は対応GitHub Milestoneで管理する。
