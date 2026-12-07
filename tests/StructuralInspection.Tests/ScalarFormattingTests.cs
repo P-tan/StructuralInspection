@@ -48,9 +48,8 @@ public sealed class ScalarFormattingTests
         Assert.Equal(5,changes.Length);
         var area=changes.Single(x=>x.Path.Peek() is Member m && m.Id == "Area");
         var display=area.GetScalarDisplay(Culture)!;
-        Assert.True(display.CustomDisplayCollision);
-        Assert.False(display.StandardDisplayCollision);
-        Assert.Equal("1,234567",display.Before); Assert.Equal("1,234568",display.After);
+        Assert.True(display.HasDisplayCollision);
+        Assert.Equal("1,235 mg/L",display.Before); Assert.Equal("1,235 mg/L",display.After);
         Assert.Equal(1.234567,Assert.IsType<double>(Assert.IsType<Scalar>(area.Before).Value));
         var key=changes.Single(x=>x.Path.Peek() is Element);
         Assert.Equal("#1",key.Path.Peek().GetDisplayName(Culture));
@@ -66,13 +65,13 @@ public sealed class ScalarFormattingTests
         var custom=new Scalar(a,static (_,_)=>"same");
         Assert.Equal(x,custom); Assert.Equal(x.GetHashCode(),custom.GetHashCode());
         var change=new Modified(ValueStack<PathSegment>.Empty,custom,new Scalar(b,static (_,_)=>"same"));
-        Assert.True(change.GetScalarDisplay(Culture)!.CustomDisplayCollision);
-        Assert.Equal("1",change.GetScalarDisplay(Culture)!.Before);
+        Assert.True(change.GetScalarDisplay(Culture)!.HasDisplayCollision);
+        Assert.Equal("same",change.GetScalarDisplay(Culture)!.Before);
         var dt=new DateTime(2020,1,2,3,4,5,DateTimeKind.Utc).AddTicks(1);
         Assert.Equal(dt.ToString("O",Culture),new Scalar(dt).GetDisplayValue(Culture));
         Assert.Equal("(null)",new Scalar(null).GetDisplayValue(Culture));
         var ambiguous=new Modified(ValueStack<PathSegment>.Empty,new Scalar(new Collision(1)),new Scalar(new Collision(2)));
-        Assert.True(ambiguous.GetScalarDisplay(Culture)!.StandardDisplayCollision);
+        Assert.True(ambiguous.GetScalarDisplay(Culture)!.HasDisplayCollision);
     }
 
     private sealed record Collision(int Id) { public override string ToString()=>"same"; }

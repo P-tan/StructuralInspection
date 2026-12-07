@@ -37,7 +37,12 @@ public interface IInspectionFormatter<T>
 
 public abstract record PathSegment
 {
-    public virtual string GetDisplayName() => GetDisplayName(CultureInfo.CurrentUICulture);
+    public virtual string GetDisplayName() => GetDisplayName(PresentationContext.Current);
+    public virtual string GetDisplayName(PresentationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return GetDisplayName(context.Culture);
+    }
     public virtual string GetDisplayName(CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(culture);
@@ -81,6 +86,12 @@ public sealed record Member(string Id) : PathSegment
     public Member(string id, Func<string?> displayName, Func<CultureInfo, string?> localizedDisplayName)
         : this(id, displayName)
         => this.localizedDisplayName = localizedDisplayName ?? throw new ArgumentNullException(nameof(localizedDisplayName));
+
+    public override string GetDisplayName(PresentationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return GetDisplayName(context.UICulture);
+    }
 
     public override string GetDisplayName(CultureInfo culture)
     {
@@ -271,7 +282,15 @@ public sealed record Element : PathSegment
     public override string GetDisplayName(CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(culture);
-        return metadata?.Formatter?.Invoke(Key, culture) ?? metadata?.StandardFormatter?.Invoke(Key, culture) ?? DisplayFormatting.Format(Key, culture);
+        return GetDisplayName(PresentationContext.ForCulture(culture));
+    }
+
+    public override string GetDisplayName(PresentationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return metadata?.Formatter?.Invoke(Key,context.Culture) ??
+            metadata?.StandardFormatter?.Invoke(Key,context.UICulture) ??
+            DisplayFormatting.Format(Key,context.Culture);
     }
 
     public bool Equals(Element? other) => other is not null &&
@@ -332,19 +351,19 @@ public sealed record Scalar(object? Value) : ValueTree
         Func<object?, CultureInfo, string?>? standardFormatter)
         : this(value,NodeMetadata.Create(formatter,standardFormatter,null)) { }
 
-    public string GetDisplayValue() => GetDisplayValue(CultureInfo.CurrentUICulture);
-
-    public string GetDisplayValue(CultureInfo culture)
+    public string GetDisplayValue()=>GetDisplayValue(PresentationContext.Current);
+    public string GetDisplayValue(CultureInfo culture)=>GetDisplayValue(PresentationContext.ForCulture(culture));
+    public string GetDisplayValue(PresentationContext context)
     {
-        ArgumentNullException.ThrowIfNull(culture);
-        return metadata?.Formatter?.Invoke(Value, culture) ?? GetDefaultDisplayValue(culture);
+        ArgumentNullException.ThrowIfNull(context);
+        return metadata?.Formatter?.Invoke(Value,context.Culture)??GetDefaultDisplayValue(context);
     }
-
-    public string GetDefaultDisplayValue() => GetDefaultDisplayValue(CultureInfo.CurrentUICulture);
-    public string GetDefaultDisplayValue(CultureInfo culture)
+    public string GetDefaultDisplayValue()=>GetDefaultDisplayValue(PresentationContext.Current);
+    public string GetDefaultDisplayValue(CultureInfo culture)=>GetDefaultDisplayValue(PresentationContext.ForCulture(culture));
+    public string GetDefaultDisplayValue(PresentationContext context)
     {
-        ArgumentNullException.ThrowIfNull(culture);
-        return metadata?.StandardFormatter?.Invoke(Value, culture) ?? DisplayFormatting.Format(Value, culture);
+        ArgumentNullException.ThrowIfNull(context);
+        return metadata?.StandardFormatter?.Invoke(Value,context.UICulture)??DisplayFormatting.Format(Value,context.Culture);
     }
 
     public bool Equals(Scalar? other) => other is not null &&
@@ -636,30 +655,44 @@ public static class InspectionPath
 }
 
 /// <summary>Null text denotes absent node, not a present null scalar. Display collisions never suppress a Change.</summary>
-public sealed record ScalarChangeDisplay(string? Before, string? After,
-    bool CustomDisplayCollision, bool StandardDisplayCollision);
+/// <summary>Explicit number/date and UI resource cultures, captured at the display boundary.</summary>
+public sealed record PresentationContext
+{
+    public CultureInfo Culture { get; }
+    public CultureInfo UICulture { get; }
+
+    public PresentationContext(CultureInfo culture,CultureInfo uiCulture)
+    {
+        ArgumentNullException.ThrowIfNull(culture);
+        ArgumentNullException.ThrowIfNull(uiCulture);
+        Culture=CultureInfo.ReadOnly(culture);
+        UICulture=CultureInfo.ReadOnly(uiCulture);
+    }
+
+    public static PresentationContext Current => new(CultureInfo.CurrentCulture,CultureInfo.CurrentUICulture);
+    public static PresentationContext ForCulture(CultureInfo culture)=>new(culture,culture);
+}
+
+public sealed record ScalarChangeDisplay(string Before,string After)
+{
+    public bool HasDisplayCollision=>StringComparer.Ordinal.Equals(Before,After);
+}
 
 public static class InspectionDisplay
 {
-    /// <summary>Formats scalar-only changes; returns null for groups. Falls back to standard display
-    /// if distinct values would otherwise render identically. The collision flags are retained.</summary>
-    public static ScalarChangeDisplay? GetScalarDisplay(this Change change, CultureInfo culture)
+    public static ScalarChangeDisplay? GetScalarDisplay(this Change change)
+        => GetScalarDisplay(change,PresentationContext.Current);
+
+    public static ScalarChangeDisplay? GetScalarDisplay(this Change change,CultureInfo culture)
+        => GetScalarDisplay(change,PresentationContext.ForCulture(culture));
+
+    /// <summary>Formats a genuine scalar-to-scalar modification without changing the requested
+    /// representation. Identical strings are reported as a collision, not replaced.</summary>
+    public static ScalarChangeDisplay? GetScalarDisplay(this Change change,PresentationContext context)
     {
         ArgumentNullException.ThrowIfNull(change);
-        ArgumentNullException.ThrowIfNull(culture);
-        if (change is Reordered) return null;
-        if (change.Before is not (null or Scalar) || change.After is not (null or Scalar)) return null;
-        var b = change.Before as Scalar;
-        var a = change.After as Scalar;
-        var before = b?.GetDisplayValue(culture);
-        var after = a?.GetDisplayValue(culture);
-        bool collision = b is not null && a is not null && !b.Equals(a) &&
-            StringComparer.Ordinal.Equals(before, after);
-        if (collision)
-        {
-            before = b!.GetDefaultDisplayValue(culture);
-            after = a!.GetDefaultDisplayValue(culture);
-        }
-        return new(before, after, collision, collision && StringComparer.Ordinal.Equals(before, after));
+        ArgumentNullException.ThrowIfNull(context);
+        return change is Modified { Before:Scalar b,After:Scalar a }&&!b.Equals(a)
+            ? new(b.GetDisplayValue(context),a.GetDisplayValue(context)) : null;
     }
 }

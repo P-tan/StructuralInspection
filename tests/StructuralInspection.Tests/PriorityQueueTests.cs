@@ -28,7 +28,7 @@ public sealed class PriorityQueueTests
         var changes=a.Diff(b).ToArray();Assert.Equal(2,changes.Length);
         Assert.Equal(new Member("Element"),changes[0].Path.Peek());
         Assert.Equal(new StructuralInspection.Index(0),changes[0].Path.RootFirst()[1]);
-        Assert.True(changes[0].GetScalarDisplay(CultureInfo.InvariantCulture)!.CustomDisplayCollision);
+        Assert.True(changes[0].GetScalarDisplay(CultureInfo.InvariantCulture)!.HasDisplayCollision);
         Assert.Equal(a.Inspect(),new PrioritySnapshot(new ValuePriorityQueue<double,int>(a.Queue)).Inspect());
         var changedPriority=new PrioritySnapshot(new ValuePriorityQueue<double,int>([(1.234567,1),(2,1),(3,3)]));
         Assert.Equal(new Member("Priority"),Assert.Single(a.Diff(changedPriority)).Path.Peek());

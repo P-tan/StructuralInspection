@@ -70,7 +70,7 @@ jobs:
           var a = new Measurement(1.234568);
           var change = b.Diff(a).Single();
           var display = change.GetScalarDisplay(System.Globalization.CultureInfo.InvariantCulture)!;
-          if (!display.CustomDisplayCollision || display.StandardDisplayCollision || display.Before == display.After) throw new Exception("format collision");
+          if (!display.HasDisplayCollision || display.Before != display.After || display.Before != "1.235") throw new Exception("format collision");
           var builder = InspectionOptions.CreateBuilder();
           builder.For<Sample>().Member(v => v.Value).Ignore();
           var options = builder.Build();

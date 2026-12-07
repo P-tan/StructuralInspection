@@ -434,7 +434,7 @@ public sealed class ConcentrationFormatter : IInspectionFormatter<double>
 
 DisplayFormat は Scalar プロパティ専用で DataFormatString / NullDisplayText を扱います。他の UI 用プロパティは適用しません。InspectionFormatter の Target は Value (既定)、Element (直接の collection 要素・map value)、Key (map/set/InspectionKey のキー)。グループ全体を文字列化したい場合は InspectionAtomic を明示してください。同一対象で属性が競合する場合、対象型が不適合の場合は SI005 でエラーにします。フォーマッターが null を返した場合は標準表示へフォールバックします。比較対象の型や値を変更しません。
 
-Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (enum の標準翻訳は保持)。Change.GetScalarDisplay(culture) は scalar 同士の表示衝突時に標準表示に切り替え、CustomDisplayCollision と StandardDisplayCollision を返します。Group の Change は null を返すため、呼び出し側でツリーを走査します。標準表示が衝突する任意型・enum は自動で一意文字列化できません。Key の表示はパス識別子の等価性には影響しません。
+Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (enum の標準翻訳は保持)。Change.GetScalarDisplay(context) は異なる Scalar 同士の Modified に対し、指定された表示を保持し、HasDisplayCollision で文字列の一致を通知します。衝突時に自動で標準表示へ切り替えません。他の Change は null を返します。PresentationContext は数値・日時書式の Culture とリソース翻訳の UICulture を分離します。引数なしの場合は表示時点の両カルチャを取得します。標準表示が衝突する任意型・enum は自動で一意文字列化できません。Key の表示はパス識別子の等価性には影響しません。
 
 ## 8. 診断とトラブルシューティング
 
