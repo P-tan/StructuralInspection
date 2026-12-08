@@ -142,7 +142,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         }
 
         private string ResourceContext(INamedTypeSymbol? resource, string? key, string origin, string? pattern = null)
-            => $"Resource type: {(resource is null ? "<not configured>" : DiagnosticName(resource) + " (assembly " + Q(resource.ContainingAssembly.Identity.Name) + ")")}; " +
+            => $"Resource type: {(resource is null ? "<not configured>" : DiagnosticName(resource) + " (assembly " + Q(resource.ContainingAssembly?.Identity.Name ?? "<unknown>") + ")")}; " +
                $"Resource key: {(key is null ? "<unresolved>" : Q(key))}; Configuration: {origin}" +
                (pattern is null ? "." : $"; KeyPattern: {Q(pattern)}.");
 
@@ -415,7 +415,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             if(optionalGeneration)return;
             context.ReportDiagnostic(Diagnostic.Create(Unsupported,
                 symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None,
-                $"Subject: {DiagnosticName(symbol)}; {message}"));
+                $"Subject: {DiagnosticName(symbol)}; " + (currentNode is null ? "" : $"Inspection shape: {DiagnosticName(currentNode.Type)}; ") + message));
         }
 
         // Finite, deterministic source-generation bounds. Do not stringify an
@@ -451,7 +451,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         {
             if (!IsRepresentable(type))
             {
-                Error(type, "Inspection requires accessible boxable closed types with at most 128 type components.");
+                Error(type, "Inspection requires accessible boxable closed types with at most 128 type components. Fix: use an accessible closed declared type and reduce recursive generic expansion.");
                 return new Node(compilation.GetSpecialType(SpecialType.System_Object),true,nodes.Count,null,null,null);
             }
             bool typeAtomic=Attr(type,"InspectionAtomic")!=null;
@@ -463,14 +463,14 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 type is INamedTypeSymbol nullable&&nullable.OriginalDefinition.SpecialType==SpecialType.System_Nullable_T||
                 Interface(type,"IReadOnlyCollection",1)!=null||Interface(type,"IReadOnlyDictionary",2)!=null||
                 Interface(type,"IValuePriorityQueue",2,"ValueCollections")!=null))
-                Error(type,"Explicit structural decomposition of this shape is not supported.");
+                Error(type,"Explicit InspectionStructural decomposition of this shape is not supported. Fix: remove InspectionStructural and use the built-in shape policy.");
             var existing = nodes.FirstOrDefault(n => n.Atomic == atomic &&
                 n.ValueFormat == valueFormat && n.ElementFormat == elementFormat && n.KeyFormat == keyFormat &&
                 SymbolEqualityComparer.Default.Equals(n.Type, type));
             if (existing != null) { currentNode?.Dependencies.Add(existing); return existing; }
             if (nodes.Count >= MaxGeneratedShapes)
             {
-                Error(type, "Inspection schema exceeds 4096 distinct generated shapes.");
+                Error(type, "Inspection schema exceeds 4096 distinct generated shapes. Fix: simplify the declared model graph or use InspectionAtomic for appropriate subtrees.");
                 return new Node(compilation.GetSpecialType(SpecialType.System_Object),true,nodes.Count,null,null,null);
             }
             var node = new Node(type, atomic, nodes.Count, valueFormat, elementFormat, keyFormat);
@@ -525,7 +525,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 "System.ComponentModel.DataAnnotations.DisplayFormatAttribute");
             if (display != null)
             {
-                if (!ScalarShape(MemberType(p), atomic)) FormatError(p, "DisplayFormat applies only to a Scalar property.");
+                if (!ScalarShape(MemberType(p), atomic)) FormatError(p, "DisplayFormat applies only to a Scalar member. Fix: remove DisplayFormat, select an Element or Key InspectionFormatter, or use InspectionAtomic when scalar comparison is appropriate.");
                 else
                 {
                     var format = display.NamedArguments.FirstOrDefault(x => x.Key == "DataFormatString").Value.Value as string;
@@ -559,7 +559,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 string typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 formats[slot] = $"static (value,culture) => InspectionRuntime.FormatValue<{formatterName},{typeName}>(value,culture)";
             }
-            if(memberStructural&&formats[0]!=null)FormatError(p,"Structural decomposition cannot have a scalar formatter.");
+            if(memberStructural&&formats[0]!=null)FormatError(p,"InspectionStructural conflicts with a scalar value formatter. Fix: remove the value formatter or the structural override.");
             return Get(MemberType(p), memberAtomic, formats[0], formats[1], formats[2], memberStructural);
         }
 
@@ -783,7 +783,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         {
             var t = n.Type;
             if(!n.Atomic && t is IArrayTypeSymbol array && !array.IsSZArray)
-            { Error(t,"Only single-dimensional zero-based arrays are supported."); return; }
+            { Error(t,"Only single-dimensional zero-based arrays are supported. Fix: use a one-dimensional array or a supported collection."); return; }
             if (n.ValueFormat != null)
             {
                 Scalar(n);
@@ -876,7 +876,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var keys = item.Type is INamedTypeSymbol named ? Members(named).Where(p => Attr(p, "InspectionKey") != null).ToArray() : Array.Empty<ISymbol>();
                 if (keys.Length > 1) Error(item.Type, $"Multiple InspectionKey members: {string.Join(", ", keys.Select(DiagnosticName))}. Fix: keep one attribute or configure a composite key with InspectionOptions.");
                 if(keys.Length==1&&!IsRepresentable(MemberType(keys[0])))
-                { Error(keys[0],"Inspection key must be boxable and accessible."); return; }
+                { Error(keys[0],$"Inspection key type {DiagnosticName(MemberType(keys[0]))} must be boxable and accessible. Fix: select an accessible, boxable key member."); return; }
                 if (keys.Length == 1)
                 {
                     n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(MemberType(keys[0]))}>(static v => v,static () => {item.S},static x => {ReadMember("x",item.Type,keys[0])},{EnumFormatter(MemberType(keys[0]))},{n.KeyFormat ?? "null"})";
