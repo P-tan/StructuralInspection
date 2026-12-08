@@ -4,7 +4,7 @@
 
 ## 実行
 
-リポジトリルートで現行バージョンをRelease packしてartifactsへ出力後、`bash benchmarks/PackageComparison/run.sh 2.0.0-alpha.1`を実行する（Linux、.NET 10、認証済みgh、ValueCollections Feedへのread権限が必要）。性能監査PRのCIでも実行し、package-benchmark Artifactとsummaryに記録する。
+リポジトリルートで現行バージョンをRelease packしてartifactsへ出力後、`bash benchmarks/PackageComparison/run.sh 2.0.0`を実行する（Linux、.NET 10、認証済みgh、ValueCollections Feedへのread権限が必要）。性能監査PRのCIでも実行し、package-benchmark Artifactとsummaryに記録する。
 
 ## 測定条件
 
