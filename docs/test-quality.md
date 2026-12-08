@@ -117,6 +117,10 @@ FsCheckのテスト実時間は約39%増加したが、絶対値の増分は約0
 
 公式資料にはoffについて「All unit tests are run against all mutants.」と記載されている（https://stryker-mutator.io/docs/stryker-net/configuration/）。
 
+### 統合後の最終再検証（2026-12-08）
+
+[CI 47954966318](https://github.com/P-tan/StructuralInspection/actions/runs/47954966318)でLinux/Windows各227件、pack・生成Native AOT・Dafny（4 verified、0 errors）・参照出力照合が成功。Strykerはcoverage-analysis=offで401.34秒、88 Killed、0 Survived、0 NoCoverage、0 Timeout。CompileError 186、Ignored 1583は分母外（#81と同数）。既知4変異の検出確認も成功した。実行可能な重点範囲で88/88を検出したが、全コードの完全性を保証しない。旧perTestの不整合および旧生存3変異の検出理由の根本原因は未確定。現時点では測定信頼性を優先してoffを採用し、通常CIにStrykerを含めない。
+
 **運用**：通常PRではExample、FsCheck、有限全列挙、Dafny、Coverage、両OS/pack/AOT。Strykerは重点領域の監査PR・手動実行で一回、noneは監査省略。Strykerの一律スコア閾値は設けず、既知変異の検出と生存変異・等価性・検出不足をレビューする。重要領域の変更では対象範囲の拡大を検討する。
 
 公式資料：
