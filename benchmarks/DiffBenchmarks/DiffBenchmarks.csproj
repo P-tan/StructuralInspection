@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="BaselineGenerator/**/*.cs" />
+    <Compile Include="../../src/StructuralInspection/PersistentInspectionPath.cs" Link="PersistentInspectionPath.cs" />
     <ProjectReference Include="../../src/StructuralInspection/StructuralInspection.csproj" />
     <ProjectReference Include="../../src/StructuralInspection.Generator/StructuralInspection.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="BaselineGenerator/BaselineGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
