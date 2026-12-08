@@ -25,9 +25,6 @@ public sealed class InspectionGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor MissingResourceKey = new(
         "SI003", "Missing resource definition", "{0}", "StructuralInspection",
         DiagnosticSeverity.Error, true);
-    private static readonly DiagnosticDescriptor UnverifiedResources = new(
-        "SI004", "Resource files not verified", "{0}", "StructuralInspection",
-        DiagnosticSeverity.Warning, true);
 
     private static readonly DiagnosticDescriptor InvalidFormat = new(
         "SI005", "Invalid inspection format", "{0}", "StructuralInspection",
@@ -119,6 +116,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private readonly ImmutableArray<ResourceFile> resources;
         private readonly Dictionary<INamedTypeSymbol, string> enumFormatters = new(SymbolEqualityComparer.Default);
         private readonly Dictionary<INamedTypeSymbol, string> resourceManagers = new(SymbolEqualityComparer.Default);
+        private readonly Dictionary<INamedTypeSymbol, Dictionary<string,ISymbol>> automaticKeys = new(SymbolEqualityComparer.Default);
+        private readonly List<(INamedTypeSymbol Resource,string Key)> addedAutomaticKeys = new();
 
         public Emitter(SourceProductionContext context, Compilation compilation, ImmutableArray<ResourceFile> resources)
         {
@@ -146,46 +145,100 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             return field;
         }
 
+        private static AttributeData? ResourceDefault(ISymbol symbol)
+        {
+            const string attribute = Prefix + "InspectionResourceAttribute";
+            return symbol.ContainingType.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attribute)
+                ?? symbol.ContainingAssembly.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attribute);
+        }
+
+        private static string ResourceTypeName(INamedTypeSymbol type)
+        {
+            var names = new Stack<string>();
+            for (INamedTypeSymbol? t = type; t != null; t = t.ContainingType) names.Push(t.Name);
+            return string.Join("_", names);
+        }
+
         private (string Ambient, string Explicit)? DisplayExpressions(ISymbol symbol)
         {
             var display = symbol.GetAttributes().FirstOrDefault(a =>
                 a.AttributeClass?.ToDisplayString() == "System.ComponentModel.DataAnnotations.DisplayAttribute");
-            if (display is null) return null;
-            var name = display.NamedArguments.FirstOrDefault(x => x.Key == "Name").Value.Value as string;
-            var resource = display.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value as INamedTypeSymbol;
-            if (resource is null)
-                return name is null ? null : (Q(name), Q(name));
+            var explicitKey = symbol.GetAttributes().FirstOrDefault(a =>
+                a.AttributeClass?.ToDisplayString() == Prefix + "InspectionResourceKeyAttribute");
+            var name = display?.NamedArguments.FirstOrDefault(x => x.Key == "Name").Value.Value as string;
+            var resource = display?.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value as INamedTypeSymbol;
+            if (explicitKey != null && (name != null || resource != null))
+            {
+                DisplayDiagnostic(InvalidDisplay, symbol, "Conflicting Display and InspectionResourceKey on '" + symbol.Name + "'.");
+                return null;
+            }
+            if (name != null && resource == null && explicitKey == null) return (Q(name), Q(name));
+            bool automatic = false;
+            if (resource == null)
+            {
+                var defaults = ResourceDefault(symbol);
+                resource = explicitKey?.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value as INamedTypeSymbol
+                    ?? defaults?.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol;
+                if (explicitKey != null)
+                    name = explicitKey.ConstructorArguments.FirstOrDefault().Value as string;
+                else if (defaults != null)
+                {
+                    automatic = true;
+                    var pattern = defaults.NamedArguments.FirstOrDefault(x => x.Key == "KeyPattern");
+                    try
+                    {
+                        name = ResourceKeyPattern.Expand(pattern.Key == null ? ResourceKeyPattern.Default : pattern.Value.Value as string,
+                            ResourceTypeName(symbol.ContainingType), symbol.Name,
+                            symbol.ContainingNamespace.IsGlobalNamespace ? "" : symbol.ContainingNamespace.ToDisplayString());
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        DisplayDiagnostic(InvalidDisplay, symbol, ex.Message);
+                        return null;
+                    }
+                }
+                else return null;
+            }
 
-            var getter = name is null ? null : resource.GetMembers(name).OfType<IPropertySymbol>()
+            var getter = name is null || resource == null ? null : resource.GetMembers(name).OfType<IPropertySymbol>()
                 .FirstOrDefault(p => p.IsStatic && !p.IsIndexer &&
                     p.Type.SpecialType == SpecialType.System_String &&
                     p.GetMethod?.DeclaredAccessibility == Accessibility.Public);
-            if (string.IsNullOrWhiteSpace(name) || getter is null ||
+            if (string.IsNullOrWhiteSpace(name) || getter is null || resource == null ||
                 !compilation.IsSymbolAccessibleWithin(resource, compilation.Assembly) ||
                 !compilation.IsSymbolAccessibleWithin(getter, compilation.Assembly))
             {
                 DisplayDiagnostic(InvalidDisplay, symbol,
-                    $"DisplayAttribute on '{symbol.Name}' requires an accessible resource type and a public static string property named '{name}'.");
+                    $"Display resource on '{symbol.Name}' requires an accessible resource type and a public static string property named '{name}'.");
                 return null;
             }
 
-            // Explicit AdditionalFiles are the verification boundary. Match the resource
-            // class simple name to a neutral .resx and its culture variants in one directory.
-            var candidates = resources.Where(r => r.Name == resource.Name ||
-                r.Name.StartsWith(resource.Name + ".", StringComparison.Ordinal)).ToArray();
-            if (candidates.Length == 0)
-                DisplayDiagnostic(UnverifiedResources, symbol,
-                    $"No .resx AdditionalFiles matched '{resource.Name}'. The accessor was validated, but resource keys were not checked.");
-            else if (candidates.Select(r => r.Directory).Distinct(StringComparer.Ordinal).Count() != 1)
-                DisplayDiagnostic(MissingResourceKey, symbol,
-                    $"Ambiguous .resx files for '{resource.Name}'; include only the resource family in one directory.");
-            else
+            if (automatic)
             {
-                if (!candidates.Any(r => r.Name == resource.Name))
-                    DisplayDiagnostic(MissingResourceKey, symbol,
-                        $"Missing neutral resource file '{resource.Name}.resx'.");
-                foreach (var file in candidates)
+                if (!automaticKeys.TryGetValue(resource, out var keys))
+                    automaticKeys.Add(resource, keys = new Dictionary<string,ISymbol>(StringComparer.Ordinal));
+                if (keys.TryGetValue(name!, out var previous))
                 {
+                    if (!SymbolEqualityComparer.Default.Equals(previous, symbol.OriginalDefinition))
+                        DisplayDiagnostic(InvalidDisplay, symbol, $"Automatic resource key '{name}' is shared by distinct members; specify an explicit key.");
+                }
+                else
+                {
+                    keys.Add(name!, symbol.OriginalDefinition);
+                    addedAutomaticKeys.Add((resource, name!));
+                }
+            }
+
+            // AdditionalFiles is optional. Only a local neutral file following the
+            // documented naming convention is checked; translations may fall back.
+            if (SymbolEqualityComparer.Default.Equals(resource.ContainingAssembly, compilation.Assembly))
+            {
+                var candidates = resources.Where(r => r.Name == resource.Name).ToArray();
+                if (candidates.Length > 1)
+                    DisplayDiagnostic(MissingResourceKey, symbol, $"Ambiguous neutral .resx files for '{resource.Name}'.");
+                else if (candidates.Length == 1)
+                {
+                    var file = candidates[0];
                     if (file.Error != null || file.Keys?.Contains(name!) != true)
                         DisplayDiagnostic(MissingResourceKey, symbol,
                             $"Resource '{name}' is missing or invalid in '{file.Path}'. {file.Error}");
@@ -556,6 +609,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 int nodeCount=nodes.Count,bodyLength=body.Length,oldMemberCount=memberCount,requestCount=optionalMembers.Count;
                 var oldEnums=enumFormatters.ToArray();
                 var oldResources=resourceManagers.ToArray();
+                var oldKeyCount=addedAutomaticKeys.Count;
                 string replacement=request.Fallback;
                 optionalGeneration=true;
                 try
@@ -585,6 +639,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         optionalMembers.RemoveRange(requestCount,optionalMembers.Count-requestCount);
                         enumFormatters.Clear();foreach(var pair in oldEnums)enumFormatters.Add(pair.Key,pair.Value);
                         resourceManagers.Clear();foreach(var pair in oldResources)resourceManagers.Add(pair.Key,pair.Value);
+                        for(int k=addedAutomaticKeys.Count-1;k>=oldKeyCount;k--)
+                        {
+                            var entry=addedAutomaticKeys[k];
+                            automaticKeys[entry.Resource].Remove(entry.Key);
+                        }
+                        addedAutomaticKeys.RemoveRange(oldKeyCount,addedAutomaticKeys.Count-oldKeyCount);
+                        replacement=request.Fallback;
                     }
                 }
                 finally{currentNode=null;optionalGeneration=false;hasUnsupported=false;}
