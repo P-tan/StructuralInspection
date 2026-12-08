@@ -45,6 +45,8 @@ InspectはValueTree、Diffは遅延評価のIEnumerable<Change>を返します�
 
 ## ドキュメント
 
+- 次期v3.0.0開発：[承認済み要件仕様](docs/v3-requirements.md)、[設計検証・実装計画](docs/v3-design-plan.md)（現行v2の利用契約ではありません）。
+
 - [利用ガイド](docs/usage.md)：導入・属性・表示・差分・コレクション。
 - [現行設計仕様](docs/design.md)：比較契約・入力制約・出力モデル・性能。
 - [v2統合設計仕様](docs/v2-design.md)：承認済みの目標契約と技術検証事項。
