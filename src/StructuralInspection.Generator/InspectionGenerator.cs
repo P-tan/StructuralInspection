@@ -126,11 +126,32 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             this.resources = resources;
         }
 
+        // Diagnostic text must remain bounded even for rejected expanding generic graphs.
+        private string DiagnosticName(ISymbol symbol)
+        {
+            if (symbol is ITypeSymbol type)
+            {
+                if (IsRepresentable(type)) return type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                return type is INamedTypeSymbol named
+                    ? named.OriginalDefinition.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)
+                    : type.TypeKind == TypeKind.Array ? "array (unsupported element type or shape)" : type.Name;
+            }
+            return symbol.ContainingType is { } declaring
+                ? DiagnosticName(declaring) + "." + symbol.Name
+                : symbol.Name;
+        }
+
+        private string ResourceContext(INamedTypeSymbol? resource, string? key, string origin, string? pattern = null)
+            => $"Resource type: {(resource is null ? "<not configured>" : DiagnosticName(resource) + " (assembly " + Q(resource.ContainingAssembly?.Identity.Name ?? "<unknown>") + ")")}; " +
+               $"Resource key: {(key is null ? "<unresolved>" : Q(key))}; Configuration: {origin}" +
+               (pattern is null ? "." : $"; KeyPattern: {Q(pattern)}.");
+
         private void DisplayDiagnostic(DiagnosticDescriptor descriptor, ISymbol symbol, string message)
         {
             if(optionalGeneration){hasUnsupported=true;return;}
             context.ReportDiagnostic(Diagnostic.Create(descriptor,
-                symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None, message));
+                symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None,
+                $"Member: {DiagnosticName(symbol)}; {message}"));
         }
 
         private string MemberExpression(ISymbol property, string id)
@@ -145,11 +166,19 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             return field;
         }
 
-        private static AttributeData? ResourceDefault(ISymbol symbol)
+        private AttributeData? ResourceDefault(ISymbol symbol, out string origin)
         {
             const string attribute = Prefix + "InspectionResourceAttribute";
-            return symbol.ContainingType.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attribute)
-                ?? symbol.ContainingAssembly.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attribute);
+            var defaults = symbol.ContainingType.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attribute);
+            if (defaults != null)
+            {
+                origin = "InspectionResource on type " + DiagnosticName(symbol.ContainingType);
+                return defaults;
+            }
+            defaults = symbol.ContainingAssembly.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attribute);
+            origin = defaults == null ? "no InspectionResource default"
+                : "InspectionResource on assembly " + Q(symbol.ContainingAssembly.Identity.Name);
+            return defaults;
         }
 
         private static string ResourceTypeName(INamedTypeSymbol type)
@@ -169,31 +198,38 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var resource = display?.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value as INamedTypeSymbol;
             if (explicitKey != null && (name != null || resource != null))
             {
-                DisplayDiagnostic(InvalidDisplay, symbol, "Conflicting Display and InspectionResourceKey on '" + symbol.Name + "'.");
+                DisplayDiagnostic(InvalidDisplay, symbol, "Conflicting Display and InspectionResourceKey attributes. Fix: remove one explicit display-name configuration.");
                 return null;
             }
             if (name != null && resource == null && explicitKey == null) return (Q(name), Q(name));
             bool automatic = false;
+            string origin = "DisplayAttribute";
+            string? keyPattern = null;
             if (resource == null)
             {
-                var defaults = ResourceDefault(symbol);
+                var defaults = ResourceDefault(symbol, out origin);
                 resource = explicitKey?.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value as INamedTypeSymbol
                     ?? defaults?.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol;
                 if (explicitKey != null)
+                {
                     name = explicitKey.ConstructorArguments.FirstOrDefault().Value as string;
+                    origin = explicitKey.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value is INamedTypeSymbol
+                        ? "InspectionResourceKey.ResourceType" : "InspectionResourceKey; resource type from " + origin;
+                }
                 else if (defaults != null)
                 {
                     automatic = true;
                     var pattern = defaults.NamedArguments.FirstOrDefault(x => x.Key == "KeyPattern");
+                    keyPattern = pattern.Key == null ? ResourceKeyPattern.Default : pattern.Value.Value as string;
                     try
                     {
-                        name = ResourceKeyPattern.Expand(pattern.Key == null ? ResourceKeyPattern.Default : pattern.Value.Value as string,
+                        name = ResourceKeyPattern.Expand(keyPattern,
                             ResourceTypeName(symbol.ContainingType), symbol.Name,
                             symbol.ContainingNamespace.IsGlobalNamespace ? "" : symbol.ContainingNamespace.ToDisplayString());
                     }
                     catch (ArgumentException ex)
                     {
-                        DisplayDiagnostic(InvalidDisplay, symbol, ex.Message);
+                        DisplayDiagnostic(InvalidDisplay, symbol, $"Invalid resource key pattern. {ResourceContext(resource, name, origin, keyPattern)} Reason: {ex.Message} Fix: use a nonempty KeyPattern with supported tokens {{Type}}, {{Member}}, {{Namespace}}.");
                         return null;
                     }
                 }
@@ -208,8 +244,42 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 !compilation.IsSymbolAccessibleWithin(resource, compilation.Assembly) ||
                 !compilation.IsSymbolAccessibleWithin(getter, compilation.Assembly))
             {
-                DisplayDiagnostic(InvalidDisplay, symbol,
-                    $"Display resource on '{symbol.Name}' requires an accessible resource type and a public static string property named '{name}'.");
+                string reason;
+                string fix;
+                if (resource is null)
+                {
+                    reason = "Display resource type is not configured.";
+                    fix = "Set InspectionResource on the declaring type or assembly, or specify ResourceType on InspectionResourceKey.";
+                }
+                else if (!compilation.IsSymbolAccessibleWithin(resource, compilation.Assembly))
+                {
+                    reason = "Display resource type is not accessible from the consuming assembly.";
+                    fix = "Make the resource type accessible (public for a separate assembly), or select an accessible resource type.";
+                }
+                else if (string.IsNullOrWhiteSpace(name))
+                {
+                    reason = "Display resource key is missing or empty.";
+                    fix = "Specify a nonempty resource key in Display.Name or InspectionResourceKey, or correct KeyPattern.";
+                }
+                else
+                {
+                    var found = resource.GetMembers(name!);
+                    if (found.IsEmpty)
+                    {
+                        reason = "Display resource property is missing.";
+                        fix = "If .resx-backed, add the key to the neutral .resx and regenerate the strongly typed resource class with a public getter; otherwise define the required property. Or correct the configured key.";
+                    }
+                    else
+                    {
+                        reason = "Display resource property is invalid. Found: " +
+                            string.Join(", ", found.Take(3).Select(m => m is IPropertySymbol p
+                                ? $"{(p.IsStatic ? "static" : "instance")} {DiagnosticName(p.Type)} {p.Name} (property: {p.DeclaredAccessibility}; getter: {p.GetMethod?.DeclaredAccessibility.ToString() ?? "none"}; indexer: {p.IsIndexer})"
+                                : $"{m.Kind} {m.Name}")) + (found.Length > 3 ? ", ..." : "") + ".";
+                        fix = "Provide an accessible public static string getter (not an indexer), or correct the configured key.";
+                    }
+                }
+                var expected = string.IsNullOrWhiteSpace(name) ? "" : $" Expected: public static string property {Q(name!)} with a public getter.";
+                DisplayDiagnostic(InvalidDisplay, symbol, $"{reason} {ResourceContext(resource, name, origin, keyPattern)}{expected} Fix: {fix}");
                 return null;
             }
 
@@ -220,7 +290,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 if (keys.TryGetValue(name!, out var previous))
                 {
                     if (!SymbolEqualityComparer.Default.Equals(previous, symbol.OriginalDefinition))
-                        DisplayDiagnostic(InvalidDisplay, symbol, $"Automatic resource key '{name}' is shared by distinct members; specify an explicit key.");
+                        DisplayDiagnostic(InvalidDisplay, symbol, $"Automatic resource key collision with {DiagnosticName(previous)}. {ResourceContext(resource, name, origin, keyPattern)} Fix: use a distinct KeyPattern or explicitly select a key with InspectionResourceKey.");
                 }
                 else
                 {
@@ -235,13 +305,16 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 var candidates = resources.Where(r => r.Name == resource.Name).ToArray();
                 if (candidates.Length > 1)
-                    DisplayDiagnostic(MissingResourceKey, symbol, $"Ambiguous neutral .resx files for '{resource.Name}'.");
+                    DisplayDiagnostic(MissingResourceKey, symbol, $"Ambiguous neutral .resx files. {ResourceContext(resource, name, origin, keyPattern)} Candidates: {string.Join(", ", candidates.Select(r => r.Path).OrderBy(p => p, StringComparer.Ordinal).Select(Q))}. Fix: register only the intended neutral .resx as AdditionalFiles.");
                 else if (candidates.Length == 1)
                 {
                     var file = candidates[0];
                     if (file.Error != null || file.Keys?.Contains(name!) != true)
                         DisplayDiagnostic(MissingResourceKey, symbol,
-                            $"Resource '{name}' is missing or invalid in '{file.Path}'. {file.Error}");
+                            $"{(file.Error is null ? "Neutral .resx key is missing." : "Neutral .resx is invalid.")} {ResourceContext(resource, name, origin, keyPattern)} File: {Q(file.Path)}." +
+                            (file.Error is null
+                                ? $" Fix: add a <data name={Q(name!)}> entry with a <value> to this neutral .resx, or correct the configured key."
+                                : $" Reason: {Q(file.Error)}. Fix: correct the XML in this neutral .resx."));
                 }
             }
             var resourceName = resource.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -324,7 +397,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         public void AddRoot(INamedTypeSymbol symbol)
         {
             if (symbol.IsGenericType || symbol.IsRefLikeType || !IsAccessible(symbol))
-            { Error(symbol, "Inspection roots must be accessible, non-generic and boxable types."); return; }
+            { Error(symbol, "Inspection roots must be accessible, non-generic and boxable types. Fix: generate inspection for an accessible, non-generic containing model instead."); return; }
             roots.Add(Get(symbol));
         }
 
@@ -341,7 +414,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             hasUnsupported = true;
             if(optionalGeneration)return;
             context.ReportDiagnostic(Diagnostic.Create(Unsupported,
-                symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None, message));
+                symbol.Locations.FirstOrDefault(l => l.IsInSource) ?? Location.None,
+                $"Subject: {DiagnosticName(symbol)}; " + (currentNode is null ? "" : $"Inspection shape: {DiagnosticName(currentNode.Type)}; ") + message));
         }
 
         // Finite, deterministic source-generation bounds. Do not stringify an
@@ -377,26 +451,26 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         {
             if (!IsRepresentable(type))
             {
-                Error(type, "Inspection requires accessible boxable closed types with at most 128 type components.");
+                Error(type, "Inspection requires accessible boxable closed types with at most 128 type components. Fix: use an accessible closed declared type and reduce recursive generic expansion.");
                 return new Node(compilation.GetSpecialType(SpecialType.System_Object),true,nodes.Count,null,null,null);
             }
             bool typeAtomic=Attr(type,"InspectionAtomic")!=null;
             bool typeStructural=Attr(type,"InspectionStructural")!=null;
-            if(typeAtomic&&typeStructural)Error(type,"Conflicting decomposition attributes.");
+            if(typeAtomic&&typeStructural)Error(type,"Conflicting InspectionAtomic and InspectionStructural attributes. Fix: remove one decomposition attribute.");
             forceStructural=forceStructural||(!atomic&&typeStructural);
             atomic=!forceStructural&&(atomic||typeAtomic);
             if(forceStructural&&(KnownScalar(type)||IsFlags(type)||
                 type is INamedTypeSymbol nullable&&nullable.OriginalDefinition.SpecialType==SpecialType.System_Nullable_T||
                 Interface(type,"IReadOnlyCollection",1)!=null||Interface(type,"IReadOnlyDictionary",2)!=null||
                 Interface(type,"IValuePriorityQueue",2,"ValueCollections")!=null))
-                Error(type,"Explicit structural decomposition of this shape is not supported.");
+                Error(type,"Explicit InspectionStructural decomposition of this shape is not supported. Fix: remove InspectionStructural and use the built-in shape policy.");
             var existing = nodes.FirstOrDefault(n => n.Atomic == atomic &&
                 n.ValueFormat == valueFormat && n.ElementFormat == elementFormat && n.KeyFormat == keyFormat &&
                 SymbolEqualityComparer.Default.Equals(n.Type, type));
             if (existing != null) { currentNode?.Dependencies.Add(existing); return existing; }
             if (nodes.Count >= MaxGeneratedShapes)
             {
-                Error(type, "Inspection schema exceeds 4096 distinct generated shapes.");
+                Error(type, "Inspection schema exceeds 4096 distinct generated shapes. Fix: simplify the declared model graph or use InspectionAtomic for appropriate subtrees.");
                 return new Node(compilation.GetSpecialType(SpecialType.System_Object),true,nodes.Count,null,null,null);
             }
             var node = new Node(type, atomic, nodes.Count, valueFormat, elementFormat, keyFormat);
@@ -431,7 +505,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         {
             bool memberAtomic=Attr(p,"InspectionAtomic")!=null;
             bool memberStructural=Attr(p,"InspectionStructural")!=null;
-            if(memberAtomic&&memberStructural)Error(p,"Conflicting decomposition attributes.");
+            if(memberAtomic&&memberStructural)Error(p,"Conflicting InspectionAtomic and InspectionStructural attributes. Fix: remove one decomposition attribute.");
             bool atomic=memberAtomic||(!memberStructural&&Attr(MemberType(p),"InspectionAtomic")!=null);
             var map = atomic ? null : Interface(MemberType(p), "IReadOnlyDictionary", 2);
             var set = atomic ? null : Interface(MemberType(p), "IReadOnlySet", 1);
@@ -451,7 +525,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 "System.ComponentModel.DataAnnotations.DisplayFormatAttribute");
             if (display != null)
             {
-                if (!ScalarShape(MemberType(p), atomic)) FormatError(p, "DisplayFormat applies only to a Scalar property.");
+                if (!ScalarShape(MemberType(p), atomic)) FormatError(p, "DisplayFormat applies only to a Scalar member. Fix: remove DisplayFormat, select an Element or Key InspectionFormatter, or use InspectionAtomic when scalar comparison is appropriate.");
                 else
                 {
                     var format = display.NamedArguments.FirstOrDefault(x => x.Key == "DataFormatString").Value.Value as string;
@@ -459,7 +533,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     if (format != null)
                     {
                         try { _ = string.Format(System.Globalization.CultureInfo.InvariantCulture, format, new object()); }
-                        catch (FormatException) { FormatError(p, "DataFormatString must be a valid composite format with argument index 0."); }
+                        catch (FormatException) { FormatError(p, $"Invalid DataFormatString: {Q(format)}. Expected: a valid composite format with argument index 0. Fix: use a format such as {{0:F2}}."); }
                     }
                     if (format != null || nullText != null)
                         formats[0] = $"static (value,culture) => value is null ? {(nullText == null ? "null" : Q(nullText))} : {(format == null ? "null" : "global::System.String.Format(culture," + Q(format) + ",value)")}";
@@ -469,27 +543,30 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 var target = attr.NamedArguments.FirstOrDefault(x => x.Key == "Target").Value.Value;
                 int slot = target is int i ? i : 0;
-                if (slot < 0 || slot > 2) { FormatError(p, "Unknown InspectionFormatTarget."); continue; }
+                if (slot < 0 || slot > 2) { FormatError(p, $"Unknown InspectionFormatTarget: {slot}. Fix: specify Value, Element or Key."); continue; }
                 var type = slot == 0 ? MemberType(p) : slot == 1 ? elementType : keyType;
                 if (type == null || (slot != 2 || priority != null) && !ScalarShape(type, slot == 0 && atomic))
-                { FormatError(p, "Formatter target must exist and be a scalar value (or a key). Use InspectionAtomic for a scalar property."); continue; }
+                { FormatError(p, $"Invalid formatter target {(InspectionTargetName(slot))}; target type: {(type is null ? "<not available>" : DiagnosticName(type))}. Expected: an existing scalar value or supported key. Fix: select a valid target, or use InspectionAtomic when scalar comparison is appropriate."); continue; }
                 if (formats[slot] != null)
-                { FormatError(p, "Only one formatter is allowed per target; DisplayFormat and InspectionFormatter cannot conflict."); continue; }
+                { FormatError(p, $"Multiple formatters configured for target {InspectionTargetName(slot)}. Fix: retain only one DisplayFormat or InspectionFormatter for that target."); continue; }
                 var formatter = attr.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol;
                 var contract = compilation.GetTypeByMetadataName(Prefix + "IInspectionFormatter`1");
                 if (formatter == null || contract == null || formatter.IsUnboundGenericType || formatter.IsAbstract || formatter.IsStatic || formatter.TypeKind == TypeKind.Interface ||
                     !compilation.IsSymbolAccessibleWithin(formatter, compilation.Assembly) ||
                     !formatter.AllInterfaces.Any(x => SymbolEqualityComparer.Default.Equals(x, contract.Construct(type))))
-                { FormatError(p, "Formatter must implement accessible IInspectionFormatter<T> for the exact target type."); continue; }
+                { FormatError(p, $"Formatter: {(formatter is null ? "<unresolved>" : DiagnosticName(formatter))}; target: {InspectionTargetName(slot)}. Expected: accessible concrete IInspectionFormatter<{DiagnosticName(type)}>. Fix: implement the exact target-type interface or select the correct formatter."); continue; }
                 string formatterName = formatter.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 string typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 formats[slot] = $"static (value,culture) => InspectionRuntime.FormatValue<{formatterName},{typeName}>(value,culture)";
             }
-            if(memberStructural&&formats[0]!=null)FormatError(p,"Structural decomposition cannot have a scalar formatter.");
+            if(memberStructural&&formats[0]!=null)FormatError(p,"InspectionStructural conflicts with a scalar value formatter. Fix: remove the value formatter or the structural override.");
             return Get(MemberType(p), memberAtomic, formats[0], formats[1], formats[2], memberStructural);
         }
 
-        private void FormatError(ISymbol p, string message) => DisplayDiagnostic(InvalidFormat, p, message);
+        private static string InspectionTargetName(int slot) => slot == 0 ? "Value" : slot == 1 ? "Element" : "Key";
+
+        private void FormatError(ISymbol p, string message)
+            => DisplayDiagnostic(InvalidFormat, p, $"Declared member type: {DiagnosticName(MemberType(p))}; {message}");
 
         private static string Q(string value) => Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, true);
         private static string Prop(ISymbol p) => "@" + p.Name;
@@ -706,7 +783,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         {
             var t = n.Type;
             if(!n.Atomic && t is IArrayTypeSymbol array && !array.IsSZArray)
-            { Error(t,"Only single-dimensional zero-based arrays are supported."); return; }
+            { Error(t,"Only single-dimensional zero-based arrays are supported. Fix: use a one-dimensional array or a supported collection."); return; }
             if (n.ValueFormat != null)
             {
                 Scalar(n);
@@ -797,9 +874,9 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 var item = Get(collection.TypeArguments[0], valueFormat: n.ElementFormat);
                 var keys = item.Type is INamedTypeSymbol named ? Members(named).Where(p => Attr(p, "InspectionKey") != null).ToArray() : Array.Empty<ISymbol>();
-                if (keys.Length > 1) Error(item.Type, "Exactly one InspectionKey member is allowed.");
+                if (keys.Length > 1) Error(item.Type, $"Multiple InspectionKey members: {string.Join(", ", keys.Select(DiagnosticName))}. Fix: keep one attribute or configure a composite key with InspectionOptions.");
                 if(keys.Length==1&&!IsRepresentable(MemberType(keys[0])))
-                { Error(keys[0],"Inspection key must be boxable and accessible."); return; }
+                { Error(keys[0],$"Inspection key type {DiagnosticName(MemberType(keys[0]))} must be boxable and accessible. Fix: select an accessible, boxable key member."); return; }
                 if (keys.Length == 1)
                 {
                     n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(MemberType(keys[0]))}>(static v => v,static () => {item.S},static x => {ReadMember("x",item.Type,keys[0])},{EnumFormatter(MemberType(keys[0]))},{n.KeyFormat ?? "null"})";
@@ -827,13 +904,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
             if(t.AllInterfaces.Any(x=>x.SpecialType==SpecialType.System_Collections_IEnumerable)||
                 t.SpecialType==SpecialType.System_Collections_IEnumerable)
-            { Error(t,"An arbitrary IEnumerable is not a supported collection domain."); return; }
+            { Error(t,"An arbitrary IEnumerable is not a supported collection domain. Fix: declare a supported collection interface, such as IReadOnlyList<T>, or use InspectionAtomic for scalar comparison."); return; }
 
             if (t is INamedTypeSymbol record && record.TypeKind is TypeKind.Class or TypeKind.Struct or TypeKind.Interface)
             {
                 var candidates=Members(record);
                 if(candidates.Count==0)
-                    Error(record,"No eligible inspection members: "+record);
+                    Error(record,"No eligible inspection members. Fix: expose a public readable instance property or field, or use InspectionAtomic when scalar comparison is appropriate.");
                 var ids = new HashSet<string>(StringComparer.Ordinal);
                 var members = new List<(ISymbol Property, string Id, string Expression, Node Node)>();
                 var descriptors=new List<string>();
@@ -845,7 +922,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     bool ignored=Attr(p,"InspectionIgnore")!=null;
                     if(string.IsNullOrWhiteSpace(id)||(!ignored&&!ids.Add(id!)))
                     {
-                        if(!ignored)Error(p,"Inspection member IDs must be nonempty and unique within an object.");
+                        if(!ignored)Error(p,$"Inspection member ID {(id is null ? "<null>" : Q(id))} is empty or duplicated in {DiagnosticName(record)}. Fix: specify a nonempty, unique InspectionId.");
                         continue;
                     }
                     var type=MemberType(p);
@@ -892,7 +969,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 return;
             }
 
-            Error(t, "Unsupported structural type; use a supported declared shape or InspectionAtomic: " + t);
+            Error(t, "Unsupported structural type. Fix: use a supported declared shape or InspectionAtomic when scalar comparison is appropriate.");
             Scalar(n);
         }
 

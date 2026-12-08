@@ -52,6 +52,121 @@ public sealed class GeneratorDiagnosticTests
     private static Resource Neutral() => new("Labels.resx", "<root><data name='Good'><value>Neutral</value></data></root>");
     private static Resource Japanese() => new("Labels.ja.resx", "<root><data name='Good'><value>Japanese</value></data></root>");
 
+    private static string Message(string id, Diagnostic[] diagnostics)
+        => Assert.Single(diagnostics,d=>d.Id==id).GetMessage(System.Globalization.CultureInfo.InvariantCulture);
+
+    [Fact]
+    public void Missing_resource_message_identifies_fully_qualified_type_key_and_configuration()
+    {
+        const string source = """
+            using StructuralInspection;
+            [assembly: InspectionResource(typeof(Example.Resources.Labels))]
+            namespace Example.Resources { public static class Labels {} }
+            namespace Example.Models { [GenerateInspection] public sealed record Peak(double Area); }
+            """;
+        var message=Message("SI002",RunSource(source));
+        Assert.Contains("global::Example.Models.Peak.Area",message);
+        Assert.Contains("global::Example.Resources.Labels",message);
+        Assert.Contains("DiagnosticCase",message);
+        Assert.Contains("Peak_Area",message);
+        Assert.Contains("InspectionResource on assembly",message);
+        Assert.Contains("{Type}_{Member}",message);
+        Assert.Contains("property is missing",message);
+        Assert.Contains("public static string",message);
+        Assert.Contains("regenerate",message);
+        Assert.DoesNotContain("\n",message);
+    }
+
+    [Fact]
+    public void Invalid_accessor_message_identifies_actual_and_expected_types()
+    {
+        var message=Message("SI002",Run("Number"));
+        Assert.Contains("global::Labels",message);
+        Assert.Contains("global::Sample.Value",message);
+        Assert.Contains("property is invalid",message);
+        Assert.Contains("static int Number",message);
+        Assert.Contains("public static string",message);
+        Assert.Contains("Fix:",message);
+    }
+
+    [Fact]
+    public void Missing_neutral_key_message_identifies_file_type_key_and_member()
+    {
+        var message=Message("SI003",Run("Good",new Resource("Resources/Labels.resx","<root/>")));
+        Assert.Contains("Neutral .resx key is missing",message);
+        Assert.Contains("global::Labels",message);
+        Assert.Contains("global::Sample.Value",message);
+        Assert.Contains("Good",message);
+        Assert.Contains("Resources/Labels.resx",message);
+        Assert.Contains("<data",message);
+        Assert.Contains("Fix:",message);
+    }
+
+    [Fact]
+    public void Ambiguous_neutral_resource_message_lists_all_candidate_paths()
+    {
+        var message=Message("SI003",Run("Good",new Resource("first/Labels.resx","<root/>"),new Resource("second/Labels.resx","<root/>")));
+        Assert.Contains("first/Labels.resx",message);
+        Assert.Contains("second/Labels.resx",message);
+        Assert.Contains("global::Labels",message);
+        Assert.Contains("AdditionalFiles",message);
+    }
+
+    [Fact]
+    public void Key_collision_message_identifies_both_members_and_resource_type()
+    {
+        const string source = """
+            using StructuralInspection;
+            namespace Example;
+            public static class Labels { public static string Value => "Label"; }
+            [GenerateInspection, InspectionResource(typeof(Labels), KeyPattern = "{Member}")]
+            public sealed record A(int Value);
+            [GenerateInspection, InspectionResource(typeof(Labels), KeyPattern = "{Member}")]
+            public sealed record B(int Value);
+            """;
+        var message=Message("SI002",RunSource(source));
+        Assert.Contains("global::Example.A.Value",message);
+        Assert.Contains("global::Example.B.Value",message);
+        Assert.Contains("global::Example.Labels",message);
+        Assert.Contains("collision",message);
+        Assert.Contains("InspectionResourceKey",message);
+    }
+
+    [Fact]
+    public void Formatter_message_identifies_member_actual_formatter_and_expected_contract()
+    {
+        const string source = """
+            using StructuralInspection;
+            using System.Globalization;
+            namespace Example;
+            public sealed class IntFormatter : IInspectionFormatter<int>
+            {
+                public static string Format(int value, CultureInfo culture) => value.ToString(culture);
+            }
+            [GenerateInspection]
+            public sealed record Sample([property: InspectionFormatter(typeof(IntFormatter))] double Value);
+            """;
+        var message=Message("SI005",RunSource(source));
+        Assert.Contains("global::Example.Sample.Value",message);
+        Assert.Contains("global::Example.IntFormatter",message);
+        Assert.Contains("IInspectionFormatter<double>",message);
+        Assert.Contains("Fix:",message);
+    }
+
+    [Fact]
+    public void Unsupported_root_message_identifies_type_and_fix()
+    {
+        const string source = """
+            using StructuralInspection;
+            namespace Example;
+            [GenerateInspection] public sealed record Sample<T>(T Value);
+            """;
+        var message=Message("SI001",RunSource(source));
+        Assert.Contains("global::Example.Sample",message);
+        Assert.Contains("non-generic",message);
+        Assert.Contains("Fix:",message);
+    }
+
     [Theory]
     [InlineData("Missing")]
     [InlineData("Number")]
