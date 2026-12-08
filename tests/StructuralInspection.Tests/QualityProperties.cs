@@ -23,8 +23,8 @@ public sealed class QualityProperties
     // Stable, independently shrinkable slots preserve the previous mixed-domain
     // coverage: six distinct row keys, permutations, nullable payloads and maps.
     private const int SampleLength=62;
-    public const int InputLength=2*SampleLength+1;
-    public const int InputRange=240000;
+    private const int InputLength=2*SampleLength+1;
+    private const int InputRange=240000;
     private static int Slot(int[] input,int offset)=>offset<input.Length?input[offset]:0;
 
     public static class Inputs
@@ -81,20 +81,6 @@ public sealed class QualityProperties
     [Property(MaxTest=144,Replay="123,457",Arbitrary=new[]{typeof(Inputs)})]
     public void Mixed_nested_models_obey_equality_inverse_and_backend_parity(int[] input)
         => CheckMixed(input);
-
-    // Temporary comparison baseline: identical domain mapping, number of
-    // cases, and assertions, differing only in the input generation/runner.
-    [Fact]
-    [Trait("QualityExperiment","RandomBaseline")]
-    public void Random_baseline()
-    {
-        foreach(int seed in new[]{17,2026,982451653})
-        {
-            var random=new Random(seed);
-            for(int i=0;i<48;i++)
-                CheckMixed(Enumerable.Range(0,InputLength).Select(_=>random.Next(InputRange)).ToArray());
-        }
-    }
 
     private static void CheckMixed(int[] input)
     {
