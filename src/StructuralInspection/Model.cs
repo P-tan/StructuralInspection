@@ -5,6 +5,22 @@ namespace StructuralInspection;
 
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface)]
 public sealed class GenerateInspectionAttribute : Attribute;
+/// <summary>Default display resource type and key pattern for declared members.</summary>
+[AttributeUsage(AttributeTargets.Assembly | AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface | AttributeTargets.Enum, Inherited = false)]
+public sealed class InspectionResourceAttribute(Type resourceType) : Attribute
+{
+    public Type ResourceType { get; } = resourceType ?? throw new ArgumentNullException(nameof(resourceType));
+    public string KeyPattern { get; set; } = ResourceKeyPattern.Default;
+}
+
+/// <summary>Explicit display resource key, optionally overriding the default resource type.</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = false)]
+public sealed class InspectionResourceKeyAttribute(string key) : Attribute
+{
+    public string Key { get; } = key;
+    public Type? ResourceType { get; set; }
+}
+
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class InspectionKeyAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
