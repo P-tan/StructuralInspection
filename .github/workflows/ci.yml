@@ -54,6 +54,8 @@ jobs:
           path: TestResults
           if-no-files-found: error
       - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts -warnaserror
+      - name: Verify dependency-free v3 result model
+        run: dotnet run --project eng/spikes/V3CoreIsolation/V3CoreIsolation.csproj -c Release -warnaserror
       - name: Validate package and executable documentation
         env:
           GH_TOKEN: ${{ github.token }}

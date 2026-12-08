@@ -100,3 +100,5 @@ public enum GroupKind { Object, Sequence, KeyedSequence, Map, Set }
 
 [Flags]
 public enum CollectionPolicyChange { None=0, Domain=1, KeyEquality=2, ValueEquality=4, Ordering=8 }
+
+internal sealed record GroupMetadata(IInspectionEquality? Key,IInspectionEquality? Value,object? Ordering);

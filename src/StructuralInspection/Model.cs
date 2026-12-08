@@ -139,7 +139,7 @@ internal static class DefaultNodeMetadata<T>
     internal static readonly NodeMetadata Instance = new(null, null, InspectionEquality<T>.Default);
 }
 
-internal sealed record GroupMetadata(IInspectionEquality? Key,IInspectionEquality? Value,object? Ordering);
+
 public sealed record Element : PathSegment
 {
     public object? Key { get; }
