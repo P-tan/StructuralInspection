@@ -69,6 +69,41 @@ internal struct ScalarArrayCursor<T, TMode>
 
 internal static class ScalarArrayComparison
 {
+    // Keep the sparse-change scan in a tight typed loop. The iterator
+    // stores no separate cursor and constructs payloads only on demand.
+    internal static int FindNextDifference<T>(T[] before, T[] after, int start, int common)
+    {
+        for (int i = start; i < common; i++)
+            if (!EqualityComparer<T>.Default.Equals(before[i], after[i]))
+                return i;
+        return common;
+    }
+
+    internal static IEnumerable<Change> DiffScan<T>(T[] before, T[] after,
+        ValueStack<PathSegment> path, Func<T, ValueTree> inspectBefore,
+        Func<T, ValueTree> inspectAfter)
+        => ReferenceEquals(before, after)
+            ? Array.Empty<Change>()
+            : EnumerateScan(before, after, path, inspectBefore, inspectAfter);
+
+    private static IEnumerable<Change> EnumerateScan<T>(T[] before, T[] after,
+        ValueStack<PathSegment> path, Func<T, ValueTree> inspectBefore,
+        Func<T, ValueTree> inspectAfter)
+    {
+        int common = Math.Min(before.Length, after.Length);
+        for (int i = 0; i < common; i++)
+        {
+            i = FindNextDifference(before, after, i, common);
+            if (i == common)
+                break;
+            yield return new Modified(path.Push(new Index(i)), inspectBefore(before[i]), inspectAfter(after[i]));
+        }
+        for (int i = common; i < before.Length; i++)
+            yield return new Removed(path.Push(new Index(i)), inspectBefore(before[i]), i);
+        for (int i = common; i < after.Length; i++)
+            yield return new Added(path.Push(new Index(i)), inspectAfter(after[i]), i);
+    }
+
     // Compare against the existing default-array fast path with identical
     // Change payload construction; do not switch the production path yet.
     internal static IEnumerable<Change> Diff<T>(T[] before, T[] after,
