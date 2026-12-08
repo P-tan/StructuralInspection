@@ -1,4 +1,4 @@
-using ValueCollections;
+using System.Collections.Immutable;
 
 namespace StructuralInspection.V3;
 
@@ -80,25 +80,22 @@ internal abstract record Change
 
     public sealed record Reordered : Change
     {
-        public ValueArray<PathSegment.Key> BeforeOrder { get; }
-        public ValueArray<PathSegment.Key> AfterOrder { get; }
-        internal Reordered(InspectionPath path, ValueArray<PathSegment.Key> beforeOrder,
-            ValueArray<PathSegment.Key> afterOrder) : base(path)
+        public ImmutableArray<PathSegment.Key> BeforeOrder { get; }
+        public ImmutableArray<PathSegment.Key> AfterOrder { get; }
+        internal Reordered(InspectionPath path, ImmutableArray<PathSegment.Key> beforeOrder,
+            ImmutableArray<PathSegment.Key> afterOrder) : base(path)
         {
-            ArgumentNullException.ThrowIfNull(beforeOrder);
-            ArgumentNullException.ThrowIfNull(afterOrder);
-            if (!ReferenceEquals(beforeOrder.ElementComparer, EqualityComparer<PathSegment.Key>.Default) ||
-                !ReferenceEquals(afterOrder.ElementComparer, EqualityComparer<PathSegment.Key>.Default))
-                throw new ArgumentException("Reordered keys require default segment equality.");
-            if (beforeOrder.Count != afterOrder.Count || beforeOrder.Count < 2)
+            if (beforeOrder.IsDefault || afterOrder.IsDefault)
+                throw new ArgumentException("Reordered key arrays must be initialized.");
+            if (beforeOrder.Length != afterOrder.Length || beforeOrder.Length < 2)
                 throw new ArgumentException("Reordered keys must contain at least two surviving identities.");
             var first = beforeOrder[0] ?? throw new ArgumentException("Null key segment.");
-            var remaining = new HashSet<PathSegment.Key>(beforeOrder.Count);
+            var remaining = new HashSet<PathSegment.Key>(beforeOrder.Length);
             foreach (var key in beforeOrder)
                 if (key is null || key.Value is null || !InspectionIdentity.SamePolicy(first.Policy, key.Policy) || !remaining.Add(key))
                     throw new ArgumentException("Reordered keys require a common policy and unique non-null values.");
             bool changed = false;
-            for (int i = 0; i < afterOrder.Count; i++)
+            for (int i = 0; i < afterOrder.Length; i++)
             {
                 var key = afterOrder[i];
                 if (key is null || key.Value is null || !remaining.Remove(key))
@@ -109,6 +106,23 @@ internal abstract record Change
             BeforeOrder = beforeOrder;
             AfterOrder = afterOrder;
         }
+
+        public bool Equals(Reordered? other) => ReferenceEquals(this, other) ||
+            other is not null && base.Equals(other) &&
+            BeforeOrder.AsSpan().SequenceEqual(other.BeforeOrder.AsSpan()) &&
+            AfterOrder.AsSpan().SequenceEqual(other.AfterOrder.AsSpan());
+
+        public override int GetHashCode()
+        {
+            var hash = new HashCode();
+            hash.Add(base.GetHashCode());
+            hash.Add(BeforeOrder.Length);
+            foreach (var key in BeforeOrder) hash.Add(key);
+            hash.Add(AfterOrder.Length);
+            foreach (var key in AfterOrder) hash.Add(key);
+            return hash.ToHashCode();
+        }
+
         internal override bool IsStructural => true;
     }
 }

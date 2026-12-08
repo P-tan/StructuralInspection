@@ -1,13 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
-using ValueCollections;
+using System.Collections.Immutable;
 
 namespace StructuralInspection.V3;
 
 internal static class InspectionTraversal
 {
-    private static readonly ValueArray<InspectionNode> EmptyChildren = Array.Empty<InspectionNode>().ToValueArray();
+    private static readonly ImmutableArray<InspectionNode> EmptyChildren = ImmutableArray<InspectionNode>.Empty;
 
-    public static ValueArray<InspectionNode> GetChildren(this InspectionNode node)
+    public static ImmutableArray<InspectionNode> GetChildren(this InspectionNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
         return node is InspectionNode.Group group ? group.Children : EmptyChildren;
@@ -27,7 +27,7 @@ internal static class InspectionTraversal
         while (true)
         {
             yield return (path, node);
-            if (node is InspectionNode.Group group && group.Children.Count != 0)
+            if (node is InspectionNode.Group group && group.Children.Length != 0)
             {
                 frames.Push((path, group, 1));
                 node = group.Children[0];
@@ -36,7 +36,7 @@ internal static class InspectionTraversal
             }
             while (frames.TryPop(out var frame))
             {
-                if (frame.Next >= frame.Group.Children.Count) continue;
+                if (frame.Next >= frame.Group.Children.Length) continue;
                 node = frame.Group.Children[frame.Next];
                 path = frame.Path.Append(node.Segment);
                 frames.Push((frame.Path, frame.Group, frame.Next + 1));
@@ -69,7 +69,7 @@ internal static class InspectionTraversal
             }
             if (group.Kind == GroupKind.Sequence && segment is PathSegment.Index index)
             {
-                if (index.Position >= group.Children.Count)
+                if (index.Position >= group.Children.Length)
                 {
                     result = null;
                     return false;

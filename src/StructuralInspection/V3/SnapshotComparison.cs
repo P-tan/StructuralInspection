@@ -1,4 +1,4 @@
-using ValueCollections;
+using System.Collections.Immutable;
 
 namespace StructuralInspection.V3;
 
@@ -57,7 +57,7 @@ internal static class SnapshotComparison
 
     private static IEnumerable<Change> CompareSequence(InspectionNode.Group before, InspectionNode.Group after, InspectionPath path)
     {
-        int common = Math.Min(before.Children.Count, after.Children.Count);
+        int common = Math.Min(before.Children.Length, after.Children.Length);
         for (int i = 0; i < common; i++)
         {
             var b = before.Children[i];
@@ -65,12 +65,12 @@ internal static class SnapshotComparison
             if (ReferenceEquals(b, a)) continue;
             foreach (var change in Compare(b, a, path.Append(a.Segment))) yield return change;
         }
-        for (int i = common; i < before.Children.Count; i++)
+        for (int i = common; i < before.Children.Length; i++)
         {
             var child = before.Children[i];
             yield return new Change.Removed(path.Append(child.Segment), child);
         }
-        for (int i = common; i < after.Children.Count; i++)
+        for (int i = common; i < after.Children.Length; i++)
         {
             var child = after.Children[i];
             yield return new Change.Added(path.Append(child.Segment), child);
@@ -79,7 +79,7 @@ internal static class SnapshotComparison
 
     private static Dictionary<PathSegment.Key, (InspectionNode Child, int Position)> Index(InspectionNode.Group group)
     {
-        var index = new Dictionary<PathSegment.Key, (InspectionNode, int)>(group.Children.Count);
+        var index = new Dictionary<PathSegment.Key, (InspectionNode, int)>(group.Children.Length);
         int position = 0;
         foreach (var child in group.Children)
             index.Add((PathSegment.Key)child.Segment, (child, position++));
@@ -116,8 +116,8 @@ internal static class SnapshotComparison
         }
         if (reordered)
         {
-            var beforeOrder = before.Children.Select(x => (PathSegment.Key)x.Segment).Where(a.ContainsKey).ToValueArray();
-            var afterOrder = after.Children.Select(x => (PathSegment.Key)x.Segment).Where(b.ContainsKey).ToValueArray();
+            var beforeOrder = before.Children.Select(x => (PathSegment.Key)x.Segment).Where(a.ContainsKey).ToImmutableArray();
+            var afterOrder = after.Children.Select(x => (PathSegment.Key)x.Segment).Where(b.ContainsKey).ToImmutableArray();
             yield return new Change.Reordered(path, beforeOrder, afterOrder);
         }
     }

@@ -1,5 +1,5 @@
 using StructuralInspection.V3;
-using ValueCollections;
+using System.Collections.Immutable;
 using Xunit;
 using Node = StructuralInspection.V3.InspectionNode;
 using Segment = StructuralInspection.V3.PathSegment;
@@ -11,7 +11,7 @@ namespace StructuralInspection.Tests;
 public sealed class V3FoundationTests
 {
     private static Node.Group Group(GroupKind kind, params Node[] children) =>
-        new(Segment.Root.Instance, kind, children.ToValueArray());
+        new(Segment.Root.Instance, kind, children.ToImmutableArray());
 
     private static Node.Scalar Scalar<T>(string member, T value) =>
         Node.Scalar.Create(new Segment.Member(member), value);
@@ -99,7 +99,7 @@ public sealed class V3FoundationTests
     {
         var policy = InspectionIdentity.CreateTyped<string>(StringComparer.OrdinalIgnoreCase);
         Node.Scalar Item(string key, int value) => Node.Scalar.Create(Segment.Key.Create(key, StringComparer.OrdinalIgnoreCase), value);
-        Node.Group Make(params Node[] nodes) => new(Segment.Root.Instance, GroupKind.KeyedSequence, nodes.ToValueArray(), policy);
+        Node.Group Make(params Node[] nodes) => new(Segment.Root.Instance, GroupKind.KeyedSequence, nodes.ToImmutableArray(), policy);
         var b = Make(Item("A", 1), Item("B", 2), Item("C", 3));
         var a = Make(Item("b", 20), Item("a", 1), Item("D", 4));
         var changes = b.Diff(a).ToArray();
@@ -123,9 +123,9 @@ public sealed class V3FoundationTests
     [Fact]
     public void Empty_group_policy_changes_and_null_vs_missing_are_preserved()
     {
-        var ordinal = new Node.Group(Segment.Root.Instance, GroupKind.Map, Array.Empty<Node>().ToValueArray(),
+        var ordinal = new Node.Group(Segment.Root.Instance, GroupKind.Map, Array.Empty<Node>().ToImmutableArray(),
             InspectionIdentity.CreateTyped<string>(StringComparer.Ordinal));
-        var insensitive = new Node.Group(Segment.Root.Instance, GroupKind.Map, Array.Empty<Node>().ToValueArray(),
+        var insensitive = new Node.Group(Segment.Root.Instance, GroupKind.Map, Array.Empty<Node>().ToImmutableArray(),
             InspectionIdentity.CreateTyped<string>(StringComparer.OrdinalIgnoreCase));
         Assert.NotEqual(ordinal, insensitive);
         var modified = Assert.IsType<Delta.Modified>(Assert.Single(ordinal.Diff(insensitive)));
@@ -144,15 +144,15 @@ public sealed class V3FoundationTests
     public void Relative_traversal_is_preorder_and_keeps_empty_groups()
     {
         var leaf = Scalar("Value", 5);
-        var empty = new Node.Group(new Segment.Member("Empty"), GroupKind.Object, Array.Empty<Node>().ToValueArray());
-        var child = new Node.Group(new Segment.Member("Child"), GroupKind.Object, new Node[] { leaf, empty }.ToValueArray());
+        var empty = new Node.Group(new Segment.Member("Empty"), GroupKind.Object, Array.Empty<Node>().ToImmutableArray());
+        var child = new Node.Group(new Segment.Member("Child"), GroupKind.Object, new Node[] { leaf, empty }.ToImmutableArray());
         var root = Group(GroupKind.Object, child, Scalar("Last", 6));
         var rows = root.EnumerateNodes().ToArray();
         Assert.Equal(new[] { root, child, (Node)leaf, empty, root.Children[1] }, rows.Select(x => x.Node).ToArray());
         Assert.Equal(new[] { 0, 1, 2, 2, 1 }, rows.Select(x => x.Path.Count).ToArray());
         Assert.Equal(2, root.EnumerateScalars().Count());
         Assert.Empty(leaf.GetChildren());
-        Assert.Same(leaf.GetChildren(), leaf.GetChildren());
+        Assert.Equal(ImmutableArray<Node>.Empty, leaf.GetChildren());
         Assert.True(child.TryGetNode(Path.Create([new Segment.Member("Value")]), out var found));
         Assert.Same(leaf, found);
         Assert.True(child.TryGetNode(Path.Root, out var self));
@@ -167,7 +167,7 @@ public sealed class V3FoundationTests
         var segment = new Segment.Member("Next");
         Node current = Node.Scalar.Create(segment, 0);
         for (int i = 0; i < depth - 1; i++)
-            current = new Node.Group(segment, GroupKind.Object, new[] { current }.ToValueArray());
+            current = new Node.Group(segment, GroupKind.Object, new[] { current }.ToImmutableArray());
         var root = Group(GroupKind.Object, current);
         var last = root.EnumerateNodes().Last();
         Assert.Equal(depth, last.Path.Count);
@@ -180,6 +180,20 @@ public sealed class V3FoundationTests
         Assert.Equal(new[] { segment }, last.Path.RelativeTo(last.Path.Parent!).ToArray());
         Assert.True(last.Path.StartsWith(last.Path.Parent!));
         Assert.Throws<ArgumentException>(() => Path.Root.Append(Segment.Root.Instance));
+    }
+
+    [Fact]
+    public void Reorder_payloads_have_structural_equality_with_independent_arrays()
+    {
+        var x = Segment.Key.Create(1);
+        var y = Segment.Key.Create(2);
+        var a = new Delta.Reordered(Path.Root, [x, y], [y, x]);
+        var b = new Delta.Reordered(Path.Root, [Segment.Key.Create(1), Segment.Key.Create(2)],
+            [Segment.Key.Create(2), Segment.Key.Create(1)]);
+        Assert.Equal(a, b);
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.NotEqual(a, new Delta.Reordered(Path.Root, [y, x], [x, y]));
+        Assert.Throws<ArgumentException>(() => new Node.Group(Segment.Root.Instance, GroupKind.Object, default));
     }
 
     [Fact]

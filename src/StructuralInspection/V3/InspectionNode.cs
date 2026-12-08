@@ -1,4 +1,4 @@
-using ValueCollections;
+using System.Collections.Immutable;
 
 namespace StructuralInspection.V3;
 
@@ -118,18 +118,16 @@ internal abstract record InspectionNode
     {
         public GroupKind Kind { get; }
         public Type? KeyType => metadata?.Key?.ValueType;
-        public ValueArray<InspectionNode> Children { get; }
+        public ImmutableArray<InspectionNode> Children { get; }
         private readonly GroupMetadata? metadata;
-        private ValueHashSet<InspectionNode>? unordered;
+        private HashSet<InspectionNode>? unordered;
 
-        internal Group(PathSegment segment, GroupKind kind, ValueArray<InspectionNode> children,
+        internal Group(PathSegment segment, GroupKind kind, ImmutableArray<InspectionNode> children,
             IInspectionEquality? keyPolicy = null, IInspectionEquality? valuePolicy = null,
             object? orderingPolicy = null) : base(segment)
         {
             if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
-            ArgumentNullException.ThrowIfNull(children);
-            if (!ReferenceEquals(children.ElementComparer, EqualityComparer<InspectionNode>.Default))
-                throw new ArgumentException("Group children must use default node equality.", nameof(children));
+            if (children.IsDefault) throw new ArgumentException("Children must be initialized.", nameof(children));
             bool keyed = kind is GroupKind.Map or GroupKind.Set or GroupKind.KeyedSequence;
             if (keyed != (keyPolicy is not null))
                 throw new ArgumentException("Keyed groups require an explicit identity policy.", nameof(keyPolicy));
@@ -137,9 +135,9 @@ internal abstract record InspectionNode
             // Contiguous Sequence indices need no duplicate set. Small groups
             // avoid the allocation too; the final producer integration may
             // provide a validated construction path.
-            HashSet<PathSegment>? seen = kind != GroupKind.Sequence && children.Count > 8
-                ? new(children.Count) : null;
-            for (int i = 0; i < children.Count; i++)
+            HashSet<PathSegment>? seen = kind != GroupKind.Sequence && children.Length > 8
+                ? new(children.Length) : null;
+            for (int i = 0; i < children.Length; i++)
             {
                 var child = children[i] ?? throw new ArgumentException("Child cannot be null.", nameof(children));
                 bool valid = kind switch
@@ -187,24 +185,42 @@ internal abstract record InspectionNode
 
         private bool IsUnordered => Kind is GroupKind.Object or GroupKind.Map or GroupKind.Set;
 
-        private ValueHashSet<InspectionNode> Unordered()
+        private HashSet<InspectionNode> Unordered()
         {
             var current = Volatile.Read(ref unordered);
             if (current is not null) return current;
-            var created = Children.ToValueHashSet();
+            var created = new HashSet<InspectionNode>(Children);
             return Interlocked.CompareExchange(ref unordered, created, null) ?? created;
         }
 
         internal override bool ContentEquals(InspectionNode other)
             => other is Group group && GetPolicyChanges(group) == CollectionPolicyChange.None &&
-                (IsUnordered ? Unordered().Equals(group.Unordered()) : Children.Equals(group.Children));
+                (IsUnordered ? Unordered().SetEquals(group.Unordered()) : Children.AsSpan().SequenceEqual(group.Children.AsSpan()));
 
         public bool Equals(Group? other) => ReferenceEquals(this, other) ||
             other is not null && base.Equals(other) && ContentEquals(other);
 
+        private int ChildrenHash()
+        {
+            if (IsUnordered)
+            {
+                int sum = 0, xor = 0;
+                foreach (var child in Children)
+                {
+                    int hash = child.GetHashCode();
+                    sum = unchecked(sum + hash);
+                    xor ^= hash;
+                }
+                return HashCode.Combine(Children.Length, sum, xor);
+            }
+            var ordered = new HashCode();
+            ordered.Add(Children.Length);
+            foreach (var child in Children) ordered.Add(child);
+            return ordered.ToHashCode();
+        }
+
         public override int GetHashCode()
-            => HashCode.Combine(base.GetHashCode(), Kind,
-                IsUnordered ? Unordered().GetHashCode() : Children.GetHashCode(),
+            => HashCode.Combine(base.GetHashCode(), Kind, ChildrenHash(),
                 InspectionIdentity.PolicyHash(metadata?.Key),
                 InspectionIdentity.PolicyHash(metadata?.Value),
                 metadata?.Ordering is { } ordering ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(ordering) : 0);
