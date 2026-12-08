@@ -1,6 +1,6 @@
 # v2.0.0 安定版リリース監査
 
-状態：承認前レビュー。安定版majorの承認は1のまま維持し、バージョンは2.0.0-alpha.1のまま。PR #78のCI結果とユーザーの明示承認なしに安定版を公開しない。
+状態：承認前レビュー（2026-12-08）。安定版majorの承認は1、バージョンは2.0.0-alpha.1のまま維持する。最終PRのCI成功とユーザーの明示承認なしに安定版を公開しない。
 
 ## 監査結果と根拠
 
@@ -13,9 +13,9 @@
 | Generator | #66–#69、#71、#74–#76。既定直接経路、型付き設定経路、追加Descriptor、実パッケージAOT |
 | Presentation | #70、#73、#75。明示カルチャ、enum/Flags、衝突通知、表示階層省略 |
 | 適合性・性能 | #76–#77。208テスト成功、pack、独立Consumer、Native AOT、実配布v1/v2性能比較 |
-| 最終回帰 | #78で継承メンバーIdentityとネストした書式スコープを修正。CI結果確認前は未検証 |
+| 最終回帰 | #78で継承メンバーIdentityとネストした書式スコープを修正。CI 47922485553成功（210件） |
 
-最新の確認済み品質ゲート：[CI 47920748529](https://github.com/P-tan/StructuralInspection/actions/runs/47920748529)。有限領域の全列挙やテストは全入力に対する形式証明ではない。Reflection AOTはユーザー決定により保証対象外。
+追加品質検証：#79–#82（[最新確認済みPR CI 47954966318](https://github.com/P-tan/StructuralInspection/actions/runs/47954966318)）。Linux/Windows各227件、pack・生成Native AOT、Dafny 4 verified/0 errors・参照出力照合成功。FsCheckへのPBT統合、重点Stryker監査で実行可能な88変異を全件検出（401.34秒、CompileError 186・Ignored 1583は除外）。詳細と制約は[品質検証報告](test-quality.md)。有限領域の全列挙やテストは全入力に対する形式証明ではない。Reflection AOTはユーザー決定により保証対象外。
 
 ## 公開契約レビュー
 
