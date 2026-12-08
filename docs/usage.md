@@ -483,7 +483,7 @@ Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (
 
 | 診断 | 重大度 | 原因と対処 |
 | --- | --- | --- |
-| SI001 | Error | 非対応型、非 sealed record、複数キー、重複/空 Member ID、不適切なルート。型・属性を修正 |
+| SI001 | Error | 非対応型、複数の属性キー、重複/空 Member ID、不適切なルート。型・属性を修正 |
 | SI002 | Error | 無効なリソース型・キー・アクセサ・命名規則・競合 |
 | SI003 | Error | 登録された同名ニュートラルresxのキー不足、不正XML、複数候補 |
 | SI005 | Error | Formatterの対象型・スコープ・書式の不整合。属性設定を修正 |
@@ -492,7 +492,7 @@ Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (
 - 日本語に切り替わらない: CurrentUICulture とアクセサ、satellite assembly、ResourceManager baseName を確認。
 - 差分が出ない: 同一インスタンスを破壊的変更していないか、InspectionIgnore/Atomic、値等価性を確認。
 - 追加/削除のつもりが Modified: IDのないコレクションは位置比較。安定 ID を指定。
-- 例外や StackOverflow: null/重複キー、循環参照、不正な getter、default ImmutableArray を確認。循環検出は実装していない。
+- 例外: null/重複キー、循環参照、不正な getter、default ImmutableArray を確認。循環・深度超過はガード付き経路で拒否します。
 - Index が曖昧: System.Index と区別するため StructuralInspection.Index と指定。
 
 ## 9. APIリファレンス
