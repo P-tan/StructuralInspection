@@ -111,7 +111,7 @@ public sealed class GeneratorDiagnosticTests
     [InlineData("{Namespace}_{Type}_{Member}", "Example_Sample_Value")]
     public void Default_resource_patterns_are_validated(string pattern,string key)
     {
-        var source = $"""
+        var source = $$"""
             using StructuralInspection;
             [assembly: InspectionResource(typeof(Example.Labels), KeyPattern = "{{pattern}}")]
             namespace Example;
@@ -130,7 +130,7 @@ public sealed class GeneratorDiagnosticTests
     [InlineData("")]
     public void Invalid_patterns_are_errors(string pattern)
     {
-        var source = $"""
+        var source = $$"""
             using StructuralInspection;
             [assembly: InspectionResource(typeof(Labels), KeyPattern = "{{pattern}}")]
             public static class Labels { public static string Value => "Label"; }
