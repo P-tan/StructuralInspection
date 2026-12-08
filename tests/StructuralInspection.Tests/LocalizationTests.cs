@@ -175,6 +175,18 @@ public sealed record ResourceDefaults(
     [property: InspectionResourceKey(nameof(Labels.Threshold))] int Other,
     [property: Display(Name = "")] int Literal);
 
+public static class AlternateResourceLabels
+{
+    public static ResourceManager ResourceManager { get; } = new("StructuralInspection.Tests.Labels", typeof(Labels).Assembly);
+    public static string Enabled => ResourceManager.GetString(nameof(Enabled), CultureInfo.CurrentUICulture)!;
+}
+
+[GenerateInspection]
+[InspectionResource(typeof(Labels))]
+public sealed record ResourceMemberOverrides(
+    [property: InspectionResourceKey(nameof(AlternateResourceLabels.Enabled), ResourceType = typeof(AlternateResourceLabels))] int Custom,
+    [property: Display(Name = nameof(AlternateResourceLabels.Enabled), ResourceType = typeof(AlternateResourceLabels))] int Standard);
+
 [InspectionResource(typeof(Labels))]
 public enum ResourceMode { A, B }
 
@@ -202,16 +214,45 @@ public sealed class ResourceDefaultTests
         Assert.Equal(generated,reflected);
         foreach(var tree in new[]{generated,reflected})
         {
-            Assert.Equal(new[]{"値","Mode label","検出閾値",""},tree.Children.Select(x=>x.Name.GetDisplayName(ja)));
-            Assert.Equal(new[]{"Value label","Mode label","Detection threshold",""},tree.Children.Select(x=>x.Name.GetDisplayName(en)));
-            Assert.Equal("Mode B",Assert.IsType<Scalar>(tree.Children[1].Value).GetDisplayValue(ja));
+            Assert.Equal(4,tree.Children.Count);
+            var expected=new (string Id,string Ja,string En)[] {
+                ("Value","値","Value label"), ("Mode","Mode label","Mode label"),
+                ("Other","検出閾値","Detection threshold"), ("Literal","","")
+            };
+            foreach(var (id,jaName,enName) in expected)
+            {
+                var child=FindMember(tree,id);
+                Assert.Equal(jaName,child.Name.GetDisplayName(ja));
+                Assert.Equal(enName,child.Name.GetDisplayName(en));
+            }
+            Assert.Equal("Mode B",Assert.IsType<Scalar>(FindMember(tree,"Mode").Value).GetDisplayValue(ja));
         }
         var options=InspectionOptions.CreateBuilder();
         options.For<ResourceDefaults>().Member(x=>x.Value).DisplayName("Override");
         var configured=options.Build();
-        Assert.Equal("Override",((Group)sample.Inspect(configured)).Children[0].Name.GetDisplayName(ja));
-        Assert.Equal("Override",((Group)ReflectionInspection.Inspect(sample,configured)).Children[0].Name.GetDisplayName(ja));
+        Assert.Equal("Override",FindMember((Group)sample.Inspect(configured),"Value").Name.GetDisplayName(ja));
+        Assert.Equal("Override",FindMember((Group)ReflectionInspection.Inspect(sample,configured),"Value").Name.GetDisplayName(ja));
         Assert.Equal("Value label",Assert.Single(sample.Diff(sample with {Value=2})).Path.Peek().GetDisplayName(en));
+    }
+
+    private static NamedValue FindMember(Group tree,string id)
+        => Assert.Single(tree.Children,x=>x.Name is Member m && m.Id==id);
+
+    [Fact]
+    public void Member_can_override_both_resource_type_and_key()
+    {
+        var sample=new ResourceMemberOverrides(1,2);
+        var ja=CultureInfo.GetCultureInfo("ja-JP");
+        var en=CultureInfo.GetCultureInfo("en-US");
+        foreach(var tree in new[]{(Group)sample.Inspect(),(Group)ReflectionInspection.Inspect(sample)})
+        {
+            foreach(var id in new[]{"Custom","Standard"})
+            {
+                var member=FindMember(tree,id).Name;
+                Assert.Equal("有効",member.GetDisplayName(ja));
+                Assert.Equal("Enabled label",member.GetDisplayName(en));
+            }
+        }
     }
 
     [Fact]
