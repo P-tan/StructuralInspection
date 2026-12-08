@@ -76,6 +76,8 @@ for (int i = 0; i < rounds; i++)
 foreach (var (name, results) in new[] { ("int", singleResults), ("(int, int)", compositeResults) })
     Console.WriteLine(FormattableString.Invariant($"| {name} | {results.Select(x => x.Us).Order().ElementAt(rounds / 2):F2} | {results.Select(x => x.Bytes).Order().ElementAt(rounds / 2):F0} |"));
 
+SharedKernelBenchmarks.Run(size, rounds, Measure);
+
 static int ProbeIndex<TKey>(KeyProbe[] values, Func<KeyProbe, TKey> selector) where TKey : notnull
 {
     var index = new Dictionary<TKey, int>(values.Length);
