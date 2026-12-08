@@ -10,10 +10,10 @@ internal static class ResourceKeyPattern
 
     internal static string Expand(string? pattern, string type, string member, string ns)
     {
-        if (string.IsNullOrWhiteSpace(pattern))
+        if (pattern is null || string.IsNullOrWhiteSpace(pattern))
             throw new ArgumentException("Resource key pattern must not be empty.");
         var result = new StringBuilder();
-        for (int i = 0; i < pattern!.Length; i++)
+        for (int i = 0; i < pattern.Length; i++)
         {
             char ch = pattern[i];
             if (ch == '}') throw new ArgumentException("Unexpected closing brace in resource key pattern.");
