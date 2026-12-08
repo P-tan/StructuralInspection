@@ -25,6 +25,11 @@ public sealed class GeneratorDiagnosticTests
             source = source.Replace("[GenerateInspection]", "public enum Mode { [Display(Name = \"KEY\", ResourceType = typeof(Labels))] Enabled }\n[GenerateInspection]")
                 .Replace("[property: Display(Name = \"KEY\", ResourceType = typeof(Labels))] int Value", "Mode Value");
         source = source.Replace("KEY", property);
+        return RunSource(source, resources);
+    }
+
+    private static Diagnostic[] RunSource(string source, params AdditionalText[] resources)
+    {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Append(typeof(GenerateInspectionAttribute).Assembly.Location)
             .Append(typeof(ValueCollections.ValueStack<int>).Assembly.Location).Distinct()
@@ -54,8 +59,8 @@ public sealed class GeneratorDiagnosticTests
         => Assert.Contains(Run(key, Neutral()), d => d.Id == "SI002" && d.Severity == DiagnosticSeverity.Error);
 
     [Fact]
-    public void Missing_translation_is_an_error()
-        => Assert.Contains(Run("Good", Neutral(), new Resource("Labels.ja.resx", "<root />")),
+    public void Missing_translation_uses_fallback()
+        => Assert.DoesNotContain(Run("Good", Neutral(), new Resource("Labels.ja.resx", "<root />")),
             d => d.Id == "SI003" && d.Severity == DiagnosticSeverity.Error);
 
     [Theory]
@@ -75,30 +80,90 @@ public sealed class GeneratorDiagnosticTests
     {
         var diagnostics=Run("Good",
             new Resource("one/Labels.resx","<root><data name='Good'><value>A</value></data></root>"),
-            new Resource("two/Labels.ja.resx","<root><data name='Good'><value>B</value></data></root>"));
+            new Resource("two/Labels.resx","<root><data name='Good'><value>B</value></data></root>"));
         Assert.Contains(diagnostics,d=>d.Id=="SI003"&&d.Severity==DiagnosticSeverity.Error);
     }
 
     [Fact]
-    public void Missing_neutral_file_is_an_error()
-        => Assert.Contains(Run("Good", Japanese()), d => d.Id == "SI003");
+    public void Translation_only_registration_does_not_require_neutral_file()
+        => Assert.DoesNotContain(Run("Good", Japanese()), d => d.Id.StartsWith("SI", StringComparison.Ordinal));
 
     [Fact]
-    public void Missing_additional_files_is_a_warning()
-        => Assert.Contains(Run("Good"), d => d.Id == "SI004" && d.Severity == DiagnosticSeverity.Warning);
+    public void Additional_files_are_optional()
+        => Assert.DoesNotContain(Run("Good"), d => d.Id.StartsWith("SI", StringComparison.Ordinal));
 
     [Fact]
     public void Enum_fields_use_the_same_resource_diagnostics()
     {
         Assert.Contains(RunCase("Missing", true, Neutral()), d => d.Id == "SI002");
-        Assert.Contains(RunCase("Good", true, Neutral(), new Resource("Labels.ja.resx", "<root />")), d => d.Id == "SI003");
-        Assert.Contains(RunCase("Good", true), d => d.Id == "SI004");
+        Assert.DoesNotContain(RunCase("Good", true, Neutral(), new Resource("Labels.ja.resx", "<root />")), d => d.Id.StartsWith("SI", StringComparison.Ordinal));
+        Assert.DoesNotContain(RunCase("Good", true), d => d.Id.StartsWith("SI", StringComparison.Ordinal));
         Assert.DoesNotContain(RunCase("Good", true, Neutral(), Japanese()), d => d.Id.StartsWith("SI", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Valid_resources_have_no_inspection_diagnostics()
         => Assert.DoesNotContain(Run("Good", Neutral(), Japanese()), d => d.Id.StartsWith("SI", StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData("{Type}_{Member}", "Sample_Value")]
+    [InlineData("{Member}", "Value")]
+    [InlineData("{Namespace}_{Type}_{Member}", "Example_Sample_Value")]
+    public void Default_resource_patterns_are_validated(string pattern,string key)
+    {
+        var source = $$"""
+            using StructuralInspection;
+            [assembly: InspectionResource(typeof(Example.Labels), KeyPattern = "{{pattern}}")]
+            namespace Example;
+            public static class Labels { public static string {{key}} => "Label"; }
+            [GenerateInspection] public sealed record Sample(int Value);
+            """;
+        Assert.DoesNotContain(RunSource(source), x=>x.Id.StartsWith("SI",StringComparison.Ordinal));
+        Assert.Contains(RunSource(source,new Resource("Labels.resx","<root/>")),x=>x.Id=="SI003");
+        Assert.Contains(RunSource(source.Replace("string "+key,"int "+key).Replace("=> \"Label\"","=> 0")),x=>x.Id=="SI002");
+    }
+
+    [Theory]
+    [InlineData("{Unknown}")]
+    [InlineData("{Type")]
+    [InlineData("}")]
+    [InlineData("")]
+    public void Invalid_patterns_are_errors(string pattern)
+    {
+        var source = $$"""
+            using StructuralInspection;
+            [assembly: InspectionResource(typeof(Labels), KeyPattern = "{{pattern}}")]
+            public static class Labels { public static string Value => "Label"; }
+            [GenerateInspection] public sealed record Sample(int Value);
+            """;
+        Assert.Contains(RunSource(source),x=>x.Id=="SI002");
+    }
+
+    [Fact]
+    public void Automatic_key_collision_is_rejected_but_explicit_sharing_is_supported()
+    {
+        const string source = """
+            using StructuralInspection;
+            [assembly: InspectionResource(typeof(Labels), KeyPattern = "{Member}")]
+            public static class Labels { public static string Value => "Label"; }
+            [GenerateInspection] public sealed record A(int Value);
+            [GenerateInspection] public sealed record B(int Value);
+            """;
+        Assert.Contains(RunSource(source),x=>x.Id=="SI002");
+        Assert.DoesNotContain(RunSource(source.Replace("B(int Value)", "B([property: InspectionResourceKey(nameof(Labels.Value))] int Value)")),x=>x.Id.StartsWith("SI",StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Explicit_key_requires_type_and_cannot_conflict_with_display_name()
+    {
+        const string source = """
+            using StructuralInspection;
+            using System.ComponentModel.DataAnnotations;
+            [GenerateInspection] public sealed record Sample([property: InspectionResourceKey("Value")] int Value);
+            """;
+        Assert.Contains(RunSource(source),x=>x.Id=="SI002");
+        Assert.Contains(RunSource(source.Replace("InspectionResourceKey(\"Value\")","InspectionResourceKey(\"Value\"), Display(Name=\"literal\")")),x=>x.Id=="SI002");
+    }
 
     [Theory]
     [InlineData("[property: DisplayFormat(DataFormatString = \"{1:F2}\")] double X")]

@@ -56,23 +56,47 @@ internal static class ReflectionPresentation
         return (v,_)=>v is null?nullText:null;
     }
 
+    private static string ResourceTypeName(Type type)
+    {
+        var names = new Stack<string>();
+        for (Type? t = type; t != null; t = t.DeclaringType)
+            names.Push(t.Name.Split('`')[0]);
+        return string.Join("_", names);
+    }
+
     internal static Func<CultureInfo,string?>? Label(MemberInfo member)
     {
-        var display=member.GetCustomAttribute<DisplayAttribute>();
-        if(display is null)return null;
-        var name=display.Name;
-        var resource=display.ResourceType;
-        if(resource is null)return name is null?null:_=>name;
-        if(string.IsNullOrWhiteSpace(name)||resource.GetProperty(name,BindingFlags.Public|BindingFlags.Static)
+        var display=member.GetCustomAttribute<DisplayAttribute>(false);
+        var explicitKey=member.GetCustomAttribute<InspectionResourceKeyAttribute>(false);
+        var name=display?.Name;
+        var resource=display?.ResourceType;
+        if(explicitKey is not null&&(name is not null||resource is not null))
+            throw new InvalidOperationException($"Conflicting Display and InspectionResourceKey on {member.Name}.");
+        if(name is not null&&resource is null&&explicitKey is null)return _=>name;
+        if(resource is null)
+        {
+            var declaring=member.DeclaringType!;
+            var defaults=declaring.GetCustomAttribute<InspectionResourceAttribute>(false)
+                ?? declaring.Assembly.GetCustomAttribute<InspectionResourceAttribute>();
+            resource=explicitKey?.ResourceType??defaults?.ResourceType;
+            if(explicitKey is not null)name=explicitKey.Key;
+            else if(defaults is not null)
+            {
+                try { name=ResourceKeyPattern.Expand(defaults.KeyPattern,ResourceTypeName(declaring),member.Name,declaring.Namespace??""); }
+                catch(ArgumentException ex) { throw new InvalidOperationException($"Invalid resource key pattern on {member.Name}.",ex); }
+            }
+            else return null;
+        }
+        if(resource is null||string.IsNullOrWhiteSpace(name)||resource.GetProperty(name,BindingFlags.Public|BindingFlags.Static)
             is not {PropertyType:var t,GetMethod:{IsPublic:true,IsStatic:true}}||t!=typeof(string))
             throw new InvalidOperationException($"Invalid display resource on {member.Name}.");
         var property=resource.GetProperty("ResourceManager",BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static);
-        var manager=property?.PropertyType==typeof(ResourceManager)?(ResourceManager?)property.GetValue(null):null;
-        manager??=new ResourceManager(resource);
-        // Check neutral resource availability without mutating the ambient culture.
-        if(manager.GetString(name,CultureInfo.InvariantCulture) is null)
-            throw new InvalidOperationException($"Missing neutral display resource {name}.");
-        return culture=>manager.GetString(name,culture);
+        // Defer lookup to presentation. The resource provider owns translation
+        // completeness and ResourceManager implements parent/neutral fallback.
+        var manager=new Lazy<ResourceManager>(()=>
+            (property?.PropertyType==typeof(ResourceManager)?(ResourceManager?)property.GetValue(null):null)
+            ??new ResourceManager(resource));
+        return culture=>manager.Value.GetString(name,culture);
     }
 
     private sealed record EnumLabels(Func<object?,CultureInfo,string?>? Format);

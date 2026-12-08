@@ -11,6 +11,21 @@ public static class Labels
     private static readonly ResourceManager Manager = new("StructuralInspection.Tests.Labels", typeof(Labels).Assembly);
     public static string Threshold => Manager.GetString(nameof(Threshold), CultureInfo.CurrentUICulture)!;
     public static string Enabled => Manager.GetString(nameof(Enabled), CultureInfo.CurrentUICulture)!;
+    public static string ResourceDefaults_Value => Manager.GetString(nameof(ResourceDefaults_Value), CultureInfo.CurrentUICulture)!;
+    public static string ResourceDefaults_Mode => Manager.GetString(nameof(ResourceDefaults_Mode), CultureInfo.CurrentUICulture)!;
+    public static string ResourceMode_A => Manager.GetString(nameof(ResourceMode_A), CultureInfo.CurrentUICulture)!;
+    public static string ResourceMode_B => Manager.GetString(nameof(ResourceMode_B), CultureInfo.CurrentUICulture)!;
+    public static string Name => Manager.GetString(nameof(Name), CultureInfo.CurrentUICulture)!;
+    public static string Outer_Nested_Value => Manager.GetString(nameof(Outer_Nested_Value), CultureInfo.CurrentUICulture)!;
+    public static string ResourceBase_Id => Manager.GetString(nameof(ResourceBase_Id), CultureInfo.CurrentUICulture)!;
+    public static string ResourceDerived_Value => Manager.GetString(nameof(ResourceDerived_Value), CultureInfo.CurrentUICulture)!;
+    public static string ResourceBox_Item => Manager.GetString(nameof(ResourceBox_Item), CultureInfo.CurrentUICulture)!;
+    public static string ResourceFlags_A => Manager.GetString(nameof(ResourceFlags_A), CultureInfo.CurrentUICulture)!;
+    public static string ResourceFlags_B => Manager.GetString(nameof(ResourceFlags_B), CultureInfo.CurrentUICulture)!;
+    public static string ResourceDerived_Flags => Manager.GetString(nameof(ResourceDerived_Flags), CultureInfo.CurrentUICulture)!;
+    public static string ResourceDerived_IntBox => Manager.GetString(nameof(ResourceDerived_IntBox), CultureInfo.CurrentUICulture)!;
+    public static string ResourceDerived_StringBox => Manager.GetString(nameof(ResourceDerived_StringBox), CultureInfo.CurrentUICulture)!;
+    public static string ResourceDerived_Field => Manager.GetString(nameof(ResourceDerived_Field), CultureInfo.CurrentUICulture)!;
 }
 
 [GenerateInspection]
@@ -158,5 +173,183 @@ public sealed class EnumLocalizationTests
     {
         var tree = Assert.IsType<Group>((Sample with { Mode = value }).Inspect());
         Assert.Equal(expected, Assert.IsType<Scalar>(Child(tree, "Mode")).GetDisplayValue(Ja));
+    }
+}
+
+[GenerateInspection]
+[InspectionResource(typeof(Labels))]
+public sealed record ResourceDefaults(
+    int Value,
+    ResourceMode Mode,
+    [property: InspectionResourceKey(nameof(Labels.Threshold))] int Other,
+    [property: Display(Name = "")] int Literal);
+
+public static class AlternateResourceLabels
+{
+    public static ResourceManager ResourceManager { get; } = new("StructuralInspection.Tests.Labels", typeof(Labels).Assembly);
+    public static string Enabled => ResourceManager.GetString(nameof(Enabled), CultureInfo.CurrentUICulture)!;
+}
+
+[GenerateInspection]
+[InspectionResource(typeof(Labels))]
+public sealed record ResourceMemberOverrides(
+    [property: InspectionResourceKey(nameof(AlternateResourceLabels.Enabled), ResourceType = typeof(AlternateResourceLabels))] int Custom,
+    [property: Display(Name = nameof(AlternateResourceLabels.Enabled), ResourceType = typeof(AlternateResourceLabels))] int Standard);
+
+[InspectionResource(typeof(Labels))]
+public enum ResourceMode { A, B }
+
+[GenerateInspection]
+[InspectionResource(typeof(Labels), KeyPattern = "{Member}")]
+public sealed record ResourcePattern(string Name);
+
+public static class Outer
+{
+    [GenerateInspection]
+    [InspectionResource(typeof(Labels))]
+    public sealed record Nested(int Value);
+}
+
+public sealed class ResourceDefaultTests
+{
+    [Fact]
+    public void Generated_and_reflection_names_agree_and_missing_translation_falls_back()
+    {
+        var ja=CultureInfo.GetCultureInfo("ja-JP");
+        var en=CultureInfo.GetCultureInfo("en-US");
+        var sample=new ResourceDefaults(1,ResourceMode.B,2,3);
+        var generated=(Group)sample.Inspect();
+        var reflected=(Group)ReflectionInspection.Inspect(sample);
+        Assert.Equal(generated,reflected);
+        foreach(var tree in new[]{generated,reflected})
+        {
+            Assert.Equal(4,tree.Children.Count);
+            var expected=new (string Id,string Ja,string En)[] {
+                ("Value","値","Value label"), ("Mode","Mode label","Mode label"),
+                ("Other","検出閾値","Detection threshold"), ("Literal","","")
+            };
+            foreach(var (id,jaName,enName) in expected)
+            {
+                var child=FindMember(tree,id);
+                Assert.Equal(jaName,child.Name.GetDisplayName(ja));
+                Assert.Equal(enName,child.Name.GetDisplayName(en));
+            }
+            Assert.Equal("Mode B",Assert.IsType<Scalar>(FindMember(tree,"Mode").Value).GetDisplayValue(ja));
+        }
+        var options=InspectionOptions.CreateBuilder();
+        options.For<ResourceDefaults>().Member(x=>x.Value).DisplayName("Override");
+        var configured=options.Build();
+        Assert.Equal("Override",FindMember((Group)sample.Inspect(configured),"Value").Name.GetDisplayName(ja));
+        Assert.Equal("Override",FindMember((Group)ReflectionInspection.Inspect(sample,configured),"Value").Name.GetDisplayName(ja));
+        Assert.Equal("Value label",Assert.Single(sample.Diff(sample with {Value=2})).Path.Peek().GetDisplayName(en));
+    }
+
+    private static NamedValue FindMember(Group tree,string id)
+        => Assert.Single(tree.Children,x=>x.Name is Member m && m.Id==id);
+
+    [Fact]
+    public void Member_can_override_both_resource_type_and_key()
+    {
+        var sample=new ResourceMemberOverrides(1,2);
+        var ja=CultureInfo.GetCultureInfo("ja-JP");
+        var en=CultureInfo.GetCultureInfo("en-US");
+        foreach(var tree in new[]{(Group)sample.Inspect(),(Group)ReflectionInspection.Inspect(sample)})
+        {
+            foreach(var id in new[]{"Custom","Standard"})
+            {
+                var member=FindMember(tree,id).Name;
+                Assert.Equal("有効",member.GetDisplayName(ja));
+                Assert.Equal("Enabled label",member.GetDisplayName(en));
+            }
+        }
+    }
+
+    [Fact]
+    public void Custom_pattern_and_nested_type_keys_are_supported()
+    {
+        var culture=CultureInfo.InvariantCulture;
+        var pattern=new ResourcePattern("x");
+        var nested=new Outer.Nested(1);
+        Assert.Equal("Name label",((Group)pattern.Inspect()).Children[0].Name.GetDisplayName(culture));
+        Assert.Equal("Name label",((Group)ReflectionInspection.Inspect(pattern)).Children[0].Name.GetDisplayName(culture));
+        Assert.Equal("Nested value",((Group)nested.Inspect()).Children[0].Name.GetDisplayName(culture));
+        Assert.Equal("Nested value",((Group)ReflectionInspection.Inspect(nested)).Children[0].Name.GetDisplayName(culture));
+    }
+}
+
+[InspectionResource(typeof(Labels))]
+public class ResourceBase
+{
+    [InspectionId("base.identity")]
+    public int Id { get; init; }
+}
+
+[InspectionResource(typeof(Labels))]
+public sealed record ResourceBox<T>(T Item);
+
+[Flags]
+[InspectionResource(typeof(Labels))]
+public enum ResourceFlags { A=1, B=2 }
+
+[GenerateInspection]
+[InspectionResource(typeof(Labels))]
+public sealed class ResourceDerived : ResourceBase
+{
+    public int Value { get; init; }
+    public ResourceBox<int> IntBox { get; init; } = new(1);
+    public ResourceBox<string> StringBox { get; init; } = new("x");
+    public ResourceFlags Flags { get; init; }
+    public int Field;
+}
+
+[InspectionResource(typeof(Labels), KeyPattern = "{Unknown}")]
+public sealed record InvalidResourcePattern(int Value);
+
+[InspectionResource(typeof(Labels))]
+public sealed record MissingResourceAccessor(int Absent);
+
+public sealed class ResourceBoundaryTests
+{
+    private static NamedValue MemberById(Group tree,string id)
+        => Assert.Single(tree.Children,x=>x.Name is Member m && m.Id==id);
+
+    [Fact]
+    public void Inherited_fields_constructed_generics_and_flags_resolve_declared_keys()
+    {
+        var ja=CultureInfo.GetCultureInfo("ja-JP");
+        var en=CultureInfo.GetCultureInfo("en-US");
+        var before=new ResourceDerived{Id=1,Value=2,Flags=ResourceFlags.A|ResourceFlags.B,Field=3};
+        var after=new ResourceDerived{Id=1,Value=5,Flags=ResourceFlags.A|ResourceFlags.B,Field=3};
+        var generated=(Group)before.Inspect();
+        var reflected=(Group)ReflectionInspection.Inspect(before);
+        Assert.Equal(generated,reflected);
+        foreach(var tree in new[]{generated,reflected})
+        {
+            Assert.Equal(6,tree.Children.Count);
+            Assert.Equal("基底ID",MemberById(tree,"base.identity").Name.GetDisplayName(ja));
+            Assert.Equal("Base identity",MemberById(tree,"base.identity").Name.GetDisplayName(en));
+            Assert.Equal("Derived value",MemberById(tree,"Value").Name.GetDisplayName(ja));
+            Assert.Equal("Derived field",MemberById(tree,"Field").Name.GetDisplayName(ja));
+            foreach(var id in new[]{"IntBox","StringBox"})
+                Assert.Equal("Generic item",MemberById((Group)MemberById(tree,id).Value,"Item").Name.GetDisplayName(ja));
+            var flags=Assert.IsType<Group>(MemberById(tree,"Flags").Value);
+            Assert.Equal(GroupKind.Set,flags.Kind);
+            Assert.Equal(new[]{"Flag B","フラグA"},flags.Children.Select(x=>x.Name.GetDisplayName(ja)).OrderBy(x=>x,StringComparer.Ordinal));
+            Assert.Equal(new[]{"Flag B","フラグA"},flags.Children.Select(x=>Assert.IsType<Scalar>(x.Value).GetDisplayValue(ja)).OrderBy(x=>x,StringComparer.Ordinal));
+        }
+        var changes=new[]{Assert.Single(before.Diff(after)),Assert.Single(ReflectionInspection.Diff(before,after)),
+            Assert.Single(generated.Diff(after.Inspect())),Assert.Single(reflected.Diff(ReflectionInspection.Inspect(after)))};
+        foreach(var change in changes)
+        {
+            Assert.Equal(changes[0],change);
+            Assert.Equal("Derived value",change.Path.Peek().GetDisplayName(ja));
+        }
+    }
+
+    [Fact]
+    public void Reflection_rejects_invalid_key_patterns_and_missing_accessors()
+    {
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(new InvalidResourcePattern(1)));
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(new MissingResourceAccessor(1)));
     }
 }

@@ -38,7 +38,7 @@ InspectはValueTree、Diffは遅延評価のIEnumerable<Change>を返します�
 - IDによる要素照合、追加・削除・変更・並べ替えの検出。
 - 対応するComparerとValueCollectionsの等価性ドメインの保持。
 - 型付きの値、値等価なパス、精度を保持する既定の数値表示。
-- DisplayAttribute、.resx、カスタムFormatterによる表示の局所化。
+- アセンブリ・型の既定リソース型とキー命名規則、DisplayAttribute、.resx、カスタムFormatterによる表示の局所化。
 - Generatorによるモデル・リソース・Formatter設定のコンパイル時検証。
 
 入力は不変で非循環、Getterは副作用のないことが前提です。未知のComparerやポリモーフィズムは自動推測しません。汎用パッチ、シリアライズ、UIレンダラーは対象外です。

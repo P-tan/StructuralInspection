@@ -70,7 +70,7 @@ Object DiffはordinalメンバーID順、位置比較はindex昇順、キー付�
 
 型付き静的属性Formatterと型付きOptionsデリゲートを用いる。null戻り値は既定表示を要求し、例外は伝播する。Scalar・メンバー・キー・index・Groupのラベルを対象とするが、初版で任意のGroup全体レンダラーは提供せず、表示だけを理由にAtomicを要求しない。
 
-PresentationContextでCultureとUICultureを分離し、表示要求時にアンビエントの既定を取得する。スレッドのカルチャは変更しない。優先順位はOptions > DisplayAttribute/resx > 元の名前。明示カルチャのリソース解決では妥当なフォールバックと不正リソースを区別し、Generatorのコンパイル時診断・Reflectionの実行時検証を行う。
+PresentationContextでCultureとUICultureを分離し、表示要求時にアンビエントの既定を取得する。スレッドのカルチャは変更しない。優先順位はOptions > メンバーの明示表示 > 宣言型の既定リソース > 宣言アセンブリの既定リソース > 元の名前。InspectionResourceのKeyPattern既定は{Type}_{Member}とし、固定トークンでカスタマイズ可能。InspectionResourceKeyは明示キー・型指定。Generatorでは解決した型安全なアクセサを必須検証し、任意登録の同一アセンブリのニュートラルresxのみ追加検証する。翻訳欠落は許容しResourceManagerのフォールバックに委譲する。詳細は現行設計仕様・利用ガイド。
 
 異なる2つのScalarを持つ真のModified（ポリシーのみの変更を含む）についてScalarChangeDisplay(Before, After)を返し、HasDisplayCollision = StringComparer.Ordinal.Equals(Before, After)で通知する。衝突を理由とするフォールバックや冗長な状態を持たない。要求された表示文字列と生の値を保持し、他のキー・ラベル衝突もIdentityを変更しない。表示文字列の一意性を強制しない。
 

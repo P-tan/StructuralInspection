@@ -80,6 +80,44 @@ jobs:
             </packageSourceMapping>
           </configuration>
           XML
+          dotnet new classlib -f net10.0 -n ExternalResources -o /tmp/inspection-labels
+          dotnet add /tmp/inspection-labels/ExternalResources.csproj package StructuralInspection --version "$VERSION" --no-restore
+          dotnet add /tmp/inspection-smoke/inspection-smoke.csproj reference /tmp/inspection-labels/ExternalResources.csproj
+          cat > /tmp/inspection-labels/Labels.cs <<'CS'
+          using System.Globalization;
+          using System.Resources;
+          using StructuralInspection;
+          [assembly: InspectionResource(typeof(ExternalResources.Labels))]
+          namespace ExternalResources;
+          public static class Labels
+          {
+              public static ResourceManager ResourceManager { get; } = new(typeof(Labels));
+              public static string LocalModel_Value => ResourceManager.GetString(nameof(LocalModel_Value), CultureInfo.CurrentUICulture)!;
+              public static string LocalModel_Mode => ResourceManager.GetString(nameof(LocalModel_Mode), CultureInfo.CurrentUICulture)!;
+              public static string Mode_A => ResourceManager.GetString(nameof(Mode_A), CultureInfo.CurrentUICulture)!;
+              public static string Mode_B => ResourceManager.GetString(nameof(Mode_B), CultureInfo.CurrentUICulture)!;
+          }
+          public sealed record LocalModel(int Value, Mode Mode);
+          public enum Mode { A, B }
+          CS
+          cat > /tmp/inspection-labels/Labels.resx <<'XML'
+          <root>
+            <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+            <resheader name="version"><value>2.0</value></resheader>
+            <data name="LocalModel_Value"><value>Value label</value></data>
+            <data name="LocalModel_Mode"><value>Mode label</value></data>
+            <data name="Mode_A"><value>Mode A</value></data>
+            <data name="Mode_B"><value>Mode B</value></data>
+          </root>
+          XML
+          cat > /tmp/inspection-labels/Labels.ja.resx <<'XML'
+          <root>
+            <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+            <resheader name="version"><value>2.0</value></resheader>
+            <data name="LocalModel_Value"><value>値</value></data>
+            <data name="Mode_A"><value>モードA</value></data>
+          </root>
+          XML
           dotnet restore /tmp/inspection-smoke --configfile /tmp/inspection-smoke/nuget.config -warnaserror
           cat > /tmp/inspection-smoke/Program.cs <<'CS'
           using StructuralInspection;
@@ -124,7 +162,18 @@ jobs:
           var rb=new RecursiveSample(2,[]);
           if(!ra.Diff(rb).Any() || ra.Inspect().Diff(rb.Inspect()).Count()!=1)
               throw new Exception("guarded recursive generated path");
+          var localized = new ExternalRoot(new ExternalResources.LocalModel(1, ExternalResources.Mode.B));
+          var ja = System.Globalization.CultureInfo.GetCultureInfo("ja-JP");
+          var en = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+          var localizedTree = (Group)((Group)localized.Inspect()).Children[0].Value;
+          if (localizedTree.Children[0].Name.GetDisplayName(ja) != "値" ||
+              localizedTree.Children[0].Name.GetDisplayName(en) != "Value label" ||
+              localizedTree.Children[1].Name.GetDisplayName(ja) != "Mode label" ||
+              ((Scalar)localizedTree.Children[1].Value).GetDisplayValue(ja) != "Mode B")
+              throw new Exception("external assembly resource defaults and culture fallback");
           V2AotProbe.Run();
+          [GenerateInspection]
+          public sealed record ExternalRoot(ExternalResources.LocalModel Model);
           [GenerateInspection]
           public sealed record OptionalSample(int Id,[property:InspectionIgnore] HiddenSample Hidden);
           public sealed record HiddenSample(int Value);

@@ -6,4 +6,19 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="Threshold" xml:space="preserve"><value>Detection threshold</value></data>
   <data name="Enabled" xml:space="preserve"><value>Enabled label</value></data>
+  <data name="ResourceDefaults_Value" xml:space="preserve"><value>Value label</value></data>
+  <data name="ResourceDefaults_Mode" xml:space="preserve"><value>Mode label</value></data>
+  <data name="ResourceMode_A" xml:space="preserve"><value>Mode A</value></data>
+  <data name="ResourceMode_B" xml:space="preserve"><value>Mode B</value></data>
+  <data name="Name" xml:space="preserve"><value>Name label</value></data>
+  <data name="Outer_Nested_Value" xml:space="preserve"><value>Nested value</value></data>
+  <data name="ResourceBase_Id" xml:space="preserve"><value>Base identity</value></data>
+  <data name="ResourceDerived_Value" xml:space="preserve"><value>Derived value</value></data>
+  <data name="ResourceBox_Item" xml:space="preserve"><value>Generic item</value></data>
+  <data name="ResourceFlags_A" xml:space="preserve"><value>Flag A</value></data>
+  <data name="ResourceFlags_B" xml:space="preserve"><value>Flag B</value></data>
+  <data name="ResourceDerived_Flags" xml:space="preserve"><value>Flags label</value></data>
+  <data name="ResourceDerived_IntBox" xml:space="preserve"><value>Integer box</value></data>
+  <data name="ResourceDerived_StringBox" xml:space="preserve"><value>String box</value></data>
+  <data name="ResourceDerived_Field" xml:space="preserve"><value>Derived field</value></data>
 </root>
