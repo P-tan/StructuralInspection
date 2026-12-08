@@ -58,3 +58,11 @@ XML
     echo "Consumer DLL バイト数: $(stat -c %s "$dir/bin/Release/net10.0/Consumer.dll")"
     dotnet "$dir/bin/Release/net10.0/Consumer.dll"
 done
+
+# Isolated Inspect: same built consumers, fresh processes, ABBA order.
+# No performance threshold; preserve each run for comparison.
+for generation in v1 v2 v2 v1; do
+    echo
+    echo "## Isolated Inspect ($generation)"
+    dotnet "$work/$generation/bin/Release/net10.0/Consumer.dll" --inspect-only
+done

@@ -10,6 +10,15 @@ Console.WriteLine($"# パッケージ性能測定: {typeof(Scalar).Assembly.GetN
 Console.WriteLine($"{RuntimeInformation.FrameworkDescription}; {RuntimeInformation.OSDescription}; {RuntimeInformation.ProcessArchitecture}; N={N}; {rounds}回の中央値");
 Console.WriteLine("| 経路 | 形状 | 変更 | 操作 | µs | B |");
 Console.WriteLine("|---|---|---|---|---:|---:|");
+if(args.Length==1 && args[0]=="--inspect-only")
+{
+    // Isolate the default positional Inspect from the preceding Diff workload.
+    var root=new BenchRoot(Enumerable.Range(0,N).ToArray(),[]);
+    var result=root.Inspect();
+    if(result is not Group)throw new InvalidOperationException("Unexpected root shape");
+    Report("generated","sequence","none","IsolatedInspect",()=>{GC.KeepAlive(root.Inspect());return 1;});
+    return;
+}
 var labelBuilder= 
 #if V2
     InspectionOptions.CreateBuilder();
