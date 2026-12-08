@@ -8,7 +8,7 @@ on:
       quality_audit:
         description: "Optional quality audit"
         type: choice
-        options: [stryker, compare, none]
+        options: [stryker, none]
         default: stryker
 permissions:
   contents: read
@@ -38,7 +38,7 @@ jobs:
       - run: python3 eng/validate.py
       - run: dotnet restore StructuralInspection.slnx -warnaserror
       - run: dotnet build StructuralInspection.slnx -c Release --no-restore -warnaserror
-      - run: dotnet test StructuralInspection.slnx -c Release --no-build --filter 'FullyQualifiedName!~QualityProperties.Random_baseline' --logger trx --collect "XPlat Code Coverage" --results-directory TestResults
+      - run: dotnet test StructuralInspection.slnx -c Release --no-build --logger trx --collect "XPlat Code Coverage" --results-directory TestResults
       - name: Verify coverage report exists
         shell: bash
         run: |
@@ -202,7 +202,7 @@ jobs:
       - run: python eng/validate.py
       - run: dotnet restore StructuralInspection.slnx -warnaserror
       - run: dotnet build StructuralInspection.slnx -c Release --no-restore -warnaserror
-      - run: dotnet test StructuralInspection.slnx -c Release --no-build --filter 'FullyQualifiedName!~QualityProperties.Random_baseline' --logger trx --results-directory TestResults
+      - run: dotnet test StructuralInspection.slnx -c Release --no-build --logger trx --results-directory TestResults
       - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts -warnaserror
       - run: python eng/validate.py --package
       - uses: actions/upload-artifact@v7.0.2
@@ -264,7 +264,7 @@ jobs:
           path: formal-results
           if-no-files-found: error
   quality-cost-audit:
-    if: (github.event_name == 'workflow_dispatch' && (inputs.quality_audit == 'stryker' || inputs.quality_audit == 'compare')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/quality-cost-audit'))
+    if: (github.event_name == 'workflow_dispatch' && inputs.quality_audit == 'stryker') || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/quality-cost-audit'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -287,16 +287,9 @@ jobs:
           # Stryker's --version is the project version option, not CLI version.
           dotnet tool list --tool-path "$RUNNER_TEMP/stryker"
           "$RUNNER_TEMP/stryker/dotnet-stryker" --help
-      - name: Run targeted Stryker audit and optional PBT timing comparison
+      - name: Run targeted Stryker audit without coverage-based test selection
         shell: bash
-        env:
-          QUALITY_AUDIT: ${{ inputs.quality_audit }}
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          set -euo pipefail
-          args=()
-          if [[ "$QUALITY_AUDIT" == "compare" || "$HEAD_REF" == "v2/quality-cost-audit-consolidation" ]]; then args+=(--compare-pbt); fi
-          python3 eng/quality_cost_audit.py --stryker "$RUNNER_TEMP/stryker/dotnet-stryker" "${args[@]}"
+        run: python3 eng/quality_cost_audit.py --stryker "$RUNNER_TEMP/stryker/dotnet-stryker"
       - name: Record quality cost report
         if: always()
         shell: bash
