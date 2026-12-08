@@ -7,6 +7,9 @@ internal sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyColl
 {
     internal static InspectionPath Root { get; } = new();
 
+    // Zero is the uncached sentinel; a genuine zero hash may be recomputed.
+    private int cachedHash;
+
     private InspectionPath() { }
 
     private InspectionPath(InspectionPath parent, PathSegment segment)
@@ -132,11 +135,15 @@ internal sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyColl
     // Leaf-first traversal avoids allocating a temporary buffer.
     public override int GetHashCode()
     {
+        var existing = Volatile.Read(ref cachedHash);
+        if (existing != 0) return existing;
         var hash = new HashCode();
         hash.Add(Count);
         for (var cursor = this; !cursor.IsRoot; cursor = cursor.Parent!)
             hash.Add(cursor.LastSegment!);
-        return hash.ToHashCode();
+        int result = hash.ToHashCode();
+        Volatile.Write(ref cachedHash, result);
+        return result;
     }
 
     public static bool operator ==(InspectionPath? left, InspectionPath? right)
