@@ -11,6 +11,12 @@ public static class Labels
     private static readonly ResourceManager Manager = new("StructuralInspection.Tests.Labels", typeof(Labels).Assembly);
     public static string Threshold => Manager.GetString(nameof(Threshold), CultureInfo.CurrentUICulture)!;
     public static string Enabled => Manager.GetString(nameof(Enabled), CultureInfo.CurrentUICulture)!;
+    public static string ResourceDefaults_Value => Manager.GetString(nameof(ResourceDefaults_Value), CultureInfo.CurrentUICulture)!;
+    public static string ResourceDefaults_Mode => Manager.GetString(nameof(ResourceDefaults_Mode), CultureInfo.CurrentUICulture)!;
+    public static string ResourceMode_A => Manager.GetString(nameof(ResourceMode_A), CultureInfo.CurrentUICulture)!;
+    public static string ResourceMode_B => Manager.GetString(nameof(ResourceMode_B), CultureInfo.CurrentUICulture)!;
+    public static string Name => Manager.GetString(nameof(Name), CultureInfo.CurrentUICulture)!;
+    public static string Outer_Nested_Value => Manager.GetString(nameof(Outer_Nested_Value), CultureInfo.CurrentUICulture)!;
 }
 
 [GenerateInspection]
@@ -158,5 +164,65 @@ public sealed class EnumLocalizationTests
     {
         var tree = Assert.IsType<Group>((Sample with { Mode = value }).Inspect());
         Assert.Equal(expected, Assert.IsType<Scalar>(Child(tree, "Mode")).GetDisplayValue(Ja));
+    }
+}
+
+[GenerateInspection]
+[InspectionResource(typeof(Labels))]
+public sealed record ResourceDefaults(
+    int Value,
+    ResourceMode Mode,
+    [property: InspectionResourceKey(nameof(Labels.Threshold))] int Other,
+    [property: Display(Name = "")] int Literal);
+
+[InspectionResource(typeof(Labels))]
+public enum ResourceMode { A, B }
+
+[GenerateInspection]
+[InspectionResource(typeof(Labels), KeyPattern = "{Member}")]
+public sealed record ResourcePattern(string Name);
+
+public static class Outer
+{
+    [GenerateInspection]
+    [InspectionResource(typeof(Labels))]
+    public sealed record Nested(int Value);
+}
+
+public sealed class ResourceDefaultTests
+{
+    [Fact]
+    public void Generated_and_reflection_names_agree_and_missing_translation_falls_back()
+    {
+        var ja=CultureInfo.GetCultureInfo("ja-JP");
+        var en=CultureInfo.GetCultureInfo("en-US");
+        var sample=new ResourceDefaults(1,ResourceMode.B,2,3);
+        var generated=(Group)sample.Inspect();
+        var reflected=(Group)ReflectionInspection.Inspect(sample);
+        Assert.Equal(generated,reflected);
+        foreach(var tree in new[]{generated,reflected})
+        {
+            Assert.Equal(new[]{"値","Mode label","検出閾値",""},tree.Children.Select(x=>x.Name.GetDisplayName(ja)));
+            Assert.Equal(new[]{"Value label","Mode label","Detection threshold",""},tree.Children.Select(x=>x.Name.GetDisplayName(en)));
+            Assert.Equal("Mode B",Assert.IsType<Scalar>(tree.Children[1].Value).GetDisplayValue(ja));
+        }
+        var options=InspectionOptions.CreateBuilder();
+        options.For<ResourceDefaults>().Member(x=>x.Value).DisplayName("Override");
+        var configured=options.Build();
+        Assert.Equal("Override",((Group)sample.Inspect(configured)).Children[0].Name.GetDisplayName(ja));
+        Assert.Equal("Override",((Group)ReflectionInspection.Inspect(sample,configured)).Children[0].Name.GetDisplayName(ja));
+        Assert.Equal("Value label",Assert.Single(sample.Diff(sample with {Value=2})).Path.Peek().GetDisplayName(en));
+    }
+
+    [Fact]
+    public void Custom_pattern_and_nested_type_keys_are_supported()
+    {
+        var culture=CultureInfo.InvariantCulture;
+        var pattern=new ResourcePattern("x");
+        var nested=new Outer.Nested(1);
+        Assert.Equal("Name label",((Group)pattern.Inspect()).Children[0].Name.GetDisplayName(culture));
+        Assert.Equal("Name label",((Group)ReflectionInspection.Inspect(pattern)).Children[0].Name.GetDisplayName(culture));
+        Assert.Equal("Nested value",((Group)nested.Inspect()).Children[0].Name.GetDisplayName(culture));
+        Assert.Equal("Nested value",((Group)ReflectionInspection.Inspect(nested)).Children[0].Name.GetDisplayName(culture));
     }
 }
