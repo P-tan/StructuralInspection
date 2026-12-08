@@ -8,7 +8,7 @@ on:
       quality_audit:
         description: "Optional quality audit"
         type: choice
-        options: [stryker, compare, manual, none]
+        options: [stryker, none]
         default: stryker
 permissions:
   contents: read
@@ -38,7 +38,7 @@ jobs:
       - run: python3 eng/validate.py
       - run: dotnet restore StructuralInspection.slnx -warnaserror
       - run: dotnet build StructuralInspection.slnx -c Release --no-restore -warnaserror
-      - run: dotnet test StructuralInspection.slnx -c Release --no-build --filter 'FullyQualifiedName!~FsCheckQualityTests' --logger trx --collect "XPlat Code Coverage" --results-directory TestResults
+      - run: dotnet test StructuralInspection.slnx -c Release --no-build --logger trx --collect "XPlat Code Coverage" --results-directory TestResults
       - name: Verify coverage report exists
         shell: bash
         run: |
@@ -202,7 +202,7 @@ jobs:
       - run: python eng/validate.py
       - run: dotnet restore StructuralInspection.slnx -warnaserror
       - run: dotnet build StructuralInspection.slnx -c Release --no-restore -warnaserror
-      - run: dotnet test StructuralInspection.slnx -c Release --no-build --filter 'FullyQualifiedName!~FsCheckQualityTests' --logger trx --results-directory TestResults
+      - run: dotnet test StructuralInspection.slnx -c Release --no-build --logger trx --results-directory TestResults
       - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts -warnaserror
       - run: python eng/validate.py --package
       - uses: actions/upload-artifact@v7.0.2
@@ -263,33 +263,8 @@ jobs:
           name: formal-results
           path: formal-results
           if-no-files-found: error
-  mutation-audit:
-    if: (github.event_name == 'workflow_dispatch' && inputs.quality_audit == 'manual') || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/mutation-audit'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-dotnet@v6.1.0
-        with:
-          dotnet-version: '10.0.x'
-      - name: Run selected non-equivalent mutations in an isolated checkout
-        shell: bash
-        run: python3 eng/mutation_audit.py
-      - name: Record mutation report
-        if: always()
-        shell: bash
-        run: |
-          if test -f mutation-results/summary.md; then cat mutation-results/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
-      - uses: actions/upload-artifact@v7.0.2
-        if: always()
-        with:
-          name: mutation-results
-          path: mutation-results
-          if-no-files-found: error
   quality-cost-audit:
-    if: (github.event_name == 'workflow_dispatch' && (inputs.quality_audit == 'stryker' || inputs.quality_audit == 'compare')) || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/quality-cost-audit'))
+    if: (github.event_name == 'workflow_dispatch' && inputs.quality_audit == 'stryker') || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/quality-cost-audit'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -312,15 +287,9 @@ jobs:
           # Stryker's --version is the project version option, not CLI version.
           dotnet tool list --tool-path "$RUNNER_TEMP/stryker"
           "$RUNNER_TEMP/stryker/dotnet-stryker" --help
-      - name: Run targeted Stryker audit or optional FsCheck comparison
+      - name: Run targeted Stryker audit without coverage-based test selection
         shell: bash
-        env:
-          QUALITY_AUDIT: ${{ inputs.quality_audit }}
-        run: |
-          set -euo pipefail
-          args=()
-          if [[ "$QUALITY_AUDIT" == "compare" ]]; then args+=(--compare); fi
-          python3 eng/quality_cost_audit.py --stryker "$RUNNER_TEMP/stryker/dotnet-stryker" "${args[@]}"
+        run: python3 eng/quality_cost_audit.py --stryker "$RUNNER_TEMP/stryker/dotnet-stryker"
       - name: Record quality cost report
         if: always()
         shell: bash
