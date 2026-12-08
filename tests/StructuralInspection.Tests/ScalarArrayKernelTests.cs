@@ -41,11 +41,14 @@ public sealed class ScalarArrayKernelTests
             var baseline = InspectionRuntime.DiffScalarSequence(before, after, path, InspectBefore, InspectAfter);
             var candidate = ScalarArrayComparison.Diff(before, after, path, InspectBefore, InspectAfter);
             Assert.Equal(baseline.ToArray(), candidate.ToArray());
+            Assert.Equal(baseline.ToArray(), ScalarArrayComparison.DiffScan(before, after, path, InspectBefore, InspectAfter).ToArray());
         }
     }
 
-    [Fact]
-    public void Any_only_inspects_first_changed_pair_and_does_not_compare_suffix()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Any_only_inspects_first_changed_pair_and_does_not_compare_suffix(bool scan)
     {
         var probe = new Probe();
         var before = new[] { new Counted(1, probe), new Counted(2, probe), new Counted(3, probe) };
@@ -53,7 +56,9 @@ public sealed class ScalarArrayKernelTests
         int beforeReads = 0, afterReads = 0;
         ValueTree InspectBefore(Counted x) { beforeReads++; return Scalar.Create(x.Value); }
         ValueTree InspectAfter(Counted x) { afterReads++; return Scalar.Create(x.Value); }
-        var changes = ScalarArrayComparison.Diff(before, after, ValueStack<PathSegment>.Empty, InspectBefore, InspectAfter);
+        var changes = scan
+            ? ScalarArrayComparison.DiffScan(before, after, ValueStack<PathSegment>.Empty, InspectBefore, InspectAfter)
+            : ScalarArrayComparison.Diff(before, after, ValueStack<PathSegment>.Empty, InspectBefore, InspectAfter);
         Assert.Equal(0, probe.Comparisons);
         Assert.Equal(0, beforeReads + afterReads);
         Assert.True(changes.Any());
