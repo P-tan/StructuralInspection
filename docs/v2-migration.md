@@ -43,6 +43,6 @@ PresentationContextは数値等のCultureとリソースのUICultureを分離し
 
 ## 対応境界
 
-明示的な複合キーは単一・2成分まで（属性では単一）。一般構造型のStructural切替は生成可能な代替Descriptorに限ります。既知非Object形状への明示Structural指定、多次元配列、任意の独自コレクションアダプター、構造自体のFlattenは対応範囲外です。ReflectionのNative AOT・trimmingは保証しません。GeneratorのAOTは実配布パッケージのConsumerで検証しています。詳しくは[現行設計仕様](design.md)を参照してください。
+明示的な複合キーは単一・2成分まで（属性では単一）。一般構造型のStructural切替は生成可能な代替Descriptorに限ります。既知非Object形状を通常Objectとして展開するStructural指定は、型固有の比較意味論を維持するため意図的に非対応です。多次元配列、任意の独自コレクションアダプター、構造自体のFlattenも対応範囲外です。ReflectionのNative AOT・trimmingは保証しません。GeneratorのAOTは実配布パッケージのConsumerで検証しています。詳しくは[現行設計仕様](design.md)を参照してください。
 
 性能上は既定Generatorを優先し、必要に応じて設定付きGeneratorやReflectionを選択してください。[配布パッケージ性能比較](../benchmarks/PackageComparison/README.md)に測定条件とトレードオフを示します。
