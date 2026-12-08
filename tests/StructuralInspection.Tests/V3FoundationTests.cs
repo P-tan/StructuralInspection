@@ -157,7 +157,7 @@ public sealed class V3FoundationTests
         Assert.Same(leaf, found);
         Assert.True(child.TryGetNode(Path.Root, out var self));
         Assert.Same(child, self);
-        Assert.Equal(0, child.EnumerateNodes().First().Path.Count);
+        Assert.Empty(child.EnumerateNodes().First().Path);
     }
 
     [Fact]
