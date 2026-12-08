@@ -93,11 +93,10 @@ internal static class ReflectionPresentation
         var property=resource.GetProperty("ResourceManager",BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static);
         // Defer lookup to presentation. The resource provider owns translation
         // completeness and ResourceManager implements parent/neutral fallback.
-        return culture=>
-        {
-            var manager=property?.PropertyType==typeof(ResourceManager)?(ResourceManager?)property.GetValue(null):null;
-            return (manager??new ResourceManager(resource)).GetString(name,culture);
-        };
+        var manager=new Lazy<ResourceManager>(()=>
+            (property?.PropertyType==typeof(ResourceManager)?(ResourceManager?)property.GetValue(null):null)
+            ??new ResourceManager(resource));
+        return culture=>manager.Value.GetString(name,culture);
     }
 
     private sealed record EnumLabels(Func<object?,CultureInfo,string?>? Format);
