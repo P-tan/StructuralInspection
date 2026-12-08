@@ -326,7 +326,7 @@ public sealed record Parameters(
 
 ### 7.2 .resx を使う
 
-利用プロジェクトに Resources/Labels.resx（中立）と Resources/Labels.ja.resx を作成します。両方でキー Threshold を定義します。中立値は Detection threshold、日本語値は 検出閾値。Visual Studio のリソースエディタを利用するか、通常の .resx 形式で作成します。
+利用プロジェクトに Resources/Labels.resx（中立）と Resources/Labels.ja.resx を作成します。中立でキー Threshold を定義し、日本語に翻訳する場合のみ日本語ファイルにも定義します。中立値は Detection threshold、日本語値は 検出閾値。Visual Studio のリソースエディタを利用するか、通常の .resx 形式で作成します。
 
 対応する strongly typed resource class を生成し、対象プロパティを public static string にします（Visual Studio の PublicResXFileCodeGenerator 等）。既存の自動生成クラスが internal getter の場合は公開設定を見直してください。自動生成に依存しない例として、Demo が既定のルート名前空間で、Resources/Labels.resx が通常の EmbeddedResource の場合は次のアクセサも使用できます。
 
@@ -379,7 +379,7 @@ finally
 }
 ```
 
-実アプリではアプリの言語設定に従います。既存のリソースアクセサが独自の Culture を設定している場合はその規則に従います。DisplayAttribute がない、Name が未指定、または getter が null を返す場合は Member.OriginalName にフォールバックします。アクセサが例外を送出した場合は呼び出し元に伝播します。Name 以外の Description/GroupName/Order 等は未対応です。
+実アプリではアプリの言語設定に従います。既存のリソースアクセサが独自の Culture を設定している場合はその規則に従います。明示名も既定リソース設定もない場合、または取得したラベルが null の場合は Member.OriginalName にフォールバックします。アクセサが例外を送出した場合は呼び出し元に伝播します。Name 以外の Description/GroupName/Order 等は未対応です。
 
 ### 7.3 CultureInfo の明示指定と enum の翻訳
 
@@ -432,23 +432,32 @@ AtomicPermissions は元の enum 値を Scalar.Value に保持します。GetDis
 
 Flags enum 全体をScalarとして扱うプロパティには InspectionAtomic を指定してください。
 
-### 7.5 コンパイル時検証
+### 7.5 既定リソース型とコンパイル時検証
 
-リソースファイルを EmbeddedResource として保持したまま、AdditionalFiles にも登録します。
+多言語表示を標準とするモデルでは、宣言アセンブリまたは宣言型に既定リソース型を設定できます。
+
+```csharp
+[assembly: InspectionResource(typeof(Labels))]
+
+[GenerateInspection]
+[InspectionResource(typeof(Labels), KeyPattern = "{Type}_{Member}")]
+public sealed record Peak(
+    double Area,
+    [property: InspectionResourceKey(nameof(Labels.Threshold))] double Height,
+    [property: Display(Name = "S/N")] double SignalToNoise);
+```
+
+既定パターンは `{Type}_{Member}`（Peak_Area）。固定トークンは `{Type}`（外側からのネスト型名を_で連結、ジェネリック引数なし）、`{Member}`（宣言名）、`{Namespace}`（ドットを_に変換、グローバル名前空間は空）。型の設定はアセンブリ設定を一組として上書きします。継承メンバーは実際の宣言型・宣言アセンブリに従い、InspectionIdとは独立します。enumフィールドにも適用します。個別キーのResourceTypeも指定可能です。明示Display.Name（ResourceTypeなしはリテラル）とInspectionResourceKeyは競合できません。Optionsの表示名、メンバー明示、宣言型既定、宣言アセンブリ既定、元のメンバー名の順です。既定がある場合、リソースプロパティ不足を元の名前で隠しません。同一リソース型内で異なる宣言メンバーの自動キーが衝突する場合、Generatorで検出可能な範囲でSI002となります。明示キーによる共用は可能です。
+
+Generatorは、別アセンブリのリソース型も含め、アクセス可能なpublic static string getterを必須検証します。明示カルチャはResourceManagerを利用し、非標準埋め込み名にはアクセス可能なResourceManagerを公開してください。ニュートラルresxの追加検証が必要な場合のみ、EmbeddedResourceを保持したままAdditionalFilesに登録します。
 
 ```xml
 <ItemGroup>
-  <AdditionalFiles Include="Resources/Labels*.resx" />
+  <AdditionalFiles Include="Resources/Labels.resx" />
 </ItemGroup>
-<PropertyGroup>
-  <!-- リソース検証の欠落もエラーとして扱う -->
-  <WarningsAsErrors>$(WarningsAsErrors);SI004</WarningsAsErrors>
-</PropertyGroup>
 ```
 
-リソースクラス名 Labels とファイル名 Labels.resx / Labels.ja.resx を対応させ、同一ディレクトリに配置してください。登録されたすべてのファイルにキーが必要です。例えば日本語ファイルから Threshold を削除すると SI003。中立ファイルがない場合も SI003 です。
-
-AdditionalFiles に未登録の翻訳ファイル、未作成の言語ファイル、リソースの実際の埋め込み名、アクセサの内部挙動、キーの型・翻訳品質は完全には検証できません。必要言語のファイル自体の存在確認はプロジェクト側で別途実施してください。文字列以外のリソースを表示名として使用しないでください。独自アクセサで resx を使わない場合に限り SI004 を意図的に抑制できます。
+同一アセンブリのリソース型の単純名と同名のニュートラルファイルを登録した場合に限り、キー不足・不正XML・複数候補をSI003で報告します。登録なし、翻訳ファイルのみの登録、外部アセンブリは型情報で検証し、SI004は発生しません。ファイル名の対応は規約であり、実際の埋め込み名やアクセサの実装まで保証しません。翻訳キー欠落は親カルチャ・ニュートラルへの正常なフォールバックとして許容します。翻訳の完全性と必要言語の定義はリソース提供側の責務です。
 
 ### 7.6 Scalarの書式設定
 
@@ -475,9 +484,8 @@ Scalar.GetDefaultDisplayValue(culture) はカスタム書式を迂回します (
 | 診断 | 重大度 | 原因と対処 |
 | --- | --- | --- |
 | SI001 | Error | 非対応型、非 sealed record、複数キー、重複/空 Member ID、不適切なルート。型・属性を修正 |
-| SI002 | Error | Display の ResourceType/Name に対応する accessible public static string getter がない。Name は nameof を推奨 |
-| SI003 | Error | リソースキー不足、不正 XML、中立ファイルなし、同名ファミリーが複数ディレクトリ。AdditionalFiles と定義を修正 |
-| SI004 | Warning | 対応 .resx が AdditionalFiles にない。登録するか、非 resx の場合だけ意図的に抑制 |
+| SI002 | Error | 無効なリソース型・キー・アクセサ・命名規則・競合 |
+| SI003 | Error | 登録された同名ニュートラルresxのキー不足、不正XML、複数候補 |
 | SI005 | Error | Formatterの対象型・スコープ・書式の不整合。属性設定を修正 |
 
 - Inspect/Diff が見つからない: using StructuralInspection、GenerateInspection、.NET 10 SDK、analyzer 同梱/参照、Generator 診断を確認。
