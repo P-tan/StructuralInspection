@@ -6,6 +6,6 @@ ValueCollectionsの公開にはバージョン指定のリリース要求と検�
 
 下流プロジェクトでStructuralInspectionのローカルリリース資産を使用する場合、StructuralInspectionをローカルFeedへ、ValueCollectionsをGitHub Packagesへマッピングする。CI Smoke Testはこの構成を使用し、推移的依存関係を検証する。
 
-CIはリリース前にパッケージrestore、推移的依存関係、生成コード、Scalar表示衝突動作を検証する。v2 alphaはCI Artifactのみであり、自動公開しない。
+CIはリリース前にパッケージrestore、推移的依存関係、生成コード、Scalar表示衝突動作を検証する。プレリリースはCI Artifactのみであり、自動公開しない。v2.0.0の安定版はプライベートGitHub Releaseのnupkgとして配布する。
 
 公式手順：[GitHub PackagesのNuGet Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)

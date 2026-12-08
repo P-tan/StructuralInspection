@@ -1,6 +1,6 @@
 # StructuralInspection 2.0 — 統合設計仕様
 
-状態：設計方針承認済み、実装中。v1.1設計案を置き換える次期majorの契約である。公開済みv1のリリースは変更しない。APIの具体的なシグネチャはコンパイル検証によって確定する。設計判断：[Issue #29](https://github.com/P-tan/StructuralInspection/issues/29)、実装管理：[Issue #36](https://github.com/P-tan/StructuralInspection/issues/36)。実装済みの範囲は[現行仕様](design.md)を参照する。
+状態：v2.0.0安定版の対応境界と性能・検証上の制限を2026-12-08に承認済み。v1.1設計案を置き換えるv2の統合設計である。公開済みv1のリリースは変更しない。APIの具体的な契約は現行仕様と実装に従う。設計判断：[Issue #29](https://github.com/P-tan/StructuralInspection/issues/29)、実装管理：[Issue #36](https://github.com/P-tan/StructuralInspection/issues/36)。実装済みの範囲は[現行仕様](design.md)を参照する。
 
 ## 1. 目的・対象範囲・法則
 
@@ -90,7 +90,7 @@ PresentationContextでCultureとUICultureを分離し、表示要求時にアン
 
 v1.0を基準に新経路のcold/warm、変更なし、Any/全列挙、深い構造、位置・キー・複合キー、割り当て、循環・Optionsのオーバーヘッドを計測する。実行時間を正しさのゲートにはしない。性能劣化の理由と未解決事項を記録する。動的複合キー・AOT・型付きAccessor・キャッシュの採用前に技術的実現性を検証し、範囲縮小をレビュー対象とする。
 
-[AGENTS.md](../AGENTS.md)に従い、警告エラー扱い、決定的Harness、build/test/pack、実パッケージConsumer、履歴と現行仕様の分離、チェック通過後のPRマージを維持する。v2.0.0-alpha.1は破壊的プレリリースでCI Artifactのみ。v2安定版の基準確立後は同一majorのApiCompatを適用する。既存のゲートを弱めない。明示的なv2リリース承認まで安定版majorの承認は1のまま。v1のタグ・パッケージを削除・上書きしない。
+[AGENTS.md](../AGENTS.md)に従い、警告エラー扱い、決定的Harness、build/test/pack、実パッケージConsumer、履歴と現行仕様の分離、チェック通過後のPRマージを維持する。v2.0.0-alpha.1は破壊的プレリリースとしてCI Artifactのみで検証した。v2.0.0は2026-12-08の明示承認に基づく初回安定版であり、以後は同一majorのApiCompatを適用する。既存のゲートを弱めない。v1のタグ・パッケージを削除・上書きしない。
 
 ## 11. 技術検証事項（意味論変更の許可ではない）
 

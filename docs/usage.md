@@ -1,6 +1,6 @@
 # StructuralInspection 利用ガイド
 
-対象: .NET 10、v2開発版。公開済みv1.0.0にはv2固有のAPIは含まれません。実装仕様の背景は [design.md](design.md)、動作例は [テスト](../tests/StructuralInspection.Tests/) を参照してください。
+対象: .NET 10、v2.0.0。公開済みv1.0.0にはv2固有のAPIは含まれません。実装仕様の背景は [design.md](design.md)、動作例は [テスト](../tests/StructuralInspection.Tests/) を参照してください。
 
 ## 目次
 
@@ -26,7 +26,7 @@
 
 ```bash
 dotnet new console -f net10.0 -o Demo
-dotnet add Demo/Demo.csproj package StructuralInspection --version 1.0.0 --source ./packages
+dotnet add Demo/Demo.csproj package StructuralInspection --version 2.0.0 --source ./packages
 dotnet run --project Demo
 ```
 
@@ -34,7 +34,7 @@ dotnet run --project Demo
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="StructuralInspection" Version="1.0.0" />
+  <PackageReference Include="StructuralInspection" Version="2.0.0" />
 </ItemGroup>
 ```
 

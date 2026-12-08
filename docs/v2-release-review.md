@@ -1,6 +1,6 @@
 # v2.0.0 安定版リリース監査
 
-状態：承認前レビュー（2026-12-08）。安定版majorの承認は1、バージョンは2.0.0-alpha.1のまま維持する。最終PRのCI成功とユーザーの明示承認なしに安定版を公開しない。
+状態：2026-12-08にユーザーが既知の対応境界と性能・検証上の制限を承認し、StructuralInspection v2.0.0の正式リリースを明示指示した。安定版major承認を2、バージョンを2.0.0に更新する。公開PRの必須CI成功後にのみマージし、main CIの公開・タグ・資産照合成功を確認してリリースを完了する。
 
 ## 監査結果と根拠
 
@@ -15,7 +15,7 @@
 | 適合性・性能 | #76–#77。208テスト成功、pack、独立Consumer、Native AOT、実配布v1/v2性能比較 |
 | 最終回帰 | #78で継承メンバーIdentityとネストした書式スコープを修正。CI 47922485553成功（210件） |
 
-追加品質検証：#79–#82（[最新確認済みPR CI 47954966318](https://github.com/P-tan/StructuralInspection/actions/runs/47954966318)）。Linux/Windows各227件、pack・生成Native AOT、Dafny 4 verified/0 errors・参照出力照合成功。FsCheckへのPBT統合、重点Stryker監査で実行可能な88変異を全件検出（401.34秒、CompileError 186・Ignored 1583は除外）。詳細と制約は[品質検証報告](test-quality.md)。有限領域の全列挙やテストは全入力に対する形式証明ではない。Reflection AOTはユーザー決定により保証対象外。
+追加品質検証：#79–#82（[重点品質監査 CI 47954966318](https://github.com/P-tan/StructuralInspection/actions/runs/47954966318)）。Linux/Windows各227件、pack・生成Native AOT、Dafny 4 verified/0 errors・参照出力照合成功。FsCheckへのPBT統合、重点Stryker監査で実行可能な88変異を全件検出（401.34秒、CompileError 186・Ignored 1583は除外）。詳細と制約は[品質検証報告](test-quality.md)。有限領域の全列挙やテストは全入力に対する形式証明ではない。Reflection AOTはユーザー決定により保証対象外。
 
 ## 公開契約レビュー
 
@@ -32,13 +32,13 @@
 
 現行仕様から追加で確認する境界：キー付きSequenceと非既定のネイティブ要素Comparerの組合せは非対応を維持する（2026-12-08ユーザー承認）。明示キー自体のComparerは対応する。BCLのソートポリシーは非stringの既定順序（呼び出し側で整合性を保証）とordinal系stringに限定する。Generatorのルートはアクセス可能・非ジェネリック・ボックス化可能な型に限定し、任意のIEnumerable、実行時派生型の暗黙展開、非対応グラフは対象外。深度制限は256構造階層、Generatorの形状数上限4096・構築型構成要素数上限128。生成経路のNative AOTはLinux x64の実パッケージConsumerで検証済みであり、Windows Native AOTは未検証。設定・Presentationの全組合せを全列挙しているわけではない。
 
-上記境界と性能トレードオフをユーザーが受け入れることを安定版承認の条件とする。追加機能の要否は公開前に決定する。
+上記境界と性能トレードオフ、検証上の制限は2026-12-08にユーザーが承認した。追加機能は次期版の候補とし、公開条件には追加しない。
 
 ## 安定版までの最終計画
 
-- #86：#87の[CI 48031341885](https://github.com/P-tan/StructuralInspection/actions/runs/48031341885)で239件、Linux/Windows、別アセンブリの実パッケージConsumer・Native AOT、Dafnyが成功。継承・構築ジェネリック・フィールド・Flagsの既定リソース解決とReflection診断の追加回帰テストを最終候補で検証する。旧Stryker監査は追加コードに対する保証ではない。最終HEADのCIが成功するまで完了しない。
+- #86：#87の[最終CI 48032555611](https://github.com/P-tan/StructuralInspection/actions/runs/48032555611)でLinux/Windows各241件、pack、別アセンブリの実パッケージConsumer・Linux x64 Native AOT、Dafnyが成功。継承・構築ジェネリック・フィールド・Flags・Reflection診断を追加検証済み。mainにマージ（aec7e83959c3fd43e82241db502992401c469a50）、[main CI 48034824923](https://github.com/P-tan/StructuralInspection/actions/runs/48034824923)も成功。#86完了。旧Stryker監査は追加コードに対する保証ではない。
 
-- #39–#44：上表の実装証跡と[現行設計仕様](design.md)・[品質検証マトリクス](test-quality.md)を照合し、既知の制限を承認レビューに供する。未承認の対応範囲縮小や実装不足は完了としない。
+- #39–#44：実装証跡と[現行設計仕様](design.md)・[品質検証マトリクス](test-quality.md)を照合し、各Issueに受入証跡を記録済み。既知の制限を含む最終承認を取得済み。
 - #45：#77以後の本番修正を含む現行候補の配布パッケージを、公開済みv1.0.0と同じHarnessで再測定する。性能上の重大な回帰・契約違反があれば修正して再検証する。既存の重点ミューテーション監査結果はコード未変更の限り再利用する。Optionsの新規解決を含む測定はプロセス初回JITとは区別する。[CI 47978199584](https://github.com/P-tan/StructuralInspection/actions/runs/47978199584)で再測定成功。既定位置・キーDiffは概ね同等、深度64のAnyは2.57倍、設定付きキー全列挙は約2.14–2.29倍、Reflectionは約2.27–2.81倍。位置Inspectは今回1.63倍（前回0.96倍）と変動があり、共有runnerの単回比較から恒常的回帰とは断定しない。結果は[測定報告](../benchmarks/PackageComparison/README.md)に記録。2026-12-08に性能方針を承認済み。ただし文書更新後のCI 47983360680では既定位置Inspectが126.678→252.926 µs（約2倍）と再度増加したため、既定Inspectのみ独立プロセスのABBA順で追加調査する。[CI 47996490078](https://github.com/P-tan/StructuralInspection/actions/runs/47996490078)で追加測定成功。独立測定はv1 106.061/119.824 µs、v2 157.708/178.042 µs（ABBA順、平均比約1.49）、通常測定は187.667→152.073 µs。割り当てはほぼ同等。共有runnerと測定順・JIT等の影響を完全には排除しておらず、恒常的な性能差の原因は未特定。型付き比較ドメインの保持などの正しさを優先し、承認済みの性能方針に従って追加最適化は実利用のボトルネックに応じて行うことを推奨する。
 - #46：安定版の対応範囲と性能の明示承認後にのみ、バージョン・承認ポリシー・CHANGELOG・README・現行仕様・移行ガイド・リリース手順を同期する。ValueCollections 1.0.0の固定依存を維持し、Linux/Windows build/test/pack、隔離Consumer、生成Native AOT、Dafny、必須CIの成功後にマージする。初回v2安定版は同一majorの先行安定版がないため、以後の互換性基準となる。
 - 公開後にmain CIのreleaseジョブの成功、v2.0.0タグと対象コミット、nupkgおよびSHA-256の照合を確認する。成功確認後に#46と#36を完了する。#47は延期のまま保持する。
@@ -47,4 +47,4 @@
 
 ## 公開手順
 
-最終PRのCI成功・マージ後に承認を得る。承認された場合に限り別コミット/PRでDirectory.Build.propsのVersionを2.0.0へ、eng/release-policy.jsonのapprovedStableMajorを2へ変更し、CHANGELOG・README・利用ガイドを安定版に合わせる。pack・隔離Consumer・AOT・必須チェックを再実行してからmainへマージする。公開済みv1およびalphaの履歴を変更しない。安定版nupkgを新majorのApiCompat基準とする。
+最終機能PR #87のCI成功・マージ後、2026-12-08に正式リリースの承認を取得した。公開PRでDirectory.Build.propsのVersionを2.0.0へ、eng/release-policy.jsonのapprovedStableMajorを2へ変更し、CHANGELOG・README・利用ガイドを安定版に合わせる。pack・隔離Consumer・AOT・必須チェックを再実行してからmainへマージする。公開済みv1およびalphaの履歴を変更しない。安定版nupkgを新majorのApiCompat基準とする。
