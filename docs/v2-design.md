@@ -20,7 +20,7 @@ Inspectは安定したスナップショットを不変の型付きValueTreeへ�
 
 ## 3. 型分類・メンバースキーマ
 
-宣言型と有効なDecompositionを用い、record構文や実行時派生型に依存しない。優先順位は明示的Decomposition、既知Scalar、Flags enum、既知コレクション、構造オブジェクト。非対応形状は診断する。Nullableはnullまたは基底形状であり、宣言比較ドメインを一貫して保持する。
+宣言型と有効なDecompositionを用い、record構文や実行時派生型に依存しない。優先順位は明示的Decomposition、既知Scalar、Flags enum、既知コレクション、構造オブジェクト。Structuralは通常構造型のAtomic指定を解除してObjectとして展開するための指定とし、既知Scalar・Flags・コレクション等の非Object形状を通常Objectに強制展開することは意図的に非対応とする（2026-12-08ユーザー承認）。非対応形状は診断する。Nullableはnullまたは基底形状であり、宣言比較ドメインを一貫して保持する。
 
 既知ScalarはCLR数値基本型（Half、decimalを含む）、BigInteger、Complex、bool、char、string、日付・時刻型、Guid、通常のenum。native整数・128bit整数を含めて厳密な型リストをテストする。Flagsは符号付き表現や未定義ビットも含め、型のビット幅に正規化した個別ビットの集合として展開する。Atomicはこれを上書きする。
 
