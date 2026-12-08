@@ -6,4 +6,6 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
   <data name="Threshold" xml:space="preserve"><value>検出閾値</value></data>
   <data name="Enabled" xml:space="preserve"><value>有効</value></data>
+  <data name="ResourceDefaults_Value" xml:space="preserve"><value>値</value></data>
+  <data name="ResourceMode_A" xml:space="preserve"><value>モードA</value></data>
 </root>
