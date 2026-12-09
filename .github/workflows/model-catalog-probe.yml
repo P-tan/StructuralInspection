@@ -1,0 +1,59 @@
+name: Copilot available model catalog probe (no generation)
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+permissions: {}
+jobs:
+  catalog:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'v3/copilot-model-catalog-probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    permissions:
+      copilot-requests: write
+    steps:
+      - name: Install verified CLI binary and pinned SDK without token
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/copilot-bin"
+          mkdir -p "$dir"
+          curl --fail --location --connect-timeout 15 --max-time 180 --silent --show-error https://github.com/github/copilot-cli/releases/download/v1.0.123/copilot-linux-x64.tar.gz -o "$dir/copilot.tar.gz"
+          echo "bf75bd960dc6e33b8293bc838bf70e0425d63e1f8ff8b8dae8cde00e24b3f103  $dir/copilot.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/copilot.tar.gz" -C "$dir"
+          binary=$(find "$dir" -type f -name copilot -print -quit)
+          test -n "$binary"
+          chmod +x "$binary"
+          "$binary" --version
+          dirname "$binary" >> "$GITHUB_PATH"
+          python3 -m venv "$RUNNER_TEMP/catalog-venv"
+          "$RUNNER_TEMP/catalog-venv/bin/python" -m pip install --disable-pip-version-check --retries 1 --timeout 30 github-copilot-sdk==1.0.35
+      - name: Query available model IDs without creating or prompting a session
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/empty" "$RUNNER_TEMP/catalog-home"
+          cd "$RUNNER_TEMP/empty"
+          timeout 90 "$RUNNER_TEMP/catalog-venv/bin/python" - <<'PY'
+          import asyncio
+          import os
+          import shutil
+          from copilot import CopilotClient, RuntimeConnection
+
+          async def main():
+              async with CopilotClient(
+                  connection=RuntimeConnection.for_stdio(path=shutil.which("copilot")),
+                  github_token=os.environ["GITHUB_TOKEN"],
+                  base_directory=os.path.join(os.environ["RUNNER_TEMP"], "catalog-home"),
+              ) as client:
+                  models=await client.list_models()
+                  ids=sorted({m.id for m in models})
+                  if not ids:
+                      raise SystemExit("Empty model catalog")
+                  print("Available model IDs:")
+                  for model_id in ids:
+                      print(model_id)
+          asyncio.run(main())
+          PY
