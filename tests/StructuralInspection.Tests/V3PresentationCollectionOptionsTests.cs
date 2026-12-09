@@ -66,4 +66,26 @@ public sealed class V3PresentationCollectionOptionsTests
         Assert.Equal(0,calls);
         Assert.NotNull(ProjectionPresentation.Value(entry.ChildArray[key?1:0],PresentationContext.Current,rules));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Collection_formatter_rules_reject_conflicts_without_mutating_snapshot(bool key)
+    {
+        var builder=PresentationOptions.CreateBuilder();
+        var member=builder.For<V3PresentationCollections>().Member(x=>x.Map);
+        var scope=key ? member.Keys<string>() : member.Elements<string>();
+        scope.UseDefaultFormatter(false).Formatter((v,_)=>"first:"+v);
+        var original=builder.Build();
+        scope.UseDefaultFormatter(false);
+        Assert.Throws<InvalidOperationException>(()=>scope.UseDefaultFormatter(true));
+        Assert.Throws<InvalidOperationException>(()=>scope.Formatter((v,_)=>"second:"+v));
+        var current=builder.Build();
+        var address=(typeof(V3PresentationCollections),"Map");
+        var oldRule=(key ? original.Rules.Keys! : original.Rules.Elements!)[address];
+        var newRule=(key ? current.Rules.Keys! : current.Rules.Elements!)[address];
+        Assert.Equal(oldRule,newRule);
+        Assert.Equal(false,newRule.UseDefaultFormatter);
+        Assert.Equal("first:A",newRule.Formatter!("A",CultureInfo.InvariantCulture));
+    }
 }
