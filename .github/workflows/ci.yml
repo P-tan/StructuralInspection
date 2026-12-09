@@ -242,6 +242,24 @@ jobs:
             dotnet publish "$project" -f "$tfm" -c Release -r linux-x64 --no-restore -p:PublishAot=true -warnaserror -o "/tmp/public-consumer-$tfm"
             "/tmp/public-consumer-$tfm/Consumer"
           done
+      - name: Audit compiled public API on both target frameworks
+        shell: bash
+        run: |
+          set -euo pipefail
+          project=eng/spikes/V3ApiAudit/ApiAudit.csproj
+          dotnet restore "$project" --configfile /tmp/inspection-smoke/nuget.config -warnaserror
+          dotnet build "$project" -c Release --no-restore -warnaserror
+          for tfm in net10.0 net11.0; do
+            dotnet "eng/spikes/V3ApiAudit/bin/Release/$tfm/ApiAudit.dll" > "public-api-$tfm.txt"
+          done
+          diff -u public-api-net10.0.txt public-api-net11.0.txt
+          wc -l public-api-net10.0.txt
+          cat public-api-net10.0.txt
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: v3-public-api-inventory
+          path: public-api-net*.txt
+          if-no-files-found: error
       - name: Measure lazy and eager Diff
         if: github.event_name == 'pull_request'
         shell: bash
