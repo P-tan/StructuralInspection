@@ -1,31 +1,36 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
-using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using SegmentKey = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
+
 using Xunit;
 
 namespace StructuralInspection.Tests;
 
-public sealed class UnitFormatter : IInspectionFormatter<double>
+public sealed class UnitFormatter : IPresentationFormatter<double>
 {
     public static string Format(double value, CultureInfo culture) => value.ToString("F3",culture)+" mg/L";
 }
-public sealed class KeyFormatter : IInspectionFormatter<int>
+public sealed class KeyFormatter : IPresentationFormatter<int>
 {
     public static string Format(int value, CultureInfo culture) => "#"+value.ToString(culture);
 }
-public sealed class NullableFormatter : IInspectionFormatter<double?>
+public sealed class NullableFormatter : IPresentationFormatter<double?>
 {
     public static string? Format(double? value, CultureInfo culture) => value?.ToString("R",culture) ?? "missing";
 }
 [GenerateInspection]
 public sealed record FormattedPeak(
     [property: DisplayFormat(DataFormatString="{0:R} min")] double Time,
-    [property: InspectionFormatter(typeof(UnitFormatter))] double Area,
+    [property: PresentationFormatter(typeof(UnitFormatter))] double Area,
     double Raw,
-    [property: InspectionFormatter(typeof(UnitFormatter),Target=InspectionFormatTarget.Element)] IReadOnlyList<double> Values,
-    [property: InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)]
-    [property: InspectionFormatter(typeof(UnitFormatter),Target=InspectionFormatTarget.Element)] IReadOnlyDictionary<int,double> Map,
-    [property: InspectionFormatter(typeof(NullableFormatter))] double? Optional);
+    [property: PresentationFormatter(typeof(UnitFormatter),Target=PresentationFormatTarget.Element)] IReadOnlyList<double> Values,
+    [property: PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)]
+    [property: PresentationFormatter(typeof(UnitFormatter),Target=PresentationFormatTarget.Element)] IReadOnlyDictionary<int,double> Map,
+    [property: PresentationFormatter(typeof(NullableFormatter))] double? Optional);
 
 public sealed class ScalarFormattingTests
 {
@@ -36,42 +41,43 @@ public sealed class ScalarFormattingTests
     {
         var a=Make(1.234567);
         var tree=Assert.IsType<Group>(a.Inspect());
-        Assert.Equal("1,234567 min",Assert.IsType<Scalar>(tree.Children[0].Value).GetDisplayValue(Culture));
-        Assert.Equal("1,235 mg/L",Assert.IsType<Scalar>(tree.Children[1].Value).GetDisplayValue(Culture));
-        Assert.Equal("1,234567",Assert.IsType<Scalar>(tree.Children[2].Value).GetDisplayValue(Culture));
-        Assert.Equal("1,235 mg/L",Assert.IsType<Scalar>(Assert.IsType<Group>(tree.Children[3].Value).Children[0].Value).GetDisplayValue(Culture));
-        var pair=Assert.IsType<Group>(tree.Children[4].Value).Children[0];
-        Assert.Equal("#1",pair.Name.GetDisplayName(Culture));
-        Assert.Equal("1,235 mg/L",Assert.IsType<Scalar>(pair.Value).GetDisplayValue(Culture));
-        Assert.Equal("missing",Assert.IsType<Scalar>(tree.Children[5].Value).GetDisplayValue(Culture));
+        Assert.Equal("1,234567 min",Assert.IsType<Scalar>(tree.Children[0]).RenderValue(Culture));
+        Assert.Equal("1,235 mg/L",Assert.IsType<Scalar>(tree.Children[1]).RenderValue(Culture));
+        Assert.Equal("1,234567",Assert.IsType<Scalar>(tree.Children[2]).RenderValue(Culture));
+        Assert.Equal("1,235 mg/L",Assert.IsType<Scalar>(Assert.IsType<Group>(tree.Children[3]).Children[0]).RenderValue(Culture));
+        var pair=Assert.IsType<Group>(tree.Children[4]).Children[0];
+        Assert.Equal("#1",pair.Segment.RenderLabel(Culture));
+        Assert.Equal("1,235 mg/L",Assert.IsType<Scalar>(pair).RenderValue(Culture));
+        Assert.Equal("missing",Assert.IsType<Scalar>(tree.Children[5]).RenderValue(Culture));
         var changes=a.Diff(Make(1.234568)).ToArray();
         Assert.Equal(5,changes.Length);
-        var area=changes.Single(x=>x.Path.Peek() is Member m && m.Id == "Area");
-        var display=area.GetScalarDisplay(Culture)!;
+        var area=Assert.IsType<Modified>(changes.Single(x=>x.Path.LastSegment is Member m && m.Id == "Area"));
+        var display=ProjectionPresentation.ChangeDisplay(area,PresentationContext.ForCulture(Culture))!;
         Assert.True(display.HasDisplayCollision);
         Assert.Equal("1,235 mg/L",display.Before); Assert.Equal("1,235 mg/L",display.After);
         Assert.Equal(1.234567,Assert.IsType<double>(Assert.IsType<Scalar>(area.Before).Value));
-        var key=changes.Single(x=>x.Path.Peek() is Element);
-        Assert.Equal("#1",key.Path.Peek().GetDisplayName(Culture));
+        var key=changes.Single(x=>x.Path.LastSegment! is SegmentKey);
+        Assert.Equal("#1",key.Path.LastSegment!.RenderLabel(Culture));
     }
 
     [Fact]
     public void Roundtrip_and_metadata_independence()
     {
         double a=1.0,b=Math.BitIncrement(a);
-        var x=new Scalar(a);var y=new Scalar(b);
-        Assert.NotEqual(x.GetDisplayValue(Culture),y.GetDisplayValue(Culture));
-        Assert.Equal(b,double.Parse(y.GetDisplayValue(Culture),Culture));
-        var custom=new Scalar(a,static (_,_)=>"same");
+        var root=PathSegment.Root.Instance;
+        var x=Scalar.Create(root,a);var y=Scalar.Create(root,b);
+        Assert.NotEqual(x.RenderValue(Culture),y.RenderValue(Culture));
+        Assert.Equal(b,double.Parse(y.RenderValue(Culture),Culture));
+        var custom=new Scalar(root,a,InspectionEquality<double>.Default,static (_,_)=>"same");
         Assert.Equal(x,custom); Assert.Equal(x.GetHashCode(),custom.GetHashCode());
-        var change=new Modified(ValueStack<PathSegment>.Empty,custom,new Scalar(b,static (_,_)=>"same"));
-        Assert.True(change.GetScalarDisplay(Culture)!.HasDisplayCollision);
-        Assert.Equal("same",change.GetScalarDisplay(Culture)!.Before);
+        var change=Assert.Single(custom.Diff(new Scalar(root,b,InspectionEquality<double>.Default,static (_,_)=>"same")));
+        Assert.True(ProjectionPresentation.ChangeDisplay(change,PresentationContext.ForCulture(Culture))!.HasDisplayCollision);
+        Assert.Equal("same",ProjectionPresentation.ChangeDisplay(change,PresentationContext.ForCulture(Culture))!.Before);
         var dt=new DateTime(2020,1,2,3,4,5,DateTimeKind.Utc).AddTicks(1);
-        Assert.Equal(dt.ToString("O",Culture),new Scalar(dt).GetDisplayValue(Culture));
-        Assert.Equal("(null)",new Scalar(null).GetDisplayValue(Culture));
-        var ambiguous=new Modified(ValueStack<PathSegment>.Empty,new Scalar(new Collision(1)),new Scalar(new Collision(2)));
-        Assert.True(ambiguous.GetScalarDisplay(Culture)!.HasDisplayCollision);
+        Assert.Equal(dt.ToString("O",Culture),Scalar.Create(root,dt).RenderValue(Culture));
+        Assert.Equal("(null)",Scalar.Create<object?>(root,null).RenderValue(Culture));
+        var ambiguous=Assert.Single(Scalar.Create(root,new Collision(1)).Diff(Scalar.Create(root,new Collision(2))));
+        Assert.True(ProjectionPresentation.ChangeDisplay(ambiguous,PresentationContext.ForCulture(Culture))!.HasDisplayCollision);
     }
 
     private sealed record Collision(int Id) { public override string ToString()=>"same"; }

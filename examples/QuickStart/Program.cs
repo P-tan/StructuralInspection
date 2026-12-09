@@ -5,14 +5,14 @@ var after = new Document([new Peak(1, 135), new Peak(3, 300)]);
 var tree = after.Inspect();
 var changes = before.Diff(after).ToArray();
 
-if (tree is not Group || changes.Length != 3 ||
-    changes.Count(c => c.Kind == ChangeKind.Modified) != 1 ||
-    changes.Count(c => c.Kind == ChangeKind.Added) != 1 ||
-    changes.Count(c => c.Kind == ChangeKind.Removed) != 1)
+if (tree is not InspectionNode.Group || changes.Length != 3 ||
+    changes.Count(c => c is Change.Modified) != 1 ||
+    changes.Count(c => c is Change.Added) != 1 ||
+    changes.Count(c => c is Change.Removed) != 1)
     throw new InvalidOperationException("Inspection contract failed.");
 
 foreach (var change in changes)
-    Console.WriteLine(change.Kind);
+    Console.WriteLine(change.GetType().Name);
 
 [GenerateInspection]
 public sealed record Document(IReadOnlyList<Peak> Peaks);

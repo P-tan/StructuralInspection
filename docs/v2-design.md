@@ -1,5 +1,7 @@
 # StructuralInspection 2.0 — 統合設計仕様
 
+> 履歴資料：v2開発時の判断・検証記録。v3の現行利用契約ではありません。現行の利用方法は [利用ガイド](usage.md) を参照してください。
+
 状態：v2.0.0安定版の対応境界と性能・検証上の制限を2026-12-08に承認済み。v1.1設計案を置き換えるv2の統合設計である。公開済みv1のリリースは変更しない。APIの具体的な契約は現行仕様と実装に従う。設計判断：[Issue #29](https://github.com/P-tan/StructuralInspection/issues/29)、実装管理：[Issue #36](https://github.com/P-tan/StructuralInspection/issues/36)。実装済みの範囲は[現行仕様](design.md)を参照する。
 
 ## 1. 目的・対象範囲・法則

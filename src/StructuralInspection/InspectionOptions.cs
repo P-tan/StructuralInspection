@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using ValueCollections;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("StructuralInspection.Tests")]
 
@@ -45,11 +44,13 @@ public sealed class InspectionOptions
         return memberAttribute ?? typeAttribute ?? defaultValue;
     }
 
+    /// <summary>既定設定を表す不変インスタンス。</summary>
     public static InspectionOptions Empty { get; } = new([]);
+    /// <summary>独立した設定Builderを生成します。</summary>
     public static InspectionOptionsBuilder CreateBuilder() => new();
 }
 
-internal enum OptionAxis { Projection, Decomposition, Equality, Identity, DisplayName, Formatter }
+internal enum OptionAxis { Projection, Decomposition, Equality, Identity }
 internal enum Projection { Include, Ignore }
 internal enum Decomposition { Atomic, Structural }
 
@@ -73,8 +74,6 @@ internal sealed record EqualityRule<T>(IEqualityComparer<T> Comparer, string? Po
 {
     internal IInspectionEquality Policy => InspectionIdentity.CreateTyped(Comparer, PolicyId);
 }
-
-internal sealed record FormatterRule<T>(Func<T, CultureInfo, string?> Format);
 
 // The backend provides accessors; rule registration supplies the closed typed
 // composition. This does not require runtime tuple construction or Compile().
@@ -115,6 +114,21 @@ internal sealed record KeyRule<T,TKey>(MemberInfo First, MemberInfo? Second,
             Second is null?accessors.GetKeyFormatter(First):null);
 }
 
+internal sealed record ComputedKeyRule<T,TKey>(Func<T,TKey> Selector,
+    IEqualityComparer<TKey> Comparer, string? PolicyId) : IKeyRule<T> where TKey:notnull
+{
+    public Type KeyType => typeof(TKey);
+
+    public TPlan Bind<TPlan>(IKeyAccessorSource<T> accessors, IKeyPlanFactory<T,TPlan> factory)
+        => factory.Keyed(value =>
+        {
+            if (value is null) throw new ArgumentException("A keyed sequence element cannot be null.");
+            var key = Selector(value);
+            if (key is null) throw new ArgumentException("Inspection keys cannot be null.");
+            return key;
+        }, Comparer, PolicyId, null);
+}
+
 internal static class KeyRules
 {
     internal static KeyRule<T,K> Single<T,K>(MemberInfo member,IEqualityComparer<K>? comparer,string? policyId)
@@ -131,53 +145,20 @@ internal static class KeyRules
             };
         });
 
-    internal static KeyRule<T,(A,B)> Pair<T,A,B>(MemberInfo first,MemberInfo second,
-        IEqualityComparer<(A,B)>? comparer,string? policyId) where A:notnull where B:notnull
-        => new(first,second,comparer??EqualityComparer<(A,B)>.Default,policyId,source=>
-        {
-            var readFirst=source.Get<A>(first);
-            var readSecond=source.Get<B>(second);
-            return value=>
-            {
-                if(value is null)throw new ArgumentException("A keyed sequence element cannot be null.");
-                var a=readFirst(value);
-                var b=readSecond(value);
-                if(a is null||b is null)throw new ArgumentException("Inspection key components cannot be null.");
-                return (a,b);
-            };
-        });
-}
 
-internal static class InspectionSelector
-{
-    internal static MemberInfo Resolve<T, TValue>(Expression<Func<T, TValue>> selector)
-    {
-        ArgumentNullException.ThrowIfNull(selector);
-        if (selector.Body is not MemberExpression member ||
-            member.Expression != selector.Parameters[0])
-            throw new ArgumentException("A direct instance property or field selector is required.", nameof(selector));
-
-        bool supported = member.Member switch
-        {
-            PropertyInfo p => p.GetMethod is { IsPublic: true, IsStatic: false } &&
-                p.GetIndexParameters().Length == 0 && p.PropertyType == typeof(TValue),
-            FieldInfo f => f.IsPublic && !f.IsStatic && f.FieldType == typeof(TValue),
-            _ => false
-        };
-        if (!supported)
-            throw new ArgumentException("The selector must identify a public readable instance member with its exact type.", nameof(selector));
-
-        return member.Member;
-    }
 }
 
 /// <summary>Mutable configuration builder. Build creates an independent immutable snapshot.</summary>
 public sealed class InspectionOptionsBuilder
 {
+    internal InspectionOptionsBuilder() { }
     private readonly Dictionary<RuleAddress, OptionRule> rules = [];
 
+    /// <summary>指定した宣言型の設定スコープを取得します。</summary>
+    /// <typeparam name="T">対象の宣言型。</typeparam>
     public InspectionTypeOptions<T> For<T>() => new(this);
 
+    /// <summary>現在の設定から独立した不変スナップショットを生成します。</summary>
     public InspectionOptions Build() => rules.Count == 0 ? InspectionOptions.Empty : new(rules);
 
     internal void Add(Type type, MemberInfo? member, OptionAxis axis, object value)
@@ -201,12 +182,20 @@ public sealed class InspectionTypeOptions<T>
     private readonly InspectionOptionsBuilder builder;
     internal InspectionTypeOptions(InspectionOptionsBuilder builder) => this.builder = builder;
 
+    /// <summary>直接の宣言メンバーを設定します。</summary>
+    /// <typeparam name="TValue">メンバーの宣言型。</typeparam>
+    /// <param name="selector">直接のメンバーを選ぶ式。</param>
     public InspectionMemberOptions<T,TValue> Member<TValue>(Expression<Func<T,TValue>> selector)
         => new(builder, InspectionSelector.Resolve(selector));
 
+    /// <summary>値を構造展開せず型付きScalarとして扱います。</summary>
     public InspectionTypeOptions<T> Atomic() => Set(OptionAxis.Decomposition, Decomposition.Atomic);
+    /// <summary>対応する宣言型の構造展開を明示します。</summary>
     public InspectionTypeOptions<T> Structural() => Set(OptionAxis.Decomposition, Decomposition.Structural);
 
+    /// <summary>Scalarの型付き等価性を設定します。</summary>
+    /// <param name="comparer">安定した等価性・ハッシュの比較器。</param>
+    /// <param name="policyId">比較ポリシーを識別する任意の非空ID。</param>
     public InspectionTypeOptions<T> Equality(IEqualityComparer<T> comparer, string? policyId = null)
     {
         ArgumentNullException.ThrowIfNull(comparer);
@@ -214,9 +203,11 @@ public sealed class InspectionTypeOptions<T>
         return Set(OptionAxis.Equality, new EqualityRule<T>(comparer, policyId));
     }
 
-    public InspectionTypeOptions<T> Formatter(Func<T,CultureInfo,string?> formatter)
-        => Set(OptionAxis.Formatter,new FormatterRule<T>(formatter ?? throw new ArgumentNullException(nameof(formatter))));
-
+    /// <summary>直接の宣言メンバーをコレクション要素のIdentityとして設定します。</summary>
+    /// <typeparam name="TKey">非nullのキー型。</typeparam>
+    /// <param name="selector">直接メンバーを指定する式。</param>
+    /// <param name="comparer">キーの等価性比較器。nullは既定。</param>
+    /// <param name="policyId">比較ポリシーの任意ID。</param>
     public InspectionTypeOptions<T> Key<TKey>(Expression<Func<T,TKey>> selector,
         IEqualityComparer<TKey>? comparer = null, string? policyId = null) where TKey:notnull
     {
@@ -224,17 +215,20 @@ public sealed class InspectionTypeOptions<T>
         return Set(OptionAxis.Identity,KeyRules.Single<T,TKey>(InspectionSelector.Resolve(selector),comparer,policyId));
     }
 
-    public InspectionTypeOptions<T> Key<T1,T2>(Expression<Func<T,T1>> first, Expression<Func<T,T2>> second,
-        IEqualityComparer<(T1,T2)>? comparer = null, string? policyId = null)
-        where T1:notnull where T2:notnull
+    /// <summary>安定した計算キーを要素のIdentityとして設定します。</summary>
+    /// <typeparam name="TKey">非nullのキー型。</typeparam>
+    /// <param name="selector">非nullで一意なキーを返す関数。</param>
+    /// <param name="comparer">キーの等価性比較器。nullは既定。</param>
+    /// <param name="policyId">比較ポリシーの任意ID。</param>
+    public InspectionTypeOptions<T> KeyBy<TKey>(Func<T,TKey> selector,
+        IEqualityComparer<TKey>? comparer = null, string? policyId = null) where TKey:notnull
     {
-        var a=InspectionSelector.Resolve(first);
-        var b=InspectionSelector.Resolve(second);
-        if (RuleAddress.SameMember(a,b)) throw new ArgumentException("Composite key components must be distinct.",nameof(second));
+        ArgumentNullException.ThrowIfNull(selector);
         _ = InspectionIdentity.CreateTyped(comparer,policyId);
-        return Set(OptionAxis.Identity,KeyRules.Pair<T,T1,T2>(a,b,comparer,policyId));
+        return Set(OptionAxis.Identity,new ComputedKeyRule<T,TKey>(selector,comparer??EqualityComparer<TKey>.Default,policyId));
     }
 
+    /// <summary>位置による要素照合を指定します。</summary>
     public InspectionTypeOptions<T> Positional() => Set(OptionAxis.Identity,new PositionalRule<T>());
 
     private InspectionTypeOptions<T> Set(OptionAxis axis, object value)
@@ -255,11 +249,18 @@ public sealed class InspectionMemberOptions<T,TValue>
         this.member=member;
     }
 
+    /// <summary>元の比較・検査対象から除外します。後段の投影では復元できません。</summary>
     public InspectionMemberOptions<T,TValue> Ignore() => Set(OptionAxis.Projection,Projection.Ignore);
+    /// <summary>比較対象からの除外を解除します。</summary>
     public InspectionMemberOptions<T,TValue> Include() => Set(OptionAxis.Projection,Projection.Include);
+    /// <summary>値を構造展開せず型付きScalarとして扱います。</summary>
     public InspectionMemberOptions<T,TValue> Atomic() => Set(OptionAxis.Decomposition,Decomposition.Atomic);
+    /// <summary>対応する宣言型の構造展開を明示します。</summary>
     public InspectionMemberOptions<T,TValue> Structural() => Set(OptionAxis.Decomposition,Decomposition.Structural);
 
+    /// <summary>Scalarの型付き等価性を設定します。</summary>
+    /// <param name="comparer">安定した等価性・ハッシュの比較器。</param>
+    /// <param name="policyId">比較ポリシーを識別する任意の非空ID。</param>
     public InspectionMemberOptions<T,TValue> Equality(IEqualityComparer<TValue> comparer, string? policyId = null)
     {
         ArgumentNullException.ThrowIfNull(comparer);
@@ -267,22 +268,14 @@ public sealed class InspectionMemberOptions<T,TValue>
         return Set(OptionAxis.Equality,new EqualityRule<TValue>(comparer,policyId));
     }
 
-    public InspectionMemberOptions<T,TValue> DisplayName(string name)
-    {
-        ArgumentNullException.ThrowIfNull(name);
-        return Set(OptionAxis.DisplayName,name);
-    }
-
-    public InspectionMemberOptions<T,TValue> Formatter(Func<TValue,CultureInfo,string?> formatter)
-        => Set(OptionAxis.Formatter,new FormatterRule<TValue>(formatter ?? throw new ArgumentNullException(nameof(formatter))));
-
+    /// <summary>指定コレクションメンバーの要素Identity設定を取得します。</summary>
+    /// <typeparam name="TElement">要素の宣言型。</typeparam>
     public InspectionElementOptions<T,TElement> Elements<TElement>()
     {
         if (!typeof(IReadOnlyCollection<TElement>).IsAssignableFrom(typeof(TValue)) ||
             typeof(IReadOnlySet<TElement>).IsAssignableFrom(typeof(TValue)) ||
             typeof(TValue).GetInterfaces().Append(typeof(TValue)).Any(i=>i.IsGenericType &&
-                (i.GetGenericTypeDefinition()==typeof(IReadOnlyDictionary<,>) ||
-                 i.GetGenericTypeDefinition()==typeof(IValuePriorityQueue<,>))))
+                i.GetGenericTypeDefinition()==typeof(IReadOnlyDictionary<,>)))
             throw new InvalidOperationException("Explicit element keys require a compatible declared sequence.");
         return new(builder,member);
     }
@@ -305,9 +298,15 @@ public sealed class InspectionElementOptions<T,TElement>
         this.member=member;
     }
 
+    /// <summary>位置による要素照合を指定します。</summary>
     public InspectionElementOptions<T,TElement> Positional()
         => Set(new PositionalRule<TElement>());
 
+    /// <summary>直接の宣言メンバーをコレクション要素のIdentityとして設定します。</summary>
+    /// <typeparam name="TKey">非nullのキー型。</typeparam>
+    /// <param name="selector">直接メンバーを指定する式。</param>
+    /// <param name="comparer">キーの等価性比較器。nullは既定。</param>
+    /// <param name="policyId">比較ポリシーの任意ID。</param>
     public InspectionElementOptions<T,TElement> Key<TKey>(Expression<Func<TElement,TKey>> selector,
         IEqualityComparer<TKey>? comparer = null, string? policyId = null) where TKey:notnull
     {
@@ -315,15 +314,17 @@ public sealed class InspectionElementOptions<T,TElement>
         return Set(KeyRules.Single<TElement,TKey>(InspectionSelector.Resolve(selector),comparer,policyId));
     }
 
-    public InspectionElementOptions<T,TElement> Key<T1,T2>(Expression<Func<TElement,T1>> first,
-        Expression<Func<TElement,T2>> second, IEqualityComparer<(T1,T2)>? comparer = null,
-        string? policyId = null) where T1:notnull where T2:notnull
+    /// <summary>安定した計算キーを要素のIdentityとして設定します。</summary>
+    /// <typeparam name="TKey">非nullのキー型。</typeparam>
+    /// <param name="selector">非nullで一意なキーを返す関数。</param>
+    /// <param name="comparer">キーの等価性比較器。nullは既定。</param>
+    /// <param name="policyId">比較ポリシーの任意ID。</param>
+    public InspectionElementOptions<T,TElement> KeyBy<TKey>(Func<TElement,TKey> selector,
+        IEqualityComparer<TKey>? comparer = null, string? policyId = null) where TKey:notnull
     {
-        var a=InspectionSelector.Resolve(first);
-        var b=InspectionSelector.Resolve(second);
-        if(a.Equals(b))throw new ArgumentException("Composite key components must be distinct.",nameof(second));
+        ArgumentNullException.ThrowIfNull(selector);
         _ = InspectionIdentity.CreateTyped(comparer,policyId);
-        return Set(KeyRules.Pair<TElement,T1,T2>(a,b,comparer,policyId));
+        return Set(new ComputedKeyRule<TElement,TKey>(selector,comparer??EqualityComparer<TKey>.Default,policyId));
     }
 
     private InspectionElementOptions<T,TElement> Set(IKeyRule<TElement> rule)

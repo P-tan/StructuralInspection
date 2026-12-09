@@ -1,17 +1,24 @@
-using ValueCollections;
+using System.Collections.Immutable;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Index = StructuralInspection.PathSegment.Index;
+using Key = StructuralInspection.PathSegment.Key;
 using Xunit;
 
 namespace StructuralInspection.Tests;
 
-public sealed class ValueTreeDiffTests
+public sealed class SnapshotDiffTests
 {
-    private static readonly ValueStack<PathSegment> Root = ValueStack<PathSegment>.Empty;
+    private static readonly InspectionPath Root = InspectionPath.Root;
+    private static readonly PathSegment RootSegment = PathSegment.Root.Instance;
 
-    private static Group Sequence(int[] values) => new(GroupKind.Sequence,
-        values.Select((v,i)=>new NamedValue(new Index(i),Scalar.Create(v))).ToValueArray());
+    private static Group Sequence(int[] values) => new(RootSegment, GroupKind.Sequence,
+        [.. values.Select((value, index) => Scalar.Create(new Index(index), value))]);
 
-    private static Group Keyed((int Key,int Value)[] values, GroupKind kind=GroupKind.KeyedSequence) =>
-        Group.CreateKeyed<int>(kind,values.Select(x=>new NamedValue(Element.Create(x.Key),Scalar.Create(x.Value))).ToValueArray());
+    private static Group Keyed((int Key, int Value)[] values, GroupKind kind = GroupKind.KeyedSequence) =>
+        new(RootSegment, kind, [.. values.Select(x => Scalar.Create(Key.Create(x.Key), x.Value))],
+            InspectionIdentity.CreateTyped<int>());
 
     private static IEnumerable<int[]> Sequences(int maxLength)
     {
@@ -35,10 +42,10 @@ public sealed class ValueTreeDiffTests
             var expected=new List<Change>();
             for(int i=0;i<Math.Max(before.Length,after.Length);i++)
             {
-                var path=Root.Push(new Index(i));
-                if(i>=before.Length)expected.Add(new Added(path,Scalar.Create(after[i]),i));
-                else if(i>=after.Length)expected.Add(new Removed(path,Scalar.Create(before[i]),i));
-                else if(before[i]!=after[i])expected.Add(new Modified(path,Scalar.Create(before[i]),Scalar.Create(after[i])));
+                var path=Root.Append(new Index(i));
+                if(i>=before.Length)expected.Add(new Added(path,Scalar.Create(new Index(i), after[i]),i));
+                else if(i>=after.Length)expected.Add(new Removed(path,Scalar.Create(new Index(i), before[i]),i));
+                else if(before[i]!=after[i])expected.Add(new Modified(path,Scalar.Create(new Index(i), before[i]),Scalar.Create(new Index(i), after[i])));
             }
 
             var actual=b.Diff(a).ToArray();
@@ -77,17 +84,17 @@ public sealed class ValueTreeDiffTests
             {
                 var old=before[i];
                 if(!after.Any(x=>x.Key==old.Key))
-                    expected.Add(new Removed(Root.Push(Element.Create(old.Key)),Scalar.Create(old.Value),ordered?i:null));
+                    expected.Add(new Removed(Root.Append(Key.Create(old.Key)),Scalar.Create(Key.Create(old.Key), old.Value),ordered?i:null));
             }
             for(int i=0;i<after.Length;i++)
             {
                 var current=after[i];
                 int oldIndex=Array.FindIndex(before,x=>x.Key==current.Key);
-                var path=Root.Push(Element.Create(current.Key));
+                var path=Root.Append(Key.Create(current.Key));
                 if(oldIndex<0)
-                    expected.Add(new Added(path,Scalar.Create(current.Value),ordered?i:null));
+                    expected.Add(new Added(path,Scalar.Create(Key.Create(current.Key), current.Value),ordered?i:null));
                 else if(before[oldIndex].Value!=current.Value)
-                    expected.Add(new Modified(path,Scalar.Create(before[oldIndex].Value),Scalar.Create(current.Value)));
+                    expected.Add(new Modified(path,Scalar.Create(Key.Create(current.Key), before[oldIndex].Value),Scalar.Create(Key.Create(current.Key), current.Value)));
             }
 
             if(ordered)
@@ -95,8 +102,8 @@ public sealed class ValueTreeDiffTests
                 var oldOrder=before.Where(x=>after.Any(y=>y.Key==x.Key)).Select(x=>x.Key).ToArray();
                 var newOrder=after.Where(x=>before.Any(y=>y.Key==x.Key)).Select(x=>x.Key).ToArray();
                 if(!oldOrder.SequenceEqual(newOrder))
-                    expected.Add(new Reordered(Root,oldOrder.Select(x=>Element.Create(x)).ToValueArray(),
-                        newOrder.Select(x=>Element.Create(x)).ToValueArray()));
+                    expected.Add(new Reordered(Root,oldOrder.Select(x=>Key.Create(x)).ToImmutableArray(),
+                        newOrder.Select(x=>Key.Create(x)).ToImmutableArray()));
             }
 
             var actual=b.Diff(a).ToArray();
@@ -109,27 +116,31 @@ public sealed class ValueTreeDiffTests
     [Fact]
     public void Objects_use_local_identity_and_ordinal_change_order()
     {
-        var a=new Group(GroupKind.Object,[
-            new NamedValue(new Member("z"),Scalar.Create(0)),
-            new NamedValue(new Member("b"),Scalar.Create(2))]);
-        var b=new Group(GroupKind.Object,[
-            new NamedValue(new Member("b"),Scalar.Create(3)),
-            new NamedValue(new Member("a"),Scalar.Create(1))]);
+        var a=new Group(RootSegment, GroupKind.Object,[
+            Scalar.Create(new Member("z"), 0),
+            Scalar.Create(new Member("b"), 2)]);
+        var b=new Group(RootSegment, GroupKind.Object,[
+            Scalar.Create(new Member("b"), 3),
+            Scalar.Create(new Member("a"), 1)]);
         Assert.Collection(a.Diff(b),
-            x=>Assert.Equal(new Added(Root.Push(new Member("a")),Scalar.Create(1)),x),
-            x=>Assert.Equal(new Modified(Root.Push(new Member("b")),Scalar.Create(2),Scalar.Create(3)),x),
-            x=>Assert.Equal(new Removed(Root.Push(new Member("z")),Scalar.Create(0)),x));
+            x=>Assert.Equal(new Added(Root.Append(new Member("a")),Scalar.Create(new Member("a"), 1)),x),
+            x=>Assert.Equal(new Modified(Root.Append(new Member("b")),Scalar.Create(new Member("b"), 2),Scalar.Create(new Member("b"), 3)),x),
+            x=>Assert.Equal(new Removed(Root.Append(new Member("z")),Scalar.Create(new Member("z"), 0)),x));
     }
 
     [Fact]
     public void Identity_and_value_equality_are_independent()
     {
-        var a=new Group(GroupKind.Set,[new NamedValue(Element.Create("abc",StringComparer.OrdinalIgnoreCase),Scalar.Create("abc"))]);
-        var b=new Group(GroupKind.Set,[new NamedValue(Element.Create("ABC",StringComparer.OrdinalIgnoreCase),Scalar.Create("ABC"))]);
-        var diff=Assert.IsType<Modified>(Assert.Single(a.Diff(b)));
-        Assert.Equal("ABC",Assert.IsType<Element>(diff.Path.Peek()).Key);
+        static Group Set(string identity, string value) => new(RootSegment, GroupKind.Set,
+            [Scalar.Create(Key.Create(identity, StringComparer.OrdinalIgnoreCase), value)],
+            InspectionIdentity.CreateTyped<string>(StringComparer.OrdinalIgnoreCase));
+
+        var a = Set("abc", "abc");
+        var b = Set("ABC", "ABC");
+        var diff = Assert.IsType<Modified>(Assert.Single(a.Diff(b)));
+        Assert.Equal("ABC", Assert.IsType<Key>(diff.Path.LastSegment).Value);
         Assert.NotEqual(a,b);
-        var c=new Group(GroupKind.Set,[new NamedValue(Element.Create("abc",StringComparer.OrdinalIgnoreCase),Scalar.Create("ABC"))]);
+        var c = Set("abc", "ABC");
         Assert.Equal(b,c);
         Assert.Empty(b.Diff(c));
     }
@@ -137,15 +148,15 @@ public sealed class ValueTreeDiffTests
     [Fact]
     public void Shape_and_policy_transitions_are_node_wide()
     {
-        ValueTree a=Scalar.Create<int?>(null);
-        ValueTree b=Sequence([]);
+        InspectionNode a=Scalar.Create<int?>(RootSegment, null);
+        InspectionNode b=Sequence([]);
         Assert.Equal(new Modified(Root,a,b),Assert.Single(a.Diff(b)));
-        var old=Scalar.Create("x",StringComparer.Ordinal);
-        var current=Scalar.Create("x",StringComparer.OrdinalIgnoreCase);
+        var old=Scalar.Create(RootSegment, "x",StringComparer.Ordinal);
+        var current=Scalar.Create(RootSegment, "x",StringComparer.OrdinalIgnoreCase);
         Assert.Equal(new Modified(Root,old,current),Assert.Single(old.Diff(current)));
         var m=Keyed([],GroupKind.Map);
         var s=Keyed([],GroupKind.Set);
-        Assert.Equal(CollectionPolicyChange.Domain,Assert.Single(m.Diff(s)).PolicyChanges);
+        Assert.Equal(CollectionPolicyChange.Domain,Assert.IsType<Modified>(Assert.Single(m.Diff(s))).PolicyChanges);
     }
 
     [Fact]

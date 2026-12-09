@@ -1,4 +1,9 @@
 using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -8,7 +13,7 @@ public sealed record PolicyInvariantRoot(
     IReadOnlyList<string> Sequence,
     IReadOnlyDictionary<int,string> Map,
     IReadOnlySet<string> Set,
-    IValuePriorityQueue<string,int> Queue);
+    IReadOnlyList<string> Queue);
 
 [GenerateInspection]
 public sealed record ErasedBclMap(IReadOnlyCollection<KeyValuePair<int,int>> Items);
@@ -26,7 +31,7 @@ public sealed class PolicyInvariantTests
     public void Empty_collections_retain_explicit_value_equality_independently_of_identity()
     {
         var root=new PolicyInvariantRoot([],new Dictionary<int,string>(),
-            new HashSet<string>(),new ValuePriorityQueue<string,int>([]));
+            new HashSet<string>(),[]);
         var left=Options("left-v1");
         var right=Options("right-v1");
         var a=root.Inspect(left);
@@ -40,8 +45,8 @@ public sealed class PolicyInvariantTests
         {
             var modified=Assert.IsType<Modified>(c);
             Assert.Equal(CollectionPolicyChange.ValueEquality,modified.PolicyChanges);
-            Assert.Same(StringComparer.OrdinalIgnoreCase,Assert.IsType<Group>(modified.Before).CustomValueComparer);
-            Assert.Same(StringComparer.OrdinalIgnoreCase,Assert.IsType<Group>(modified.After).CustomValueComparer);
+            Assert.Equal(CollectionPolicyChange.ValueEquality,
+                Assert.IsType<Group>(modified.Before).GetPolicyChanges(Assert.IsType<Group>(modified.After)));
         });
         Assert.Empty(a.Diff(root.Inspect(Options("left-v1"))));
         Assert.Equal(a.GetHashCode(),root.Inspect(Options("left-v1")).GetHashCode());
@@ -58,7 +63,7 @@ public sealed class PolicyInvariantTests
         var changes=a.Diff(b,options).ToArray();
         var change=Assert.IsType<Modified>(Assert.Single(changes));
         Assert.Equal(CollectionPolicyChange.KeyEquality,change.PolicyChanges);
-        Assert.Same(StringComparer.OrdinalIgnoreCase,Assert.IsType<Group>(change.Before).CustomValueComparer);
+        Assert.Same(StringComparer.OrdinalIgnoreCase,Assert.IsType<Scalar>(Assert.Single(Assert.IsType<Group>(change.Before).Children)).Policy.Comparer);
         Assert.Equal(changes,before.Diff(after).ToArray());
         Assert.Equal(changes,ReflectionInspection.Diff(a,b,options).ToArray());
         Assert.Equal(before,ReflectionInspection.Inspect(a,options));
@@ -71,7 +76,7 @@ public sealed class PolicyInvariantTests
         var builder=InspectionOptions.CreateBuilder();
         builder.For<string>().Equality(EqualityComparer<string>.Default);
         var value=new PolicyInvariantRoot(["a"],new Dictionary<int,string>{{1,"b"}},
-            new HashSet<string>{"c"},new ValuePriorityQueue<string,int>([("d",1)]));
+            new HashSet<string>{"c"},["d"]);
         Assert.Equal(value.Inspect(),value.Inspect(builder.Build()));
         Assert.Equal(value.Inspect(),ReflectionInspection.Inspect(value,builder.Build()));
     }
@@ -92,17 +97,18 @@ public sealed class PolicyInvariantTests
     [Fact]
     public void Runtime_keyed_helper_cannot_construct_invalid_group_shapes()
     {
+        var root=PathSegment.Root.Instance;
+        var child=Scalar.Create(Element.Create(1),1);
         foreach(var kind in new[]{GroupKind.Object,GroupKind.Sequence,(GroupKind)999})
-            Assert.Throws<ArgumentException>(()=>InspectionRuntime.InspectKeyed(
-                new[]{1},static x=>x,static x=>Scalar.Create(x),kind));
-        var empty=InspectionRuntime.InspectKeyed(Array.Empty<int>(),static x=>x,static x=>Scalar.Create(x),GroupKind.Map);
+            Assert.ThrowsAny<ArgumentException>(()=>new Group(root,kind,[child],InspectionEquality<int>.Default));
+        var empty=new Group(root,GroupKind.Map,[],InspectionEquality<int>.Default);
         Assert.Equal(typeof(int),empty.KeyType);
     }
 
     [Fact]
     public void Reorder_requires_homogeneous_typed_identity_policy()
     {
-        var root=ValueStack<PathSegment>.Empty;
+        var root=InspectionPath.Root;
         var a=Element.Create(1);
         var b=Element.Create(2L);
         Assert.Throws<ArgumentException>(()=>new Reordered(root,[a,b],[b,a]));

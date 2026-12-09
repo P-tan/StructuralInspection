@@ -22,25 +22,45 @@ def run(args, log, cwd=ROOT, timeout=600):
     return elapsed
 
 def scope():
-    source=(ROOT/"src/StructuralInspection/InspectionRuntime.cs").read_text(encoding="utf-8")
-    spans=[("private static IEnumerable<Change> DiffDefaultArray<","private static IEnumerable<Change> DiffScalarSequenceCore<"),
-           ("private static IEnumerable<Change> DiffKeyedCore<","private static Element MakeElement<")]
-    # Roslyn uses UTF-16 character offsets.
-    offset=lambda index:len(source[:index].encode("utf-16-le"))//2
-    return ["**/ValueTreeInspection.cs"]+[
-        "**/InspectionRuntime.cs{"+str(offset(source.index(a)))+".."+str(offset(source.index(b)))+"}"
-        for a,b in spans]
+    # Target the current comparison kernel and relative reorder predicate.
+    # Keep the bounded optional audit affordable; ordinary CI remains separate.
+    spans=[
+        ("V3/SnapshotComparison.cs","private static void ValidateRoots(","// A complete comparison is deliberately eager initially."),
+        ("V3/KeyedIndex.cs","internal bool HasRelativeReorder(","internal IEnumerable<TKey> SurvivingKeys("),
+        ("InspectionRuntime.V3.cs","private static IEnumerable<Delta> DiffKeyedV3<","private static Segment.Key KeyV3<"),
+        ("V3/ProjectionEngine.cs","private static void Mark(","private static readonly DisplayKeyRule ListKey")
+    ]
+    result=[]
+    for file,first,last in spans:
+        source=(ROOT/"src/StructuralInspection"/file).read_text(encoding="utf-8")
+        begin=source.index(first)
+        end=source.index(last,begin+len(first))
+        # Roslyn uses UTF-16 character offsets.
+        offset=lambda index:len(source[:index].encode("utf-16-le"))//2
+        result.append("**/"+Path(file).name+"{"+str(offset(begin))+".."+str(offset(end))+"}")
+    return result
 
 def mutation(tool,name):
     config={"stryker-config":{"project":"StructuralInspection.csproj","configuration":"Release",
         "target-framework":"net10.0","test-runner":"vstest","mutation-level":"Standard",
-        "coverage-analysis":"off","concurrency":2,"mutate":scope(),
+        "coverage-analysis":"off","concurrency":1,"mutate":scope(),
+        "additional-timeout":20000,
         "reporters":["json","html","cleartext"],"thresholds":{"high":80,"low":60,"break":0}}}
     config_path=RESULTS/f"{name}.json"
     config_path.write_text(json.dumps(config,indent=2),encoding="utf-8")
     reports=TEST/"StrykerOutput"
     before=set(reports.rglob("mutation-report.json"))
-    elapsed=run([tool,"--config-file",str(config_path)],RESULTS/f"{name}-stryker.log",cwd=TEST,timeout=1500)
+    # Keep coverage selection disabled. Explicitly run the targeted contract tests,
+    # while the full property/exhaustive suite runs separately in mandatory CI.
+    test_filter="|".join("FullyQualifiedName~"+name for name in (
+        "MutationGapTests","SnapshotDiffTests","V3ComparisonTests","V3KeyedIndexTests",
+        "V3KeyedPlanTests","V3ProjectionCollectionTests","V3ProjectionEngineTests",
+        "V3ProjectionSourceTests","V3ProjectionOptionsTests","V3ProjectionOperationsTests",
+        "V3ProjectionAttributeTests","V3ProjectionRuleBindingTests","V3DisplayKeyTests",
+        "V3PresentationTests","V3GeneratedIntegrationTests","CollectionPolicyTests",
+        "ReflectionConfiguredKeyTests","GeneratedCollectionOptionsTests"))
+    elapsed=run([tool,"--config-file",str(config_path),"--test-case-filter",test_filter],
+        RESULTS/f"{name}-stryker.log",cwd=TEST,timeout=1500)
     created=set(reports.rglob("mutation-report.json"))-before
     if len(created)!=1:
         raise RuntimeError(f"Expected exactly one new report, got {created}")
@@ -57,6 +77,17 @@ def mutation(tool,name):
             if key in mutants:
                 raise RuntimeError(f"Duplicate mutant: {key}")
             mutants[key]=m["status"]
+    # Report compile-error locations in the requested spans. File-wide counts
+    # include mutants generated outside the configured text ranges.
+    for file,details in data["files"].items():
+        if Path(file).name not in ("SnapshotComparison.cs","KeyedIndex.cs","InspectionRuntime.V3.cs","ProjectionEngine.cs"):
+            continue
+        errors=[m for m in details["mutants"] if m["status"]=="CompileError"]
+        print(f"{Path(file).name}: compile-error mutants={len(errors)}; reasons={dict(Counter(m.get('statusReason') or '<none>' for m in errors))}",flush=True)
+        if Path(file).name=="InspectionRuntime.V3.cs":
+            for m in errors:
+                loc=m["location"]["start"]
+                print(f"  compile-error {loc['line']}:{loc['column']} {m['mutatorName']}: {m['replacement']}",flush=True)
     if not mutants:
         raise RuntimeError("No mutants produced")
     return elapsed,mutants
@@ -81,22 +112,27 @@ if __name__=="__main__":
             continue
         loc=json.loads(location)["start"]
         lines.append(f"| {status} | {Path(file).name} | {loc['line']}:{loc['column']} | {mutator}: {replacement.replace('|',chr(92)+'|')} |")
+    by_file={}
+    for (file,location,mutator,replacement),status in mutants.items():
+        by_file.setdefault(file,Counter())[status]+=1
+    lines += ["", "## Per-file status counts", "", "| File | Killed | Survived | NoCoverage | Timeout | CompileError | Ignored | Other |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    statuses=("Killed","Survived","NoCoverage","Timeout","CompileError","Ignored")
+    for file,stats in sorted(by_file.items()):
+        if any(stats[x] for x in statuses[:-1]):
+            lines.append(f"| {file} | "+" | ".join(str(stats[x]) for x in statuses)+f" | {sum(stats.values())-sum(stats[x] for x in statuses)} |")
     report="\n".join(lines)+"\n"
     (RESULTS/"summary.md").write_text(report,encoding="utf-8")
     print(report)
     # These are known non-equivalent mutations with explicit regression tests.
     # A regression in their detection indicates an unreliable audit.
     sentinels=[
-        ("ValueTreeInspection.cs","ArgumentNullException.ThrowIfNull(before);","Statement mutation",";"),
-        ("ValueTreeInspection.cs","ArgumentNullException.ThrowIfNull(after);","Statement mutation",";"),
-        ("InspectionRuntime.cs","if (ReferenceEquals(before, after)) yield break;","Statement mutation",";"),
-        ("InspectionRuntime.cs","inspectAfter??=inspect;","CoalesceAssignmentExpression to SimpleAssignmentExpression mutation","inspectAfter=inspect"),
+        ("V3/SnapshotComparison.cs","ArgumentNullException.ThrowIfNull(before);","Statement mutation",";"),
+        ("V3/SnapshotComparison.cs","ArgumentNullException.ThrowIfNull(after);","Statement mutation",";"),
     ]
     for file,anchor,mutator,replacement in sentinels:
         source=(ROOT/"src/StructuralInspection"/file).read_text(encoding="utf-8")
-        start=source.index("private static IEnumerable<Change> DiffKeyedCore<") if file=="InspectionRuntime.cs" else 0
-        line=source[:source.index(anchor,start)].count("\n")+1
+        line=source[:source.index(anchor)].count("\n")+1
         found=[status for (f,location,m,r),status in mutants.items()
-               if Path(f).name==file and json.loads(location)["start"]["line"]==line and m==mutator and r==replacement]
+               if Path(f).name==Path(file).name and json.loads(location)["start"]["line"]==line and m==mutator and r==replacement]
         if found!=["Killed"]:
             raise RuntimeError(f"Known mutation was not detected: {file}:{line} {mutator}: {found}")

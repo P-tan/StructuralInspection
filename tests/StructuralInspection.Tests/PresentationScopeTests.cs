@@ -1,6 +1,11 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
-using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using SegmentKey = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
+
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -13,18 +18,20 @@ public sealed record DisplayFlattenPayload(int Value);
 
 [GenerateInspection]
 public sealed record MultiMapPresentationRoot(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)]
-    [property:InspectionFormatter(typeof(UnitFormatter),Target=InspectionFormatTarget.Element)]
-    IValueMultiMap<int,double> Values);
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)]
+    IReadOnlyDictionary<int,SetPresentationPayload> Values);
+public sealed record SetPresentationPayload(
+    [property:PresentationFormatter(typeof(UnitFormatter),Target=PresentationFormatTarget.Element)]
+    IReadOnlySet<double> Items);
 
 public sealed class PresentationScopeTests
 {
     private static readonly PresentationContext Context=PresentationContext.ForCulture(CultureInfo.GetCultureInfo("fr-FR"));
 
     private static string VisiblePath(Change change)
-        => string.Join("/",change.Path.RootFirst().Select(x=>x.GetDisplayName(Context)).Where(x=>x.Length!=0));
+        => string.Join("/",change.Path.Select(x=>x.RenderLabel(Context)).Where(x=>x.Length!=0));
 
-    private static IEnumerable<string> VisibleLeaves(ValueTree tree,string prefix="")
+    private static IEnumerable<string> VisibleLeaves(InspectionNode tree,string prefix="")
     {
         if(tree is Scalar)
         {
@@ -33,9 +40,9 @@ public sealed class PresentationScopeTests
         }
         foreach(var child in ((Group)tree).Children)
         {
-            var name=child.Name.GetDisplayName(Context);
+            var name=child.Segment.RenderLabel(Context);
             var next=name.Length==0?prefix:prefix.Length==0?name:prefix+"/"+name;
-            foreach(var leaf in VisibleLeaves(child.Value,next))yield return leaf;
+            foreach(var leaf in VisibleLeaves(child,next))yield return leaf;
         }
     }
 
@@ -51,9 +58,9 @@ public sealed class PresentationScopeTests
         Assert.Equal(new[]{"Value","Second/Value"},ReflectionInspection.Diff(a,b).Select(VisiblePath));
         Assert.Equal(new[]{"Value","Second/Value"},VisibleLeaves(ReflectionInspection.Inspect(a)));
         Assert.Equal(direct,tree.Diff(b.Inspect()).ToArray());
-        Assert.Equal("First",Assert.IsType<Member>(direct[0].Path.RootFirst()[0]).Id);
+        Assert.Equal("First",Assert.IsType<Member>(direct[0].Path.First()).Id);
         Assert.Equal(2,direct[0].Path.Count);
-        Assert.IsType<Group>(Assert.IsType<Group>(tree).Children[0].Value);
+        Assert.IsType<Group>(Assert.IsType<Group>(tree).Children[0]);
     }
 
     [Fact]
@@ -61,40 +68,42 @@ public sealed class PresentationScopeTests
     {
         var a=new DisplayFlattenRoot(new(1),new(2));
         var b=new DisplayFlattenRoot(new(3),new(4));
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=PresentationOptions.CreateBuilder();
         builder.For<DisplayFlattenRoot>().Member(x=>x.Second).DisplayName("");
         var options=builder.Build();
-        var tree=a.Inspect(options);
-        var changes=a.Diff(b,options).ToArray();
-        Assert.Equal(a.Inspect(),tree);
-        Assert.Equal(a.Inspect().GetHashCode(),tree.GetHashCode());
-        Assert.Equal(a.Diff(b).ToArray(),changes);
-        Assert.Equal(new[]{"Value","Value"},changes.Select(VisiblePath));
-        Assert.Equal(new[]{"Value","Value"},VisibleLeaves(tree));
-        Assert.NotEqual(changes[0].Path,changes[1].Path);
-        Assert.Equal(changes,ReflectionInspection.Diff(a,b,options).ToArray());
-        Assert.Equal(new[]{"Value","Value"},ReflectionInspection.Diff(a,b,options).Select(VisiblePath));
-        Assert.Equal(changes,tree.Diff(b.Inspect(options)).ToArray());
+        var tree=a.Inspect();
+        var changes=a.Diff(b).ToArray();
+        foreach(var comparison in new[]{a.Compare(b),ReflectionInspection.Compare(a,b)})
+        {
+            var view=comparison.Project();
+            Assert.Equal(changes,comparison.Changes.ToArray());
+            Assert.All(view.Before!.Children,row=>Assert.Equal("",row.GetDisplayName(Context,options)));
+            Assert.All(view.After!.Children,row=>Assert.Equal("Value",Assert.Single(row.Children).GetDisplayName(Context,options)));
+            Assert.NotEqual(changes[0].Path,changes[1].Path);
+            Assert.Equal(tree,comparison.Before);
+            Assert.Equal(tree.GetHashCode(),comparison.Before.GetHashCode());
+        }
+        Assert.Equal(changes,tree.Diff(b.Inspect()).ToArray());
     }
 
     [Fact]
-    public void Multimap_element_formatter_applies_to_inner_values_not_outer_map_or_set_identity()
+    public void Explicit_map_of_sets_formats_inner_values_not_outer_map_or_set_identity()
     {
-        var a=new MultiMapPresentationRoot(new ValueMultiMap<int,double>([new(1,1.2345)]));
-        var b=new MultiMapPresentationRoot(new ValueMultiMap<int,double>([new(1,2.3456)]));
+        var a=new MultiMapPresentationRoot(new Dictionary<int,SetPresentationPayload>{{1,new(new HashSet<double>{1.2345})}});
+        var b=new MultiMapPresentationRoot(new Dictionary<int,SetPresentationPayload>{{1,new(new HashSet<double>{2.3456})}});
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<MultiMapPresentationRoot>().Member(x=>x.Values).DisplayName("Values");
+        builder.For<MultiMapPresentationRoot>().Member(x=>x.Values).Include();
         var options=builder.Build();
         var trees=new[]{a.Inspect(),a.Inspect(options),ReflectionInspection.Inspect(a),ReflectionInspection.Inspect(a,options)};
         foreach(var tree in trees)
         {
             Assert.Equal(trees[0],tree);
-            var map=Assert.IsType<Group>(Assert.Single(Assert.IsType<Group>(tree).Children).Value);
+            var map=Assert.IsType<Group>(Assert.Single(Assert.IsType<Group>(tree).Children));
             var entry=Assert.Single(map.Children);
-            Assert.Equal("#1",entry.Name.GetDisplayName(Context));
-            var item=Assert.Single(Assert.IsType<Group>(entry.Value).Children);
-            Assert.Equal(1.2345.ToString("R",Context.Culture),item.Name.GetDisplayName(Context));
-            Assert.Equal(1.2345.ToString("F3",Context.Culture)+" mg/L",Assert.IsType<Scalar>(item.Value).GetDisplayValue(Context));
+            Assert.Equal("#1",entry.Segment.RenderLabel(Context));
+            var item=Assert.Single(Assert.IsType<Group>(Assert.Single(Assert.IsType<Group>(entry).Children)).Children);
+            Assert.Equal(1.2345.ToString("R",Context.Culture),item.Segment.RenderLabel(Context));
+            Assert.Equal(1.2345.ToString("F3",Context.Culture)+" mg/L",Assert.IsType<Scalar>(item).RenderValue(Context));
         }
         var changes=a.Diff(b).ToArray();
         Assert.Equal(2,changes.Length);
@@ -103,8 +112,8 @@ public sealed class PresentationScopeTests
             var actual=candidate.ToArray();
             Assert.Equal(changes,actual);
             Assert.Equal(changes.Select(VisiblePath),actual.Select(VisiblePath));
-            Assert.Equal(1.2345.ToString("F3",Context.Culture)+" mg/L",Assert.IsType<Scalar>(Assert.IsType<Removed>(actual[0]).Before).GetDisplayValue(Context));
-            Assert.Equal(2.3456.ToString("F3",Context.Culture)+" mg/L",Assert.IsType<Scalar>(Assert.IsType<Added>(actual[1]).After).GetDisplayValue(Context));
+            Assert.Equal(1.2345.ToString("F3",Context.Culture)+" mg/L",Assert.IsType<Scalar>(Assert.IsType<Removed>(actual[0]).Before).RenderValue(Context));
+            Assert.Equal(2.3456.ToString("F3",Context.Culture)+" mg/L",Assert.IsType<Scalar>(Assert.IsType<Added>(actual[1]).After).RenderValue(Context));
         }
     }
 
@@ -117,13 +126,13 @@ public sealed class PresentationScopeTests
         var changes=ReflectionInspection.Diff(a,b).ToArray();
         var before=Assert.IsType<Removed>(changes[0]);
         var after=Assert.IsType<Added>(changes[1]);
-        Assert.Equal("Flag A",before.Path.Peek().GetDisplayName(Context));
-        Assert.Equal("Flag A",Assert.IsType<Scalar>(before.Before).GetDisplayValue(Context));
-        Assert.Equal("B",after.Path.Peek().GetDisplayName(Context));
-        Assert.Equal("B",Assert.IsType<Scalar>(after.After).GetDisplayValue(Context));
+        Assert.Equal("Flag A",before.Path.LastSegment!.RenderLabel(Context));
+        Assert.Equal("Flag A",Assert.IsType<Scalar>(before.Before).RenderValue(Context));
+        Assert.Equal("B",after.Path.LastSegment!.RenderLabel(Context));
+        Assert.Equal("B",Assert.IsType<Scalar>(after.After).RenderValue(Context));
         var added=Assert.IsType<Added>(ReflectionInspection.Diff(b,a).Last());
-        Assert.Equal("Flag A",added.Path.Peek().GetDisplayName(Context));
-        Assert.Equal("Flag A",Assert.IsType<Scalar>(added.After).GetDisplayValue(Context));
+        Assert.Equal("Flag A",added.Path.LastSegment!.RenderLabel(Context));
+        Assert.Equal("Flag A",Assert.IsType<Scalar>(added.After).RenderValue(Context));
         Assert.Equal(changes,ReflectionInspection.Inspect(a).Diff(ReflectionInspection.Inspect(b)).ToArray());
     }
 }

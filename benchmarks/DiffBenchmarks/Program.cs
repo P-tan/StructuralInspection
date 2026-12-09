@@ -39,18 +39,17 @@ Console.WriteLine("|---|---|---:|---:|");
 var values=Enumerable.Range(0,size).ToArray();
 var changed=values.Select(x=>-x-1).ToArray();
 var policy=new IntPolicy();
-var plainA=new MetadataRoot(new ValueCollections.ValueArray<int>(values));
-var plainB=new MetadataRoot(new ValueCollections.ValueArray<int>(changed));
-var customA=new MetadataRoot(new ValueCollections.ValueArray<int>(values,policy));
-var customB=new MetadataRoot(new ValueCollections.ValueArray<int>(changed,policy));
-var formattedA=new FormattedMetadataRoot(new ValueCollections.ValueArray<int>(values));
-var formattedB=new FormattedMetadataRoot(new ValueCollections.ValueArray<int>(changed));
-var bothA=new FormattedMetadataRoot(new ValueCollections.ValueArray<int>(values,policy));
-var bothB=new FormattedMetadataRoot(new ValueCollections.ValueArray<int>(changed,policy));
+var plainA=new MetadataRoot(values);
+var plainB=new MetadataRoot(changed);
+var formattedA=new FormattedMetadataRoot(values);
+var formattedB=new FormattedMetadataRoot(changed);
+var builder=InspectionOptions.CreateBuilder();
+builder.For<int>().Equality(policy);
+var options=builder.Build();
 MeasureMetadata("default",()=>plainA.Inspect(),()=>plainA.Diff(plainB));
 MeasureMetadata("format",()=>formattedA.Inspect(),()=>formattedA.Diff(formattedB));
-MeasureMetadata("comparer",()=>customA.Inspect(),()=>customA.Diff(customB));
-MeasureMetadata("both",()=>bothA.Inspect(),()=>bothA.Diff(bothB));
+MeasureMetadata("comparer",()=>plainA.Inspect(options),()=>plainA.Diff(plainB,options));
+MeasureMetadata("both",()=>formattedA.Inspect(options),()=>formattedA.Diff(formattedB,options));
 
 // Preliminary typed-index feasibility measurement (not a full v2 Diff benchmark).
 Console.WriteLine();
@@ -85,7 +84,7 @@ static int ProbeIndex<TKey>(KeyProbe[] values, Func<KeyProbe, TKey> selector) wh
     return sum;
 }
 
-void MeasureMetadata(string name,Func<New.ValueTree> inspect,Func<IEnumerable<New.Change>> diff)
+void MeasureMetadata(string name,Func<New.InspectionNode> inspect,Func<IEnumerable<New.Change>> diff)
 {
     if(CountLazy(diff())!=size)throw new Exception("Metadata diff count mismatch");
     foreach(var (op,action) in new (string,Func<int>)[]{
@@ -146,8 +145,8 @@ public sealed record NewItem([property: New.InspectionKey] int Id, int Value);
 
 [New.GenerateInspection] public sealed record MetadataRoot(IReadOnlyList<int> Values);
 [New.GenerateInspection] public sealed record FormattedMetadataRoot(
-    [property: New.InspectionFormatter(typeof(IntFormat),Target=New.InspectionFormatTarget.Element)] IReadOnlyList<int> Values);
-public sealed class IntFormat : New.IInspectionFormatter<int>
+    [property: New.PresentationFormatter(typeof(IntFormat),Target=New.PresentationFormatTarget.Element)] IReadOnlyList<int> Values);
+public sealed class IntFormat : New.IPresentationFormatter<int>
 {public static string Format(int x,System.Globalization.CultureInfo c)=>x.ToString("D6",c);}
 public sealed class IntPolicy : IEqualityComparer<int>
 {public bool Equals(int a,int b)=>a==b;public int GetHashCode(int x)=>x.GetHashCode();}

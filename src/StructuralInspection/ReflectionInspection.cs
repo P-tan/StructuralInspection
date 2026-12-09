@@ -4,7 +4,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
-using ValueCollections;
 
 namespace StructuralInspection;
 
@@ -12,25 +11,49 @@ namespace StructuralInspection;
 /// or implicitly expand runtime subtypes. Native AOT and trimming are outside its guarantees.</summary>
 public static class ReflectionInspection
 {
+    /// <summary>宣言型の元スナップショットをReflectionで取得します。</summary>
+    /// <typeparam name="T">対象の宣言型。</typeparam>
+    /// <param name="value">対象値。</param>
+    /// <param name="options">比較設定。nullは既定。</param>
     [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
     [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
-    public static ValueTree Inspect<T>(T value, InspectionOptions? options = null)
+    public static InspectionNode Inspect<T>(T value, InspectionOptions? options = null)
         => GetPlan<T>(options ?? InspectionOptions.Empty)
-            .Inspect(value,new TraversalState());
+            .InspectNode(value, new TraversalState(), PathSegment.Root.Instance);
 
+    /// <summary>宣言型の差分をReflectionで遅延列挙します。Getterは列挙時に評価します。</summary>
+    /// <typeparam name="T">対象の宣言型。</typeparam>
+    /// <param name="before">変更前。</param>
+    /// <param name="after">変更後。</param>
+    /// <param name="options">比較設定。nullは既定。</param>
     [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
     [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
-    public static IEnumerable<Change> Diff<T>(T before,T after,InspectionOptions? options=null)
+    public static IEnumerable<Change> Diff<T>(T before, T after, InspectionOptions? options = null)
     {
-        // Resolve the schema before reading values; traversal state is per enumeration.
-        var plan=GetPlan<T>(options??InspectionOptions.Empty);
-        return Enumerate();
-        IEnumerable<Change> Enumerate()
+        var plan = GetPlan<T>(options ?? InspectionOptions.Empty);
+        return EnumerateV3();
+        IEnumerable<Change> EnumerateV3()
         {
-            foreach(var change in plan.Diff(before,after,ValueStack<PathSegment>.Empty,
-                new TraversalState(),new TraversalState()))yield return change;
+            foreach (var change in plan.DiffNodes(before, after, InspectionPath.Root, new(), new()))
+                yield return change;
         }
     }
+
+    /// <summary>宣言型Tの左右の構造と差分を取得します。</summary>
+    /// <typeparam name="T">対象の宣言型。</typeparam>
+    /// <param name="before">変更前。</param>
+    /// <param name="after">変更後。</param>
+    /// <param name="options">比較設定。nullは既定。</param>
+    [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
+    [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
+    public static Comparison Compare<T>(T before, T after, InspectionOptions? options = null)
+    {
+        var plan = GetPlan<T>(options ?? InspectionOptions.Empty);
+        var b = plan.InspectNode(before, new TraversalState(), PathSegment.Root.Instance);
+        var a = plan.InspectNode(after, new TraversalState(), PathSegment.Root.Instance);
+        return b.Compare(a);
+    }
+
     private static ReflectionPlan GetPlan<T>(InspectionOptions options)
         => options.GetPlan(typeof(T),()=>new ReflectionPlanBuilder(options).Build(typeof(T)));
 }
@@ -56,112 +79,137 @@ internal sealed class TraversalState
 internal abstract class ReflectionPlan
 {
     internal virtual bool UsesNativeScalarEquality => false;
+    internal virtual bool? ScalarEquals(object? before,object? after) => null;
     internal virtual IInspectionEquality? ExplicitScalarPolicy => null;
-    internal abstract ValueTree Inspect(object? value,TraversalState state);
-    internal abstract IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
-        TraversalState beforeState,TraversalState afterState);
+    internal virtual InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
+        => throw new NotSupportedException("This reflection shape has not been migrated to v3.");
+    internal virtual IEnumerable<Change> DiffNodes(object? before, object? after, InspectionPath path,
+        TraversalState bs, TraversalState as_)
+        => throw new NotSupportedException("This reflection shape has not been migrated to v3.");
+
 }
 
 internal sealed class DeferredReflectionPlan : ReflectionPlan
 {
     internal ReflectionPlan Target { get; set; } = null!;
     internal override bool UsesNativeScalarEquality => Target.UsesNativeScalarEquality;
+    internal override bool? ScalarEquals(object? before,object? after) => Target.ScalarEquals(before,after);
     internal override IInspectionEquality? ExplicitScalarPolicy => Target.ExplicitScalarPolicy;
-    internal override ValueTree Inspect(object? value,TraversalState state)=>Target.Inspect(value,state);
-    internal override IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
-        TraversalState beforeState,TraversalState afterState)=>Target.Diff(before,after,path,beforeState,afterState);
+    internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
+        => Target.InspectNode(value, state, segment);
+    internal override IEnumerable<Change> DiffNodes(object? before, object? after, InspectionPath path,
+        TraversalState bs, TraversalState as_) => Target.DiffNodes(before, after, path, bs, as_);
+
 }
 
-internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,FormatterRule<T>? formatter,
+internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,
     Func<object?,CultureInfo,string?>? attributeFormatter) : ReflectionPlan
 {
     internal override bool UsesNativeScalarEquality => policy is null;
     internal override IInspectionEquality? ExplicitScalarPolicy => policy is {Kind:not EqualityPolicyKind.Default}?policy:null;
     private readonly IEqualityComparer<T> comparer=equality?.Comparer??EqualityComparer<T>.Default;
     private readonly IInspectionEquality? policy=equality?.Policy;
-    private readonly Func<object?,CultureInfo,string?>? format=formatter is null?attributeFormatter:
-        (value,culture)=>formatter.Format((T)value!,culture);
-
     private readonly Func<object?,CultureInfo,string?>? standard=ReflectionPresentation.EnumFormatter(typeof(T));
-    internal override ValueTree Inspect(object? value,TraversalState state)
+    internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
+        => new InspectionNode.Scalar(segment, value, policy ?? InspectionEquality<T>.Default, attributeFormatter, standard);
+
+    internal override bool? ScalarEquals(object? before,object? after)
+        => before is null || after is null ? before is null && after is null : comparer.Equals((T)before,(T)after);
+
+    internal override IEnumerable<Change> DiffNodes(object? before, object? after, InspectionPath path,
+        TraversalState bs, TraversalState as_)
     {
-        var scalar=Scalar.CreateFormatted((T)value!,format,standard);
-        return policy is null?scalar:scalar.WithEquality(policy);
+        if (ScalarEquals(before,after)==true) return Array.Empty<Change>();
+        var segment=path.LastSegment ?? PathSegment.Root.Instance;
+        return new Change[] { new Change.Modified(path,InspectNode(before,bs,segment),InspectNode(after,as_,segment)) };
     }
 
-    internal override IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
-        TraversalState beforeState,TraversalState afterState)
-    {
-        bool equal=before is null || after is null?before is null && after is null:
-            comparer.Equals((T)before,(T)after);
-        return equal?Array.Empty<Change>():[new Modified(path,Inspect(before,beforeState),Inspect(after,afterState))];
-    }
+
 }
 
-internal sealed record BoundReflectionMember(Member Name,Func<object,object?> Read,ReflectionPlan Plan);
+internal sealed record BoundReflectionMember(PathSegment.Member Name,Func<object,object?> Read,ReflectionPlan Plan);
 
-internal sealed class ReflectionObjectPlan(Type type,Func<ValueTree> nullNode,
+internal sealed class ReflectionObjectPlan(Type type,Func<PathSegment,InspectionNode> nullNode,
     ImmutableArray<BoundReflectionMember> members) : ReflectionPlan
 {
     private readonly bool trackReference=!type.IsValueType;
-    internal override ValueTree Inspect(object? value,TraversalState state)
+    private readonly (BoundReflectionMember Member, PathSegment.Member Segment)[] v3Members =
+        members.Select(member => (member, member.Name)).ToArray();
+
+    internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
     {
-        if(value is null)return nullNode();
-        state.Enter(value,trackReference);
+        if (value is null) return nullNode(segment);
+        state.Enter(value, trackReference);
         try
         {
-            var children=ImmutableArray.CreateBuilder<NamedValue>(members.Length);
-            foreach(var member in members)
-                children.Add(new(member.Name,member.Plan.Inspect(member.Read(value),state)));
-            return new Group(GroupKind.Object,children.MoveToImmutable().ToValueArray());
+            var children = ImmutableArray.CreateBuilder<InspectionNode>(v3Members.Length);
+            foreach (var entry in v3Members)
+                children.Add(entry.Member.Plan.InspectNode(entry.Member.Read(value), state, entry.Segment));
+            return new InspectionNode.Group(segment, GroupKind.Object, children.MoveToImmutable(), declaredType: type);
         }
-        finally { state.Exit(value,trackReference); }
+        finally { state.Exit(value, trackReference); }
     }
 
-    internal override IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
-        TraversalState beforeState,TraversalState afterState)
+    internal override IEnumerable<Change> DiffNodes(object? before, object? after, InspectionPath path,
+        TraversalState bs, TraversalState as_)
     {
-        if(ReferenceEquals(before,after))yield break;
-        if(before is null||after is null)
+        if (ReferenceEquals(before, after)) yield break;
+        if (before is null || after is null)
         {
-            yield return new Modified(path,Inspect(before,beforeState),Inspect(after,afterState));
+            var segment = path.LastSegment ?? PathSegment.Root.Instance;
+            yield return new Change.Modified(path, InspectNode(before, bs, segment), InspectNode(after, as_, segment));
             yield break;
         }
-        beforeState.Enter(before,trackReference);
+        bs.Enter(before, trackReference);
         try
         {
-            afterState.Enter(after,trackReference);
+            as_.Enter(after, trackReference);
             try
             {
-                foreach(var member in members)
+                foreach (var entry in v3Members)
                 {
-                    var a=member.Read(before);
-                    var b=member.Read(after);
-                    foreach(var change in member.Plan.Diff(a,b,path.Push(member.Name),beforeState,afterState))
-                        yield return change;
+                    var plan=entry.Member.Plan;
+                    var b=entry.Member.Read(before);
+                    var a=entry.Member.Read(after);
+                    var equal=plan.ScalarEquals(b,a);
+                    if(equal==true)continue;
+                    var child=path.Append(entry.Segment);
+                    if(equal==false)
+                        yield return new Change.Modified(child,plan.InspectNode(b,bs,entry.Segment),
+                            plan.InspectNode(a,as_,entry.Segment));
+                    else
+                        foreach(var change in plan.DiffNodes(b,a,child,bs,as_))
+                            yield return change;
                 }
             }
-            finally { afterState.Exit(after,trackReference); }
+            finally { as_.Exit(after, trackReference); }
         }
-        finally { beforeState.Exit(before,trackReference); }
+        finally { bs.Exit(before, trackReference); }
     }
+
+
 }
 
-internal sealed class ReflectionNullablePlan(ReflectionPlan underlying,Func<ValueTree> nullNode) : ReflectionPlan
+internal sealed class ReflectionNullablePlan(ReflectionPlan underlying,Func<PathSegment,InspectionNode> nullNode) : ReflectionPlan
 {
-    internal override ValueTree Inspect(object? value,TraversalState state)
-        => value is null?nullNode():underlying.Inspect(value,state);
-    internal override IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
-        TraversalState beforeState,TraversalState afterState)
+    internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
+        => value is null ? nullNode(segment) : underlying.InspectNode(value, state, segment);
+    internal override IEnumerable<Change> DiffNodes(object? before, object? after, InspectionPath path,
+        TraversalState bs, TraversalState as_)
     {
-        if(before is null||after is null)
+        if (before is null || after is null)
         {
-            if(before is not null||after is not null)
-                yield return new Modified(path,Inspect(before,beforeState),Inspect(after,afterState));
+            if (before is not null || after is not null)
+            {
+                var segment = path.LastSegment ?? PathSegment.Root.Instance;
+                yield return new Change.Modified(path, InspectNode(before, bs, segment), InspectNode(after, as_, segment));
+            }
             yield break;
         }
-        foreach(var change in underlying.Diff(before,after,path,beforeState,afterState))yield return change;
+        foreach (var change in underlying.DiffNodes(before, after, path, bs, as_)) yield return change;
     }
+
+
 }
 
 internal static class ReflectionAccessors
@@ -208,11 +256,11 @@ internal static class ReflectionAccessors
 // traversal state is never retained by a resolved plan.
 internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
 {
-    private readonly record struct Address(Type Type,Type? Owner,MemberInfo? Member,InspectionFormatTarget? Target);
+    private readonly record struct Address(Type Type,Type? Owner,MemberInfo? Member,PresentationFormatTarget? Target);
     private readonly Dictionary<Address,DeferredReflectionPlan> plans=[];
     private int depth;
 
-    internal ReflectionPlan Build(Type type,Type? owner=null,MemberInfo? member=null,InspectionFormatTarget? target=null)
+    internal ReflectionPlan Build(Type type,Type? owner=null,MemberInfo? member=null,PresentationFormatTarget? target=null)
     {
         var address=new Address(type,owner,member,target);
         if(plans.TryGetValue(address,out var existing))return existing;
@@ -238,7 +286,7 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         return atomic?Decomposition.Atomic:structural?Decomposition.Structural:null;
     }
 
-    private ReflectionPlan Resolve(Type type,Type? owner,MemberInfo? member,InspectionFormatTarget? target)
+    private ReflectionPlan Resolve(Type type,Type? owner,MemberInfo? member,PresentationFormatTarget? target)
     {
         if(type.ContainsGenericParameters||type.IsByRefLike||type.IsPointer||type.IsByRef||
             type.IsFunctionPointer||type==typeof(void))
@@ -247,8 +295,7 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         var decomposition=Rule(type,owner,ruleMember,OptionAxis.Decomposition,
             AttributeDecomposition(ruleMember),AttributeDecomposition(type));
         var equality=Rule(type,owner,ruleMember,OptionAxis.Equality);
-        var formatter=Rule(type,owner,ruleMember,OptionAxis.Formatter);
-        var attributeFormatter=formatter is null?ReflectionPresentation.Formatter(member,target??InspectionFormatTarget.Value,type):null;
+        var attributeFormatter=ReflectionPresentation.Formatter(member,target??PresentationFormatTarget.Value,type);
         var nullable=Nullable.GetUnderlyingType(type);
         if(decomposition is Decomposition.Atomic && ruleMember is not null &&
             options.Rules.ContainsKey(new(owner??type,ruleMember,OptionAxis.Identity)))
@@ -261,21 +308,21 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
             if(target is null&&(AttributeDecomposition(member) is Decomposition.Atomic||
                 AttributeDecomposition(type) is Decomposition.Atomic))
                 ReflectionPresentation.ValidateTargets(member,false,false);
-            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,formatter,attributeFormatter);
+            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,attributeFormatter);
         }
         var schema=ReflectionSchema.Get(type);
         if(target is null)
         {
-            bool collection=schema.Shape is SchemaShape.Sequence or SchemaShape.Map or SchemaShape.Set or SchemaShape.MultiMap or SchemaShape.PriorityQueue;
+            bool collection=schema.Shape is SchemaShape.Sequence or SchemaShape.Map or SchemaShape.Set;
             ReflectionPresentation.ValidateTargets(member,collection,collection);
         }
         bool knownScalar=schema.Shape==SchemaShape.Scalar||
             nullable is not null&&ReflectionSchema.Get(nullable).Shape==SchemaShape.Scalar;
         if(decomposition is not Decomposition.Structural&&knownScalar)
-            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,formatter,attributeFormatter);
-        if(equality is not null||formatter is not null||attributeFormatter is not null)
+            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,attributeFormatter);
+        if(equality is not null||attributeFormatter is not null)
             throw new InvalidOperationException("Scalar equality or formatting requires scalar decomposition.");
-        var nullNode=(Func<ValueTree>)Create(nameof(NullFactory),[type]);
+        var nullNode=(Func<PathSegment,InspectionNode>)Create(nameof(NullFactory),[type]);
         if(nullable is not null)
         {
             if(decomposition is Decomposition.Structural)
@@ -302,10 +349,14 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
             if(projection is Projection.Ignore)continue;
             if(string.IsNullOrWhiteSpace(candidate.Id)||!ids.Add(candidate.Id))
                 throw new InvalidOperationException($"Invalid or duplicate inspection member ID on {type}.");
-            var display=Rule(candidate.ValueType,type,candidate.Member,OptionAxis.DisplayName) as string;
-            var label=display is not null?new Func<CultureInfo,string?>(_=>display):ReflectionPresentation.Label(candidate.Member);
-            var name=label is null?new Member(candidate.Id,candidate.Name,candidate.Member.DeclaringType!):
-                new Member(candidate.Id,candidate.Name,candidate.Member.DeclaringType!,()=>label(CultureInfo.CurrentUICulture),label);
+            var label=ReflectionPresentation.Label(candidate.Member);
+            var flatten=candidate.Member.GetCustomAttribute<ProjectionFlattenAttribute>(false);
+            var projectionDefaults=Generated.GeneratedShapes.ProjectionDefaults(
+                candidate.Member.IsDefined(typeof(ProjectionIgnoreAttribute),false),
+                flatten is not null,flatten?.ComposeName ?? false,flatten?.Separator ?? ".",
+                candidate.Member.IsDefined(typeof(ProjectionAsListAttribute),false),
+                candidate.Member.GetCustomAttribute<DisplayAttribute>(false)?.GetOrder());
+            var name=new PathSegment.Member(candidate.Id,candidate.Name,candidate.Member.DeclaringType,label,projectionDefaults);
             var getter=(Func<object,object?>)Create(nameof(Accessor),
                 [candidate.Member.DeclaringType!,candidate.ValueType],candidate.Member);
             members.Add(new(name,getter,Build(candidate.ValueType,type,candidate.Member)));
@@ -324,10 +375,10 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         }
     }
 
-    private static ReflectionPlan ScalarPlan<T>(object? equality,object? formatter,object? attributeFormatter)
-        => new ReflectionScalarPlan<T>((EqualityRule<T>?)equality,(FormatterRule<T>?)formatter,
+    private static ReflectionPlan ScalarPlan<T>(object? equality,object? attributeFormatter)
+        => new ReflectionScalarPlan<T>((EqualityRule<T>?)equality,
             (Func<object?,CultureInfo,string?>?)attributeFormatter);
-    private static Func<ValueTree> NullFactory<T>()=>static ()=>Scalar.Create(default(T));
+    private static Func<PathSegment,InspectionNode> NullFactory<T>()=>static s=>InspectionNode.Scalar.Create(s,default(T));
     private static Func<object,object?> Accessor<T,TValue>(MemberInfo member)
         => ReflectionAccessors.Create<T,TValue>(member);
 }

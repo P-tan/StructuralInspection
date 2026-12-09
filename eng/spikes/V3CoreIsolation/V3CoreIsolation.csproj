@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../src/StructuralInspection/V3/*.cs" LinkBase="V3" />
+    <Compile Include="../../../src/StructuralInspection/BclCollectionPolicies.cs" Link="BclCollectionPolicies.cs" />
+    <Compile Include="../../../src/StructuralInspection/InspectionRuntime.Common.cs" Link="InspectionRuntime.Common.cs" />
+    <Compile Include="../../../src/StructuralInspection/InspectionRuntime.V3.cs" Link="InspectionRuntime.V3.cs" />
+    <Compile Include="../../../src/StructuralInspection/InspectionIdentity.cs" Link="InspectionIdentity.cs" />
+  </ItemGroup>
+</Project>

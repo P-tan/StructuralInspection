@@ -1,4 +1,9 @@
 using System.Numerics;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -27,7 +32,7 @@ public sealed class ScalarBoundaryTests
             new Complex(1,2),DateTime.MaxValue,DateTimeOffset.MaxValue,DateOnly.MaxValue,TimeOnly.MaxValue,TimeSpan.MaxValue,
             Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"),(BoundaryMode)255);
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<ScalarBoundaryRoot>().Member(x=>x.Text).DisplayName("text");
+        builder.For<ScalarBoundaryRoot>().Member(x=>x.Text).Include();
         var options=builder.Build();
         var at=Assert.IsType<Group>(a.Inspect(options));
         var bt=Assert.IsType<Group>(b.Inspect(options));
@@ -39,8 +44,8 @@ public sealed class ScalarBoundaryTests
         Assert.Equal(bt,ReflectionInspection.Inspect(b,options));
         foreach(var child in at.Children)
         {
-            var member=Assert.IsType<Member>(child.Name);
-            var value=Assert.IsType<Scalar>(child.Value);
+            var member=Assert.IsType<Member>(child.Segment);
+            var value=Assert.IsType<Scalar>(child);
             var declared=typeof(ScalarBoundaryRoot).GetProperty(member.OriginalName)!.PropertyType;
             Assert.Equal(declared,value.DeclaredType);
             Assert.Equal(typeof(ScalarBoundaryRoot).GetProperty(member.OriginalName)!.GetValue(a),value.Value);

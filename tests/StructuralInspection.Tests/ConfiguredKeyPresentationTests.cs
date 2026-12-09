@@ -1,4 +1,9 @@
 using System.Globalization;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using SegmentKey = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -10,24 +15,24 @@ public sealed record ConfiguredPresentationRoot(IReadOnlyList<ConfiguredPresenta
 public sealed record ConfiguredFormatItem([property:InspectionKey] int Id,int AlternateId,string Code,int Count);
 [GenerateInspection]
 public sealed record ConfiguredFormatRoot(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)]
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)]
     IReadOnlyList<ConfiguredFormatItem> Items);
 
 public sealed record InvalidScopeScalar(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)] int Value);
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)] int Value);
 public sealed record InvalidScopeSequence(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)] IReadOnlyList<int> Values);
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)] IReadOnlyList<int> Values);
 public sealed record InvalidScopeTarget(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=(InspectionFormatTarget)999)] int Value);
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=(PresentationFormatTarget)999)] int Value);
 
 public sealed class ConfiguredKeyPresentationTests
 {
     private static readonly CultureInfo Ja=CultureInfo.GetCultureInfo("ja-JP");
     private static readonly CultureInfo En=CultureInfo.GetCultureInfo("en-US");
 
-    private static Element Key(ValueTree tree)
-        => Assert.IsType<Element>(Assert.Single(Assert.IsType<Group>(
-            Assert.Single(Assert.IsType<Group>(tree).Children).Value).Children).Name);
+    private static SegmentKey Key(InspectionNode tree)
+        => Assert.IsType<SegmentKey>(Assert.Single(Assert.IsType<Group>(
+            Assert.Single(Assert.IsType<Group>(tree).Children)).Children).Segment);
 
     [Fact]
     public void Configured_enum_identity_has_the_same_localization_in_all_paths()
@@ -43,16 +48,16 @@ public sealed class ConfiguredKeyPresentationTests
         Assert.Equal(before,reflected);
         foreach(var tree in new[]{before,reflected,after})
         {
-            Assert.Equal("有効",Key(tree).GetDisplayName(Ja));
-            Assert.Equal("Enabled label",Key(tree).GetDisplayName(En));
+            Assert.Equal("有効",Key(tree).RenderLabel(Ja));
+            Assert.Equal("Enabled label",Key(tree).RenderLabel(En));
         }
         var changes=a.Diff(b,options).ToArray();
         foreach(var candidate in new[]{changes,ReflectionInspection.Diff(a,b,options).ToArray(),before.Diff(after).ToArray()})
         {
             Assert.Equal(changes,candidate);
-            var element=Assert.Single(Assert.Single(candidate).Path.OfType<Element>());
-            Assert.Equal("有効",element.GetDisplayName(Ja));
-            Assert.Equal("Enabled label",element.GetDisplayName(En));
+            var element=Assert.Single(Assert.Single(candidate).Path.OfType<SegmentKey>());
+            Assert.Equal("有効",element.RenderLabel(Ja));
+            Assert.Equal("Enabled label",element.RenderLabel(En));
         }
     }
 
@@ -66,13 +71,13 @@ public sealed class ConfiguredKeyPresentationTests
         var options=builder.Build();
         var before=a.Inspect(options);
         var after=b.Inspect(options);
-        Assert.Equal("#2",Key(before).GetDisplayName(En));
-        Assert.Equal("#2",Key(ReflectionInspection.Inspect(a,options)).GetDisplayName(En));
+        Assert.Equal("#2",Key(before).RenderLabel(En));
+        Assert.Equal("#2",Key(ReflectionInspection.Inspect(a,options)).RenderLabel(En));
         var changes=a.Diff(b,options).ToArray();
         foreach(var candidate in new[]{changes,ReflectionInspection.Diff(a,b,options).ToArray(),before.Diff(after).ToArray()})
         {
             Assert.Equal(changes,candidate);
-            Assert.Equal("#2",Assert.Single(Assert.Single(candidate).Path.OfType<Element>()).GetDisplayName(En));
+            Assert.Equal("#2",Assert.Single(Assert.Single(candidate).Path.OfType<SegmentKey>()).RenderLabel(En));
         }
     }
 

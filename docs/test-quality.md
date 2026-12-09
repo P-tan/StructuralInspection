@@ -1,23 +1,40 @@
 # 品質検証マトリクス
 
-v2.0.0の品質検証。既存のテストを維持し、形式仕様・例示テスト・性質テストを補完的に運用する。テスト件数だけで十分性を判定しない。
+v3の品質検証と過去のv2監査履歴。既存のテストを維持し、形式仕様・例示テスト・性質テストを補完的に運用する。テスト件数だけで十分性を判定しない。
 
 | 契約 | 例示・境界・異常系 | 性質・独立参照モデル | 形式検証 |
 |---|---|---|---|
 | 型付きScalar/Elementの等価性・ハッシュ | V2TypedPolicyTests、PolicyInvariantTests、ScalarFastPathTests | V2TypedPolicyTests、QualityProperties | 将来候補 |
-| 位置比較・空Diff | LazyDiffTests、DeferredCollectionDispatchTests | FiniteDomainTests、ValueTreeDiffTests、QualityProperties | 将来候補 |
+| 位置比較・空Diff | LazyDiffTests、DeferredCollectionDispatchTests | FiniteDomainTests、SnapshotDiffTests、QualityProperties | 将来候補 |
 | キー照合・相対順序・追加削除 | CollectionPolicyTests、ReflectionConfiguredKeyTests、GeneratedCollectionOptionsTests | V2ConformanceAuditTests（6241組）、LargeSnapshotTests、QualityProperties | Reordered.dfy（残存旧位置列） |
 | 型・設定・Projection/Decomposition/Identityの独立性 | InspectionOptionsTests、OptionalSchemaTests、DecompositionOptionsTests、ReleaseAuditRegressionTests | QualityProperties（4設定） | 将来候補 |
 | ネストしたNullable・タプル・コレクション | ReflectionSchemaTests、OperandSnapshotTests、ReleaseAuditRegressionTests | QualityProperties | 将来候補 |
 | 遅延、短絡、例外、Dispose | LazyDiffTests、ReflectionCollectionTests、GeneratedGuardTests、QualityFailureTests | 独立列挙の交互実行 | 状態モデルは将来候補 |
 | 循環・DAG・Plan寿命・並行性 | GeneratedGuardTests、OperandSnapshotTests、V2AccessorLifetimeSpikeTests | 既存固定入力の並行実行 | 将来候補 |
-| Presentation非干渉・カルチャ・衝突 | PresentationContractTests、PresentationScopeTests、ConfiguredKeyPresentationTests、LocalizationTests | QualityPropertiesの同一表示Formatter | 将来候補 |
+| Presentation非干渉・カルチャ・衝突 | PresentationContractTests、PresentationScopeTests、ConfiguredKeyPresentationTests、LocalizationTests | V3PresentationTestsの書式衝突・再利用 | 将来候補 |
 | Generator診断・決定性 | UnsupportedSchemaTests、GeneratorDiagnosticTests、GeneratorDeterminismTests | 生成コードのコンパイル | 対象外 |
 | 配布物・AOT・OS | Linux/Windowsのbuild/test/packと独立Consumer、Linux Native AOT | CIで継続実行 | 対象外 |
 
+## v3の受入要件トレーサビリティ
+
+2026-12-09、CI 48289508962で335テスト/TFM、移行回帰281テスト/TFM、Linux/Windows、独立Consumer、Linux Native AOT、形式検証、API候補一致・XML/Skill検証が成功。以下は実装テストの対応付けであり、全入力の正当性を証明するものではない。
+
+| 要件 | 主な実装テスト | 確認内容 |
+|---|---|---|
+| R01 / R02 | V3ComparisonTests、V3ProjectionSourceTests、V3ProjectionOperationsTests | 元差分保持・直接Diff一致、全体/変更のみ、左右非対称 |
+| R03 / R05 / R10 | V3ProjectionEngineTests、V3ProjectionSourceTests、V3FoundationTests | 追加削除、空Group、null/欠損、境界、Hidden/Partial |
+| R04 / R07 | V3DisplayKeyTests、V3ProjectionCollectionTests、V3ComparisonTests | 元の実キー・位置、残存相対順、表示キー独立、合成Map行 |
+| R06 / R08 | V3ProjectionEngineTests、V3ProjectionAttributeTests、V3ProjectionRuleBindingTests | Flatten、名前合成、順序、属性由来設定と解除 |
+| R09 / R11 | V3PresentationTests、V3PresentationOptionsTests、V3PresentationCollectionOptionsTests、V3ProjectionOptionsTests、LocalizationTests | 再書式化、カルチャ・衝突、Path/型/メンバー/要素/キー、軸別上書き |
+| R12 | V3ScalarMemberFastPathTests、V3ScalarSequenceComparisonTests、LazyDiffTests、V3ProjectionSourceTests、V3ComparisonTests | 遅延、短絡、Dispose、並行再投影、比較非再実行、AOT/実測 |
+
+S01/S07/S13: V3ProjectionEngineTests、S02/S03/S14: V3ProjectionAttributeTests/V3DisplayKeyTests/V3ProjectionCollectionTests、S04/S17: V3ProjectionCollectionTests/V3ProjectionOperationsTests、S06/S10/S11/S12: V3ProjectionOptionsTests/V3ProjectionRuleBindingTests/V3PresentationOptionsTests、S08: V3PresentationTestsおよびPresentationScopeTests、S09: V3ComparisonTests/V3ProjectionCollectionTests、S15/S16: V3ProjectionEngineTests/V3ProjectionSourceTests。S05（利用側LINQでの任意抽出/整列との合成）: V3ProjectionOperationsTests.Caller_linq_filter_and_sort_preserve_original_row_identity_and_comparison（CI 48290999077で成功）。外部抽出後の自動可視性追跡は対象外。
+
+[性能監査](v3-performance-audit.md)に保持メモリ、幅/深さ、生成C#ソース、直接Diffの制約を記録。任意Stryker監査はv3のSnapshotComparisonのRoot検証・直接Diff、KeyedIndex.HasRelativeReorder、InspectionRuntime.V3.DiffKeyedV3に対象を修正。旧対象のMutation Scoreをv3へ転用しない。新規監査の実行結果は未取得。v3/quality-cost-audit ブランチの監査PRで実行する。通常CIでStryker全変異を要求しない。
+
 ## PBT
 
-混合構造の性質テストは144入力×4設定（576組）を実行する。構造の複製と逆方向、NaN、Infinity、符号付きゼロ、null、タプル、ネストした辞書、カスタム複合キー、Ignore、Atomic、Formatterを組み合わせる。有限領域の全列挙、独立Oracle、大規模固定入力ストレステストは維持する。
+混合構造の性質テストは144入力×4設定（576組）を実行する。構造の複製と逆方向、NaN、Infinity、符号付きゼロ、null、タプル、ネストした辞書、カスタム複合キー、Ignore、Atomicを組み合わせる。表示書式は独立したテストで扱う。有限領域の全列挙、独立Oracle、大規模固定入力ストレステストは維持する。
 
 FsCheck.Xunit 3.6.0をテスト専用依存として採用する。混合構造は固定Replay・125個の有界整数から、同じキー領域・値領域・構造を生成する。入力の各要素は独立に縮小でき、配列長の縮小も欠落スロットを0として解釈する。移行試験では同一Property・同じ144ケースと分布の自前Random基準と比較した（乱数列自体は異なる）。実測後に比較用基準を削除し、通常CIはFsCheckを実行する。既存の2つの単純なFsCheck試験は独立Oracle・全列挙と重複したため削除する。固定seedの大規模ストレステストはPBTフレームワークの代替ではなく固定の負荷・回帰シナリオである。
 
@@ -33,7 +50,7 @@ CIでは `dafny verify`、`dafny audit`、`dafny run --target:cs` を実行し�
 
 Linux CIでCoverlet 6.0.4のCobertura XML・TRXを保存する。未検証分岐を分析し、仕様上重要な欠落を優先して補う。100%等の一律の閾値は設定しない。測定はテストの通過・網羅性の証明ではない。ミューテーションはStryker.NETの重点監査に一本化し、通常PRで全変異を実行しない。Windows CIは通常のビルド・テスト・pack・独立Consumerを対象にし、Windows Native AOTは未検証。
 
-## リリース条件
+## v2リリース監査履歴（現行v3の承認ではない）
 
 新規CIの実測結果、証明監査、テスト結果とカバレッジの分析を実施し、2026-12-08に安定版公開の明示承認を取得した。最終機能PR #87のCI 48032555611でLinux/Windows各241件、独立Consumer、Linux x64 Native AOT、Dafnyが成功した。重点Strykerは変更前の限定範囲の結果であり、ローカライズ追加コードのMutation Scoreではない。形式検証で未対応領域が残ることは明記し、C#実装全体が形式証明されたとは扱わない。
 
@@ -128,3 +145,64 @@ FsCheckのテスト実時間は約39%増加したが、絶対値の増分は約0
 - https://stryker-mutator.io/docs/stryker-net/configuration/
 - https://www.nuget.org/packages/FsCheck.Xunit/3.6.0
 - https://fscheck.github.io/FsCheck/RunningTests
+
+## v3形式検証・PBT強化（2026-12-09）
+
+[CI 48293319156](https://github.com/P-tan/StructuralInspection/actions/runs/48293319156) の全必須job成功。339テスト/TFM、移行回帰285/TFM。ランタイム行93.9%/分岐89.5%、Generator行83.3%/分岐72.8%。
+
+- Reordered.dfy: 4 verified / 0 errors、audit 0。65ベクトルを直接DiffとCompareの計8経路で照合。
+- KeyedProjection.dfy: 11 verified / 0 errors、audit 0。整数Identityの集合分割（Removed/Matched/Added）の完全性・排他性と、共通可視キーの位置列における逆転存在・可視性分類を検証。256照合ベクトルと81可視性ベクトルをC#に接続し、左右のマスク全列挙で実際のProjectionと比較。
+- FsCheckの既存144入力×4設定を拡張。全体/変更のみ/非対称/全非表示Projectionの元Change参照、元Node/Path、左右Source、再書式化の非干渉、Path連結/相対化/等価性・Hash・LeafFirstを検査。
+- Dafnyモデルは整数Identityへ正規化済みであることを前提とし、実際のComparer、ハッシュ辞書、C#カーネル全体を証明していない。C#との有限照合と形式仕様の保証を区別する。
+
+### 重点ミューテーション監査
+
+通常CIでの追加Stryker実行は省略し、v3/quality-cost-audit のPRで対象を限定して実行する。SnapshotComparison（Root検証、直接Diff）、KeyedIndex.HasRelativeReorder、InspectionRuntime.V3.DiffKeyedV3。既知のnullガード除去変異の検出を監査健全性の条件とし、生存変異・NoCoverage・Timeout・CompileErrorを区別する。旧v2のMutation Scoreを今回の結果とみなさない。製品の公開API・依存は変更しない。
+
+[CI 48294747558](https://github.com/P-tan/StructuralInspection/actions/runs/48294747558) / PR #112: 100.68秒、Killed 30、Survived/NoCoverage/Timeout 0、CompileError 270、Ignored 1240。実行可能30/30検出、既知nullガード変異も検出。コンパイル不能/対象外は分母に含めない。全プロジェクトの報告集計であり、CompileErrorの発生箇所・対象内外の内訳はこのログから未確認。比較カーネルの監査は成功し#110へ統合済み。v3固有のProjection可視性判定も重点監査に追加し、ファイル別集計を記録する。
+
+[CI 48295982426](https://github.com/P-tan/StructuralInspection/actions/runs/48295982426): 230.22秒、51 Killed、3 Timeout、0 Survived/NoCoverage、391 CompileError、1270 Ignored。実行可能54件の94.44%を検出。ProjectionEngine 21 Killed/3 Timeout、SnapshotComparison 22 Killed、KeyedIndex 8 Killed。InspectionRuntime.V3は0 Killed/76 CompileError/80 Ignoredで、直接キー付きDiff自体のミューテーション検証は成立していない。タイムアウトはBeforeRows.Add文削除、TryGetValue否定反転、OR→XOR。小さい回帰ケースを追加し、追加タイムアウト10秒で再試行する。コンパイル不能変異の扱いは別途分析する。
+
+[CI 48301789780](https://github.com/P-tan/StructuralInspection/actions/runs/48301789780): 全job成功、343テスト/TFM、移行289/TFM。Stryker 201.08秒、52 Killed/2 Timeout（96.30%）、0 Survived/NoCoverage。残るTimeoutはTryGetValueの否定反転とcount++文削除であり、変異集合のタイムアウト位置が変化した。恒久的な無限ループを生む変異ではない。全テスト実行による計測揺らぎを切り分けるため、対象契約に関係するテストクラスの明示フィルター・単一並列・追加20秒に変更して再検証する。通常CIの全テスト・PBT・有限照合は変更しない。直接Diffの実行可能変異がない問題は未解決。CompileErrorの理由と位置を記録し、対象範囲内の変異が実行不能なのか、範囲外の集計なのかを調べる。異なるテスト集合のスコアと実行時間を同一条件の比較とは扱わない。
+
+[CI 48303824849](https://github.com/P-tan/StructuralInspection/actions/runs/48303824849): 全必須jobと任意監査job成功。ただし Stryker は47 Killed / 7 Survived / 0 Timeout / 0 NoCoverage（47/54、87.04%）、391 CompileError、1270 Ignored。CI成功を全変異の検出成功と同一視しない。
+
+生存変異のソースレビュー:
+- KeyedIndex.HasRelativeReorder の `entry.Position < previous` → `<=`：入力は一意なキーから成り、位置は非負かつ各共通キーの位置は一度だけ出現する。初期値-1との等号も成立しないため等価。
+- ProjectionEngine.RecordOrder の `position < maximum` → `<=`：BeforeRowsは各Sourceの一意な位置を保持し、After側でもSourceが重複しない。最大値との等号は成立しないため等価（既存の投影行対応の不変条件に依存）。
+- SnapshotComparison.ValidateRoots のOR→AND、throw削除、メッセージ空文字：左右いずれかのみが非rootである場合、および両方が非rootである場合のDiff/Compare呼び出し時の例外と診断を明示テストする。メッセージ全体は固定しない。
+- ProjectionEngine.Hide の存在しない側の早期return削除と子への再帰削除：片側だけ非表示にした祖先の配下での変更、追加・削除で存在しない側を非表示にした場合を、全体/変更のみ両モードで検証する。
+
+回帰テスト12ケースを追加。再実行前の時点では検出結果は未確定。InspectionRuntime.V3 のCompileError 76件はログに位置と変異内容が出力されたが、理由はいずれも一般的な「Mutant caused compile errors」で具体的なコンパイラ診断は取得できていない。直接Diffの変異検証を完了とはしない。通常CIの直接Diff回帰・有限照合・Dafny接続は維持する。
+
+[CI 48305840474](https://github.com/P-tan/StructuralInspection/actions/runs/48305840474): 全4 job成功。355テスト/TFM、移行301/TFM。Stryker 52 Killed / 2 Survived / 0 Timeout / 0 NoCoverage（96.30%）、391 CompileError、1270 Ignored。前回の非等価生存変異5件を全件検出し、残存2件は前述の位置一意性に基づく等価変異のみ。直接Diffの76 CompileErrorは未解決。
+
+### Coberturaによる未検証契約レビュー（2026-12-09）
+
+同CIの [linux-test-results](https://github.com/P-tan/StructuralInspection/actions/runs/48305840474/artifacts/16285079499) 内の独立した両TFM Cobertura XMLを解析した。Assembly集計は両TFMで一致。
+
+| Assembly | Line | Branch |
+|---|---:|---:|
+| StructuralInspection | 93.9% | 89.5% |
+| StructuralInspection.Generator | 83.3% | 72.8% |
+
+同一ファイル/行の重複レコードを集約した概算の優先箇所:
+
+| File | 未検証分岐 | 未実行行 | 対応 |
+|---|---:|---:|---|
+| InspectionGenerator.cs | 175 | 103 | 任意スキーマのロールバック、正常Flags/nullable/Map/Set生成をテストプロセス内Roslynで実行・コンパイル・Emit検証 |
+| KnownScalarTypes.cs (Generator) | 33 | 0 | 型分類の多数の分岐。型ごとの公開動作を優先、数値だけの網羅はしない |
+| PresentationOptions.cs | 19 | 21 | 既定ラベル・値/キー書式の競合、同一値の再設定、Builder失敗時の不変性、型とメンバーの優先順位 |
+| ReflectionInspection.cs | 19 | 20 | CreateDelegate失敗時のfallback、スキーマ上限や内部ガード等。未到達理由と再現可能性の評価を継続 |
+| InspectionRuntime.V3.cs | 14 | 5 | BCL既定Sequenceのポリシー差は通常のBCL providerでは発生しない。内部防御分岐を埋めるためだけの人工入力は追加しない |
+| GeneratedSchema.cs | 12 | 7 | 設定・任意スキーマ・null境界の公開経路を追加レビュー |
+| ScalarSequenceKernel.cs | 11 | 9 | 非配列列挙カーネルの実際の呼び出し経路を確認。既存の非配列/短絡/列挙子破棄テストは維持 |
+
+Generatorのビルド時実行は通常のテストプロセスのカバレッジに計上されないため、既存の実Generatorで生成した型のテストと、Roslynをテスト内で実行するカバレッジを区別する。今回、Presentation設定7ケース、Generatorコンパイル2ケースを追加。新CIの測定値・テスト結果は未確認。カバレッジ100%を機械的なリリース条件にしない。
+
+[CI 48308019109](https://github.com/P-tan/StructuralInspection/actions/runs/48308019109): 全4 job成功、364テスト/TFM、移行308/TFM。Stryker 112.53秒、52/54 Killed、残存は前述の等価変異2件、Timeout/NoCoverage 0。CompileError 391、Ignored 1270は変化なし。カバレッジはランタイム94.6% line / 90.4% branch、Generator 94.7% line / 80.4% branch（CIで選択したCoberturaレポートの集計）。追加9ケースの成功を確認。#113はこのCIで検証したheadをmergeし、#110へ統合した。
+
+未実行箇所の追加レビューはReflection/生成設定の実際に到達する契約、直接Diffの実行可能変異に集中する。数値だけのためのテストは追加しない。直接Diffの76 CompileErrorについてはStrykerの具体的コンパイル診断が未取得。既存の回帰・有限照合・形式モデルとの接続は維持する。
+
+追加の契約レビュー: ReflectionInspection/GeneratedSchemaのルートnull境界を、両方向・既定/設定付きの4ケースでInspect/Diff/Compareとsnapshot比較の一致として検証する。ScalarSequenceKernelの短絡に加えて、構造要素を持つ非配列Sequenceについて、生成/Reflectionの2ケースで列挙開始前の未評価・Any短絡・両列挙子破棄・再列挙時の独立性を検証する（cef8d46, 3853fef）。テスト結果は最新CI確認後に確定する。型システムやBCL providerの不変条件上到達不能な防御分岐を埋めるための人工的なテストは追加しない。
+

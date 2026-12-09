@@ -1,4 +1,9 @@
 using System.Linq.Expressions;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -41,7 +46,7 @@ public sealed class InspectionOptionsTests
     {
         var builder=InspectionOptions.CreateBuilder();
         builder.For<int>().Atomic().Equality(EqualityComparer<int>.Default,"integer-v1");
-        builder.For<Model>().Member(x=>x.Field).Structural().Ignore().DisplayName("Field label");
+        builder.For<Model>().Member(x=>x.Field).Structural().Ignore();
         var options=builder.Build();
         var field=InspectionSelector.Resolve<Model,int>(x=>x.Field);
         var property=InspectionSelector.Resolve<Model,int>(x=>x.Property);
@@ -50,11 +55,7 @@ public sealed class InspectionOptionsTests
         Assert.Equal(Decomposition.Atomic,options.Resolve(typeof(Model),property,typeof(int),OptionAxis.Decomposition,
             Decomposition.Structural));
         Assert.Equal(Projection.Ignore,options.Resolve(typeof(Model),field,typeof(int),OptionAxis.Projection,Projection.Include));
-        Assert.Equal("Field label",options.Resolve(typeof(Model),field,typeof(int),OptionAxis.DisplayName,"Attribute"));
         Assert.Equal("integer-v1",Assert.IsType<EqualityRule<int>>(options.Resolve(typeof(Model),field,typeof(int),OptionAxis.Equality)).PolicyId);
-        Assert.Equal("member-attribute",options.Resolve(typeof(Model),property,typeof(int),OptionAxis.DisplayName,"member-attribute","type-attribute","default"));
-        Assert.Equal("type-attribute",options.Resolve(typeof(Model),property,typeof(int),OptionAxis.DisplayName,null,"type-attribute","default"));
-        Assert.Equal("default",options.Resolve(typeof(Model),property,typeof(int),OptionAxis.DisplayName,null,null,"default"));
     }
 
     [Fact]
@@ -70,7 +71,7 @@ public sealed class InspectionOptionsTests
         Assert.Throws<ArgumentException>(()=>type.Member(x=>x.Child!.Field));
         Assert.Throws<ArgumentException>(()=>type.Member(x=>Model.Static));
         Assert.Throws<ArgumentException>(()=>type.Member<object>(x=>x.Field));
-        Assert.Throws<ArgumentException>(()=>type.Key(x=>x.Field,x=>x.Field));
+        Assert.Throws<ArgumentException>(()=>type.Key(x=>x.Field+1));
         Assert.Throws<ArgumentException>(()=>type.Member(x=>x.Field).Equality(EqualityComparer<int>.Default," "));
         Assert.Throws<InvalidOperationException>(()=>type.Member(x=>x.Set).Elements<Model>());
         Assert.Throws<InvalidOperationException>(()=>type.Member(x=>x.Map).Elements<KeyValuePair<int,Model>>());
@@ -81,14 +82,13 @@ public sealed class InspectionOptionsTests
     {
         var builder=InspectionOptions.CreateBuilder();
         var comparer=EqualityComparer<(int,string)>.Default;
-        builder.For<Model>().Key(x=>x.Field,x=>x.Name,comparer,"tuple-v1");
+        builder.For<Model>().KeyBy(x=>(x.Field,x.Name),comparer,"tuple-v1");
         builder.For<Model>().Member(x=>x.Items).Elements<Model>().Positional();
         var options=builder.Build();
-        var rule=Assert.IsType<KeyRule<Model,(int,string)>>(options.Resolve(typeof(Model),null,typeof(Model),OptionAxis.Identity));
-        Assert.Equal("Field",rule.First.Name);
-        Assert.Equal("Name",rule.Second!.Name);
+        var rule=Assert.IsType<ComputedKeyRule<Model,(int,string)>>(options.Resolve(typeof(Model),null,typeof(Model),OptionAxis.Identity));
+        Assert.Equal((42,""),rule.Selector(new Model(42)));
         Assert.Same(comparer,rule.Comparer);
-        Assert.Equal("tuple-v1",rule.Policy.ExplicitId);
+        Assert.Equal("tuple-v1",rule.PolicyId);
         var items=InspectionSelector.Resolve<Model,IReadOnlyList<Model>>(x=>x.Items);
         Assert.IsType<PositionalRule<Model>>(options.Resolve(typeof(Model),items,typeof(Model),OptionAxis.Identity));
     }

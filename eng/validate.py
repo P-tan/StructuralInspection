@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import zipfile
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,13 +74,17 @@ def validate():
     require(type(approved) is int and approved >= 0, "Invalid approvedStableMajor")
     require(pre is not None or core[0] <= approved, "Stable major requires explicit readiness approval")
     baseline(current)
-    if core[0] >= 1 and pre is None:
+    if 1 <= core[0] < 3 and pre is None:
         project = ET.parse(ROOT/"src/StructuralInspection/StructuralInspection.csproj").getroot()
         dependency = next((node.attrib["Version"] for node in project.iter("PackageReference")
                            if node.attrib.get("Include") == "ValueCollections"), "")
         dep_core, dep_pre = parse(dependency)
         require(dep_core[0] >= 1 and dep_pre is None,
                 "Stable StructuralInspection requires stable ValueCollections 1.0.0 or later")
+    if core[0] >= 3:
+        project = ET.parse(ROOT/"src/StructuralInspection/StructuralInspection.csproj").getroot()
+        require(not any(n.attrib.get("Include", "").lower() == "valuecollections" for n in project.iter("PackageReference")),
+                "v3 core must not reference ValueCollections")
     require(re.search(r"^## " + re.escape(current) + r"\s*$", (ROOT / "CHANGELOG.md").read_text(), re.M), "Missing version heading in CHANGELOG.md")
     props = ET.parse(ROOT / "Directory.Build.props").getroot()
     require(props.findtext("./PropertyGroup/TreatWarningsAsErrors") == "true", "Warnings must be errors")
@@ -105,10 +110,47 @@ def validate():
 def run(*args):
     subprocess.run(args, cwd=ROOT, check=True)
 
+def validate_skill(archive):
+    root = "skills/structuralinspection/"
+    expected = {root+"SKILL.md", root+"references/contracts.md"}
+    require({n for n in archive.namelist() if n.startswith("skills/") and not n.endswith("/")} == expected,
+            "Unexpected or missing packaged skill files")
+    for name in expected:
+        require(archive.read(name) == (ROOT / name).read_bytes(), f"Packaged skill differs: {name}")
+    skill = archive.read(root+"SKILL.md").decode("utf-8").replace("\r\n", "\n")
+    require(skill.startswith("---\nname: structuralinspection\ndescription: ") and "\n---\n" in skill,
+            "Invalid skill frontmatter")
+    require("[API利用契約](references/contracts.md)" in skill, "Missing skill reference")
+    examples = re.findall(r"^```csharp\n(.*?)^```\s*$", skill, re.M | re.S)
+    require(len(examples) == 1, "Expected one executable skill example")
+    require(not any(n.lower().startswith(("build/", "buildtransitive/", "buildmultitargeting/", "tools/"))
+                    and not n.endswith("/") for n in archive.namelist()),
+            "Package must not install build or script hooks")
+    return examples[0]
+
 def package():
     current = version()
     package = ROOT/"artifacts"/f"{ID}.{current}.nupkg"
     require(package.is_file(), f"Missing {package}")
+    frameworks = ("net10.0", "net11.0")
+    skill_example = None
+    with zipfile.ZipFile(package) as archive:
+        if parse(current)[0][0] >= 3:
+            nuspec = ET.fromstring(archive.read(ID+".nuspec"))
+            require(not any(n.attrib.get("id", "").lower() == "valuecollections" for n in nuspec.iter() if n.tag.split("}")[-1] == "dependency"),
+                    "v3 package must not depend on ValueCollections")
+            skill_example = validate_skill(archive)
+        for tfm in frameworks:
+            require(f"lib/{tfm}/{ID}.dll" in archive.namelist(), f"Missing {tfm} assembly")
+            if parse(current)[0][0] >= 3:
+                xml_path = f"lib/{tfm}/{ID}.xml"
+                require(xml_path in archive.namelist(), f"Missing {tfm} XML documentation")
+                members = {m.attrib.get("name") for m in ET.fromstring(archive.read(xml_path)).iter("member")}
+                for name in ("T:StructuralInspection.InspectionNode", "T:StructuralInspection.Comparison",
+                             "T:StructuralInspection.ProjectedNode", "T:StructuralInspection.ProjectionOptions",
+                             "T:StructuralInspection.PresentationOptions", "T:StructuralInspection.ReflectionInspection",
+                             "T:StructuralInspection.Generated.GeneratedSchema`1"):
+                    require(name in members, f"Missing {tfm} XML member: {name}")
     prior = compatibility_baseline(current)
     run("dotnet", "tool", "restore")
     with tempfile.TemporaryDirectory() as directory:
@@ -123,13 +165,19 @@ def package():
             args.append("--enable-strict-mode-for-baseline-validation")
         run(*args)
         project = work/"QuickStart.csproj"
-        project.write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><ItemGroup><PackageReference Include="{ID}" Version="[{current}]"/></ItemGroup></Project>')
+        project.write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>{";".join(frameworks)}</TargetFrameworks><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><ItemGroup><PackageReference Include="{ID}" Version="[{current}]"/></ItemGroup></Project>')
         config = work/"nuget.config"
         config.write_text(f'<configuration><packageSources><clear/><add key="local" value="{ROOT / "artifacts"}"/><add key="github" value="https://nuget.pkg.github.com/P-tan/index.json"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources><packageSourceMapping><packageSource key="local"><package pattern="{ID}"/></packageSource><packageSource key="github"><package pattern="ValueCollections"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping></configuration>')
         (work/"Program.cs").write_text((ROOT/"examples/QuickStart/Program.cs").read_text())
         run("dotnet","restore",str(project),"--configfile",str(config),"--packages",str(work/"packages"),"-warnaserror")
         run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
-        run("dotnet","run","--project",str(project),"-c","Release","--no-build")
+        for tfm in frameworks:
+            run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
+        if skill_example is not None:
+            (work/"Program.cs").write_text(skill_example, encoding="utf-8")
+            run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
+            for tfm in frameworks:
+                run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
 
 if __name__ == "__main__":
     require(sys.argv[1:] in ([], ["--package"]), "Unknown arguments")

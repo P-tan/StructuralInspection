@@ -1,5 +1,8 @@
 import unittest
-from validate import parse, precedence, baseline_for, compatibility_baseline_for
+import io
+import zipfile
+from pathlib import Path
+from validate import parse, precedence, baseline_for, compatibility_baseline_for, validate_skill
 
 class VersionTests(unittest.TestCase):
     def test_canonical_versions(self):
@@ -35,6 +38,24 @@ class VersionTests(unittest.TestCase):
         self.assertEqual("3.0.0", compatibility_baseline_for("3.0.1", tags + ["v3.0.0"], 3))
         with self.assertRaises(SystemExit):
             compatibility_baseline_for("2.0.0", tags + ["v3.0.0"], 3)
+
+class SkillTests(unittest.TestCase):
+    def test_packaged_skill_must_match_source_and_have_no_hooks(self):
+        root = Path(__file__).resolve().parents[1]
+        files = ["skills/structuralinspection/SKILL.md", "skills/structuralinspection/references/contracts.md"]
+        for mode in ("valid", "missing", "changed", "hook"):
+            with zipfile.ZipFile(io.BytesIO(), "w") as archive:
+                for name in files:
+                    if mode == "missing" and name.endswith("contracts.md"):
+                        continue
+                    archive.writestr(name, b"wrong" if mode == "changed" else (root/name).read_bytes())
+                if mode == "hook":
+                    archive.writestr("buildTransitive/Unexpected.targets", "<Project/>")
+                if mode == "valid":
+                    validate_skill(archive)
+                else:
+                    with self.assertRaises(SystemExit):
+                        validate_skill(archive)
 
 if __name__ == "__main__":
     unittest.main()

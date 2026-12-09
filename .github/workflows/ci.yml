@@ -26,7 +26,9 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - name: Read package version
         id: version
         shell: bash
@@ -34,6 +36,14 @@ jobs:
           set -euo pipefail
           version=$(dotnet msbuild src/StructuralInspection/StructuralInspection.csproj -getProperty:Version)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Verify v3 migration regression on both target frameworks
+        run: dotnet test eng/spikes/V3Regression/V3Regression.csproj -c Release -warnaserror --logger trx --results-directory MigrationTestResults
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: v3-migration-test-results
+          path: MigrationTestResults
+          if-no-files-found: error
       - run: python3 -m unittest discover -s eng
       - run: python3 eng/validate.py
       - run: dotnet restore StructuralInspection.slnx -warnaserror
@@ -54,16 +64,29 @@ jobs:
           path: TestResults
           if-no-files-found: error
       - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts -warnaserror
+      - name: Verify dependency-free v3 result model
+        run: dotnet run --project eng/spikes/V3CoreIsolation/V3CoreIsolation.csproj -c Release -warnaserror
+      - name: Verify typed optional collection integration
+        run: dotnet run --project eng/spikes/V3CollectionIntegration/Consumer/Consumer.csproj -c Release -warnaserror
+      - name: Verify optional collection integration Native AOT
+        shell: bash
+        run: |
+          dotnet publish eng/spikes/V3CollectionIntegration/Consumer/Consumer.csproj -c Release -r linux-x64 -p:PublishAot=true -warnaserror -o /tmp/v3-collection-aot
+          /tmp/v3-collection-aot/Consumer
       - name: Validate package and executable documentation
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 eng/validate.py --package
-      - name: Verify packaged generator
+      - name: Verify packaged generator and internal presentation metadata
         env:
           VERSION: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
           dotnet new console -f net10.0 -o /tmp/inspection-smoke
+          # Existing test-only friend assembly: verify presentation metadata in
+          # the actual package before its public Projection/Presentation API
+          # is finalized. An independent non-friend consumer is tested below.
+          sed -i '/<PropertyGroup>/a\    <AssemblyName>StructuralInspection.Tests</AssemblyName>' /tmp/inspection-smoke/inspection-smoke.csproj
           dotnet add /tmp/inspection-smoke package StructuralInspection --version "$VERSION" --no-restore
           cat > /tmp/inspection-smoke/nuget.config <<XML
           <configuration>
@@ -87,7 +110,7 @@ jobs:
           using System.Globalization;
           using System.Resources;
           using StructuralInspection;
-          [assembly: InspectionResource(typeof(ExternalResources.Labels))]
+          [assembly: PresentationResource(typeof(ExternalResources.Labels))]
           namespace ExternalResources;
           public static class Labels
           {
@@ -121,24 +144,27 @@ jobs:
           dotnet restore /tmp/inspection-smoke --configfile /tmp/inspection-smoke/nuget.config -warnaserror
           cat > /tmp/inspection-smoke/Program.cs <<'CS'
           using StructuralInspection;
+          using static StructuralInspection.InspectionNode;
+          using static StructuralInspection.Change;
+          using Member = StructuralInspection.PathSegment.Member;
           var x = new Sample(1);
           if (x.Diff(new Sample(2)).Count() != 1) throw new Exception("diff");
-          if (x.Inspect() is not Group g || ((Member)g.Children[0].Name).GetDisplayName() != "Value label") throw new Exception("inspect/localization");
+          if (x.Inspect() is not Group g || ProjectionPresentation.Name(g.Children[0].Segment,PresentationContext.Current) != "Value label") throw new Exception("inspect/localization");
           var b = new Measurement(1.234567);
           var a = new Measurement(1.234568);
           var change = b.Diff(a).Single();
-          var display = change.GetScalarDisplay(System.Globalization.CultureInfo.InvariantCulture)!;
+          var display = ProjectionPresentation.ChangeDisplay(change,PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture))!;
           if (!display.HasDisplayCollision || display.Before != display.After || display.Before != "1.235") throw new Exception("format collision");
           var builder = InspectionOptions.CreateBuilder();
           builder.For<Sample>().Member(v => v.Value).Ignore();
           var options = builder.Build();
           if (x.Diff(new Sample(2),options).Any() || ((Group)x.Inspect(options)).Children.Count != 0) throw new Exception("configured generated projection");
-          var comparerBuilder = InspectionOptions.CreateBuilder();
-          comparerBuilder.For<Sample>().Member(v => v.Value).Formatter((v,c) => v.ToString("D3",c));
-          var formatted = (Group)x.Inspect(comparerBuilder.Build());
-          if (((Scalar)formatted.Children[0].Value).GetDisplayValue() != "001") throw new Exception("configured generated formatting");
+          var presentationBuilder = PresentationOptions.CreateBuilder();
+          presentationBuilder.For<Sample>().Member(v => v.Value).Formatter((v,c) => v.ToString("D3",c));
+          var formatted = x.Inspect().Project()!.Children.Single();
+          if (formatted.GetDisplayValue(PresentationContext.Current,presentationBuilder.Build()) != "001") throw new Exception("configured generated formatting");
           var keyBuilder = InspectionOptions.CreateBuilder();
-          keyBuilder.For<KeyedItem>().Key(v => v.Channel,v => v.Id,policyId:"pair-v1");
+          keyBuilder.For<KeyedItem>().KeyBy(v => (v.Channel,v.Id),policyId:"pair-v1");
           var keyOptions=keyBuilder.Build();
           var ka=new KeyedRoot([new(1,2,3),new(2,3,4)]);
           var kb=new KeyedRoot([new(2,3,5),new(1,2,3)]);
@@ -165,11 +191,13 @@ jobs:
           var localized = new ExternalRoot(new ExternalResources.LocalModel(1, ExternalResources.Mode.B));
           var ja = System.Globalization.CultureInfo.GetCultureInfo("ja-JP");
           var en = System.Globalization.CultureInfo.GetCultureInfo("en-US");
-          var localizedTree = (Group)((Group)localized.Inspect()).Children[0].Value;
-          if (localizedTree.Children[0].Name.GetDisplayName(ja) != "値" ||
-              localizedTree.Children[0].Name.GetDisplayName(en) != "Value label" ||
-              localizedTree.Children[1].Name.GetDisplayName(ja) != "Mode label" ||
-              ((Scalar)localizedTree.Children[1].Value).GetDisplayValue(ja) != "Mode B")
+          var localizedTree = (Group)((Group)localized.Inspect()).Children[0];
+          var jaContext = PresentationContext.ForCulture(ja);
+          var enContext = PresentationContext.ForCulture(en);
+          if (ProjectionPresentation.Name(localizedTree.Children[0].Segment,jaContext) != "値" ||
+              ProjectionPresentation.Name(localizedTree.Children[0].Segment,enContext) != "Value label" ||
+              ProjectionPresentation.Name(localizedTree.Children[1].Segment,jaContext) != "Mode label" ||
+              ProjectionPresentation.Value((Scalar)localizedTree.Children[1],jaContext) != "Mode B")
               throw new Exception("external assembly resource defaults and culture fallback");
           V2AotProbe.Run();
           [GenerateInspection]
@@ -198,7 +226,41 @@ jobs:
           set -euo pipefail
           dotnet restore /tmp/inspection-smoke -r linux-x64 -p:PublishAot=true --configfile /tmp/inspection-smoke/nuget.config -warnaserror
           dotnet publish /tmp/inspection-smoke -c Release -r linux-x64 --no-restore -p:PublishAot=true -p:TreatWarningsAsErrors=true -warnaserror -o /tmp/inspection-aot
-          /tmp/inspection-aot/inspection-smoke
+          /tmp/inspection-aot/StructuralInspection.Tests
+      - name: Verify independent public package consumer on both target frameworks
+        shell: bash
+        run: |
+          set -euo pipefail
+          project=eng/spikes/V3PackageConsumer/Consumer.csproj
+          dotnet restore "$project" --configfile /tmp/inspection-smoke/nuget.config -warnaserror
+          dotnet build "$project" -c Release --no-restore -warnaserror
+          for tfm in net10.0 net11.0; do
+            dotnet run --project "$project" -f "$tfm" -c Release --no-build
+          done
+          dotnet restore "$project" -r linux-x64 -p:PublishAot=true --configfile /tmp/inspection-smoke/nuget.config -warnaserror
+          for tfm in net10.0 net11.0; do
+            dotnet publish "$project" -f "$tfm" -c Release -r linux-x64 --no-restore -p:PublishAot=true -warnaserror -o "/tmp/public-consumer-$tfm"
+            "/tmp/public-consumer-$tfm/Consumer"
+          done
+      - name: Audit compiled public API on both target frameworks
+        shell: bash
+        run: |
+          set -euo pipefail
+          project=eng/spikes/V3ApiAudit/ApiAudit.csproj
+          dotnet restore "$project" --configfile /tmp/inspection-smoke/nuget.config -warnaserror
+          dotnet build "$project" -c Release --no-restore -warnaserror
+          for tfm in net10.0 net11.0; do
+            dotnet "eng/spikes/V3ApiAudit/bin/Release/$tfm/ApiAudit.dll" > "public-api-$tfm.txt"
+          done
+          diff -u public-api-net10.0.txt public-api-net11.0.txt
+          diff -u docs/v3-public-api-candidate.txt public-api-net10.0.txt
+          wc -l public-api-net10.0.txt
+          cat public-api-net10.0.txt
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: v3-public-api-inventory
+          path: public-api-net*.txt
+          if-no-files-found: error
       - name: Measure lazy and eager Diff
         if: github.event_name == 'pull_request'
         shell: bash
@@ -207,28 +269,38 @@ jobs:
           dotnet build benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release -warnaserror
           dotnet run --project benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release --no-build | tee diff-benchmark.md
           cat diff-benchmark.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Compare released v1 and current v2 packages
-        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/performance-audit')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
+      - name: Measure v3 projection and presentation
+        if: github.event_name == 'pull_request' && (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
         shell: bash
         run: |
           set -o pipefail
-          bash benchmarks/PackageComparison/run.sh "$VERSION" | tee package-benchmark.md
-          cat package-benchmark.md >> "$GITHUB_STEP_SUMMARY"
+          dotnet run --project benchmarks/V3ProjectionBenchmarks/V3ProjectionBenchmarks.csproj -c Release -warnaserror | tee v3-projection-benchmark.md
+          python3 - <<'PY' | tee -a v3-projection-benchmark.md
+          from pathlib import Path
+          root = Path("benchmarks/V3ProjectionBenchmarks/obj/Release/net10.0/generated")
+          files = sorted(root.rglob("*.cs"))
+          assert files, "No compiler-generated source files"
+          print("\n# Generated C# source size\n")
+          print("| File | Bytes |")
+          print("|---|---:|")
+          for p in files:
+              print(f"| {p.relative_to(root)} | {p.stat().st_size} |")
+          print(f"| Total | {sum(p.stat().st_size for p in files)} |")
+          PY
+          cat v3-projection-benchmark.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7.0.2
-        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/performance-audit')
+        if: github.event_name == 'pull_request' && (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
         with:
-          name: package-benchmark
-          path: package-benchmark.md
+          name: v3-projection-benchmark
+          path: v3-projection-benchmark.md
           if-no-files-found: error
+      # v2/v3 package comparison is run from a trusted local environment with a private baseline.
       - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'pull_request'
         with:
           name: diff-benchmark
           path: diff-benchmark.md
-      # A public repository's Actions artifacts are downloadable by other users.
+      # Public Actions artifacts are downloadable by other GitHub users.
       - uses: actions/upload-artifact@v7.0.2
         if: github.event.repository.private == true
         with:
@@ -248,7 +320,9 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - run: python -m unittest discover -s eng
       - run: python eng/validate.py
       - run: dotnet restore StructuralInspection.slnx -warnaserror
@@ -273,6 +347,7 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
+            11.0.x
       - name: Install pinned Dafny
         shell: bash
         run: |
@@ -303,11 +378,18 @@ jobs:
           dafny run --target:cs --solver-path "$solver" eng/formal/Reordered.dfy | tee formal-results/run.txt
           grep '^SI_ORACLE|' formal-results/run.txt > formal-results/oracle.txt
           test "$(wc -l < formal-results/oracle.txt)" -eq 65
+          dafny verify --solver-path "$solver" eng/formal/KeyedProjection.dfy | tee formal-results/keyed-verify.txt
+          dafny audit eng/formal/KeyedProjection.dfy | tee formal-results/keyed-audit.txt
+          dafny run --target:cs --solver-path "$solver" eng/formal/KeyedProjection.dfy | tee formal-results/keyed-run.txt
+          grep '^SI_MATCH|' formal-results/keyed-run.txt > formal-results/matching.txt
+          grep '^SI_VIS|' formal-results/keyed-run.txt > formal-results/visibility.txt
+          test "$(wc -l < formal-results/matching.txt)" -eq 256
+          test "$(wc -l < formal-results/visibility.txt)" -eq 81
       - name: Compare compiled reference vectors to production C#
         shell: bash
         run: |
           set -euo pipefail
-          SI_REQUIRE_DAFNY=1 SI_DAFNY_ORACLE="$PWD/formal-results/oracle.txt" dotnet test tests/StructuralInspection.Tests/StructuralInspection.Tests.csproj -c Release -warnaserror --filter FullyQualifiedName~DafnyOracleTests --logger trx --results-directory formal-results
+          SI_REQUIRE_DAFNY=1 SI_DAFNY_ORACLE="$PWD/formal-results/oracle.txt" SI_DAFNY_MATCHING="$PWD/formal-results/matching.txt" SI_DAFNY_VISIBILITY="$PWD/formal-results/visibility.txt" dotnet test tests/StructuralInspection.Tests/StructuralInspection.Tests.csproj -c Release -warnaserror --filter FullyQualifiedName~DafnyOracleTests --logger trx --results-directory formal-results
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
@@ -315,7 +397,7 @@ jobs:
           path: formal-results
           if-no-files-found: error
   quality-cost-audit:
-    if: (github.event_name == 'workflow_dispatch' && inputs.quality_audit == 'stryker') || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/quality-cost-audit'))
+    if: (github.event_name == 'workflow_dispatch' && inputs.quality_audit == 'stryker') || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'v3/quality-cost-audit'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -326,7 +408,9 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - name: Install pinned Stryker.NET
         shell: bash
         run: |
