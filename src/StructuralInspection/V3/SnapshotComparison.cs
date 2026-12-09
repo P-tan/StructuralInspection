@@ -4,8 +4,12 @@ namespace StructuralInspection;
 
 // Snapshot Diff and full comparison share identity matching, policy boundaries
 // and change creation. Diff does not build an alignment tree.
+/// <summary>取得済みルートスナップショットの比較操作。</summary>
 public static class SnapshotComparison
 {
+    /// <summary>取得済みルート同士の差分を遅延列挙します。元のGetterは実行しません。</summary>
+    /// <param name="before">変更前のルート。</param>
+    /// <param name="after">変更後のルート。</param>
     public static IEnumerable<Change> Diff(this InspectionNode before, InspectionNode after)
     {
         ValidateRoots(before, after);

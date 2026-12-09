@@ -27,8 +27,11 @@ public sealed class ProjectionOrigin
 {
     internal ProjectionOrigin(InspectionNode node,InspectionPath path,int? index)
     { Node=node; Path=path; Index=index; }
+    /// <summary>片側の元ノード。</summary>
     public InspectionNode Node { get; }
+    /// <summary>片側の実際の元パス。</summary>
     public InspectionPath Path { get; }
+    /// <summary>位置情報。存在しなければnull。</summary>
     public int? Index { get; }
 }
 
@@ -52,13 +55,19 @@ public sealed class ProjectedNode
         this.Shape=Shape;
         this.DisplayKey=DisplayKey;
     }
+    /// <summary>対応する左右の元情報。同じ投影内で対応する行は共有します。</summary>
     public ProjectionSource Source { get; }
+    /// <summary>この行の片側の元情報。</summary>
     public ProjectionOrigin Origin { get; }
     internal ImmutableArray<ProjectionNamePart> Name { get; }
     internal ImmutableArray<ProjectedNode> ChildArray { get; }
+    /// <summary>投影された直下の子。格納形式や参照同一性を保証しません。</summary>
     public IEnumerable<ProjectedNode> Children => ChildArray;
+    /// <summary>位置情報。存在しなければnull。</summary>
     public int? Index { get; }
+    /// <summary>元ノードまたは合成行の役割。</summary>
     public ProjectionRole Role { get; }
+    /// <summary>出力構造の投影形状。</summary>
     public ProjectionShape Shape { get; }
     internal DisplayKeyRule? DisplayKey { get; }
 
@@ -89,8 +98,11 @@ public sealed class ProjectedComparison
         ImmutableArray<(Change Change,ProjectionVisibility Visibility)> changes)
     { Before=before; After=after; Changes=new(changes); }
 
+    /// <summary>変更前の投影ルート。除外時はnull。</summary>
     public ProjectedNode? Before { get; }
+    /// <summary>変更後の投影ルート。除外時はnull。</summary>
     public ProjectedNode? After { get; }
+    /// <summary>元の全差分と各差分の可視性。非表示差分も保持します。</summary>
     public InspectionArray<(Change Change,ProjectionVisibility Visibility)> Changes { get; }
 }
 

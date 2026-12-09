@@ -7,15 +7,25 @@ public sealed class ProjectionSource
 {
     private readonly AlignmentNode? alignment;
 
+    /// <summary>変更前の対応元ノード。存在しない側はnull。</summary>
     public InspectionNode? Before { get; }
+    /// <summary>変更後の対応元ノード。存在しない側はnull。</summary>
     public InspectionNode? After { get; }
+    /// <summary>変更前の実際の元パス。存在しない側はnull。</summary>
     public InspectionPath? BeforePath { get; }
+    /// <summary>変更後の実際の元パス。存在しない側はnull。</summary>
     public InspectionPath? AfterPath { get; }
+    /// <summary>変更前の元位置。位置情報がなければnull。</summary>
     public int? BeforeIndex { get; }
+    /// <summary>変更後の元位置。位置情報がなければnull。</summary>
     public int? AfterIndex { get; }
+    /// <summary>この対応元に直接生じた差分。</summary>
     public Change? DirectChange => alignment?.DirectChange;
+    /// <summary>この元を含む差分。祖先の追加・削除等を含みます。</summary>
     public Change? RelatedChange { get; }
+    /// <summary>左右を再帰的に照合しない構造境界かどうか。</summary>
     public bool IsBoundary => alignment?.IsBoundary ?? false;
+    /// <summary>この対応元またはその子孫に差分があるかどうか。</summary>
     public bool HasChanges => alignment?.HasChanges ?? RelatedChange is not null;
 
     private ProjectionSource(AlignmentNode alignment)

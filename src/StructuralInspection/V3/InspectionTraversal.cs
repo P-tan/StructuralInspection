@@ -2,14 +2,19 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace StructuralInspection;
 
+/// <summary>元スナップショットを起点とした読み取り専用の走査操作。</summary>
 public static class InspectionTraversal
 {
+    /// <summary>直下の子ノードを取得します。Scalarでは空配列を返します。</summary>
+    /// <param name="node">走査対象。</param>
     public static InspectionArray<InspectionNode> GetChildren(this InspectionNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
         return node is InspectionNode.Group group ? group.Children : default;
     }
 
+    /// <summary>起点を含む全ノードを深さ優先先行順で遅延列挙します。各パスは起点からの相対パスです。</summary>
+    /// <param name="node">走査の起点。</param>
     public static IEnumerable<(InspectionPath Path, InspectionNode Node)> EnumerateNodes(this InspectionNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -44,6 +49,8 @@ public static class InspectionTraversal
         }
     }
 
+    /// <summary>起点以下のScalarだけを相対パス付きで遅延列挙します。</summary>
+    /// <param name="node">走査の起点。</param>
     public static IEnumerable<(InspectionPath Path, InspectionNode.Scalar Scalar)> EnumerateScalars(this InspectionNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -51,6 +58,10 @@ public static class InspectionTraversal
             .Select(x => (x.Path, (InspectionNode.Scalar)x.Node));
     }
 
+    /// <summary>起点からの相対パスを解決します。存在するnull値と欠損を区別します。</summary>
+    /// <param name="node">走査の起点。</param>
+    /// <param name="path">起点からの相対パス。</param>
+    /// <param name="result">成功時の元ノード。失敗時はnull。</param>
     public static bool TryGetNode(this InspectionNode node, InspectionPath path,
         [NotNullWhen(true)] out InspectionNode? result)
     {

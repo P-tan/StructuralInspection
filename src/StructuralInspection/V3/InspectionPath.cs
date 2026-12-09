@@ -5,6 +5,7 @@ namespace StructuralInspection;
 /// <summary>検査ツリーのルートからの不変な相対パスです。</summary>
 public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollection<PathSegment>
 {
+    /// <summary>ルートを表す空パス。</summary>
     public static InspectionPath Root { get; } = new();
 
     // Zero is the uncached sentinel; a genuine zero hash may be recomputed.
@@ -19,11 +20,17 @@ public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollec
         Count = checked(parent.Count + 1);
     }
 
+    /// <summary>セグメント数。</summary>
     public int Count { get; }
+    /// <summary>空パスかどうか。</summary>
     public bool IsRoot => Count == 0;
+    /// <summary>末端を除いた親パス。Rootではnull。</summary>
     public InspectionPath? Parent { get; }
+    /// <summary>末端のセグメント。Rootではnull。</summary>
     public PathSegment? LastSegment { get; }
 
+    /// <summary>末端に比較用セグメントを追加した新しいパスを返します。</summary>
+    /// <param name="segment">追加するセグメント。Rootは指定不可。</param>
     public InspectionPath Append(PathSegment segment)
     {
         ArgumentNullException.ThrowIfNull(segment);
@@ -32,6 +39,8 @@ public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollec
         return new(this, segment);
     }
 
+    /// <summary>root-firstのセグメント列からパスを構築します。</summary>
+    /// <param name="segments">Rootを含まないセグメント列。</param>
     public static InspectionPath Create(IEnumerable<PathSegment> segments)
     {
         ArgumentNullException.ThrowIfNull(segments);
@@ -41,6 +50,8 @@ public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollec
         return result;
     }
 
+    /// <summary>現在のパスに相対パスを連結します。</summary>
+    /// <param name="suffix">追加する相対パス。</param>
     public InspectionPath Concat(InspectionPath suffix)
     {
         ArgumentNullException.ThrowIfNull(suffix);
@@ -52,12 +63,16 @@ public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollec
         return result;
     }
 
+    /// <summary>指定パスが現在のパスの接頭辞か判定します。</summary>
+    /// <param name="prefix">比較対象の接頭辞。</param>
     public bool StartsWith(InspectionPath prefix)
     {
         ArgumentNullException.ThrowIfNull(prefix);
         return Count >= prefix.Count && AncestorAt(prefix.Count).Equals(prefix);
     }
 
+    /// <summary>指定祖先からの相対パスを取得します。</summary>
+    /// <param name="ancestor">現在のパスの接頭辞。</param>
     public InspectionPath RelativeTo(InspectionPath ancestor)
     {
         ArgumentNullException.ThrowIfNull(ancestor);
@@ -86,12 +101,14 @@ public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollec
         return cursor;
     }
 
+    /// <summary>末端からルート方向へセグメントを列挙します。</summary>
     public IEnumerable<PathSegment> LeafFirst()
     {
         for (var cursor = this; !cursor.IsRoot; cursor = cursor.Parent!)
             yield return cursor.LastSegment!;
     }
 
+    /// <summary>root-first順でセグメントを列挙します。</summary>
     public IEnumerator<PathSegment> GetEnumerator()
     {
         if (IsRoot)
@@ -109,6 +126,8 @@ public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollec
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
+    /// <summary>セグメントの順序と比較用同一性で判定します。</summary>
+    /// <param name="other">比較対象。</param>
     public bool Equals(InspectionPath? other)
     {
         if (ReferenceEquals(this, other))
@@ -129,10 +148,12 @@ public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollec
         return true;
     }
 
+    /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is InspectionPath other && Equals(other);
 
     // No eager hash computation: direct Diff paths need not hash keys.
     // Leaf-first traversal avoids allocating a temporary buffer.
+    /// <inheritdoc/>
     public override int GetHashCode()
     {
         var existing = Volatile.Read(ref cachedHash);
@@ -146,8 +167,14 @@ public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollec
         return result;
     }
 
+    /// <summary>パスが等価か判定します。</summary>
+    /// <param name="left">左辺。</param>
+    /// <param name="right">右辺。</param>
     public static bool operator ==(InspectionPath? left, InspectionPath? right)
         => left is null ? right is null : left.Equals(right);
+    /// <summary>パスが非等価か判定します。</summary>
+    /// <param name="left">左辺。</param>
+    /// <param name="right">右辺。</param>
     public static bool operator !=(InspectionPath? left, InspectionPath? right)
         => !(left == right);
 }
