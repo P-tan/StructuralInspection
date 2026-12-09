@@ -5,6 +5,7 @@ import argparse
 import json
 import subprocess
 import time
+import sys
 
 ROOT=Path(__file__).resolve().parent.parent
 TEST=ROOT/"tests/StructuralInspection.Tests"
@@ -120,6 +121,50 @@ if __name__=="__main__":
     parser.add_argument("--stryker",required=True)
     args=parser.parse_args()
     RESULTS.mkdir(exist_ok=False)
+    # One-off negative control only: do not merge this experiment into main.
+    # A representative Stryker CompileError is syntactically valid when
+    # directly substituted. Check that the real regression test rejects it.
+    import xml.etree.ElementTree as ET
+    project=TEST/"StructuralInspection.Tests.csproj"
+    source=ROOT/"src/StructuralInspection/InspectionRuntime.V3.cs"
+    original=source.read_bytes()
+    old=b"if (ordered && b.HasRelativeReorder(a))"
+    new=b"if (!(ordered && b.HasRelativeReorder(a)))"
+    if original.count(old)!=1:
+        raise RuntimeError("Expected a single mutation anchor")
+    test="FullyQualifiedName~V3KeyedPlanTests.Ordered_map_preserves_both_actual_keys_and_reorder"
+    def command(directory):
+        return ["dotnet","test",str(project),"-f","net10.0","-c","Release",
+                "-warnaserror","--filter",test,"--logger","trx",
+                "--results-directory",str(directory)]
+    def outcome(directory):
+        reports=list(directory.rglob("*.trx"))
+        if len(reports)!=1:
+            raise RuntimeError(f"Expected exactly one TRX: {reports}")
+        result=ET.parse(reports[0]).getroot()
+        rows=[node.attrib.get("outcome") for node in result.iter()
+              if node.tag.split("}")[-1]=="UnitTestResult"]
+        return rows
+    baseline=RESULTS/"baseline"
+    run(command(baseline),RESULTS/"baseline.log",timeout=600)
+    if outcome(baseline)!=["Passed"]:
+        raise RuntimeError("Baseline test did not pass exactly once")
+    mutated=RESULTS/"mutated"
+    try:
+        source.write_bytes(original.replace(old,new))
+        with (RESULTS/"mutated.log").open("w",encoding="utf-8") as output:
+            result=subprocess.run(command(mutated),cwd=ROOT,stdout=output,
+                                  stderr=subprocess.STDOUT,timeout=600)
+        if result.returncode==0 or outcome(mutated)!=["Failed"]:
+            raise RuntimeError("Expected actual test failure, not a compile error or success")
+        summary=("Negative control: baseline Passed, directly substituted Stryker "
+                 "Negate expression compiled and test Failed. "
+                 "Only this representative mutation was verified.\n")
+        (RESULTS/"summary.md").write_text(summary,encoding="utf-8")
+        print(summary,flush=True)
+    finally:
+        source.write_bytes(original)
+    sys.exit(0)
     elapsed,mutants=mutation(args.stryker,"targeted-audit")
     counts=Counter(mutants.values())
     evaluated=sum(counts[x] for x in ("Killed","Survived","NoCoverage","Timeout"))
