@@ -1,5 +1,10 @@
 using System.Globalization;
-using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using SegmentKey = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
+
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -8,21 +13,21 @@ public sealed class PresentationContractTests
 {
     private static readonly PresentationContext Mixed=new(CultureInfo.GetCultureInfo("fr-FR"),CultureInfo.GetCultureInfo("ja-JP"));
 
-    private static void AssertDisplayEqual(ValueTree expected,ValueTree actual,PresentationContext context)
+    private static void AssertDisplayEqual(InspectionNode expected,InspectionNode actual,PresentationContext context)
     {
         Assert.Equal(expected,actual);
         if(expected is Scalar scalar)
         {
-            Assert.Equal(scalar.GetDisplayValue(context),Assert.IsType<Scalar>(actual).GetDisplayValue(context));
+            Assert.Equal(scalar.RenderValue(context),Assert.IsType<Scalar>(actual).RenderValue(context));
             return;
         }
         var a=Assert.IsType<Group>(expected);
         var b=Assert.IsType<Group>(actual);
         foreach(var child in a.Children)
         {
-            var other=Assert.Single(b.Children,x=>x.Name.Equals(child.Name));
-            Assert.Equal(child.Name.GetDisplayName(context),other.Name.GetDisplayName(context));
-            AssertDisplayEqual(child.Value,other.Value,context);
+            var other=Assert.Single(b.Children,x=>x.Segment.Equals(child.Segment));
+            Assert.Equal(child.Segment.RenderLabel(context),other.Segment.RenderLabel(context));
+            AssertDisplayEqual(child,other,context);
         }
     }
 
@@ -36,11 +41,11 @@ public sealed class PresentationContractTests
         var generated=Assert.Single(a.Diff(b));
         var reflection=Assert.Single(ReflectionInspection.Diff(a,b));
         Assert.Equal(generated,reflection);
-        var display=generated.GetScalarDisplay(Mixed)!;
+        var display=ProjectionPresentation.ChangeDisplay(generated,Mixed)!;
         Assert.Equal("1,235 mg/L",display.Before);
         Assert.Equal(display.Before,display.After);
         Assert.True(display.HasDisplayCollision);
-        Assert.Equal(display,reflection.GetScalarDisplay(Mixed));
+        Assert.Equal(display,ProjectionPresentation.ChangeDisplay(reflection,Mixed));
     }
 
     [Fact]
@@ -53,9 +58,9 @@ public sealed class PresentationContractTests
         var before=CultureInfo.CurrentCulture;
         var uiBefore=CultureInfo.CurrentUICulture;
         var tree=Assert.IsType<Group>(a.Inspect());
-        Assert.Equal("検出閾値",tree.Children[0].Name.GetDisplayName(Mixed));
-        Assert.Equal("有効",Assert.IsType<Scalar>(tree.Children[0].Value).GetDisplayValue(Mixed));
-        Assert.Equal("1,25",Scalar.Create(1.25).GetDisplayValue(Mixed));
+        Assert.Equal("検出閾値",tree.Children[0].Segment.RenderLabel(Mixed));
+        Assert.Equal("有効",Assert.IsType<Scalar>(tree.Children[0]).RenderValue(Mixed));
+        Assert.Equal("1,25",Scalar.Create(PathSegment.Root.Instance,1.25).RenderValue(Mixed));
         AssertDisplayEqual(tree,ReflectionInspection.Inspect(a),Mixed);
         Assert.Equal(before,CultureInfo.CurrentCulture);
         Assert.Equal(uiBefore,CultureInfo.CurrentUICulture);
@@ -64,14 +69,17 @@ public sealed class PresentationContractTests
     [Fact]
     public void Only_genuine_scalar_modifications_have_collision_results()
     {
-        var root=ValueStack<PathSegment>.Empty;
-        var a=Scalar.Create(1,policyId:"one");
-        var b=Scalar.Create(1,policyId:"two");
-        Assert.True(new Modified(root,a,b).GetScalarDisplay(Mixed)!.HasDisplayCollision);
-        Assert.Null(new Added(root,a).GetScalarDisplay(Mixed));
-        Assert.Null(new Removed(root,b).GetScalarDisplay(Mixed));
-        Assert.Null(new Modified(root,a,a).GetScalarDisplay(Mixed));
-        Assert.Null(new Modified(root,a,new Group(GroupKind.Object,[])).GetScalarDisplay(Mixed));
+        var root=InspectionPath.Root;
+        var a=Scalar.Create(PathSegment.Root.Instance,1,policyId:"one");
+        var b=Scalar.Create(PathSegment.Root.Instance,1,policyId:"two");
+        Assert.True(ProjectionPresentation.ChangeDisplay(Assert.Single(a.Diff(b)),Mixed)!.HasDisplayCollision);
+        var segment=new Member("Item");
+        var path=root.Append(segment);
+        var item=Scalar.Create(segment,1);
+        Assert.Null(ProjectionPresentation.ChangeDisplay(new Added(path,item),Mixed));
+        Assert.Null(ProjectionPresentation.ChangeDisplay(new Removed(path,item),Mixed));
+        Assert.Empty(a.Diff(a)); // a genuine identical comparison emits no modification
+        Assert.Null(ProjectionPresentation.ChangeDisplay(Assert.Single(a.Diff(new Group(PathSegment.Root.Instance,GroupKind.Object,[]))),Mixed));
         var builder=InspectionOptions.CreateBuilder();
         builder.For<FormattedPeak>().Member(x=>x.Area).Formatter((v,c)=>v.ToString("F1",c));
         var options=builder.Build();

@@ -9,7 +9,7 @@
     <TestSources>../../../tests/StructuralInspection.Tests</TestSources>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(TestSources)/V3*Tests.cs;$(TestSources)/SnapshotDiffTests.cs;$(TestSources)/Peak.cs;$(TestSources)/ResultInvariantTests.cs;$(TestSources)/InspectionTests.cs;$(TestSources)/FlagsTests.cs;$(TestSources)/LocalizationTests.cs;$(TestSources)/PresentationTestHelpers.cs;$(TestSources)/V2ConformanceAuditTests.cs;$(TestSources)/DafnyOracleTests.cs" />
+    <Compile Include="$(TestSources)/V3*Tests.cs;$(TestSources)/SnapshotDiffTests.cs;$(TestSources)/Peak.cs;$(TestSources)/ResultInvariantTests.cs;$(TestSources)/InspectionTests.cs;$(TestSources)/FlagsTests.cs;$(TestSources)/LocalizationTests.cs;$(TestSources)/PresentationTestHelpers.cs;$(TestSources)/V2ConformanceAuditTests.cs;$(TestSources)/DafnyOracleTests.cs;$(TestSources)/CollectionDomainTests.cs;$(TestSources)/ConfiguredKeyPresentationTests.cs;$(TestSources)/PresentationContractTests.cs;$(TestSources)/PresentationScopeTests.cs;$(TestSources)/PriorityQueueTests.cs;$(TestSources)/ScalarFormattingTests.cs" />
     <EmbeddedResource Include="$(TestSources)/Labels*.resx" Link="%(Filename)%(Extension)" />
     <AdditionalFiles Include="$(TestSources)/Labels*.resx" />
     <ProjectReference Include="../../../src/StructuralInspection/StructuralInspection.csproj" />
