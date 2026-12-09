@@ -31,7 +31,7 @@ internal sealed class ProjectionSource
     }
 
     private ProjectionSource(InspectionNode node, InspectionPath path, int? index,
-        bool beforeSide, Change relatedChange)
+        bool beforeSide, Change? relatedChange)
     {
         if (beforeSide)
         {
@@ -54,6 +54,13 @@ internal sealed class ProjectionSource
         return new(comparison.Root);
     }
 
+    internal static ProjectionSource From(InspectionNode snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (!snapshot.Segment.IsRoot) throw new ArgumentException("Projection requires a root snapshot.", nameof(snapshot));
+        return new(snapshot, InspectionPath.Root, null, false, null);
+    }
+
     // Changes-only retains ancestors of actual events. Structural changes
     // expose complete original subtrees in either mode, independently per side.
     // Enumeration reads snapshots only; no new comparisons or domain getters.
@@ -70,16 +77,15 @@ internal sealed class ProjectionSource
             }
         }
 
-        if (RelatedChange is not { } change)
-            yield break;
-        foreach (var child in ExpandSide(Before, BeforePath, true, change))
+        if (changesOnly && RelatedChange is null) yield break;
+        foreach (var child in ExpandSide(Before, BeforePath, true, RelatedChange))
             yield return child;
-        foreach (var child in ExpandSide(After, AfterPath, false, change))
+        foreach (var child in ExpandSide(After, AfterPath, false, RelatedChange))
             yield return child;
     }
 
     private static IEnumerable<ProjectionSource> ExpandSide(InspectionNode? node,
-        InspectionPath? path, bool beforeSide, Change change)
+        InspectionPath? path, bool beforeSide, Change? change)
     {
         if (node is not InspectionNode.Group group)
             yield break;
