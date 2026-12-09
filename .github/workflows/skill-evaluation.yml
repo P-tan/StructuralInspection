@@ -20,7 +20,7 @@ jobs:
   prepare:
     if: github.event_name == 'workflow_dispatch' && inputs.mode != 'reference'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     outputs:
@@ -35,6 +35,21 @@ jobs:
             10.0.x
             11.0.x
       - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release -o "${RUNNER_TEMP}/skill-pack" -warnaserror
+      - name: Validate positive control before any AI requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t skill-evaluation-sdk - <<'DOCKER'
+          FROM mcr.microsoft.com/dotnet/sdk:10.0
+          RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
+          DOCKER
+          bash eng/skill-evaluation/score.sh eng/skill-evaluation/Reference.cs "$RUNNER_TEMP/skill-pack" "$RUNNER_TEMP/preflight"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: evaluation-positive-control
+          path: ${{ runner.temp }}/preflight
+          retention-days: 1
       - id: prepare
         env:
           MODE: ${{ inputs.mode }}
