@@ -146,48 +146,17 @@ internal static class SnapshotComparison
             yield return new(null, after.Children[i], null, i);
     }
 
-    private static Dictionary<PathSegment.Key, (InspectionNode Child, int Position)> Index(InspectionNode.Group group)
-    {
-        var index = new Dictionary<PathSegment.Key, (InspectionNode, int)>(group.Children.Length);
-        int position = 0;
-        foreach (var child in group.Children)
-            index.Add((PathSegment.Key)child.Segment, (child, position++));
-        return index;
-    }
-
     private static IEnumerable<Match> MatchKeyed(InspectionNode.Group before, InspectionNode.Group after, InspectionPath path)
     {
         bool ordered = before.Kind == GroupKind.KeyedSequence;
-        var b = Index(before);
-        var a = Index(after);
-        foreach (var child in before.Children)
-        {
-            var key = (PathSegment.Key)child.Segment;
-            if (!a.ContainsKey(key))
-                yield return new(child, null, ordered ? b[key].Position : null);
-        }
-        int previous = -1;
-        bool reordered = false;
-        foreach (var child in after.Children)
-        {
-            var key = (PathSegment.Key)child.Segment;
-            if (!b.TryGetValue(key, out var old))
-                yield return new(null, child, null, ordered ? a[key].Position : null);
-            else
-            {
-                if (ordered)
-                {
-                    reordered |= old.Position < previous;
-                    previous = old.Position;
-                }
-                yield return new(old.Child, child, ordered ? old.Position : null, ordered ? a[key].Position : null);
-            }
-        }
-        if (reordered)
-        {
-            var beforeOrder = before.Children.Select(x => (PathSegment.Key)x.Segment).Where(a.ContainsKey).ToImmutableArray();
-            var afterOrder = after.Children.Select(x => (PathSegment.Key)x.Segment).Where(b.ContainsKey).ToImmutableArray();
-            yield return new(null, null, Reorder: new Change.Reordered(path, beforeOrder, afterOrder));
-        }
+        var comparer = EqualityComparer<PathSegment.Key>.Default;
+        var b = KeyedIndex<PathSegment.Key, InspectionNode>.Create(before.Children, x => (PathSegment.Key)x.Segment, comparer);
+        var a = KeyedIndex<PathSegment.Key, InspectionNode>.Create(after.Children, x => (PathSegment.Key)x.Segment, comparer);
+        foreach (var match in b.MatchWith(a))
+            yield return new(match.Before?.Value, match.After?.Value,
+                ordered ? match.Before?.Position : null, ordered ? match.After?.Position : null);
+        if (ordered && b.HasRelativeReorder(a))
+            yield return new(null, null, Reorder: new Change.Reordered(path,
+                b.SurvivingKeys(a).ToImmutableArray(), a.SurvivingKeys(b).ToImmutableArray()));
     }
 }

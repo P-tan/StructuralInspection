@@ -234,60 +234,31 @@ public static partial class InspectionRuntime
         inspectAfter??=inspect;
         if (ReferenceEquals(before, after)) yield break;
         Element MakeIdentity(TKey k) => identity is null ? MakeElement(k,keyFormatter,customKeyFormatter,keyPolicy) : identity(k);
-        var b = IndexByKey(before, key,comparer);
-        var a = IndexByKey(after, key,comparer);
-        foreach (var k in b.Order)
-            if (!a.Items.ContainsKey(k))
-            {
-                var entry = b.Items[k];
-                yield return new Removed(path.Push(MakeIdentity(k)), inspect(entry.Value), ordered ? entry.Index : null);
-            }
-        foreach (var k in a.Order)
+        var b = V3.KeyedIndex<TKey,T>.Create(before,key,comparer);
+        var a = V3.KeyedIndex<TKey,T>.Create(after,key,comparer);
+        foreach (var match in b.MatchWith(a))
         {
-            var entry = a.Items[k];
-            if (b.Items.TryGetValue(k, out var old))
+            if (match.After is not { } current)
             {
-                if (typeof(T).IsValueType || !ReferenceEquals(old.Value,entry.Value))
-                    foreach (var change in diff(old.Value,entry.Value,path.Push(MakeIdentity(k)))) yield return change;
+                var old = match.Before!.Value;
+                yield return new Removed(path.Push(MakeIdentity(old.Key)), inspect(old.Value), ordered ? old.Position : null);
+            }
+            else if (match.Before is { } old)
+            {
+                if (typeof(T).IsValueType || !ReferenceEquals(old.Value,current.Value))
+                    foreach (var change in diff(old.Value,current.Value,path.Push(MakeIdentity(current.Key)))) yield return change;
             }
             else
-                yield return new Added(path.Push(MakeIdentity(k)), inspectAfter(entry.Value), ordered ? entry.Index : null);
+                yield return new Added(path.Push(MakeIdentity(current.Key)), inspectAfter(current.Value), ordered ? current.Position : null);
         }
-        if (ordered)
-        {
-            // Relative order is unchanged iff the surviving old indices are increasing.
-            int previous = -1;
-            bool reordered = false;
-            foreach (var keyValue in a.Order)
-                if (b.Items.TryGetValue(keyValue, out var entry))
-                {
-                    if (entry.Index < previous) { reordered = true; break; }
-                    previous = entry.Index;
-                }
-            if (reordered)
-                yield return new Reordered(path,
-                    b.Order.Where(a.Items.ContainsKey).Select(x => MakeIdentity(x)).ToValueArray(),
-                    a.Order.Where(b.Items.ContainsKey).Select(x => MakeIdentity(x)).ToValueArray());
-        }
+        if (ordered && b.HasRelativeReorder(a))
+            yield return new Reordered(path,
+                b.SurvivingKeys(a).Select(MakeIdentity).ToValueArray(),
+                a.SurvivingKeys(b).Select(MakeIdentity).ToValueArray());
     }
 
     private static Element MakeElement<TKey>(TKey key, Func<object?, CultureInfo, string?>? formatter,
         Func<object?, CultureInfo, string?>? customFormatter = null,IInspectionEquality? equality=null) where TKey : notnull
         => Element.CreateFormatted(key, customFormatter, formatter, equality);
 
-    private static (Dictionary<TKey, (T Value, int Index)> Items, List<TKey> Order) IndexByKey<T, TKey>(
-        IEnumerable<T> source, Func<T, TKey> key,IEqualityComparer<TKey> comparer) where TKey : notnull
-    {
-        var capacity = source is IReadOnlyCollection<T> c ? c.Count : source.TryGetNonEnumeratedCount(out var count) ? count : 0;
-        var items = new Dictionary<TKey, (T, int)>(capacity,comparer);
-        var order = new List<TKey>(capacity);
-        foreach (var item in source)
-        {
-            var k = key(item);
-            if (k is null || !items.TryAdd(k, (item, order.Count)))
-                throw new ArgumentException("Inspection keys must be non-null and unique.");
-            order.Add(k);
-        }
-        return (items, order);
-    }
 }
