@@ -2,13 +2,16 @@
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <AssemblyName>StructuralInspection.Tests</AssemblyName>
+    <RootNamespace>StructuralInspection.Tests</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <TestSources>../../../tests/StructuralInspection.Tests</TestSources>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(TestSources)/V3*Tests.cs;$(TestSources)/SnapshotDiffTests.cs;$(TestSources)/Peak.cs;$(TestSources)/ResultInvariantTests.cs;$(TestSources)/InspectionTests.cs" />
+    <Compile Include="$(TestSources)/V3*Tests.cs;$(TestSources)/SnapshotDiffTests.cs;$(TestSources)/Peak.cs;$(TestSources)/ResultInvariantTests.cs;$(TestSources)/InspectionTests.cs;$(TestSources)/FlagsTests.cs;$(TestSources)/LocalizationTests.cs;$(TestSources)/PresentationTestHelpers.cs;$(TestSources)/V2ConformanceAuditTests.cs;$(TestSources)/DafnyOracleTests.cs" />
+    <EmbeddedResource Include="$(TestSources)/Labels*.resx" Link="%(Filename)%(Extension)" />
+    <AdditionalFiles Include="$(TestSources)/Labels*.resx" />
     <ProjectReference Include="../../../src/StructuralInspection/StructuralInspection.csproj" />
     <ProjectReference Include="../../../src/StructuralInspection.Generator/StructuralInspection.Generator.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

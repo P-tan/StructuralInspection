@@ -11,15 +11,17 @@ internal static class ProjectionPresentation
     {
         var text = new StringBuilder();
         foreach (var part in row.Name)
-            text.Append(part.Separator).Append(part.Segment switch
-            {
-                PathSegment.Member m => m.Label?.Invoke(context.UICulture) ?? m.OriginalName,
-                PathSegment.Key k => Key(k,context),
-                PathSegment.Index i => i.Position.ToString(context.Culture),
-                _ => ""
-            });
+            text.Append(part.Separator).Append(Name(part.Segment,context));
         return text.ToString();
     }
+
+    internal static string Name(PathSegment segment, PresentationContext context) => segment switch
+    {
+        PathSegment.Member m => m.Label?.Invoke(context.UICulture) ?? m.OriginalName,
+        PathSegment.Key k => Key(k,context),
+        PathSegment.Index i => i.Position.ToString(context.Culture),
+        _ => ""
+    };
 
     // The member lookup reads the immutable original group, including rows
     // removed by projection. Missing and present-null have different results.
@@ -50,7 +52,7 @@ internal static class ProjectionPresentation
         change is Change.Modified { Before: InspectionNode.Scalar before, After: InspectionNode.Scalar after }
             ? new(Value(before,context),Value(after,context)) : null;
 
-    private static string Value(InspectionNode.Scalar scalar, PresentationContext context) =>
+    internal static string Value(InspectionNode.Scalar scalar, PresentationContext context) =>
         Format(scalar.Value,scalar.Formatter,scalar.StandardFormatter,context);
 
     private static string Key(PathSegment.Key key, PresentationContext context) =>

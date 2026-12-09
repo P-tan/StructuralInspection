@@ -2,6 +2,11 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Resources;
 using StructuralInspection;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Key = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -47,19 +52,19 @@ public sealed class LocalizationTests
             var before = new LocalizedSettings(1, 2, 3);
             var after = before with { Threshold = 4 };
             var tree = Assert.IsType<Group>(before.Inspect());
-            var member = Assert.IsType<Member>(tree.Children.Single(n => n.Name is Member m && m.Id == "stable.threshold").Name);
-            var diffMember = Assert.IsType<Member>(Assert.Single(before.Diff(after)).Path.Peek());
+            var member = Assert.IsType<Member>(tree.Children.Single(n => n.Segment is Member m && m.Id == "stable.threshold").Segment);
+            var diffMember = Assert.IsType<Member>(Assert.Single(before.Diff(after)).Path.LastSegment!);
             Assert.Equal(new Member("stable.threshold"), member);
             Assert.Equal(member, diffMember);
             Assert.Equal(member.GetHashCode(), diffMember.GetHashCode());
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
-            Assert.Equal("Detection threshold", member.GetDisplayName());
-            Assert.Equal("Detection threshold", diffMember.GetDisplayName());
+            Assert.Equal("Detection threshold", member.RenderLabel());
+            Assert.Equal("Detection threshold", diffMember.RenderLabel());
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ja-JP");
-            Assert.Equal("検出閾値", member.GetDisplayName());
-            Assert.Equal("検出閾値", diffMember.GetDisplayName());
-            Assert.Contains(tree.Children, x => x.Name is Member m && m.GetDisplayName() == "Window");
-            Assert.Contains(tree.Children, x => x.Name is Member m && m.Id == "Untitled" && m.GetDisplayName() == m.Id);
+            Assert.Equal("検出閾値", member.RenderLabel());
+            Assert.Equal("検出閾値", diffMember.RenderLabel());
+            Assert.Contains(tree.Children, x => x.Segment is Member m && m.RenderLabel() == "Window");
+            Assert.Contains(tree.Children, x => x.Segment is Member m && m.Id == "Untitled" && m.RenderLabel() == m.Id);
         }
         finally { CultureInfo.CurrentUICulture = original; }
     }
@@ -104,36 +109,36 @@ public sealed class EnumLocalizationTests
         new[] { new LocalizedItem(LocalizedMode.Enabled, 1), new LocalizedItem(LocalizedMode.Disabled, 2) },
         LocalizedFlags.A | LocalizedFlags.B);
 
-    private static ValueTree Child(Group tree, string name) =>
-        tree.Children.Single(c => c.Name is Member m && m.Id == name).Value;
+    private static InspectionNode Child(Group tree, string name) =>
+        tree.Children.Single(c => c.Segment is Member m && m.Id == name);
 
     [Fact]
     public void Tree_preserves_values_and_resolves_names_in_explicit_cultures()
     {
         var original = CultureInfo.CurrentUICulture;
         var tree = Assert.IsType<Group>(Sample.Inspect());
-        PathSegment member = tree.Children[0].Name;
-        Assert.Equal("検出閾値", member.GetDisplayName(Ja));
-        Assert.Equal("Detection threshold", member.GetDisplayName(En));
+        PathSegment member = tree.Children[0].Segment;
+        Assert.Equal("検出閾値", member.RenderLabel(Ja));
+        Assert.Equal("Detection threshold", member.RenderLabel(En));
         var scalar = Assert.IsType<Scalar>(Child(tree, "Mode"));
         Assert.Equal(LocalizedMode.Enabled, scalar.Value);
-        Assert.Equal(Scalar.Create(LocalizedMode.Enabled), scalar);
-        Assert.Equal(Scalar.Create(LocalizedMode.Enabled).GetHashCode(), scalar.GetHashCode());
-        Assert.Equal("有効", scalar.GetDisplayValue(Ja));
-        Assert.Equal("Enabled label", scalar.GetDisplayValue(En));
-        Assert.Equal("有効", Assert.IsType<Scalar>(Child(tree, "Optional")).GetDisplayValue(Ja));
+        Assert.Equal(Scalar.Create(scalar.Segment,LocalizedMode.Enabled), scalar);
+        Assert.Equal(Scalar.Create(scalar.Segment,LocalizedMode.Enabled).GetHashCode(), scalar.GetHashCode());
+        Assert.Equal("有効", scalar.RenderValue(Ja));
+        Assert.Equal("Enabled label", scalar.RenderValue(En));
+        Assert.Equal("有効", Assert.IsType<Scalar>(Child(tree, "Optional")).RenderValue(Ja));
         foreach (var name in new[] { "Map", "Set", "Items" })
         {
-            var element = Assert.IsType<Element>(Assert.IsType<Group>(Child(tree, name)).Children[0].Name);
-            Assert.Equal(Element.Create(LocalizedMode.Enabled), element);
-            Assert.Equal(Element.Create(LocalizedMode.Enabled).GetHashCode(), element.GetHashCode());
-            Assert.Equal("有効", element.GetDisplayName(Ja));
-            Assert.Equal("Enabled label", element.GetDisplayName(En));
+            var element = Assert.IsType<Key>(Assert.IsType<Group>(Child(tree, name)).Children[0].Segment);
+            Assert.Equal(Key.Create(LocalizedMode.Enabled), element);
+            Assert.Equal(Key.Create(LocalizedMode.Enabled).GetHashCode(), element.GetHashCode());
+            Assert.Equal("有効", element.RenderLabel(Ja));
+            Assert.Equal("Enabled label", element.RenderLabel(En));
         }
         var flags = Assert.IsType<Group>(Child(tree, "Flags"));
         Assert.Equal(GroupKind.Set, flags.Kind);
-        Assert.Equal(new[] { "Flag A", "B" }, flags.Children.Select(c => c.Name.GetDisplayName(Ja)));
-        Assert.Equal(new[] { "Flag A", "B" }, flags.Children.Select(c => Assert.IsType<Scalar>(c.Value).GetDisplayValue(Ja)));
+        Assert.Equal(new[] { "Flag A", "B" }, flags.Children.Select(c => c.Segment.RenderLabel(Ja)));
+        Assert.Equal(new[] { "Flag A", "B" }, flags.Children.Select(c => Assert.IsType<Scalar>(c).RenderValue(Ja)));
         Assert.Equal(original, CultureInfo.CurrentUICulture);
     }
 
@@ -150,18 +155,18 @@ public sealed class EnumLocalizationTests
             Items = before.Items.Reverse().ToArray()
         };
         var changes = before.Diff(after);
-        var mode = changes.Single(c => c.Path.Peek() is Member m && m.Id == "Mode");
-        Assert.Equal("有効", Assert.IsType<Scalar>(mode.Before).GetDisplayValue(Ja));
-        Assert.Equal("Disabled label", Assert.IsType<Scalar>(mode.After).GetDisplayValue(Ja));
-        var optional = changes.Single(c => c.Path.Peek() is Member m && m.Id == "Optional");
-        Assert.Equal("有効", Assert.IsType<Scalar>(optional.Before).GetDisplayValue(Ja));
+        var mode = Assert.IsType<Modified>(changes.Single(c => c.Path.LastSegment is Member m && m.Id == "Mode"));
+        Assert.Equal("有効", Assert.IsType<Scalar>(mode.Before).RenderValue(Ja));
+        Assert.Equal("Disabled label", Assert.IsType<Scalar>(mode.After).RenderValue(Ja));
+        var optional = Assert.IsType<Modified>(changes.Single(c => c.Path.LastSegment is Member m && m.Id == "Optional"));
+        Assert.Equal("有効", Assert.IsType<Scalar>(optional.Before).RenderValue(Ja));
         Assert.Null(Assert.IsType<Scalar>(optional.After).Value);
-        Assert.Contains(changes, c => c.Kind == ChangeKind.Modified && c.Path.Peek() is Element e && e.GetDisplayName(Ja) == "有効");
-        Assert.Contains(changes, c => c.Kind == ChangeKind.Removed && c.Path.Peek() is Element e && e.GetDisplayName(Ja) == "有効");
-        Assert.Contains(changes, c => c.Kind == ChangeKind.Added && c.Path.Peek() is Element e && e.GetDisplayName(Ja) == "Disabled label");
-        var reorder = Assert.IsType<Reordered>(Assert.Single(changes, c => c.Kind == ChangeKind.Reordered));
-        Assert.Equal("有効", reorder.BeforeOrder[0].GetDisplayName(Ja));
-        Assert.Equal("Disabled label", reorder.AfterOrder[0].GetDisplayName(Ja));
+        Assert.Contains(changes, c => c is Modified && c.Path.LastSegment! is Key e && e.RenderLabel(Ja) == "有効");
+        Assert.Contains(changes, c => c is Removed && c.Path.LastSegment! is Key e && e.RenderLabel(Ja) == "有効");
+        Assert.Contains(changes, c => c is Added && c.Path.LastSegment! is Key e && e.RenderLabel(Ja) == "Disabled label");
+        var reorder = Assert.IsType<Reordered>(Assert.Single(changes, c => c is Reordered));
+        Assert.Equal("有効", reorder.BeforeOrder[0].RenderLabel(Ja));
+        Assert.Equal("Disabled label", reorder.AfterOrder[0].RenderLabel(Ja));
         Assert.Empty(before.Diff(before with { Mode = LocalizedMode.Alias }));
     }
 
@@ -172,7 +177,7 @@ public sealed class EnumLocalizationTests
     public void Untranslated_values_and_aliases_have_defined_fallbacks(LocalizedMode value, string expected)
     {
         var tree = Assert.IsType<Group>((Sample with { Mode = value }).Inspect());
-        Assert.Equal(expected, Assert.IsType<Scalar>(Child(tree, "Mode")).GetDisplayValue(Ja));
+        Assert.Equal(expected, Assert.IsType<Scalar>(Child(tree, "Mode")).RenderValue(Ja));
     }
 }
 
@@ -231,21 +236,21 @@ public sealed class ResourceDefaultTests
             foreach(var (id,jaName,enName) in expected)
             {
                 var child=FindMember(tree,id);
-                Assert.Equal(jaName,child.Name.GetDisplayName(ja));
-                Assert.Equal(enName,child.Name.GetDisplayName(en));
+                Assert.Equal(jaName,child.Segment.RenderLabel(ja));
+                Assert.Equal(enName,child.Segment.RenderLabel(en));
             }
-            Assert.Equal("Mode B",Assert.IsType<Scalar>(FindMember(tree,"Mode").Value).GetDisplayValue(ja));
+            Assert.Equal("Mode B",Assert.IsType<Scalar>(FindMember(tree,"Mode")).RenderValue(ja));
         }
         var options=InspectionOptions.CreateBuilder();
         options.For<ResourceDefaults>().Member(x=>x.Value).DisplayName("Override");
         var configured=options.Build();
-        Assert.Equal("Override",FindMember((Group)sample.Inspect(configured),"Value").Name.GetDisplayName(ja));
-        Assert.Equal("Override",FindMember((Group)ReflectionInspection.Inspect(sample,configured),"Value").Name.GetDisplayName(ja));
-        Assert.Equal("Value label",Assert.Single(sample.Diff(sample with {Value=2})).Path.Peek().GetDisplayName(en));
+        Assert.Equal("Override",FindMember((Group)sample.Inspect(configured),"Value").Segment.RenderLabel(ja));
+        Assert.Equal("Override",FindMember((Group)ReflectionInspection.Inspect(sample,configured),"Value").Segment.RenderLabel(ja));
+        Assert.Equal("Value label",Assert.Single(sample.Diff(sample with {Value=2})).Path.LastSegment!.RenderLabel(en));
     }
 
-    private static NamedValue FindMember(Group tree,string id)
-        => Assert.Single(tree.Children,x=>x.Name is Member m && m.Id==id);
+    private static InspectionNode FindMember(Group tree,string id)
+        => Assert.Single(tree.Children,x=>x.Segment is Member m && m.Id==id);
 
     [Fact]
     public void Member_can_override_both_resource_type_and_key()
@@ -257,9 +262,9 @@ public sealed class ResourceDefaultTests
         {
             foreach(var id in new[]{"Custom","Standard"})
             {
-                var member=FindMember(tree,id).Name;
-                Assert.Equal("有効",member.GetDisplayName(ja));
-                Assert.Equal("Enabled label",member.GetDisplayName(en));
+                var member=FindMember(tree,id).Segment;
+                Assert.Equal("有効",member.RenderLabel(ja));
+                Assert.Equal("Enabled label",member.RenderLabel(en));
             }
         }
     }
@@ -270,10 +275,10 @@ public sealed class ResourceDefaultTests
         var culture=CultureInfo.InvariantCulture;
         var pattern=new ResourcePattern("x");
         var nested=new Outer.Nested(1);
-        Assert.Equal("Name label",((Group)pattern.Inspect()).Children[0].Name.GetDisplayName(culture));
-        Assert.Equal("Name label",((Group)ReflectionInspection.Inspect(pattern)).Children[0].Name.GetDisplayName(culture));
-        Assert.Equal("Nested value",((Group)nested.Inspect()).Children[0].Name.GetDisplayName(culture));
-        Assert.Equal("Nested value",((Group)ReflectionInspection.Inspect(nested)).Children[0].Name.GetDisplayName(culture));
+        Assert.Equal("Name label",((Group)pattern.Inspect()).Children[0].Segment.RenderLabel(culture));
+        Assert.Equal("Name label",((Group)ReflectionInspection.Inspect(pattern)).Children[0].Segment.RenderLabel(culture));
+        Assert.Equal("Nested value",((Group)nested.Inspect()).Children[0].Segment.RenderLabel(culture));
+        Assert.Equal("Nested value",((Group)ReflectionInspection.Inspect(nested)).Children[0].Segment.RenderLabel(culture));
     }
 }
 
@@ -310,8 +315,8 @@ public sealed record MissingResourceAccessor(int Absent);
 
 public sealed class ResourceBoundaryTests
 {
-    private static NamedValue MemberById(Group tree,string id)
-        => Assert.Single(tree.Children,x=>x.Name is Member m && m.Id==id);
+    private static InspectionNode MemberById(Group tree,string id)
+        => Assert.Single(tree.Children,x=>x.Segment is Member m && m.Id==id);
 
     [Fact]
     public void Inherited_fields_constructed_generics_and_flags_resolve_declared_keys()
@@ -326,23 +331,23 @@ public sealed class ResourceBoundaryTests
         foreach(var tree in new[]{generated,reflected})
         {
             Assert.Equal(6,tree.Children.Count);
-            Assert.Equal("基底ID",MemberById(tree,"base.identity").Name.GetDisplayName(ja));
-            Assert.Equal("Base identity",MemberById(tree,"base.identity").Name.GetDisplayName(en));
-            Assert.Equal("Derived value",MemberById(tree,"Value").Name.GetDisplayName(ja));
-            Assert.Equal("Derived field",MemberById(tree,"Field").Name.GetDisplayName(ja));
+            Assert.Equal("基底ID",MemberById(tree,"base.identity").Segment.RenderLabel(ja));
+            Assert.Equal("Base identity",MemberById(tree,"base.identity").Segment.RenderLabel(en));
+            Assert.Equal("Derived value",MemberById(tree,"Value").Segment.RenderLabel(ja));
+            Assert.Equal("Derived field",MemberById(tree,"Field").Segment.RenderLabel(ja));
             foreach(var id in new[]{"IntBox","StringBox"})
-                Assert.Equal("Generic item",MemberById((Group)MemberById(tree,id).Value,"Item").Name.GetDisplayName(ja));
-            var flags=Assert.IsType<Group>(MemberById(tree,"Flags").Value);
+                Assert.Equal("Generic item",MemberById((Group)MemberById(tree,id),"Item").Segment.RenderLabel(ja));
+            var flags=Assert.IsType<Group>(MemberById(tree,"Flags"));
             Assert.Equal(GroupKind.Set,flags.Kind);
-            Assert.Equal(new[]{"Flag B","フラグA"},flags.Children.Select(x=>x.Name.GetDisplayName(ja)).OrderBy(x=>x,StringComparer.Ordinal));
-            Assert.Equal(new[]{"Flag B","フラグA"},flags.Children.Select(x=>Assert.IsType<Scalar>(x.Value).GetDisplayValue(ja)).OrderBy(x=>x,StringComparer.Ordinal));
+            Assert.Equal(new[]{"Flag B","フラグA"},flags.Children.Select(x=>x.Segment.RenderLabel(ja)).OrderBy(x=>x,StringComparer.Ordinal));
+            Assert.Equal(new[]{"Flag B","フラグA"},flags.Children.Select(x=>Assert.IsType<Scalar>(x).RenderValue(ja)).OrderBy(x=>x,StringComparer.Ordinal));
         }
         var changes=new[]{Assert.Single(before.Diff(after)),Assert.Single(ReflectionInspection.Diff(before,after)),
             Assert.Single(generated.Diff(after.Inspect())),Assert.Single(reflected.Diff(ReflectionInspection.Inspect(after)))};
         foreach(var change in changes)
         {
             Assert.Equal(changes[0],change);
-            Assert.Equal("Derived value",change.Path.Peek().GetDisplayName(ja));
+            Assert.Equal("Derived value",change.Path.LastSegment!.RenderLabel(ja));
         }
     }
 

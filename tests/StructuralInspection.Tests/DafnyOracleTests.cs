@@ -43,7 +43,7 @@ public sealed class DafnyOracleTests
                 ReflectionInspection.Diff(before,after,options),
                 before.Inspect().Diff(after.Inspect())})
             {
-                Assert.Equal(reordered,changes.Any(c=>c is Reordered));
+                Assert.Equal(reordered,changes.Any(c=>c is Change.Reordered));
             }
         }
     }

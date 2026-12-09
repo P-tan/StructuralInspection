@@ -171,7 +171,6 @@ public sealed class ResultInvariantTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,nullableContextOptions:NullableContextOptions.Enable));
         var errors=compilation.GetDiagnostics().Where(d=>d.Severity==DiagnosticSeverity.Error).ToArray();
         Assert.Equal(7,errors.Length);
-        Assert.Equal(6,errors.Count(d=>d.Id=="CS0200"));
-        Assert.Single(errors,d=>d.Id=="CS0272");
+        Assert.All(errors,d=>Assert.Equal("CS0200",d.Id));
     }
 }
