@@ -260,8 +260,8 @@ internal sealed partial class ReflectionPlanBuilder
             (values,state)=>InspectionRuntime.InspectMultiMap(values,x=>item.Inspect(x,state),standard,custom),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffMultiMap(before,after,path,
                 x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),standard,custom,x=>item.Inspect(x,as_)),
-            (v,s,segment)=>InspectionRuntime.InspectMultiMapV3(v,segment,type,(x,q)=>item.InspectNode(x,s,q),standard,custom),
-            (a,b,p,bs,as_)=>InspectionRuntime.DiffMultiMapV3(a,b,p,type,
+            (v,s,segment)=>InspectionRuntime.InspectMultiMapV3(ValueCollectionInputs.View(v),segment,type,(x,q)=>item.InspectNode(x,s,q),standard,custom),
+            (a,b,p,bs,as_)=>InspectionRuntime.DiffMultiMapV3(ValueCollectionInputs.View(a),ValueCollectionInputs.View(b),p,type,
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),standard,custom));
     }
@@ -276,10 +276,10 @@ internal sealed partial class ReflectionPlanBuilder
                 (a,b,p)=>element.Diff(a,b,p,bs,as_),(a,b,p)=>priority.Diff(a,b,p,bs,as_),
                 element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,
                 x=>element.Inspect(x,as_),x=>priority.Inspect(x,as_),element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy),
-            (v,s,segment)=>InspectionRuntime.InspectPriorityQueueV3(v,segment,type,
+            (v,s,segment)=>InspectionRuntime.InspectPriorityQueueV3(ValueCollectionInputs.View(v),segment,type,
                 (x,q)=>element.InspectNode(x,s,q),(x,q)=>priority.InspectNode(x,s,q),
                 element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy),
-            (a,b,p,bs,as_)=>InspectionRuntime.DiffPriorityQueueV3(a,b,p,type,
+            (a,b,p,bs,as_)=>InspectionRuntime.DiffPriorityQueueV3(ValueCollectionInputs.View(a),ValueCollectionInputs.View(b),p,type,
                 (x,q)=>element.InspectNode(x,bs,q),(x,q)=>priority.InspectNode(x,bs,q),
                 (x,q)=>element.InspectNode(x,as_,q),(x,q)=>priority.InspectNode(x,as_,q),
                 (x,y,q)=>element.DiffNodes(x,y,q,bs,as_),(x,y,q)=>priority.DiffNodes(x,y,q,bs,as_),

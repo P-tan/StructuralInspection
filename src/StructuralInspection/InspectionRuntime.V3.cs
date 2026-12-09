@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using System.Globalization;
-using ValueCollections;
 using Node = StructuralInspection.V3.InspectionNode;
 using Segment = StructuralInspection.V3.PathSegment;
 using Delta = StructuralInspection.V3.Change;
@@ -291,22 +290,22 @@ public static partial class InspectionRuntime
         }
     }
 
-    internal static Node.Group InspectMultiMapV3<K,V>(IValueMultiMap<K,V> map, Segment segment, Type declaredType,
-        Func<IValueSet<V>,Segment,Node> inspect, Func<object?,CultureInfo,string?>? standard,
+    internal static Node.Group InspectMultiMapV3<K,V,TSet>(MultiMapInput<K,V,TSet> map, Segment segment, Type declaredType,
+        Func<TSet,Segment,Node> inspect, Func<object?,CultureInfo,string?>? standard,
         Func<object?,CultureInfo,string?>? formatter) where K:notnull
     {
         var kp = InspectionIdentity.CreateTyped(map.KeyComparer);
-        return InspectKeyedV3(map,segment,declaredType,GroupKind.Map,x=>x.Key,
+        return InspectKeyedV3(map.Entries,segment,declaredType,GroupKind.Map,x=>x.Key,
             k=>KeyV3(k,kp,formatter,standard),(x,s)=>inspect(x.Value,s),
             kp,InspectionIdentity.Create(map.ValueComparer));
     }
 
-    internal static IEnumerable<Delta> DiffMultiMapV3<K,V>(IValueMultiMap<K,V> before,IValueMultiMap<K,V> after,
-        Path path,Type declaredType,Func<IValueSet<V>,Segment,Node> inspectBefore,Func<IValueSet<V>,Segment,Node> inspectAfter,
-        Func<IValueSet<V>,IValueSet<V>,Path,IEnumerable<Delta>> diff,
+    internal static IEnumerable<Delta> DiffMultiMapV3<K,V,TSet>(MultiMapInput<K,V,TSet> before,MultiMapInput<K,V,TSet> after,
+        Path path,Type declaredType,Func<TSet,Segment,Node> inspectBefore,Func<TSet,Segment,Node> inspectAfter,
+        Func<TSet,TSet,Path,IEnumerable<Delta>> diff,
         Func<object?,CultureInfo,string?>? standard,Func<object?,CultureInfo,string?>? formatter) where K:notnull
     {
-        if (ReferenceEquals(before,after)) yield break;
+        if (ReferenceEquals(before.Entries,after.Entries)) yield break;
         if (!SameComparer(before.KeyComparer,after.KeyComparer) || !SameComparer(before.ValueComparer,after.ValueComparer))
         {
             var segment=path.LastSegment ?? Segment.Root.Instance;
@@ -316,7 +315,7 @@ public static partial class InspectionRuntime
         }
         var bp=InspectionIdentity.CreateTyped(before.KeyComparer);
         var ap=InspectionIdentity.CreateTyped(after.KeyComparer);
-        foreach(var change in DiffKeyedV3(before,after,x=>x.Key,after.KeyComparer,
+        foreach(var change in DiffKeyedV3(before.Entries,after.Entries,x=>x.Key,after.KeyComparer,
             k=>KeyV3(k,bp,formatter,standard),k=>KeyV3(k,ap,formatter,standard),path,false,
             (x,s)=>inspectBefore(x.Value,s),(x,s)=>inspectAfter(x.Value,s),(b,a,p)=>diff(b.Value,a.Value,p)))
             yield return change;
@@ -332,26 +331,26 @@ public static partial class InspectionRuntime
             ApplyScalarPolicy(element(entry.Element,QueueElementV3),ep),
             ApplyScalarPolicy(priority(entry.Priority,QueuePriorityV3),pp)]);
 
-    internal static Node.Group InspectPriorityQueueV3<E,P>(IValuePriorityQueue<E,P> queue,Segment segment,Type declaredType,
+    internal static Node.Group InspectPriorityQueueV3<E,P>(PriorityInput<E,P> queue,Segment segment,Type declaredType,
         Func<E,Segment,Node> element,Func<P,Segment,Node> priority,bool scalarElement,bool scalarPriority,
         IInspectionEquality? elementPolicy,IInspectionEquality? priorityPolicy) where P:notnull
     {
         var ep=InspectionIdentity.Create(EffectiveValueComparer(queue.ElementComparer,scalarElement));
         var pp=InspectionIdentity.Create(EffectiveValueComparer(queue.PriorityComparer,scalarPriority));
         var children=ImmutableArray.CreateBuilder<Node>(queue.Count);
-        foreach(var entry in queue)
+        foreach(var entry in queue.Entries)
             children.Add(QueueEntryV3(entry,new Segment.Index(children.Count),element,priority,ep,pp));
         return new(segment,GroupKind.Sequence,children.Count==children.Capacity?children.MoveToImmutable():children.ToImmutable(),
             priorityPolicy??pp??InspectionEquality<P>.Default,elementPolicy??ep,queue.OrderingComparer,declaredType);
     }
 
-    internal static IEnumerable<Delta> DiffPriorityQueueV3<E,P>(IValuePriorityQueue<E,P> before,IValuePriorityQueue<E,P> after,
+    internal static IEnumerable<Delta> DiffPriorityQueueV3<E,P>(PriorityInput<E,P> before,PriorityInput<E,P> after,
         Path path,Type declaredType,Func<E,Segment,Node> elementBefore,Func<P,Segment,Node> priorityBefore,
         Func<E,Segment,Node> elementAfter,Func<P,Segment,Node> priorityAfter,
         Func<E,E,Path,IEnumerable<Delta>> diffElement,Func<P,P,Path,IEnumerable<Delta>> diffPriority,
         bool scalarElement,bool scalarPriority,IInspectionEquality? elementPolicy,IInspectionEquality? priorityPolicy) where P:notnull
     {
-        if(ReferenceEquals(before,after)) yield break;
+        if(ReferenceEquals(before.Entries,after.Entries)) yield break;
         var bec=EffectiveValueComparer(before.ElementComparer,scalarElement);
         var aec=EffectiveValueComparer(after.ElementComparer,scalarElement);
         var bpc=EffectiveValueComparer(before.PriorityComparer,scalarPriority);
@@ -368,8 +367,8 @@ public static partial class InspectionRuntime
         var aep=InspectionIdentity.Create(aec);
         var bpp=InspectionIdentity.Create(bpc);
         var app=InspectionIdentity.Create(apc);
-        using var b=before.GetEnumerator();
-        using var a=after.GetEnumerator();
+        using var b=before.Entries.GetEnumerator();
+        using var a=after.Entries.GetEnumerator();
         int i=0;
         while(true)
         {
