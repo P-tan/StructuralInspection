@@ -1,0 +1,32 @@
+Implement a single C# source file using the installed StructuralInspection v3 library on .NET 10. You have not seen the library's source code or previous development conversations. Use the library's recommended approach. No web access, tools, external repositories, or invented APIs. Do not implement a replacement comparison library. Do not build or revise your answer. Output only one C# source file (no markdown or commentary), with the public types and methods below, in the global namespace. Do not add a Main method, top-level statements, package references, file operations, network operations or process execution.
+
+A measurement method has a management ID, a cache revision, a detector configuration, and a list of peaks. Define public positional records with these exact signatures (you may annotate them):
+Method(int ManagementId, int CacheRevision, Detector Detector, IReadOnlyList<Peak> Peaks)
+Detector(double Wavelength)
+Peak(int Id, double Area)
+
+Requirements:
+- Compare peak identity using its unique ID rather than position, report additions/removals, actual value differences and relative order changes.
+- Exclude CacheRevision from comparison. Keep ManagementId in comparison, but hide it in displayed results.
+- Flatten Detector's displayed structure with composed names separated by "/".
+- Display peaks as zero-based consecutive numbers, without changing their comparison identity.
+- Hide the peak Id in the displayed output while using it for comparison.
+- Display Area with the label "Area" and three digits after the decimal point, followed by " mg/L"; retain full precision for comparison.
+- A rounded display collision must be detectable without hiding the original change.
+- Compute comparison once and re-project for either all rows or changed rows; do not compare again for display.
+- Support Native AOT without relying on reflection-based inspection.
+- Avoid unnecessary configuration or duplicated static rules.
+
+Implement this public facade:
+public static class Solution
+{
+    public static bool HasChanges(Method before, Method after);
+    public static StructuralInspection.Comparison Compare(Method before, Method after);
+    public static StructuralInspection.ProjectedComparison Project(StructuralInspection.Comparison comparison, bool changesOnly);
+    public static string Name(StructuralInspection.ProjectedNode row, StructuralInspection.PresentationContext context);
+    public static string? Value(StructuralInspection.ProjectedNode row, StructuralInspection.PresentationContext context);
+    public static string? Key(StructuralInspection.ProjectedNode row, StructuralInspection.PresentationContext context);
+    public static bool Collision(StructuralInspection.ProjectedNode row, StructuralInspection.PresentationContext context);
+}
+
+Methods above are signatures to implement, not literal declarations to copy. Include necessary using directives. Do not include any test code.
