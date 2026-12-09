@@ -10,7 +10,9 @@ public static class GeneratedShapes
 {
     private static GeneratedPlan<C> Collection<C>(
         Func<C,TraversalState,ValueTree> inspect,
-        Func<C,C,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> diff)
+        Func<C,C,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> diff,
+        Func<C,TraversalState,V3.PathSegment,V3.InspectionNode>? inspectV3 = null,
+        Func<C,C,V3.InspectionPath,TraversalState,TraversalState,IEnumerable<V3.Change>>? diffV3 = null)
     {
         bool track=!typeof(C).IsValueType;
         ValueTree Inspect(C value,TraversalState state)
@@ -40,7 +42,36 @@ public static class GeneratedShapes
             }
             finally{bs.Exit(a,track);}
         }
-        return new(Inspect,Diff);
+        V3.InspectionNode InspectNode(C value, TraversalState state, V3.PathSegment segment)
+        {
+            if (value is null) return V3.InspectionNode.Scalar.Create(segment, value);
+            state.Enter(value, track);
+            try { return inspectV3!(value, state, segment); }
+            finally { state.Exit(value, track); }
+        }
+        IEnumerable<V3.Change> DiffNodes(C a, C b, V3.InspectionPath path, TraversalState bs, TraversalState as_)
+        {
+            if (track && ReferenceEquals(a, b)) yield break;
+            if (a is null || b is null)
+            {
+                if (a is not null || b is not null)
+                {
+                    var segment = path.LastSegment ?? V3.PathSegment.Root.Instance;
+                    yield return new V3.Change.Modified(path, InspectNode(a, bs, segment), InspectNode(b, as_, segment));
+                }
+                yield break;
+            }
+            bs.Enter(a, track);
+            try
+            {
+                as_.Enter(b, track);
+                try { foreach (var change in diffV3!(a, b, path, bs, as_)) yield return change; }
+                finally { as_.Exit(b, track); }
+            }
+            finally { bs.Exit(a, track); }
+        }
+        return new(Inspect,Diff,V3Inspect: inspectV3 is null ? null : InspectNode,
+            V3Diff: diffV3 is null ? null : DiffNodes);
     }
 
     public static GeneratedSchema<T> Flags<T>(Func<T,ValueTree> inspect,
@@ -60,7 +91,21 @@ public static class GeneratedShapes
                 }
                 else if(a.HasValue!=b.HasValue)yield return new Modified(p,Inspect(a,bs),Inspect(b,as_));
             }
-            return new(Inspect,Diff);
+            V3.InspectionNode InspectNode(T? v, TraversalState state, V3.PathSegment segment)
+                => v.HasValue ? plan.InspectNode(v.Value, state, segment) : V3.InspectionNode.Scalar.Create(segment, v);
+            IEnumerable<V3.Change> DiffNodes(T? a, T? b, V3.InspectionPath path, TraversalState bs, TraversalState as_)
+            {
+                if (a.HasValue && b.HasValue)
+                {
+                    foreach (var change in plan.DiffNodes(a.Value, b.Value, path, bs, as_)) yield return change;
+                }
+                else if (a.HasValue != b.HasValue)
+                {
+                    var segment = path.LastSegment ?? V3.PathSegment.Root.Instance;
+                    yield return new V3.Change.Modified(path, InspectNode(a, bs, segment), InspectNode(b, as_, segment));
+                }
+            }
+            return new(Inspect,Diff,V3Inspect: InspectNode,V3Diff: DiffNodes);
         });
 
     private sealed class SequenceFactory<C,T>(Func<C,IReadOnlyCollection<T>> convert,GeneratedPlan<T> item,
@@ -71,7 +116,12 @@ public static class GeneratedShapes
             (v,s)=>InspectionRuntime.InspectCollection(convert(v),x=>item.Inspect(x,s),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
             (a,b,p,bs,as_)=>InspectionRuntime.DiffCollection(convert(a),convert(b),p,
                 x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.UsesNativeScalarEquality,
-                x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
+                x=>item.Inspect(x,as_),item.ExplicitScalarPolicy),
+            (v,s,segment)=>InspectionRuntime.InspectSequenceV3(convert(v),segment,typeof(C),
+                (x,p)=>item.InspectNode(x,s,p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
+            (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(convert(a),convert(b),p,typeof(C),
+                (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
+                (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));
         public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
             Func<object?,CultureInfo,string?>? standardFormatter) where K:notnull
         {

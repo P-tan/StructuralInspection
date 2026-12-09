@@ -110,22 +110,22 @@ public sealed class GeneratedSchema<T>
                     bool same=a is null||b is null?a is null&&b is null:comparer.Equals(a,b);
                     return same?Array.Empty<Change>():[new Modified(path,Inspect(a,bs),Inspect(b,as_))];
                 }
-                V3.InspectionNode InspectNode(T value, TraversalState state, V3.PathSegment segment)
+                V3.InspectionNode InspectScalarNode(T value, TraversalState state, V3.PathSegment segment)
                     => scalar is null
                         ? new V3.InspectionNode.Scalar(segment, value, policy ?? InspectionEquality<T>.Default, format)
                         : ((StructuralInspection.Scalar)scalar(value)).ToV3Node(segment,
                             InspectionEquality<T>.Default, policy, format);
-                IEnumerable<V3.Change> DiffNodes(T a, T b, V3.InspectionPath path, TraversalState bs, TraversalState as_)
+                IEnumerable<V3.Change> DiffScalarNodes(T a, T b, V3.InspectionPath path, TraversalState bs, TraversalState as_)
                 {
                     bool same = a is null || b is null ? a is null && b is null : comparer.Equals(a, b);
                     if (!same)
                     {
                         var segment = path.LastSegment ?? V3.PathSegment.Root.Instance;
-                        yield return new V3.Change.Modified(path, InspectNode(a, bs, segment), InspectNode(b, as_, segment));
+                        yield return new V3.Change.Modified(path, InspectScalarNode(a, bs, segment), InspectScalarNode(b, as_, segment));
                     }
                 }
                 return new GeneratedPlan<T>(Inspect,Diff,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null,
-                    InspectNode, DiffNodes);
+                    InspectScalarNode, DiffScalarNodes);
             }
             if(scalar is not null&&decomposition is Decomposition.Structural)
             {

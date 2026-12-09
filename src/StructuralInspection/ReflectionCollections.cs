@@ -9,10 +9,46 @@ namespace StructuralInspection;
 internal sealed class ReflectionCollectionPlan<TCollection>(
     Type declaredType, Func<ValueTree> nullNode,
     Func<TCollection,TraversalState,ValueTree> inspect,
-    Func<TCollection,TCollection,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> diff)
+    Func<TCollection,TCollection,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> diff,
+    Func<TCollection,TraversalState,V3.PathSegment,V3.InspectionNode>? inspectV3 = null,
+    Func<TCollection,TCollection,V3.InspectionPath,TraversalState,TraversalState,IEnumerable<V3.Change>>? diffV3 = null)
     : ReflectionPlan
 {
     private readonly bool trackReference=!declaredType.IsValueType;
+
+    internal override V3.InspectionNode InspectNode(object? value, TraversalState state, V3.PathSegment segment)
+    {
+        if (inspectV3 is null) throw new NotSupportedException("This collection shape has not been migrated to v3.");
+        if (value is null) return ((Scalar)nullNode()).ToV3Node(segment);
+        state.Enter(value, trackReference);
+        try { return inspectV3((TCollection)value, state, segment); }
+        finally { state.Exit(value, trackReference); }
+    }
+
+    internal override IEnumerable<V3.Change> DiffNodes(object? before, object? after, V3.InspectionPath path,
+        TraversalState bs, TraversalState as_)
+    {
+        if (diffV3 is null) throw new NotSupportedException("This collection shape has not been migrated to v3.");
+        if (ReferenceEquals(before, after)) yield break;
+        if (before is null || after is null)
+        {
+            var segment = path.LastSegment ?? V3.PathSegment.Root.Instance;
+            yield return new V3.Change.Modified(path, InspectNode(before, bs, segment), InspectNode(after, as_, segment));
+            yield break;
+        }
+        bs.Enter(before, trackReference);
+        try
+        {
+            as_.Enter(after, trackReference);
+            try
+            {
+                foreach (var change in diffV3((TCollection)before, (TCollection)after, path, bs, as_))
+                    yield return change;
+            }
+            finally { as_.Exit(after, trackReference); }
+        }
+        finally { bs.Exit(before, trackReference); }
+    }
 
     internal override ValueTree Inspect(object? value,TraversalState state)
     {
@@ -126,7 +162,12 @@ internal sealed partial class ReflectionPlanBuilder
             (values,state)=>InspectionRuntime.InspectCollection(values,x=>item.Inspect(x,state),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffCollection(before,after,path,
                 x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),
-                item.UsesNativeScalarEquality,item.UsesNativeScalarEquality,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
+                item.UsesNativeScalarEquality,item.UsesNativeScalarEquality,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy),
+            (v,s,segment)=>InspectionRuntime.InspectSequenceV3(v,segment,type,
+                (x,p)=>item.InspectNode(x,s,p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
+            (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(a,b,p,type,
+                (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
+                (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));
 
     private sealed class ReflectionKeyAccessors<T> : IKeyAccessorSource<T>
     {
