@@ -18,7 +18,7 @@ NuGet の StructuralInspection を参照し、`using StructuralInspection;` を�
 - **第一選択：Source Generator。** モデルまたは外側のルート型に `[GenerateInspection]` を付け、`before.Diff(after)` などの生成された拡張メソッドを使う。固定の設定は属性で宣言する。Native AOT / trimming が必要な場合も生成経路を選ぶ。
 - **Reflection：属性不要の実行経路。** モデルを変更できない場合や生成対象を宣言しない場合は `ReflectionInspection.Diff<T>(before, after, options)` などを使う。比較・投影・表示の結果型と設定を生成経路と共通利用できる。Native AOT / trimming は保証外。
 
-両経路の最小実装例・対象型・制約は [実行経路](references/entrypoints.md) を参照する。
+選択した経路の実装例だけを読む：[Source Generator](references/source-generator.md) または [Reflection](references/reflection.md)。共通の入力型・API・制約は [実行経路](references/entrypoints.md)。
 
 ## 2. 必要な機能を選ぶ
 
