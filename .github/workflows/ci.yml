@@ -378,11 +378,18 @@ jobs:
           dafny run --target:cs --solver-path "$solver" eng/formal/Reordered.dfy | tee formal-results/run.txt
           grep '^SI_ORACLE|' formal-results/run.txt > formal-results/oracle.txt
           test "$(wc -l < formal-results/oracle.txt)" -eq 65
+          dafny verify --solver-path "$solver" eng/formal/KeyedProjection.dfy | tee formal-results/keyed-verify.txt
+          dafny audit eng/formal/KeyedProjection.dfy | tee formal-results/keyed-audit.txt
+          dafny run --target:cs --solver-path "$solver" eng/formal/KeyedProjection.dfy | tee formal-results/keyed-run.txt
+          grep '^SI_MATCH|' formal-results/keyed-run.txt > formal-results/matching.txt
+          grep '^SI_VIS|' formal-results/keyed-run.txt > formal-results/visibility.txt
+          test "$(wc -l < formal-results/matching.txt)" -eq 256
+          test "$(wc -l < formal-results/visibility.txt)" -eq 81
       - name: Compare compiled reference vectors to production C#
         shell: bash
         run: |
           set -euo pipefail
-          SI_REQUIRE_DAFNY=1 SI_DAFNY_ORACLE="$PWD/formal-results/oracle.txt" dotnet test tests/StructuralInspection.Tests/StructuralInspection.Tests.csproj -c Release -warnaserror --filter FullyQualifiedName~DafnyOracleTests --logger trx --results-directory formal-results
+          SI_REQUIRE_DAFNY=1 SI_DAFNY_ORACLE="$PWD/formal-results/oracle.txt" SI_DAFNY_MATCHING="$PWD/formal-results/matching.txt" SI_DAFNY_VISIBILITY="$PWD/formal-results/visibility.txt" dotnet test tests/StructuralInspection.Tests/StructuralInspection.Tests.csproj -c Release -warnaserror --filter FullyQualifiedName~DafnyOracleTests --logger trx --results-directory formal-results
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
