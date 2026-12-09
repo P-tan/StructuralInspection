@@ -7,6 +7,44 @@ namespace StructuralInspection;
 // are invoked only by the requested display operation.
 internal static class ProjectionPresentation
 {
+    internal static string GetDisplayName(this ProjectedNode row,PresentationContext context,
+        PresentationOptions? options=null)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(context);
+        return Name(row,context,options?.Rules);
+    }
+
+    internal static string? GetDisplayValue(this ProjectedNode row,PresentationContext context,
+        PresentationOptions? options=null)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(context);
+        return Value(row,context,options?.Rules);
+    }
+
+    internal static string? GetDisplayKey(this ProjectedNode row,PresentationContext context,
+        PresentationOptions? options=null)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(context);
+        return DisplayKey(row,context,options?.Rules);
+    }
+
+    internal static ScalarChangeDisplay? GetChangeDisplay(this ProjectedNode row,PresentationContext context,
+        PresentationOptions? options=null)
+        =>row.GetChangeDisplay(context,options,options);
+
+    internal static ScalarChangeDisplay? GetChangeDisplay(this ProjectedNode row,PresentationContext context,
+        PresentationOptions? beforeOptions,PresentationOptions? afterOptions)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(context);
+        return row.Role==ProjectionRole.Node
+            ? ChangeDisplay(row.Source,context,beforeOptions?.Rules,afterOptions?.Rules)
+            : null;
+    }
+
     internal static string Name(ProjectedNode row, PresentationContext context, PresentationRules? rules = null)
     {
         var text = new StringBuilder();
