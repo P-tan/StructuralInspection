@@ -123,8 +123,8 @@ public sealed class V3PresentationTests
             InspectionIdentity.CreateTyped<string>(StringComparer.OrdinalIgnoreCase));
         var row=Assert.Single(ProjectionEngine.Project(root,o=>o.Path.IsRoot
             ? new(Shape:ProjectionShape.AsEntries):new())!.Children);
-        var keyRow=row.Children[0];
-        var valueRow=row.Children[1];
+        var keyRow=row.ChildArray[0];
+        var valueRow=row.ChildArray[1];
         Assert.Equal(keyRow.Origin.Path,valueRow.Origin.Path);
         var rules=PresentationRules.Empty with
         {

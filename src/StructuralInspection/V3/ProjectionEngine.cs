@@ -9,30 +9,72 @@ internal readonly record struct ProjectionRule(bool Ignore = false, int? Order =
     bool Flatten = false, bool ComposeName = false, string Separator = ".",
     ProjectionShape Shape = ProjectionShape.Original, DisplayKeyRule? DisplayKey = null);
 
-internal enum DisplayKeyKind { Identity, SourceIndex, ProjectedIndex, Member }
+/// <summary>コレクションの表示キーの取得元。</summary>
+public enum DisplayKeyKind { Identity, SourceIndex, ProjectedIndex, Member }
 internal sealed record DisplayKeyRule(DisplayKeyKind Kind, string? MemberId = null);
 
-internal enum ProjectionShape { Original, AsList, AsEntries }
-internal enum ProjectionRole { Node, MapEntry, MapKey }
+/// <summary>元構造に対する投影形状。</summary>
+public enum ProjectionShape { Original, AsList, AsEntries }
+/// <summary>元ノードまたは投影による合成行の役割。</summary>
+public enum ProjectionRole { Node, MapEntry, MapKey }
 
-internal enum ProjectionVisibility { Hidden, PartiallyVisible, Visible }
+/// <summary>元の差分が投影結果に表れる範囲。</summary>
+public enum ProjectionVisibility { Hidden, PartiallyVisible, Visible }
 internal enum ProjectionSide { Before, After }
 
-internal sealed record ProjectionOrigin(InspectionNode Node, InspectionPath Path, int? Index);
+/// <summary>投影行の片側の元ノードとアドレス。投影後の位置とは独立します。</summary>
+public sealed class ProjectionOrigin
+{
+    internal ProjectionOrigin(InspectionNode node,InspectionPath path,int? index)
+    { Node=node; Path=path; Index=index; }
+    public InspectionNode Node { get; }
+    public InspectionPath Path { get; }
+    public int? Index { get; }
+}
 
 internal readonly record struct ProjectionNamePart(PathSegment Segment, string Separator, ProjectionOrigin Origin);
 
-// Each side is transformed independently, retaining the same original source
-// object for aligned rows. This permits asymmetrical options and boundaries
-// without interpreting hidden/moved display rows as comparison changes.
-internal sealed record ProjectedNode(ProjectionSource Source, ProjectionOrigin Origin,
-    ImmutableArray<ProjectionNamePart> Name, ImmutableArray<ProjectedNode> Children, int? Index,
-    ProjectionRole Role = ProjectionRole.Node, ProjectionShape Shape = ProjectionShape.Original,
-    DisplayKeyRule? DisplayKey = null)
+/// <summary>元の比較意味論を変更しない、読み取り専用の投影結果ノード。</summary>
+/// <remarks>子の評価・格納方式は契約に含めません。同じ投影内の対応はSourceで確認します。</remarks>
+public sealed class ProjectedNode
 {
-    // Synthetic fields refer to the same alignment but never own an event.
-    internal Change? DirectChange => Role == ProjectionRole.Node ? Source.DirectChange : null;
-    internal object? Value => Role switch
+    internal ProjectedNode(ProjectionSource Source,ProjectionOrigin Origin,
+        ImmutableArray<ProjectionNamePart> Name,ImmutableArray<ProjectedNode> Children,int? Index,
+        ProjectionRole Role=ProjectionRole.Node,ProjectionShape Shape=ProjectionShape.Original,
+        DisplayKeyRule? DisplayKey=null)
+    {
+        this.Source=Source;
+        this.Origin=Origin;
+        this.Name=Name;
+        ChildArray=Children;
+        this.Index=Index;
+        this.Role=Role;
+        this.Shape=Shape;
+        this.DisplayKey=DisplayKey;
+    }
+    public ProjectionSource Source { get; }
+    public ProjectionOrigin Origin { get; }
+    internal ImmutableArray<ProjectionNamePart> Name { get; }
+    internal ImmutableArray<ProjectedNode> ChildArray { get; }
+    public IEnumerable<ProjectedNode> Children => ChildArray;
+    public int? Index { get; }
+    public ProjectionRole Role { get; }
+    public ProjectionShape Shape { get; }
+    internal DisplayKeyRule? DisplayKey { get; }
+
+    internal ProjectedNode WithPosition(int position,DisplayKeyRule? key)
+        =>new(Source,Origin,Name,ChildArray,position,Role,Shape,key);
+
+    internal ProjectedNode WithName(ImmutableArray<ProjectionNamePart> name)
+        =>new(Source,Origin,name,ChildArray,Index,Role,Shape,DisplayKey);
+
+    internal ProjectedNode AsEntryValue()
+        =>new(Source,Origin,[],ChildArray,1,Role,Shape,DisplayKey);
+
+    /// <summary>この行が直接表す元の差分。合成行や祖先差分の子孫ではnullです。</summary>
+    public Change? DirectChange => Role == ProjectionRole.Node ? Source.DirectChange : null;
+    /// <summary>Scalarまたは合成キー行の元の値。Groupの値はnullです。</summary>
+    public object? Value => Role switch
     {
         ProjectionRole.MapKey => ((PathSegment.Key)Origin.Node.Segment).Value,
         ProjectionRole.Node when Origin.Node is InspectionNode.Scalar scalar => scalar.Value,
@@ -40,12 +82,16 @@ internal sealed record ProjectedNode(ProjectionSource Source, ProjectionOrigin O
     };
 }
 
-internal sealed class ProjectedComparison(ProjectedNode? before, ProjectedNode? after,
-    ImmutableArray<(Change Change, ProjectionVisibility Visibility)> changes)
+/// <summary>左右の投影ツリーと元の差分の可視性。</summary>
+public sealed class ProjectedComparison
 {
-    internal ProjectedNode? Before { get; } = before;
-    internal ProjectedNode? After { get; } = after;
-    internal ImmutableArray<(Change Change, ProjectionVisibility Visibility)> Changes { get; } = changes;
+    internal ProjectedComparison(ProjectedNode? before,ProjectedNode? after,
+        ImmutableArray<(Change Change,ProjectionVisibility Visibility)> changes)
+    { Before=before; After=after; Changes=new(changes); }
+
+    public ProjectedNode? Before { get; }
+    public ProjectedNode? After { get; }
+    public InspectionArray<(Change Change,ProjectionVisibility Visibility)> Changes { get; }
 }
 
 internal static class ProjectionEngine
@@ -140,7 +186,7 @@ internal static class ProjectionEngine
     private static ProjectedNode Entry(ProjectedNode value, int position)
     {
         var key = new ProjectedNode(value.Source, value.Origin, value.Name, [], 0, ProjectionRole.MapKey);
-        return new(value.Source, value.Origin, [], [key, value with { Index = 1, Name = [] }],
+        return new(value.Source, value.Origin, [], [key, value.AsEntryValue()],
             position, ProjectionRole.MapEntry);
     }
 
@@ -215,8 +261,8 @@ internal static class ProjectionEngine
         {
             foreach(var row in Render(child.Tree,side,rules,coverage,false,group.Kind,child.Rule))
                 output.Add(rule.Shape == ProjectionShape.AsEntries
-                    ? Entry(row,output.Count) : row with { Index=output.Count,
-                        DisplayKey = rule.DisplayKey ?? (rule.Shape == ProjectionShape.AsList ? ListKey : row.DisplayKey) });
+                    ? Entry(row,output.Count) : row.WithPosition(output.Count,
+                        rule.DisplayKey ?? (rule.Shape == ProjectionShape.AsList ? ListKey : row.DisplayKey)));
         }
         if (tree.Source.DirectChange is Change.Reordered reorder)
             RecordOrder(coverage![reorder],side,output,reorder);
@@ -235,7 +281,7 @@ internal static class ProjectionEngine
                 parts.AddRange(name);
                 for(int i=0;i<row.Name.Length;i++)
                     parts.Add(i==0?row.Name[i] with { Separator=rule.Separator }:row.Name[i]);
-                rows.Add(row with { Name=parts.MoveToImmutable() });
+                rows.Add(row.WithName(parts.MoveToImmutable()));
             }
             return rows.MoveToImmutable();
         }

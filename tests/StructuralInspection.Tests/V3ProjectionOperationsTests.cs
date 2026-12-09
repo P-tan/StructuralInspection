@@ -53,8 +53,8 @@ public sealed class V3ProjectionOperationsTests
         var view=comparison.Project(builder.Build(),changesOnly:true);
         var map=Assert.Single(view.After!.Children);
         var entry=Assert.Single(map.Children);
-        var key=entry.Children[0];
-        var value=entry.Children[1];
+        var key=entry.ChildArray[0];
+        var value=entry.ChildArray[1];
         var context=PresentationContext.ForCulture(CultureInfo.InvariantCulture);
         Assert.Equal("A",key.GetDisplayValue(context));
         Assert.Null(key.GetChangeDisplay(context));

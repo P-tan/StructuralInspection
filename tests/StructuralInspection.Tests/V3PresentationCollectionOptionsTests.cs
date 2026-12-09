@@ -32,8 +32,8 @@ public sealed class V3PresentationCollectionOptionsTests
         var context=PresentationContext.ForCulture(CultureInfo.InvariantCulture);
         ProjectedNode Member(string id)=>projection.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member m && m.Id==id);
         var mapEntry=Assert.Single(Member("Map").Children);
-        Assert.Equal("map:A",ProjectionPresentation.Value(mapEntry.Children[0],context,rules));
-        Assert.Equal("0007",ProjectionPresentation.Value(mapEntry.Children[1],context,rules));
+        Assert.Equal("map:A",ProjectionPresentation.Value(mapEntry.ChildArray[0],context,rules));
+        Assert.Equal("0007",ProjectionPresentation.Value(mapEntry.ChildArray[1],context,rules));
         var item=Assert.Single(Member("Items").Children);
         Assert.Equal("item:B",ProjectionPresentation.DisplayKey(item,context,rules));
         Assert.Equal("09",ProjectionPresentation.Value(item.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Value"}),context,rules));
@@ -62,8 +62,8 @@ public sealed class V3PresentationCollectionOptionsTests
         else
             member.Elements<string>().Formatter((v,_)=>{calls++;return v;});
         var rules=builder.Build().Rules;
-        Assert.Throws<InvalidOperationException>(()=>ProjectionPresentation.Value(entry.Children[key?0:1],PresentationContext.Current,rules));
+        Assert.Throws<InvalidOperationException>(()=>ProjectionPresentation.Value(entry.ChildArray[key?0:1],PresentationContext.Current,rules));
         Assert.Equal(0,calls);
-        Assert.NotNull(ProjectionPresentation.Value(entry.Children[key?1:0],PresentationContext.Current,rules));
+        Assert.NotNull(ProjectionPresentation.Value(entry.ChildArray[key?1:0],PresentationContext.Current,rules));
     }
 }

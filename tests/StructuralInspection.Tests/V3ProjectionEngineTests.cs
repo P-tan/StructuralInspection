@@ -24,8 +24,8 @@ public sealed class V3ProjectionEngineTests
             "A"=>new(Order:0),
             _=>new ProjectionRule()
         }:new ProjectionRule())!;
-        Assert.Equal(new[]{"A","Z","Y","X"},projected.Children.Select(x=>Id(x.Origin)).ToArray());
-        var leaf=projected.Children[3];
+        Assert.Equal(new[]{"A","Z","Y","X"},projected.ChildArray.Select(x=>Id(x.Origin)).ToArray());
+        var leaf=projected.ChildArray[3];
         Assert.Equal(new[]{"Outer","Inner","X"},leaf.Name.Select(x=>Assert.IsType<Segment.Member>(x.Segment).Id).ToArray());
         Assert.Equal(new[]{"","/",":"},leaf.Name.Select(x=>x.Separator).ToArray());
         Assert.Equal(3,leaf.Origin.Path.Count);
@@ -43,14 +43,14 @@ public sealed class V3ProjectionEngineTests
         ProjectionRule HideB(ProjectionOrigin origin)=>origin.Node.Segment is Segment.Member {Id:"B"}?new(Ignore:true):new();
         ProjectionRule HideBoth(ProjectionOrigin origin)=>origin.Node.Segment is Segment.Member?new(Ignore:true):new();
         var projected=ProjectionEngine.Project(comparison,true,HideB);
-        Assert.Equal(new[]{"A"},projected.Before!.Children.Select(x=>Id(x.Origin)).ToArray());
-        Assert.Equal(new[]{"A","B"},projected.After!.Children.Select(x=>Id(x.Origin)).ToArray());
-        Assert.Same(projected.Before.Children[0].Source,projected.After.Children[0].Source);
+        Assert.Equal(new[]{"A"},projected.Before!.ChildArray.Select(x=>Id(x.Origin)).ToArray());
+        Assert.Equal(new[]{"A","B"},projected.After!.ChildArray.Select(x=>Id(x.Origin)).ToArray());
+        Assert.Same(projected.Before.ChildArray[0].Source,projected.After.ChildArray[0].Source);
         Assert.Equal(new[]{ProjectionVisibility.Visible,ProjectionVisibility.PartiallyVisible},projected.Changes.Select(x=>x.Visibility).ToArray());
         var hidden=ProjectionEngine.Project(comparison,true,HideBoth,HideBoth);
         Assert.All(hidden.Changes,x=>Assert.Equal(ProjectionVisibility.Hidden,x.Visibility));
         Assert.Same(comparison.Changes[0],hidden.Changes[0].Change);
-        Assert.Equal(3,ProjectionEngine.Project(comparison,false).After!.Children.Length);
+        Assert.Equal(3,ProjectionEngine.Project(comparison,false).After!.ChildArray.Length);
     }
 
     [Fact]
@@ -66,13 +66,13 @@ public sealed class V3ProjectionEngineTests
             "Empty"=>new(Flatten:true),
             _=>new ProjectionRule()
         }:new ProjectionRule());
-        Assert.Empty(projected.Before!.Children);
-        Assert.Equal(new[]{"Keep","Empty"},projected.After!.Children.Select(x=>Id(x.Origin)).ToArray());
+        Assert.Empty(projected.Before!.ChildArray);
+        Assert.Equal(new[]{"Keep","Empty"},projected.After!.ChildArray.Select(x=>Id(x.Origin)).ToArray());
         var change=Assert.Single(projected.Changes);
         Assert.IsType<Delta.Added>(change.Change);
         Assert.Equal(ProjectionVisibility.PartiallyVisible,change.Visibility);
-        Assert.All(projected.After.Children,x=>Assert.Same(change.Change,x.Source.RelatedChange));
-        Assert.Empty(projected.After.Children[1].Children);
+        Assert.All(projected.After.ChildArray,x=>Assert.Same(change.Change,x.Source.RelatedChange));
+        Assert.Empty(projected.After.ChildArray[1].ChildArray);
     }
 
     [Fact]
@@ -106,9 +106,9 @@ public sealed class V3ProjectionEngineTests
         var view=ProjectionEngine.Project(comparison,changesOnly,FlattenDetector,FlattenDetector);
         var omitted=reverse?view.After!:view.Before!;
         var expanded=reverse?view.Before!:view.After!;
-        Assert.Equal(changesOnly?Array.Empty<string>():["Stable"],omitted.Children.Select(x=>Id(x.Origin)).ToArray());
-        Assert.Equal(changesOnly?2:3,expanded.Children.Length);
-        foreach(var row in expanded.Children.Take(2))
+        Assert.Equal(changesOnly?Array.Empty<string>():["Stable"],omitted.ChildArray.Select(x=>Id(x.Origin)).ToArray());
+        Assert.Equal(changesOnly?2:3,expanded.ChildArray.Length);
+        foreach(var row in expanded.ChildArray.Take(2))
         {
             Assert.Null(row.DirectChange);
             Assert.Same(change,row.Source.RelatedChange);
@@ -118,7 +118,7 @@ public sealed class V3ProjectionEngineTests
         Assert.Same(change,Assert.Single(view.Changes).Change);
         var restored=ProjectionEngine.Project(comparison,changesOnly,_=>new(),_=>new());
         var restoredNull=reverse?restored.After!:restored.Before!;
-        Assert.Same(missingValue,restoredNull.Children.Single(x=>Id(x.Origin)=="Detector").Origin.Node);
+        Assert.Same(missingValue,restoredNull.ChildArray.Single(x=>Id(x.Origin)=="Detector").Origin.Node);
         Assert.True(emptySide.TryGetNode(change.Path,out var original));
         Assert.Same(missingValue,original);
     }
@@ -128,21 +128,21 @@ public sealed class V3ProjectionEngineTests
     {
         var value=Node.Scalar.Create<object?>(new Segment.Member("Detector"),null);
         var nullSnapshot=Root(value);
-        Assert.Empty(ProjectionEngine.Project(nullSnapshot,FlattenDetector)!.Children);
-        var empty=Assert.Single(ProjectionEngine.Project(Root(Group("Detector")),FlattenDetector)!.Children);
+        Assert.Empty(ProjectionEngine.Project(nullSnapshot,FlattenDetector)!.ChildArray);
+        var empty=Assert.Single(ProjectionEngine.Project(Root(Group("Detector")),FlattenDetector)!.ChildArray);
         Assert.IsType<Node.Group>(empty.Origin.Node);
-        Assert.Empty(empty.Children);
+        Assert.Empty(empty.ChildArray);
         var comparison=Root().Compare(nullSnapshot);
         var view=ProjectionEngine.Project(comparison,true,FlattenDetector,FlattenDetector);
-        Assert.Empty(view.Before!.Children);
-        Assert.Empty(view.After!.Children);
+        Assert.Empty(view.Before!.ChildArray);
+        Assert.Empty(view.After!.ChildArray);
         var item=Assert.Single(view.Changes);
         Assert.Equal(ProjectionVisibility.Hidden,item.Visibility);
         Assert.Same(value,Assert.IsType<Delta.Added>(item.Change).After);
         Assert.Same(Assert.Single(comparison.Changes),item.Change);
         var restored=ProjectionEngine.Project(comparison,true,_=>new(),_=>new());
-        Assert.Empty(restored.Before!.Children);
-        Assert.Same(value,Assert.Single(restored.After!.Children).Origin.Node);
+        Assert.Empty(restored.Before!.ChildArray);
+        Assert.Same(value,Assert.Single(restored.After!.ChildArray).Origin.Node);
     }
 
     [Theory]
@@ -161,14 +161,14 @@ public sealed class V3ProjectionEngineTests
                 ? new(Shape:entries?ProjectionShape.AsEntries:ProjectionShape.AsList) : new();
         var comparison=nullSnapshot.Compare(present);
         var view=ProjectionEngine.Project(comparison,true,ConvertShape,ConvertShape);
-        var left=Assert.Single(view.Before!.Children);
-        var right=Assert.Single(view.After!.Children);
+        var left=Assert.Single(view.Before!.ChildArray);
+        var right=Assert.Single(view.After!.ChildArray);
         Assert.Same(absentValue,left.Origin.Node);
         Assert.Null(left.Value);
         Assert.Equal(ProjectionShape.Original,left.Shape);
-        Assert.Empty(left.Children);
+        Assert.Empty(left.ChildArray);
         Assert.Equal(entries?ProjectionShape.AsEntries:ProjectionShape.AsList,right.Shape);
-        Assert.Single(right.Children);
+        Assert.Single(right.ChildArray);
         Assert.Same(Assert.Single(comparison.Changes),left.DirectChange);
         Assert.Equal(ProjectionVisibility.Visible,Assert.Single(view.Changes).Visibility);
     }

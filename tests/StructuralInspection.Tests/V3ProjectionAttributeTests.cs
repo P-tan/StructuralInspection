@@ -32,7 +32,7 @@ public sealed class V3ProjectionAttributeTests
         Assert.Equal(right.Inspect().GetHashCode(),after.GetHashCode());
         var view=ProjectionEngine.Project(after)!;
         var context=PresentationContext.Current;
-        Assert.Equal("Priority",ProjectionPresentation.Name(view.Children[0],context));
+        Assert.Equal("Priority",ProjectionPresentation.Name(view.ChildArray[0],context));
         Assert.DoesNotContain(view.Children,x=>x.Origin.Node.Segment is PathSegment.Member {Id:"InternalId"});
         Assert.Contains(view.Children,x=>ProjectionPresentation.Name(x,context)=="Detector/Wavelength");
         var list=view.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Peaks"});
@@ -45,7 +45,7 @@ public sealed class V3ProjectionAttributeTests
             x.Visibility==ProjectionVisibility.PartiallyVisible);
         var rules=ProjectionRules.Empty with { UseDefaults=false };
         var restored=ProjectionEngine.Project(after,rules.Resolve)!;
-        Assert.Equal(4,restored.Children.Length);
+        Assert.Equal(4,restored.ChildArray.Length);
         Assert.Contains(restored.Children,x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Detector"});
         Assert.Contains(restored.Children,x=>x.Origin.Node.Segment is PathSegment.Member {Id:"InternalId"});
         var originalList=restored.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Peaks"});

@@ -48,7 +48,7 @@ public sealed class V3ProjectionCollectionTests
         static char[] Rows(ProjectedNode root)
         {
             Assert.Equal(ProjectionShape.AsList, root.Shape);
-            return root.Children.Select((row,index) =>
+            return root.ChildArray.Select((row,index) =>
             {
                 Assert.Equal(index,row.Index);
                 Assert.Null(row.DirectChange);
@@ -64,8 +64,8 @@ public sealed class V3ProjectionCollectionTests
         var view = ProjectionEngine.Project(comparison,true,AsList,AsList);
         Assert.Equal(3,view.Changes.Length);
         Assert.All(view.Changes, item => Assert.Equal(ProjectionVisibility.Visible,item.Visibility));
-        var b = view.Before!.Children;
-        var a = view.After!.Children;
+        var b = view.Before!.ChildArray;
+        var a = view.After!.ChildArray;
         Assert.Same(b[0].Source,a[2].Source);
         Assert.Equal(0,a[2].Source.BeforeIndex);
         Assert.Equal(2,a[2].Source.AfterIndex);
@@ -83,21 +83,21 @@ public sealed class V3ProjectionCollectionTests
         ProjectionRule Entries(ProjectionOrigin o) => o.Path.IsRoot ? new(Shape: ProjectionShape.AsEntries) : new();
         var comparison = Map("A",null).Compare(Map("a",1));
         var view = ProjectionEngine.Project(comparison,false,Entries,Entries);
-        var left = view.Before!.Children[0];
-        var right = view.After!.Children[0];
+        var left = view.Before!.ChildArray[0];
+        var right = view.After!.ChildArray[0];
         Assert.Same(left.Source,right.Source);
         Assert.Equal(ProjectionRole.MapEntry,left.Role);
         Assert.Null(left.DirectChange);
-        Assert.Equal(ProjectionRole.MapKey,left.Children[0].Role);
-        Assert.Null(left.Children[0].DirectChange);
-        Assert.Equal("A",left.Children[0].Value);
-        Assert.Equal("a",right.Children[0].Value);
-        Assert.Null(left.Children[1].Value);
-        Assert.Equal(1,right.Children[1].Value);
-        Assert.Same(Assert.Single(comparison.Changes),right.Children[1].DirectChange);
-        Assert.Same(right.Origin.Path,right.Children[0].Origin.Path);
-        Assert.Empty(view.After.Children[1].Children[1].Children);
-        Assert.Single(ProjectionEngine.Project(comparison,true,Entries,Entries).After!.Children);
-        Assert.Equal(2,ProjectionEngine.Project(comparison.After,Entries)!.Children.Length);
+        Assert.Equal(ProjectionRole.MapKey,left.ChildArray[0].Role);
+        Assert.Null(left.ChildArray[0].DirectChange);
+        Assert.Equal("A",left.ChildArray[0].Value);
+        Assert.Equal("a",right.ChildArray[0].Value);
+        Assert.Null(left.ChildArray[1].Value);
+        Assert.Equal(1,right.ChildArray[1].Value);
+        Assert.Same(Assert.Single(comparison.Changes),right.ChildArray[1].DirectChange);
+        Assert.Same(right.Origin.Path,right.ChildArray[0].Origin.Path);
+        Assert.Empty(view.After.ChildArray[1].ChildArray[1].ChildArray);
+        Assert.Single(ProjectionEngine.Project(comparison,true,Entries,Entries).After!.ChildArray);
+        Assert.Equal(2,ProjectionEngine.Project(comparison.After,Entries)!.ChildArray.Length);
     }
 }

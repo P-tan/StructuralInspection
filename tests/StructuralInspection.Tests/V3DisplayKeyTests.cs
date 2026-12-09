@@ -29,13 +29,13 @@ public sealed class V3DisplayKeyTests
             _ => new()
         };
         var view = ProjectionEngine.Project(comparison,false,Rules,Rules);
-        var left = view.Before!.Children;
-        var right = view.After!.Children;
+        var left = view.Before!.ChildArray;
+        var right = view.After!.ChildArray;
         Assert.Equal(new[] {"same","same"}, left.Select(x=>ProjectionPresentation.DisplayKey(x,Culture)).ToArray());
         Assert.Equal(new[] {"same","(null)"},right.Select(x=>ProjectionPresentation.DisplayKey(x,Culture)).ToArray());
         Assert.Same(left[0].Source,right[1].Source);
-        Assert.Empty(right[1].Children);
-        var missing = right[1] with { DisplayKey = new(DisplayKeyKind.Member,"Missing") };
+        Assert.Empty(right[1].ChildArray);
+        var missing = right[1].WithPosition(1,new(DisplayKeyKind.Member,"Missing"));
         Assert.Null(ProjectionPresentation.DisplayKey(missing,Culture));
     }
 
@@ -54,10 +54,10 @@ public sealed class V3DisplayKeyTests
             Paths = empty.Paths.Add(at,new(Ignore:false))
         };
         var view = ProjectionEngine.Project(root,options.Resolve)!;
-        Assert.Empty(view.Children[0].Children);
-        var row = Assert.Single(view.Children[1].Children);
+        Assert.Empty(view.ChildArray[0].ChildArray);
+        var row = Assert.Single(view.ChildArray[1].ChildArray);
         Assert.Equal(at,row.Origin.Path);
         Assert.Equal(7,options.Resolve(row.Origin).Order);
-        Assert.Single(ProjectionEngine.Project(root,empty.Resolve)!.Children[0].Children);
+        Assert.Single(ProjectionEngine.Project(root,empty.Resolve)!.ChildArray[0].ChildArray);
     }
 }

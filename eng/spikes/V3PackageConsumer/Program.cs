@@ -17,6 +17,17 @@ if (comparison.Before != before || comparison.After != after ||
     !ReferenceEquals(before,snapshotComparison.Before) || !ReferenceEquals(after,snapshotComparison.After) ||
     !changes.SequenceEqual(snapshotComparison.Changes))
     throw new InvalidOperationException("Comparison entry point parity failed.");
+var pb=ProjectionOptions.CreateBuilder();
+pb.For<Model>().Member(x=>x.Peaks).AsList();
+pb.For<Model>().Member(x=>x.Map).AsEntries();
+var projection=comparison.Project(pb.Build(),changesOnly:false);
+var projectedPeaks=projection.After!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Peaks"});
+var projectedBefore=projection.Before!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Peaks"});
+if(projectedPeaks.Shape!=ProjectionShape.AsList ||
+    !ReferenceEquals(projectedBefore.Children.First().Source,projectedPeaks.Children.Last().Source) ||
+    projection.Changes.Count!=comparison.Changes.Count ||
+    projection.Changes.Any(x=>!comparison.Changes.Any(c=>ReferenceEquals(c,x.Change))))
+    throw new InvalidOperationException("Public projection contract failed.");
 var configured = left.Compare(right,InspectionOptions.Empty);
 if (configured.Changes != comparison.Changes)
     throw new InvalidOperationException("Configured comparison parity failed.");

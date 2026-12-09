@@ -1,22 +1,22 @@
 namespace StructuralInspection;
 
-// Internal source view for projection, not a second comparison tree.
+/// <summary>元の左右の対応関係と差分を参照する読み取り専用情報です。</summary>
 // A side-only descendant of a structural change retains the original event
 // without inventing an Added/Removed event or an identity correspondence.
-internal sealed class ProjectionSource
+public sealed class ProjectionSource
 {
     private readonly AlignmentNode? alignment;
 
-    internal InspectionNode? Before { get; }
-    internal InspectionNode? After { get; }
-    internal InspectionPath? BeforePath { get; }
-    internal InspectionPath? AfterPath { get; }
-    internal int? BeforeIndex { get; }
-    internal int? AfterIndex { get; }
-    internal Change? DirectChange => alignment?.DirectChange;
-    internal Change? RelatedChange { get; }
-    internal bool IsBoundary => alignment?.IsBoundary ?? false;
-    internal bool HasChanges => alignment?.HasChanges ?? RelatedChange is not null;
+    public InspectionNode? Before { get; }
+    public InspectionNode? After { get; }
+    public InspectionPath? BeforePath { get; }
+    public InspectionPath? AfterPath { get; }
+    public int? BeforeIndex { get; }
+    public int? AfterIndex { get; }
+    public Change? DirectChange => alignment?.DirectChange;
+    public Change? RelatedChange { get; }
+    public bool IsBoundary => alignment?.IsBoundary ?? false;
+    public bool HasChanges => alignment?.HasChanges ?? RelatedChange is not null;
 
     private ProjectionSource(AlignmentNode alignment)
     {

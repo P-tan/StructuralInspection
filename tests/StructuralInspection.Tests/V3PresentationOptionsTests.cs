@@ -52,8 +52,8 @@ public sealed class V3PresentationOptionsTests
         scope.Formatter<int>((v,c)=>v.ToString("D3",c)).KeyFormatter<string>((v,_)=>"key:"+v);
         var options=builder.Build();
         var context=PresentationContext.ForCulture(CultureInfo.InvariantCulture);
-        Assert.Equal("key:A",ProjectionPresentation.Value(row.Children[0],context,options.Rules));
-        Assert.Equal("007",ProjectionPresentation.Value(row.Children[1],context,options.Rules));
+        Assert.Equal("key:A",ProjectionPresentation.Value(row.ChildArray[0],context,options.Rules));
+        Assert.Equal("007",ProjectionPresentation.Value(row.ChildArray[1],context,options.Rules));
         Assert.Throws<InvalidOperationException>(()=>scope.Formatter<int>((v,c)=>v.ToString(c)));
     }
 }
