@@ -7,6 +7,8 @@ namespace StructuralInspection.Generated;
 
 // These types are the runtime contract used by generated code, not reflection
 // discovery APIs. All domain getters and closed generic types are emitted.
+/// <summary>Generatorが構築する宣言型の検査スキーマ。利用者は生成された拡張メソッドを使用し、直接構築しないでください。</summary>
+/// <typeparam name="T">対象の宣言型。</typeparam>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class GeneratedSchema<T>
 {
@@ -34,23 +36,37 @@ public sealed class GeneratedSchema<T>
         defaultPlan=new(()=>Bind(new GeneratedPlanContext(InspectionOptions.Empty),default));
     }
 
+    /// <summary>生成専用。Scalarスキーマを構築します。</summary>
+    /// <param name="structural">利用可能な構造展開の代替スキーマ。</param>
+    /// <param name="formatter">属性由来の書式。</param>
+    /// <param name="standardFormatter">型固有の既定書式。</param>
     public static GeneratedSchema<T> Scalar(Func<GeneratedSchema<T>>? structural,
         Func<object?,CultureInfo,string?>? formatter, Func<object?,CultureInfo,string?>? standardFormatter)
         => new(true,null,structural:structural,hasScalarFormatter:formatter is not null,
             scalarFormatter:formatter,scalarStandardFormatter:standardFormatter);
 
+    /// <summary>生成専用。宣言メンバーの構造スキーマを構築します。</summary>
+    /// <param name="members">宣言メンバーの記述子。</param>
     public static GeneratedSchema<T> Object(params GeneratedMember<T>[] members)
         => new(false,(GeneratedMember<T>[])members.Clone());
+    /// <summary>生成専用。未対応の構造スキーマを表します。</summary>
     public static GeneratedSchema<T> Unavailable() => new(false,null);
     internal static GeneratedSchema<T> FromBinder(Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>> binder)
         => new(false,null,binder);
     internal IKeyAccessorSource<T> KeyAccessors()=>members is not null?new GeneratedKeyAccessors<T>(members):
         structural?.Invoke().KeyAccessors()??new GeneratedKeyAccessors<T>([]);
 
+    /// <summary>生成専用。元の検査ツリーを取得します。</summary>
+    /// <param name="value">対象値。</param>
+    /// <param name="options">比較設定。nullは既定。</param>
     public InspectionNode Inspect(T value, InspectionOptions? options = null)
         => (options is null ? defaultPlan.Value : GetPlan(options))
             .InspectNode(value, new TraversalState(), PathSegment.Root.Instance);
 
+    /// <summary>生成専用。差分を遅延列挙します。</summary>
+    /// <param name="before">変更前。</param>
+    /// <param name="after">変更後。</param>
+    /// <param name="options">比較設定。nullは既定。</param>
     public IEnumerable<Change> Diff(T before, T after, InspectionOptions? options = null)
     {
         var plan = options is null ? defaultPlan.Value : GetPlan(options);
@@ -171,6 +187,8 @@ public sealed class GeneratedSchema<T>
     }
 }
 
+/// <summary>生成専用の宣言メンバー記述子。利用者による直接構築は想定しません。</summary>
+/// <typeparam name="T">メンバーを宣言する型。</typeparam>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public abstract class GeneratedMember<T>
 {
@@ -180,6 +198,14 @@ public abstract class GeneratedMember<T>
     internal abstract Func<object?,CultureInfo,string?>? KeyFormatter { get; }
     internal abstract BoundGeneratedMember<T>? Bind(GeneratedPlanContext context);
 
+    /// <summary>生成専用。宣言メンバーの記述子を構築します。</summary>
+    /// <typeparam name="TValue">メンバーの宣言型。</typeparam>
+    /// <param name="name">元の比較用メンバーセグメント。</param>
+    /// <param name="getter">安定した読み取り関数。</param>
+    /// <param name="schema">メンバーのスキーマ。</param>
+    /// <param name="ignored">既定の比較除外。</param>
+    /// <param name="field">フィールドかどうか。</param>
+    /// <param name="keyFormatter">キーに用いる既定書式。</param>
     public static GeneratedMember<T> Create<TValue>(PathSegment.Member name,Func<T,TValue> getter,
         Func<GeneratedSchema<TValue>> schema,bool ignored=false,bool field=false,
         Func<object?,CultureInfo,string?>? keyFormatter=null)

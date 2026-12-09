@@ -10,16 +10,50 @@ internal readonly record struct ProjectionRule(bool Ignore = false, int? Order =
     ProjectionShape Shape = ProjectionShape.Original, DisplayKeyRule? DisplayKey = null);
 
 /// <summary>コレクションの表示キーの取得元。</summary>
-public enum DisplayKeyKind { Identity, SourceIndex, ProjectedIndex, Member }
+public enum DisplayKeyKind
+{
+    /// <summary>元の比較用Identity。</summary>
+    Identity,
+    /// <summary>元の位置。</summary>
+    SourceIndex,
+    /// <summary>投影後の位置。</summary>
+    ProjectedIndex,
+    /// <summary>元の直接Scalarメンバー。</summary>
+    Member
+}
 internal sealed record DisplayKeyRule(DisplayKeyKind Kind, string? MemberId = null);
 
 /// <summary>元構造に対する投影形状。</summary>
-public enum ProjectionShape { Original, AsList, AsEntries }
+public enum ProjectionShape
+{
+    /// <summary>元の構造形状。</summary>
+    Original,
+    /// <summary>キー付きシーケンスの連番表示。</summary>
+    AsList,
+    /// <summary>辞書のエントリ表示。</summary>
+    AsEntries
+}
 /// <summary>元ノードまたは投影による合成行の役割。</summary>
-public enum ProjectionRole { Node, MapEntry, MapKey }
+public enum ProjectionRole
+{
+    /// <summary>元のノードを表す行。</summary>
+    Node,
+    /// <summary>合成辞書エントリ行。</summary>
+    MapEntry,
+    /// <summary>合成辞書キー行。</summary>
+    MapKey
+}
 
 /// <summary>元の差分が投影結果に表れる範囲。</summary>
-public enum ProjectionVisibility { Hidden, PartiallyVisible, Visible }
+public enum ProjectionVisibility
+{
+    /// <summary>元差分が表示されない。</summary>
+    Hidden,
+    /// <summary>元差分の一部が表示される。</summary>
+    PartiallyVisible,
+    /// <summary>元差分が表示される。</summary>
+    Visible
+}
 internal enum ProjectionSide { Before, After }
 
 /// <summary>投影行の片側の元ノードとアドレス。投影後の位置とは独立します。</summary>

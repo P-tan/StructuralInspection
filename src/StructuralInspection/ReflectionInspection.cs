@@ -11,12 +11,21 @@ namespace StructuralInspection;
 /// or implicitly expand runtime subtypes. Native AOT and trimming are outside its guarantees.</summary>
 public static class ReflectionInspection
 {
+    /// <summary>宣言型の元スナップショットをReflectionで取得します。</summary>
+    /// <typeparam name="T">対象の宣言型。</typeparam>
+    /// <param name="value">対象値。</param>
+    /// <param name="options">比較設定。nullは既定。</param>
     [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
     [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
     public static InspectionNode Inspect<T>(T value, InspectionOptions? options = null)
         => GetPlan<T>(options ?? InspectionOptions.Empty)
             .InspectNode(value, new TraversalState(), PathSegment.Root.Instance);
 
+    /// <summary>宣言型の差分をReflectionで遅延列挙します。Getterは列挙時に評価します。</summary>
+    /// <typeparam name="T">対象の宣言型。</typeparam>
+    /// <param name="before">変更前。</param>
+    /// <param name="after">変更後。</param>
+    /// <param name="options">比較設定。nullは既定。</param>
     [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
     [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
     public static IEnumerable<Change> Diff<T>(T before, T after, InspectionOptions? options = null)
@@ -31,6 +40,10 @@ public static class ReflectionInspection
     }
 
     /// <summary>宣言型Tの左右の構造と差分を取得します。</summary>
+    /// <typeparam name="T">対象の宣言型。</typeparam>
+    /// <param name="before">変更前。</param>
+    /// <param name="after">変更後。</param>
+    /// <param name="options">比較設定。nullは既定。</param>
     [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
     [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
     public static Comparison Compare<T>(T before, T after, InspectionOptions? options = null)

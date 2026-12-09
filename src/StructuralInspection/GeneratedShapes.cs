@@ -3,10 +3,21 @@ using System.Globalization;
 
 namespace StructuralInspection.Generated;
 
-/// <summary>Typed shape factories used by generated descriptors.</summary>
+/// <summary>生成コード専用の型付きスキーマFactory。直接利用は想定しません。</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class GeneratedShapes
 {
+    /// <summary>生成専用。宣言メンバーの比較ID・表示・投影メタデータを構築します。</summary>
+    /// <param name="id">比較用ID。</param>
+    /// <param name="name">元の宣言名。</param>
+    /// <param name="declaringType">宣言型。</param>
+    /// <param name="label">既定の表示名関数。</param>
+    /// <param name="projectionIgnore">既定の投影除外。</param>
+    /// <param name="projectionFlatten">既定の昇格。</param>
+    /// <param name="composeName">昇格時の名前連結。</param>
+    /// <param name="separator">名前連結の区切り。</param>
+    /// <param name="projectionAsList">既定の連番表示。</param>
+    /// <param name="projectionOrder">既定の表示順。</param>
     public static PathSegment.Member Member(string id, string name, Type declaringType,
         Func<CultureInfo,string?>? label = null, bool projectionIgnore = false,
         bool projectionFlatten = false, bool composeName = false, string separator = ".",
@@ -57,12 +68,20 @@ public static class GeneratedShapes
         return new(InspectNode,DiffNodes);
     }
 
+    /// <summary>生成専用。Flags enumの構造スキーマを作成します。</summary>
+    /// <typeparam name="T">enum型。</typeparam>
+    /// <param name="bits">幅を正規化したビットへの変換。</param>
+    /// <param name="fromBits">ビットからenumへの変換。</param>
+    /// <param name="formatter">既定の表示書式。</param>
     public static GeneratedSchema<T> Flags<T>(Func<T,ulong> bits, Func<ulong,T> fromBits,
         Func<object?,CultureInfo,string?>? formatter) where T:struct,Enum
         => GeneratedSchema<T>.FromBinder((_,_)=>new(
             (v,_,s)=>InspectionRuntime.InspectFlagsV3(bits(v),fromBits,formatter,s),
             (a,b,p,_,_)=>InspectionRuntime.DiffFlagsV3(bits(a),bits(b),fromBits,formatter,p)));
 
+    /// <summary>生成専用。Nullableの構造スキーマを作成します。</summary>
+    /// <typeparam name="T">値型。</typeparam>
+    /// <param name="schema">非null値のスキーマ。</param>
     public static GeneratedSchema<T?> Nullable<T>(Func<GeneratedSchema<T>> schema) where T:struct
         => GeneratedSchema<T?>.FromBinder((context,address)=>
         {
@@ -111,10 +130,24 @@ public static class GeneratedShapes
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),keyFormatter,customKeyFormatter));
     }
 
+    /// <summary>生成専用。位置照合のシーケンススキーマを作成します。</summary>
+    /// <typeparam name="C">コレクションの宣言型。</typeparam>
+    /// <typeparam name="T">要素の宣言型。</typeparam>
+    /// <param name="convert">読み取り専用コレクションへの変換。</param>
+    /// <param name="schema">要素スキーマ。</param>
     public static GeneratedSchema<C> Sequence<C,T>(Func<C,IReadOnlyCollection<T>> convert,
         Func<GeneratedSchema<T>> schema)
         => SequenceCore(convert,schema,static factory=>factory.Positional());
 
+    /// <summary>生成専用。キー照合のシーケンススキーマを作成します。</summary>
+    /// <typeparam name="C">コレクションの宣言型。</typeparam>
+    /// <typeparam name="T">要素の宣言型。</typeparam>
+    /// <typeparam name="K">非nullのキー型。</typeparam>
+    /// <param name="convert">読み取り専用コレクションへの変換。</param>
+    /// <param name="schema">要素スキーマ。</param>
+    /// <param name="key">安定した一意キーの取得関数。</param>
+    /// <param name="keyFormatter">型固有のキー表示書式。</param>
+    /// <param name="customKeyFormatter">属性由来のキー表示書式。</param>
     public static GeneratedSchema<C> KeyedSequence<C,T,K>(Func<C,IReadOnlyCollection<T>> convert,
         Func<GeneratedSchema<T>> schema,Func<T,K> key,
         Func<object?,CultureInfo,string?>? keyFormatter=null,
@@ -139,6 +172,14 @@ public static class GeneratedShapes
                 throw new InvalidOperationException("Sequence identity rule has an incompatible element domain.");
         });
 
+    /// <summary>生成専用。辞書のスキーマを構築します。</summary>
+    /// <typeparam name="C">辞書の宣言型。</typeparam>
+    /// <typeparam name="K">非nullのキー型。</typeparam>
+    /// <typeparam name="V">値の宣言型。</typeparam>
+    /// <param name="convert">読み取り専用辞書への変換。</param>
+    /// <param name="schema">値スキーマ。</param>
+    /// <param name="formatter">型固有のキー表示書式。</param>
+    /// <param name="customFormatter">属性由来のキー表示書式。</param>
     public static GeneratedSchema<C> Map<C,K,V>(Func<C,IReadOnlyDictionary<K,V>> convert,
         Func<GeneratedSchema<V>> schema,Func<object?,CultureInfo,string?>? formatter,
         Func<object?,CultureInfo,string?>? customFormatter) where K:notnull
@@ -153,6 +194,13 @@ public static class GeneratedShapes
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter));
         });
 
+    /// <summary>生成専用。集合のスキーマを構築します。</summary>
+    /// <typeparam name="C">集合の宣言型。</typeparam>
+    /// <typeparam name="T">要素の宣言型。</typeparam>
+    /// <param name="convert">読み取り専用集合への変換。</param>
+    /// <param name="schema">要素スキーマ。</param>
+    /// <param name="formatter">型固有の表示書式。</param>
+    /// <param name="customFormatter">属性由来の表示書式。</param>
     public static GeneratedSchema<C> Set<C,T>(Func<C,IReadOnlySet<T>> convert,
         Func<GeneratedSchema<T>> schema,Func<object?,CultureInfo,string?>? formatter,
         Func<object?,CultureInfo,string?>? customFormatter)
