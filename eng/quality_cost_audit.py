@@ -59,8 +59,31 @@ def mutation(tool,name):
         "V3ProjectionAttributeTests","V3ProjectionRuleBindingTests","V3DisplayKeyTests",
         "V3PresentationTests","V3GeneratedIntegrationTests","CollectionPolicyTests",
         "ReflectionConfiguredKeyTests","GeneratedCollectionOptionsTests"))
-    elapsed=run([tool,"--config-file",str(config_path),"--test-case-filter",test_filter],
-        RESULTS/f"{name}-stryker.log",cwd=TEST,timeout=1500)
+    # Diagnostic experiment: capture only compiler diagnostics from verbose
+    # output, not a full verbose log or tool environment in public artifacts.
+    import re
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        raw=Path(tmp)/"stryker-debug.log"
+        start=time.perf_counter()
+        with raw.open("w",encoding="utf-8") as output:
+            completed=subprocess.run([tool,"--config-file",str(config_path),
+                "--test-case-filter",test_filter,"--verbosity","debug"],
+                cwd=TEST,stdout=output,stderr=subprocess.STDOUT,timeout=1500)
+        elapsed=time.perf_counter()-start
+        diagnostic_pattern=re.compile(r"\b(?:error|warning)\s+CS\d{4}\b|\bCS\d{4}:")
+        diagnostics=[]
+        for line in raw.read_text(encoding="utf-8",errors="replace").splitlines():
+            if diagnostic_pattern.search(line):
+                diagnostics.append(line.strip())
+        counts=Counter(diagnostics)
+        print(f"Compiler diagnostic lines: {len(diagnostics)}; unique: {len(counts)}",flush=True)
+        # Only write lines containing compiler diagnostic codes to CI logs;
+        # GitHub applies its configured secret masking there.
+        for line,count in counts.most_common(30):
+            print(f"{count}x {line[:1000]}",flush=True)
+        if completed.returncode:
+            raise RuntimeError(f"Stryker exited with {completed.returncode}")
     created=set(reports.rglob("mutation-report.json"))-before
     if len(created)!=1:
         raise RuntimeError(f"Expected exactly one new report, got {created}")
