@@ -123,8 +123,10 @@ jobs:
           if [[ "$CONDITION" == skill ]]; then
             printf '\n\nPackaged Skill (SKILL.md):\n' >> "$RUNNER_TEMP/prompt.txt"
             cat "$RUNNER_TEMP/material/SKILL.md" >> "$RUNNER_TEMP/prompt.txt"
-            printf '\n\nPackaged Skill (references/contracts.md):\n' >> "$RUNNER_TEMP/prompt.txt"
-            cat "$RUNNER_TEMP/material/contracts.md" >> "$RUNNER_TEMP/prompt.txt"
+            for ref in "$RUNNER_TEMP/material/references/"*.md; do
+              printf '\n\nPackaged Skill (references/%s):\n' "$(basename "$ref")" >> "$RUNNER_TEMP/prompt.txt"
+              cat "$ref" >> "$RUNNER_TEMP/prompt.txt"
+            done
           fi
           cp "$RUNNER_TEMP/material/metadata.json" "$RUNNER_TEMP/candidate/"
           copilot --version > "$RUNNER_TEMP/candidate/cli-version.txt"
