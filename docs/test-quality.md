@@ -164,3 +164,14 @@ FsCheckのテスト実時間は約39%増加したが、絶対値の増分は約0
 [CI 48295982426](https://github.com/P-tan/StructuralInspection/actions/runs/48295982426): 230.22秒、51 Killed、3 Timeout、0 Survived/NoCoverage、391 CompileError、1270 Ignored。実行可能54件の94.44%を検出。ProjectionEngine 21 Killed/3 Timeout、SnapshotComparison 22 Killed、KeyedIndex 8 Killed。InspectionRuntime.V3は0 Killed/76 CompileError/80 Ignoredで、直接キー付きDiff自体のミューテーション検証は成立していない。タイムアウトはBeforeRows.Add文削除、TryGetValue否定反転、OR→XOR。小さい回帰ケースを追加し、追加タイムアウト10秒で再試行する。コンパイル不能変異の扱いは別途分析する。
 
 [CI 48301789780](https://github.com/P-tan/StructuralInspection/actions/runs/48301789780): 全job成功、343テスト/TFM、移行289/TFM。Stryker 201.08秒、52 Killed/2 Timeout（96.30%）、0 Survived/NoCoverage。残るTimeoutはTryGetValueの否定反転とcount++文削除であり、変異集合のタイムアウト位置が変化した。恒久的な無限ループを生む変異ではない。全テスト実行による計測揺らぎを切り分けるため、対象契約に関係するテストクラスの明示フィルター・単一並列・追加20秒に変更して再検証する。通常CIの全テスト・PBT・有限照合は変更しない。直接Diffの実行可能変異がない問題は未解決。CompileErrorの理由と位置を記録し、対象範囲内の変異が実行不能なのか、範囲外の集計なのかを調べる。異なるテスト集合のスコアと実行時間を同一条件の比較とは扱わない。
+
+[CI 48303824849](https://github.com/P-tan/StructuralInspection/actions/runs/48303824849): 全必須jobと任意監査job成功。ただし Stryker は47 Killed / 7 Survived / 0 Timeout / 0 NoCoverage（47/54、87.04%）、391 CompileError、1270 Ignored。CI成功を全変異の検出成功と同一視しない。
+
+生存変異のソースレビュー:
+- KeyedIndex.HasRelativeReorder の `entry.Position < previous` → `<=`：入力は一意なキーから成り、位置は非負かつ各共通キーの位置は一度だけ出現する。初期値-1との等号も成立しないため等価。
+- ProjectionEngine.RecordOrder の `position < maximum` → `<=`：BeforeRowsは各Sourceの一意な位置を保持し、After側でもSourceが重複しない。最大値との等号は成立しないため等価（既存の投影行対応の不変条件に依存）。
+- SnapshotComparison.ValidateRoots のOR→AND、throw削除、メッセージ空文字：左右いずれかのみが非rootである場合、および両方が非rootである場合のDiff/Compare呼び出し時の例外と診断を明示テストする。メッセージ全体は固定しない。
+- ProjectionEngine.Hide の存在しない側の早期return削除と子への再帰削除：片側だけ非表示にした祖先の配下での変更、追加・削除で存在しない側を非表示にした場合を、全体/変更のみ両モードで検証する。
+
+回帰テスト12ケースを追加。再実行前の時点では検出結果は未確定。InspectionRuntime.V3 のCompileError 76件はログに位置と変異内容が出力されたが、理由はいずれも一般的な「Mutant caused compile errors」で具体的なコンパイラ診断は取得できていない。直接Diffの変異検証を完了とはしない。通常CIの直接Diff回帰・有限照合・Dafny接続は維持する。
+
