@@ -86,4 +86,33 @@ public sealed class GeneratedObjectOptionsTests
         var group=collection.Inspect().Project()!;
         Assert.Equal("Configured values",Assert.Single(group.Children,x=>x.Origin.Node.Segment is Member m&&m.Id=="Values").GetDisplayName(PresentationContext.Current,configured.Build()));
     }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void Root_null_transition_is_one_change_in_all_comparison_paths(bool reverse,bool configured)
+    {
+        var value=new GeneratedOptionRoot(new(1,"a"),2,3);
+        GeneratedOptionRoot before=reverse?value:null!;
+        GeneratedOptionRoot after=reverse?null!:value;
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<GeneratedOptionRoot>().Member(x=>x.Hidden).Include();
+        var options=configured?builder.Build():InspectionOptions.Empty;
+        var b=before.Inspect(options);
+        var a=after.Inspect(options);
+        Assert.Equal(b,ReflectionInspection.Inspect(before,options));
+        Assert.Equal(a,ReflectionInspection.Inspect(after,options));
+        var expected=Assert.IsType<Modified>(Assert.Single(b.Diff(a)));
+        Assert.True(expected.Path.IsRoot);
+        Assert.Null(Assert.IsType<Scalar>(reverse?expected.After:expected.Before).Value);
+        Assert.IsType<Group>(reverse?expected.Before:expected.After);
+        Assert.Equal(expected,Assert.Single(before.Diff(after,options)));
+        Assert.Equal(expected,Assert.Single(ReflectionInspection.Diff(before,after,options)));
+        Assert.Equal(expected,Assert.Single(before.Compare(after,options).Changes));
+        Assert.Equal(expected,Assert.Single(ReflectionInspection.Compare(before,after,options).Changes));
+        Assert.Empty(((GeneratedOptionRoot)null!).Diff(null!,options));
+        Assert.Empty(ReflectionInspection.Diff<GeneratedOptionRoot>(null!,null!,options));
+    }
 }
