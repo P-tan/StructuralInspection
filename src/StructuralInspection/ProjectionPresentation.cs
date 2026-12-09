@@ -5,8 +5,13 @@ namespace StructuralInspection;
 
 // Display is evaluated against an existing projection. Formatting callbacks
 // are invoked only by the requested display operation.
+/// <summary>取得済み元データを表示文字列へ変換する操作。比較・投影を再実行しません。</summary>
 public static class ProjectionPresentation
 {
+    /// <summary>名前合成とローカライズを適用した表示名を取得します。</summary>
+    /// <param name="row">投影行。</param>
+    /// <param name="context">表示カルチャ。</param>
+    /// <param name="options">表示設定。nullは既定。</param>
     public static string GetDisplayName(this ProjectedNode row,PresentationContext context,
         PresentationOptions? options=null)
     {
@@ -15,6 +20,10 @@ public static class ProjectionPresentation
         return Name(row,context,options?.Rules);
     }
 
+    /// <summary>Scalarまたは合成キーの表示値を取得します。対象外の行ではnullです。</summary>
+    /// <param name="row">投影行。</param>
+    /// <param name="context">表示カルチャ。</param>
+    /// <param name="options">表示設定。nullは既定。</param>
     public static string? GetDisplayValue(this ProjectedNode row,PresentationContext context,
         PresentationOptions? options=null)
     {
@@ -23,6 +32,10 @@ public static class ProjectionPresentation
         return Value(row,context,options?.Rules);
     }
 
+    /// <summary>投影規則に従う表示キーを取得します。元の照合キーは変更しません。</summary>
+    /// <param name="row">投影行。</param>
+    /// <param name="context">表示カルチャ。</param>
+    /// <param name="options">表示設定。nullは既定。</param>
     public static string? GetDisplayKey(this ProjectedNode row,PresentationContext context,
         PresentationOptions? options=null)
     {
@@ -31,10 +44,19 @@ public static class ProjectionPresentation
         return DisplayKey(row,context,options?.Rules);
     }
 
+    /// <summary>Scalar同士の直接変更の左右表示を取得します。対象外の行ではnullです。</summary>
+    /// <param name="row">投影行。</param>
+    /// <param name="context">表示カルチャ。</param>
+    /// <param name="options">左右共通の表示設定。</param>
     public static ScalarChangeDisplay? GetChangeDisplay(this ProjectedNode row,PresentationContext context,
         PresentationOptions? options=null)
         =>row.GetChangeDisplay(context,options,options);
 
+    /// <summary>Scalar同士の直接変更の左右表示を取得します。対象外の行ではnullです。</summary>
+    /// <param name="row">投影行。</param>
+    /// <param name="context">表示カルチャ。</param>
+    /// <param name="beforeOptions">変更前の表示設定。</param>
+    /// <param name="afterOptions">変更後の表示設定。</param>
     public static ScalarChangeDisplay? GetChangeDisplay(this ProjectedNode row,PresentationContext context,
         PresentationOptions? beforeOptions,PresentationOptions? afterOptions)
     {
