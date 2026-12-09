@@ -34,9 +34,9 @@ Check("projection_reuse",()=>{
         full.Changes.All(x=>cmp!.Changes.Any(c=>ReferenceEquals(c,x.Change))) &&
         delta.Changes.All(x=>cmp!.Changes.Any(c=>ReferenceEquals(c,x.Change)));
 });
-ProjectedNode Reading(ProjectedNode root) => root.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member { Id:"Readings" })
+ProjectedNode ReadingRow(ProjectedNode root) => root.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member { Id:"Readings" })
     .Children.Single(x=>x.Origin.Node.Segment is PathSegment.Key { Value:ValueTuple<int,int> k } && k==(1,1));
-ProjectedNode Member(ProjectedNode root,string id)=>Reading(root).Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member m && m.Id==id);
+ProjectedNode Member(ProjectedNode root,string id)=>ReadingRow(root).Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member m && m.Id==id);
 ProjectedNode[] Cells(string key)=>full!.After!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Values"})
     .Children.Select(x=>x.Children.ToArray()).Single(c=>c.Length==2 && Solution.Value(c[0],en)=="key:"+key);
 Check("localized_names",()=>Solution.Name(Member(full!.After!,"Area"),ja)=="面積" &&
