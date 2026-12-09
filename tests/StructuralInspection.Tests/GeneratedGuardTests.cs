@@ -1,5 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -76,7 +81,7 @@ public sealed class GeneratedGuardTests
         var schema=ReflectionSchema.Get(type);
         Assert.NotEmpty(schema.Members);
         var plan=InspectionOptions.Empty.GetPlan(type,()=>new ReflectionPlanBuilder(InspectionOptions.Empty).Build(type));
-        Assert.IsType<Group>(plan.Inspect(Activator.CreateInstance(type),new TraversalState()));
+        Assert.IsType<Group>(plan.InspectNode(Activator.CreateInstance(type),new TraversalState(),PathSegment.Root.Instance));
         var references=(new WeakReference(context),new WeakReference(type));
         context.Unload();
         return references;

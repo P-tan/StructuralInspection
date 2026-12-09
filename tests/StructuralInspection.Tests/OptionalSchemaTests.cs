@@ -1,3 +1,8 @@
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -44,8 +49,8 @@ public sealed class OptionalSchemaTests
         var a=new DecompositionRoot(new(1),new(2));
         var b=new DecompositionRoot(new(3),new(4));
         var tree=Assert.IsType<Group>(a.Inspect());
-        Assert.IsType<Scalar>(tree.Children[0].Value);
-        Assert.IsType<Group>(tree.Children[1].Value);
+        Assert.IsType<Scalar>(tree.Children[0]);
+        Assert.IsType<Group>(tree.Children[1]);
         Assert.Equal(tree,ReflectionInspection.Inspect(a));
         Assert.Equal(a.Diff(b).ToArray(),ReflectionInspection.Diff(a,b).ToArray());
         var builder=InspectionOptions.CreateBuilder();

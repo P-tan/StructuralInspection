@@ -1,6 +1,11 @@
 using System.Numerics;
 using System.Reflection;
 using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -63,8 +68,8 @@ public sealed class ReflectionSchemaTests
         Assert.Equal(SchemaShape.Sequence,ReflectionSchema.Get(typeof(ValueStack<int>)).Shape);
         Assert.Equal(SchemaShape.Map,ReflectionSchema.Get(typeof(Dictionary<string,int>)).Shape);
         Assert.Equal(SchemaShape.Set,ReflectionSchema.Get(typeof(HashSet<string?>)).Shape);
-        Assert.Equal(SchemaShape.MultiMap,ReflectionSchema.Get(typeof(IValueMultiMap<string,int>)).Shape);
-        Assert.Equal(SchemaShape.PriorityQueue,ReflectionSchema.Get(typeof(IValuePriorityQueue<int,int>)).Shape);
+        Assert.Equal(SchemaShape.Map,ReflectionSchema.Get(typeof(IValueMultiMap<string,int>)).Shape);
+        Assert.Equal(SchemaShape.Sequence,ReflectionSchema.Get(typeof(IValuePriorityQueue<int,int>)).Shape);
         Assert.Throws<NotSupportedException>(()=>ReflectionSchema.Get(typeof(int[,])));
         Assert.Throws<NotSupportedException>(()=>ReflectionSchema.Get(typeof(Span<int>)));
         Assert.Throws<NotSupportedException>(()=>ReflectionSchema.Get(typeof(List<>)));
@@ -92,10 +97,10 @@ public sealed class ReflectionSchemaTests
         var a=new V2ScalarRegistrySample((Half)1,(Int128)2,(UInt128)3,(nint)4,(nuint)5,new BigInteger(6),new Complex(7,8),new DateOnly(2026,1,1),9);
         var b=a with {Wide=10,ComplexValue=new Complex(7,9),Optional=null};
         var tree=Assert.IsType<Group>(a.Inspect());
-        Assert.All(tree.Children,c=>Assert.IsType<Scalar>(c.Value));
-        var nullable=Assert.IsType<Scalar>(tree.Children.Single(c=>c.Name is Member m && m.Id=="Optional").Value);
+        Assert.All(tree.Children,c=>Assert.IsType<Scalar>(c));
+        var nullable=Assert.IsType<Scalar>(tree.Children.Single(c=>c.Segment is Member m && m.Id=="Optional"));
         Assert.Equal(typeof(int?),nullable.DeclaredType);
-        Assert.Equal(Scalar.Create<int?>(9),nullable);
+        Assert.Equal(Scalar.Create<int?>(nullable.Segment,9),nullable);
         Assert.Equal(a.Diff(b).ToArray(),a.Inspect().Diff(b.Inspect()).ToArray());
         Assert.Equal(3,a.Diff(b).Count());
     }

@@ -1,4 +1,9 @@
 using System.Linq.Expressions;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -70,7 +75,7 @@ public sealed class InspectionOptionsTests
         Assert.Throws<ArgumentException>(()=>type.Member(x=>x.Child!.Field));
         Assert.Throws<ArgumentException>(()=>type.Member(x=>Model.Static));
         Assert.Throws<ArgumentException>(()=>type.Member<object>(x=>x.Field));
-        Assert.Throws<ArgumentException>(()=>type.Key(x=>x.Field,x=>x.Field));
+        Assert.Throws<ArgumentException>(()=>type.Key(x=>x.Field+1));
         Assert.Throws<ArgumentException>(()=>type.Member(x=>x.Field).Equality(EqualityComparer<int>.Default," "));
         Assert.Throws<InvalidOperationException>(()=>type.Member(x=>x.Set).Elements<Model>());
         Assert.Throws<InvalidOperationException>(()=>type.Member(x=>x.Map).Elements<KeyValuePair<int,Model>>());
@@ -81,14 +86,13 @@ public sealed class InspectionOptionsTests
     {
         var builder=InspectionOptions.CreateBuilder();
         var comparer=EqualityComparer<(int,string)>.Default;
-        builder.For<Model>().Key(x=>x.Field,x=>x.Name,comparer,"tuple-v1");
+        builder.For<Model>().KeyBy(x=>(x.Field,x.Name),comparer,"tuple-v1");
         builder.For<Model>().Member(x=>x.Items).Elements<Model>().Positional();
         var options=builder.Build();
-        var rule=Assert.IsType<KeyRule<Model,(int,string)>>(options.Resolve(typeof(Model),null,typeof(Model),OptionAxis.Identity));
-        Assert.Equal("Field",rule.First.Name);
-        Assert.Equal("Name",rule.Second!.Name);
+        var rule=Assert.IsType<ComputedKeyRule<Model,(int,string)>>(options.Resolve(typeof(Model),null,typeof(Model),OptionAxis.Identity));
+        Assert.Equal((42,""),rule.Selector(new Model(42)));
         Assert.Same(comparer,rule.Comparer);
-        Assert.Equal("tuple-v1",rule.Policy.ExplicitId);
+        Assert.Equal("tuple-v1",rule.PolicyId);
         var items=InspectionSelector.Resolve<Model,IReadOnlyList<Model>>(x=>x.Items);
         Assert.IsType<PositionalRule<Model>>(options.Resolve(typeof(Model),items,typeof(Model),OptionAxis.Identity));
     }

@@ -1,3 +1,8 @@
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -37,10 +42,10 @@ public sealed class GeneratedObjectOptionsTests
         Assert.Equal(changes,ReflectionInspection.Diff(a,b,options).ToArray());
         Assert.Equal(changes,before.Diff(after).ToArray());
         var child=Assert.IsType<Group>(Assert.Single(Assert.IsType<Group>(before).Children,
-            n=>n.Name is Member m&&m.Id=="Child").Value);
-        var text=Assert.Single(child.Children,n=>n.Name is Member m&&m.Id=="Text");
-        Assert.Equal("Label",text.Name.GetDisplayName());
-        Assert.Equal("A",Assert.IsType<Scalar>(text.Value).GetDisplayValue());
+            n=>n.Segment is Member m&&m.Id=="Child"));
+        var text=Assert.Single(child.Children,n=>n.Segment is Member m&&m.Id=="Text");
+        Assert.Equal("Label",text.Segment.RenderLabel());
+        Assert.Equal("A",Assert.IsType<Scalar>(text).RenderValue(PresentationContext.Current));
         Assert.Equal(a.Inspect(),a.Inspect(InspectionOptions.Empty));
         Assert.Equal(a.Diff(b).ToArray(),a.Diff(b,InspectionOptions.Empty).ToArray());
     }
@@ -68,12 +73,12 @@ public sealed class GeneratedObjectOptionsTests
         var a=new GeneratedOptionRoot(new(1,"a"),1,1);
         var b=a with {Child=new(2,"a")};
         var modified=Assert.IsType<Modified>(Assert.Single(a.Diff(b,builder.Build())));
-        Assert.Equal(Scalar.Create(a.Child),modified.Before);
-        Assert.Equal(Scalar.Create(b.Child),modified.After);
+        Assert.Equal(Scalar.Create(new Member("Child"),a.Child),modified.Before);
+        Assert.Equal(Scalar.Create(new Member("Child"),b.Child),modified.After);
         var configured=InspectionOptions.CreateBuilder();
         configured.For<DescriptorRoot>().Member(x=>x.Values).DisplayName("Configured values");
         var collection=new DescriptorRoot([],[]);
         var group=Assert.IsType<Group>(collection.Inspect(configured.Build()));
-        Assert.Equal("Configured values",Assert.Single(group.Children,x=>x.Name is Member m&&m.Id=="Values").Name.GetDisplayName());
+        Assert.Equal("Configured values",Assert.Single(group.Children,x=>x.Segment is Member m&&m.Id=="Values").Segment.RenderLabel());
     }
 }

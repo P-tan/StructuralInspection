@@ -1,5 +1,10 @@
 using System.Collections;
 using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -10,9 +15,11 @@ public sealed record ReflectionCollectionSample(
     IReadOnlyList<Peak> Keyed,
     IReadOnlyDictionary<string,string> Map,
     IReadOnlySet<string?> Set,
-    IValueMultiMap<string,int> Multi,
-    IValuePriorityQueue<int,int> Queue,
+    IReadOnlyDictionary<string,HashSet<int>> Multi,
+    IReadOnlyList<QueueRow> Queue,
     SignedFlags Flags);
+
+public sealed record QueueRow(int Element,int Priority);
 
 public sealed class ReflectionCollectionTests
 {
@@ -22,16 +29,16 @@ public sealed class ReflectionCollectionTests
         var p=StringComparer.OrdinalIgnoreCase;
         var a=new ReflectionCollectionSample([1,2,3],
             [new Peak(1,10),new Peak(2,20),new Peak(3,30)],
-            new ValueOrderedDictionary<string,string>([new("a","X"),new("b","Y")],p,p),
+            new OrderedDictionary<string,string>(p) { ["a"]="X",["b"]="Y" },
             new HashSet<string?>(p){null,"a"},
-            new ValueMultiMap<string,int>([new("a",1),new("b",2)],p),
-            new ValuePriorityQueue<int,int>([(1,1),(2,2)]),SignedFlags.All);
+            new Dictionary<string,HashSet<int>>(p) { ["a"]=[1],["b"]=[2] },
+            [new(1,1),new(2,2)],SignedFlags.All);
         var b=new ReflectionCollectionSample([1,4],
             [new Peak(3,35),new Peak(1,10),new Peak(4,40)],
-            new ValueOrderedDictionary<string,string>([new("B","y"),new("A","Z")],p,p),
+            new OrderedDictionary<string,string>(p) { ["B"]="y",["A"]="Z" },
             new HashSet<string?>(p){"A","b"},
-            new ValueMultiMap<string,int>([new("A",3),new("b",2)],p),
-            new ValuePriorityQueue<int,int>([(3,1),(2,2)]),SignedFlags.High);
+            new Dictionary<string,HashSet<int>>(p) { ["A"]=[3],["b"]=[2] },
+            [new(3,1),new(2,2)],SignedFlags.High);
         var before=ReflectionInspection.Inspect(a);
         var after=ReflectionInspection.Inspect(b);
         Assert.Equal(a.Inspect(),before);
@@ -52,9 +59,9 @@ public sealed class ReflectionCollectionTests
         var a=new ValueArray<string>(["a"],StringComparer.OrdinalIgnoreCase);
         var b=new ValueArray<string>(["A"],StringComparer.OrdinalIgnoreCase);
         var change=Assert.IsType<Modified>(Assert.Single(ReflectionInspection.Diff(a,b,options)));
-        Assert.Equal("ordinal",Assert.IsType<Scalar>(change.After).ExplicitEqualityPolicyId);
+        Assert.Equal("ordinal",Assert.IsType<Scalar>(change.After).Policy.ExplicitId);
         Assert.Equal(change,Assert.Single(ReflectionInspection.Inspect(a,options).Diff(ReflectionInspection.Inspect(b,options))));
-        Assert.Empty(ReflectionInspection.Diff(a,b));
+        Assert.Single(ReflectionInspection.Diff(a,b));
     }
 
     private sealed class Tracked(params int[] values):IReadOnlyCollection<int>
