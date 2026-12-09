@@ -71,3 +71,9 @@ foreach (var row in view.After!.Children)
 ## E. 未決定事項と検証
 
 上記の操作/モデル/設定方針をユーザーと合意後、全シグネチャを検証して公開する。特に左右ツリー＋共有Sourceで十分か、行ごとの元Path/位置の扱い、要素/キーのスコープ、Pathの型不一致とnull、静的Order解除、動的規則の競合、表示キー選択は検証する。公開APIは必要なものに限定し、汎用Tree Rewrite・出力シリアライザーは初期範囲外。独立実パッケージ利用例・AOT・両TFM・R01–R12/S01–S17・XML doc・Skill と整合させる。性能の重大退行は別途監査する。
+
+## F. 実パッケージの公開面の棚卸し
+
+[CI 48273860259](https://github.com/P-tan/StructuralInspection/actions/runs/48273860259) の独立ApiAuditで、net10.0/net11.0の公開面534行（公開型66個、アクセサー・暗黙recordメンバー等を含む）が一致した。[公開APIスナップショット候補](v3-public-api-candidate.txt) はその実出力。仕様確定ではなく、レビュー時の具体的な基準とする。
+
+留意点：InspectionArray<T>.GetEnumerator は現在 ImmutableArray<T>.Enumerator を返すため、公開依存はBCL内だが格納実装の変更自由度を制限する。ProjectionSource.HasChanges、ProjectedNode.DirectChange/Value は便宜的な公開メンバー。必要性・意味を確定する。型付きPresentationスコープの基底型から汎用Formatter指定も可能で、対象型の不一致は書式評価時に検出する。キーと値の独立設定は維持する。これらを含め最終APIのレビュー後に固定する。
