@@ -25,6 +25,12 @@ internal sealed record PresentationOverride(
         Formatter is not null ? FormatterType : previous.FormatterType,
         KeyFormatter is not null ? KeyFormatterType : previous.KeyFormatterType);
 
+    internal void ValidateFormatter(Type? type)
+    {
+        if (FormatterType is { } expected && type != expected)
+            throw new InvalidOperationException($"Presentation formatter requires declared type {expected}; actual type is {type}.");
+    }
+
     // Key and value cells may originate at the same comparison path.
     // A scoped value formatter must never receive a key of another type.
     internal PresentationOverride ForKey() => new(
@@ -46,7 +52,7 @@ internal sealed record PresentationRules(
         ImmutableDictionary<(Type,string),PresentationOverride>.Empty,
         ImmutableDictionary<InspectionPath,PresentationOverride>.Empty);
 
-    internal PresentationOverride Resolve(ProjectionOrigin origin,bool key = false)
+    internal PresentationOverride Resolve(ProjectionOrigin origin,bool key = false,bool validateFormatter = true)
     {
         var rule = new PresentationOverride(UseDefaultLabel:UseDefaults,UseDefaultFormatter:UseDefaults);
         var type = key && origin.Node.Segment is PathSegment.Key segment
@@ -69,8 +75,7 @@ internal sealed record PresentationRules(
                 rule=item.Apply(rule);
         }
         if (!Paths.IsEmpty && Paths.TryGetValue(origin.Path,out var exact)) rule=(key ? exact.ForKey() : exact).Apply(rule);
-        if (rule.FormatterType is { } expected && type != expected)
-            throw new InvalidOperationException($"Presentation formatter requires declared type {expected}; actual type is {type}.");
+        if (validateFormatter) rule.ValidateFormatter(type);
         return rule;
     }
 }

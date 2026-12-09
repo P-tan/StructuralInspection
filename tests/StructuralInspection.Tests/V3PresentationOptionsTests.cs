@@ -37,7 +37,28 @@ public sealed class V3PresentationOptionsTests
         var builder=PresentationOptions.CreateBuilder();
         int calls=0;
         builder.At(row.Origin.Path).Formatter<int>((v,c)=>{calls++;return v.ToString(c);});
-        Assert.Throws<InvalidOperationException>(()=>ProjectionPresentation.Value(row,PresentationContext.Current,builder.Build().Rules));
+        var options=builder.Build();
+        Assert.Equal("Area",row.GetDisplayName(PresentationContext.Current,options));
+        Assert.Throws<InvalidOperationException>(()=>row.GetDisplayValue(PresentationContext.Current,options));
+        Assert.Equal(0,calls);
+    }
+
+    [Fact]
+    public void Explicit_key_label_does_not_validate_unused_key_formatter()
+    {
+        var scalar=Node.Scalar.Create(PathSegment.Key.Create("A"),7);
+        var root=new Node.Group(PathSegment.Root.Instance,GroupKind.Map,[scalar],InspectionEquality<string>.Default);
+        var row=Assert.Single(root.Project()!.Children);
+        var builder=PresentationOptions.CreateBuilder();
+        int calls=0;
+        builder.At(row.Origin.Path).DisplayName("Label").KeyFormatter<int>((v,c)=>{calls++;return v.ToString(c);});
+        var options=builder.Build();
+        Assert.Equal("Label",row.GetDisplayName(PresentationContext.Current,options));
+        Assert.Equal("7",row.GetDisplayValue(PresentationContext.ForCulture(CultureInfo.InvariantCulture),options));
+        Assert.Equal(0,calls);
+        var wrong=PresentationOptions.CreateBuilder();
+        wrong.At(row.Origin.Path).KeyFormatter<int>((v,c)=>{calls++;return v.ToString(c);});
+        Assert.Throws<InvalidOperationException>(()=>row.GetDisplayName(PresentationContext.Current,wrong.Build()));
         Assert.Equal(0,calls);
     }
 

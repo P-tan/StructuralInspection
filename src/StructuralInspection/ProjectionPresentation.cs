@@ -103,7 +103,7 @@ public static class ProjectionPresentation
     private static string Name(ProjectionOrigin origin,PresentationContext context,PresentationRules rules)
     {
         var segment=origin.Node.Segment;
-        var rule=rules.Resolve(origin,key:segment is PathSegment.Key);
+        var rule=rules.Resolve(origin,key:segment is PathSegment.Key,validateFormatter:false);
         var label=rule.Label?.Invoke(context.UICulture);
         if (label is not null) return label;
         return segment switch
@@ -169,8 +169,11 @@ public static class ProjectionPresentation
     internal static string Value(InspectionNode.Scalar scalar, PresentationContext context) =>
         Format(scalar.Value,scalar.Formatter,scalar.StandardFormatter,context);
 
-    private static string Key(PathSegment.Key key, PresentationContext context,PresentationOverride? rule = null) =>
-        Format(key.Value,key.Formatter,key.StandardFormatter,context,rule);
+    private static string Key(PathSegment.Key key, PresentationContext context,PresentationOverride? rule = null)
+    {
+        rule?.ValidateFormatter(key.KeyType);
+        return Format(key.Value,key.Formatter,key.StandardFormatter,context,rule);
+    }
 
     private static string Format(object? value, Func<object?,CultureInfo,string?>? formatter,
         Func<object?,CultureInfo,string?>? standard, PresentationContext context,PresentationOverride? rule = null) =>
