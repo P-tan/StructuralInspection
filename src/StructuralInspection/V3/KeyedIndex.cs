@@ -5,8 +5,8 @@ namespace StructuralInspection;
 // is required by the index. Both original key spellings remain accessible.
 internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
 {
-    private readonly Dictionary<TKey, (TValue Value, int Position)> items;
-    private readonly List<TKey> order;
+    private readonly Dictionary<TKey, int> items;
+    private readonly List<Entry> order;
 
     private KeyedIndex(int capacity, IEqualityComparer<TKey> comparer)
     {
@@ -23,9 +23,9 @@ internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
         foreach (var value in source)
         {
             var identity = key(value);
-            if (identity is null || !result.items.TryAdd(identity, (value, result.order.Count)))
+            if (identity is null || !result.items.TryAdd(identity, result.order.Count))
                 throw new ArgumentException("Inspection keys must be non-null and unique.");
-            result.order.Add(identity);
+            result.order.Add(new(identity, value, result.order.Count));
         }
         return result;
     }
@@ -33,24 +33,17 @@ internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
     internal readonly record struct Entry(TKey Key, TValue Value, int Position);
     internal readonly record struct Match(Entry? Before, Entry? After);
 
-    private Entry GetEntry(TKey key)
-    {
-        var (value, position) = items[key];
-        return new(order[position], value, position);
-    }
-
     // Removed entries first, then additions and matches in after order.
     // The callers decide when to materialize payloads and paths.
     internal IEnumerable<Match> MatchWith(KeyedIndex<TKey, TValue> after)
     {
-        foreach (var key in order)
-            if (!after.items.ContainsKey(key))
-                yield return new(GetEntry(key), null);
-        foreach (var key in after.order)
+        foreach (var old in order)
+            if (!after.items.ContainsKey(old.Key))
+                yield return new(old, null);
+        foreach (var current in after.order)
         {
-            var current = after.GetEntry(key);
-            if (items.TryGetValue(key, out var old))
-                yield return new(new Entry(order[old.Position], old.Value, old.Position), current);
+            if (items.TryGetValue(current.Key, out int position))
+                yield return new(order[position], current);
             else
                 yield return new(null, current);
         }
@@ -59,19 +52,19 @@ internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
     internal bool HasRelativeReorder(KeyedIndex<TKey, TValue> after)
     {
         int previous = -1;
-        foreach (var key in after.order)
+        foreach (var current in after.order)
         {
-            if (!items.TryGetValue(key, out var entry)) continue;
-            if (entry.Position < previous) return true;
-            previous = entry.Position;
+            if (!items.TryGetValue(current.Key, out int position)) continue;
+            if (position < previous) return true;
+            previous = position;
         }
         return false;
     }
 
     internal IEnumerable<TKey> SurvivingKeys(KeyedIndex<TKey, TValue> other)
     {
-        foreach (var key in order)
-            if (other.items.ContainsKey(key))
-                yield return key;
+        foreach (var entry in order)
+            if (other.items.ContainsKey(entry.Key))
+                yield return entry.Key;
     }
 }
