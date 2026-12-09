@@ -103,7 +103,7 @@ public sealed class V3PresentationOptionsTests
         var rule=builder.Build().Rules.Paths[InspectionPath.Root];
         var original=first.Rules.Paths[InspectionPath.Root];
         Assert.Equal(original,rule);
-        Assert.Equal(false,axis switch
+        Assert.False(axis switch
         {
             "label"=>rule.UseDefaultLabel,
             "value"=>rule.UseDefaultFormatter,
