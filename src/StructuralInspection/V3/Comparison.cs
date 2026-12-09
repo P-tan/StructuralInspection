@@ -28,5 +28,5 @@ internal sealed class AlignmentNode(InspectionNode? before, InspectionNode? afte
     internal bool IsBoundary { get; } = isBoundary;
     internal Change? DirectChange { get; } = directChange;
     internal ImmutableArray<AlignmentNode> Children { get; } = children;
-    internal bool HasChanges { get; } = directChange is not null || children.Any(child => child.HasChanges);
+    internal bool HasChanges { get; } = directChange is not null || children.Any(static child => child.HasChanges);
 }
