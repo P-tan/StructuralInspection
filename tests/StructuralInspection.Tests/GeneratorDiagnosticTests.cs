@@ -352,7 +352,7 @@ public sealed class GeneratorDiagnosticTests
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS8785");
         Assert.NotEmpty(driver.GetRunResult().GeneratedTrees);
-        Assert.Empty(generated.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.DoesNotContain(generated.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
         using var assembly = new MemoryStream();
         var result = generated.Emit(assembly);
         Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
