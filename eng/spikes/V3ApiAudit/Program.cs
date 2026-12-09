@@ -34,7 +34,7 @@ foreach (var type in assembly.GetExportedTypes())
     }
 }
 foreach (var row in rows.Order(StringComparer.Ordinal))
-    Console.WriteLine(row);
+    Console.WriteLine(row.TrimEnd());
 
 static bool Visible(MethodBase method) => method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly;
 static string Access(MethodBase m) => $"{(m.IsPublic?"public":m.IsFamily?"protected":"protected internal")} {(m.IsStatic?"static":"instance")} {(m.IsAbstract?"abstract":m.IsVirtual?"virtual":"")} {(m.IsFinal?"final":"")}";

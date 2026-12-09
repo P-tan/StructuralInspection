@@ -67,7 +67,7 @@ Group.Childrenまたは共有空配列を返す。任意部分木からの相対
 - GenerateInspection、InspectionIgnore、InspectionKey、InspectionId、InspectionAtomic、InspectionStructuralを維持。比較設定と表示設定を分離する。InspectionOptions.CreateBuilder、For<T>、Member(selector)、Elements<TElement>の型安全なスコープとInclude/Ignore、Atomic/Structural、Equality(comparer, policyId)、Positionalを維持。
 - Key<TKey>(Expression<Func<T,TKey>> member, comparer?, policyId?) は直接メンバー指定を維持。型/Elementsスコープに KeyBy<TKey>(Func<T,TKey> selector, comparer?, policyId?) を追加し、任意の計算済みキー（タプル/record等）を許す。where TKey:notnull。旧2成分専用Keyオーバーロードは廃止。戻り値の非null・一意性を検証し、キー内部のnullはキー型の等価性に従う。安定したセレクター・Comparerを要求。KeyByはメンバー由来書式を暗黙推論しない。InspectionKey属性は単一メンバーを維持。
 - 比較設定は軸ごとに member options > type options > member attribute > type attribute > default。Identityはcollection member Elements > element type Options > InspectionKey > positional。正確な宣言型で解決。同一スコープ・軸の競合はエラー。Buildで独立不変snapshot、計画キャッシュ。InspectionのPath別設定は初期対象外（表示設定のPath指定とは別）。
-- Formatter/DisplayNameはInspectionOptionsからPresentationOptionsへ移管。PresentationFormatterAttribute、PresentationResourceAttribute、PresentationResourceKeyAttribute、IPresentationFormatter<T>、PresentationFormatTarget（Value/Element/Key）の命名を採用。Display/DisplayFormatの標準対応を維持。書式のスコープと詳細APIは未確定。
+- Formatter/DisplayNameはInspectionOptionsからPresentationOptionsへ移管。PresentationFormatterAttribute、PresentationResourceAttribute、PresentationResourceKeyAttribute、IPresentationFormatter<T>、PresentationFormatTarget（Value/Element/Key）の命名を採用。Display/DisplayFormatの標準対応を維持。書式のスコープは型・メンバー・要素・キーの型を固定し、元Pathだけ汎用型指定を許可する（2026-12-09承認）。
 - Inspect/DiffでProjectionや表示書式を実行しない。必要な宣言メタデータ・既定設定を保持し、出力段階で上書きできるようにする。
 
 ## 4. 表示・比較表示の確定要件 R01–R12
@@ -93,7 +93,7 @@ Group.Childrenまたは共有空配列を返す。任意部分木からの相対
 - ProjectionFlattenは引数なしを基本とし、名前付きプロパティ ComposeName=false、Separator="."。Objectの子をObject親へ昇格する。
 - 静的表示順は標準DisplayAttribute.Orderを利用する。未指定は既定の元順を維持する。比較順・Identityとは独立。
 - ProjectionAsListはキー付きシーケンスの表示連番化。AsEntriesは専用属性を追加せず動的設定で指定する。
-- Generator・Reflectionは宣言メタデータを保持する。適用はProjection時のみ。公開ProjectionOptionsの詳細は引き続きレビューする。
+- Generator・Reflectionは宣言メタデータを保持する。適用はProjection時のみ。公開ProjectionOptionsの詳細は統合レビュー文書に従う。
 
 ### nullと構造変換（2026-12-09 ユーザー承認）
 
@@ -110,9 +110,9 @@ S01 中間階層Flatten、S02 キー付き一覧連番、S03 内部ID非表示�
 - v2診断改善を継承し、診断の対象・原因・修正方法を自己完結的に提示。AnalyzerReleasesの管理、生成コードのコンパイル検証を維持する。
 - 全public/protected API（生成用Runtimeを含む）および利用側に生成されるInspect/Diff等のXMLドキュメントを日本語で整備。用途、引数、型、戻り値、重要な制約・例外・遅延・比較契約・既定値を記載。生成専用APIは明示。GenerateDocumentationFileとCS1591警告エラーを有効化し、各TFMのnupkg内XML、代表member ID、生成コメント、独立Consumerを検証する（#91）。
 - 利用側AI向けAgent SkillをNuGetの `skills/structuralinspection/SKILL.md` と必要なreferencesに同梱。開発AGENTS.mdと分離し、パッケージの版に対応した契約・利用例・注意点・診断解決を同梱。利用者が明示的に発見/インストールできる方式を検証。buildTransitive等で勝手に利用者ファイルを書き換えない。全エージェント自動発見は保証しない（#92）。
-- 日本語README、現行仕様、利用・移行ガイド、実行可能例、変更履歴、公開APIスナップショット、両TFM、Linux/Windows、警告エラー、実パッケージConsumer、Native AOTを検証。既存CI品質ゲートを維持。
+- 日本語README、現行仕様、現行利用ガイド、実行可能例、変更履歴、公開APIスナップショット、両TFM、Linux/Windows、警告エラー、実パッケージConsumer、Native AOTを検証。既存CI品質ゲートを維持。
 - 独立参照モデル、有限ドメイン全列挙、回帰テスト・PBT、必要に応じDafny・ミューテーションテストで正当性を検証。性能計測と正当性の判定を分離する。生成コードサイズ、割り当て、保持メモリ、短絡/全件・部分/全/反復表示を代表ケースで評価し、重大な退行をリリース前に解消する。軽微な劣化や内部最適化の残課題は記録して後続へ分離できる。
-- 3.0.0安定版はリリース監査と明示承認後。プレリリースはCI Artifactのみ、既存安定版・タグ・配布物の上書きなし。v3内で互換性管理を開始し、不要なv2互換APIを設けない。
+- 3.0.0安定版はリリース監査と明示承認後。プレリリースは信頼できる環境でpackし、公開CI Artifactにnupkgを置かない、既存安定版・タグ・配布物の上書きなし。v3内で互換性管理を開始し、不要なv2互換APIを設けない。
 
 ## 7. 初期範囲外
 
@@ -121,3 +121,9 @@ S01 中間階層Flatten、S02 キー付き一覧連番、S03 内部ID非表示�
 ## 根拠と履歴
 
 #93（R01–R12・表示・共通比較カーネル）、#94（Path）、#95（公開モデル・比較・設定・Traversal）、#91/#92（配布品質）、#89/#90（診断）、#96（将来検討）。過去Issueの提案が本書の確定要件を上書きすることはない。未確定の公開API・評価方式は設計検証計画に従い確定する。
+
+### 公開APIの削減（2026-12-09承認）
+
+- 3 BuilderはCreateBuilderから構築、結果型ScalarChangeDisplayは外部構築・更新不可。ProjectedNode.Value / ProjectionSource.HasChangesは非公開。ProjectedNode.DirectChange、元Node/Path/Source、直接Diff/Scalar/Pathの既定表示を維持する。
+- InspectionArray<T>の具体列挙子は専用structとし、ImmutableArrayの格納実装を公開しない。IReadOnlyList<T>・順序付き等価性・default空を維持する。
+- 型付きPresentationスコープから汎用Path設定の継承を除去する。型スコープのFormatterは同一宣言型の値/キーに共通適用。要素・キーの個別設定はElements<T>()/Keys<T>()、元PathはFormatter<T>/KeyFormatter<T>。CIで実パッケージの公開APIスナップショットと両TFM一致を検証する。

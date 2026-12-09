@@ -253,6 +253,7 @@ jobs:
             dotnet "eng/spikes/V3ApiAudit/bin/Release/$tfm/ApiAudit.dll" > "public-api-$tfm.txt"
           done
           diff -u public-api-net10.0.txt public-api-net11.0.txt
+          diff -u docs/v3-public-api-candidate.txt public-api-net10.0.txt
           wc -l public-api-net10.0.txt
           cat public-api-net10.0.txt
       - uses: actions/upload-artifact@v7.0.2

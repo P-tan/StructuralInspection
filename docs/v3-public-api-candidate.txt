@@ -112,7 +112,10 @@ StructuralInspection.GroupKind field Public, Static, Literal, HasDefault Object 
 StructuralInspection.GroupKind field Public, Static, Literal, HasDefault Sequence : StructuralInspection.GroupKind[NotNull/NotNull] 1
 StructuralInspection.GroupKind field Public, Static, Literal, HasDefault Set : StructuralInspection.GroupKind[NotNull/NotNull] 4
 StructuralInspection.IPresentationFormatter`1<T> method public static abstract  Format (None value:T[Nullable/Nullable], None culture:System.Globalization.CultureInfo[NotNull/NotNull]) -> System.String[Nullable/Nullable]
-StructuralInspection.InspectionArray`1<T> method public instance   GetEnumerator () -> System.Collections.Immutable.ImmutableArray`1+Enumerator<T>[NotNull/NotNull]<T[Nullable/Nullable]>
+StructuralInspection.InspectionArray`1+Enumerator<T> method public instance   MoveNext () -> System.Boolean[NotNull/NotNull]
+StructuralInspection.InspectionArray`1+Enumerator<T> method public instance   get_Current () -> T[Nullable/Nullable]
+StructuralInspection.InspectionArray`1+Enumerator<T> property Current () : T[Nullable/Unknown] accessors=get_Current:public instance
+StructuralInspection.InspectionArray`1<T> method public instance   GetEnumerator () -> StructuralInspection.InspectionArray`1+Enumerator<T>[NotNull/NotNull]<T[Unknown/Unknown]>
 StructuralInspection.InspectionArray`1<T> method public instance virtual  Equals (None obj:System.Object[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
 StructuralInspection.InspectionArray`1<T> method public instance virtual  GetHashCode () -> System.Int32[NotNull/NotNull]
 StructuralInspection.InspectionArray`1<T> method public instance virtual final Equals (None other:StructuralInspection.InspectionArray`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>) -> System.Boolean[NotNull/NotNull]
@@ -185,7 +188,6 @@ StructuralInspection.InspectionNode+Scalar property Value () : System.Object[Nul
 StructuralInspection.InspectionOptions method public static   CreateBuilder () -> StructuralInspection.InspectionOptionsBuilder[NotNull/NotNull]
 StructuralInspection.InspectionOptions method public static   get_Empty () -> StructuralInspection.InspectionOptions[NotNull/NotNull]
 StructuralInspection.InspectionOptions property Empty () : StructuralInspection.InspectionOptions[NotNull/Unknown] accessors=get_Empty:public static
-StructuralInspection.InspectionOptionsBuilder constructor public instance   ()
 StructuralInspection.InspectionOptionsBuilder method public instance   Build () -> StructuralInspection.InspectionOptions[NotNull/NotNull]
 StructuralInspection.InspectionOptionsBuilder method public instance   ForT:None: () -> StructuralInspection.InspectionTypeOptions`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>
 StructuralInspection.InspectionPath method public instance   Append (None segment:StructuralInspection.PathSegment[NotNull/NotNull]) -> StructuralInspection.InspectionPath[NotNull/NotNull]
@@ -314,13 +316,16 @@ StructuralInspection.PresentationFormatterAttribute method public instance   get
 StructuralInspection.PresentationFormatterAttribute method public instance   set_Target (None value:StructuralInspection.PresentationFormatTarget[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
 StructuralInspection.PresentationFormatterAttribute property FormatterType () : System.Type[NotNull/Unknown] accessors=get_FormatterType:public instance
 StructuralInspection.PresentationFormatterAttribute property Target () : StructuralInspection.PresentationFormatTarget[NotNull/NotNull] accessors=get_Target:public instance  ;set_Target:public instance
+StructuralInspection.PresentationMemberOptions`1<TValue> method public instance   DisplayName (None name:System.String[NotNull/NotNull]) -> StructuralInspection.PresentationMemberOptions`1<TValue>[NotNull/NotNull]<TValue[Nullable/Nullable]>
 StructuralInspection.PresentationMemberOptions`1<TValue> method public instance   ElementsTElement:None: () -> StructuralInspection.PresentationCollectionScope`1<TElement>[NotNull/NotNull]<TElement[Nullable/Nullable]>
-StructuralInspection.PresentationMemberOptions`1<TValue> method public instance   Formatter (None formatter:System.Func`3<TValue,System.Globalization.CultureInfo,System.String>[NotNull/NotNull]<TValue[Nullable/Nullable],System.Globalization.CultureInfo[NotNull/NotNull],System.String[Nullable/Nullable]>) -> StructuralInspection.PresentationScopeOptions[NotNull/NotNull]
+StructuralInspection.PresentationMemberOptions`1<TValue> method public instance   Formatter (None formatter:System.Func`3<TValue,System.Globalization.CultureInfo,System.String>[NotNull/NotNull]<TValue[Nullable/Nullable],System.Globalization.CultureInfo[NotNull/NotNull],System.String[Nullable/Nullable]>) -> StructuralInspection.PresentationMemberOptions`1<TValue>[NotNull/NotNull]<TValue[Nullable/Nullable]>
 StructuralInspection.PresentationMemberOptions`1<TValue> method public instance   KeysTKey:None: () -> StructuralInspection.PresentationCollectionScope`1<TKey>[NotNull/NotNull]<TKey[Nullable/Nullable]>
+StructuralInspection.PresentationMemberOptions`1<TValue> method public instance   Label (None label:System.Func`2<System.Globalization.CultureInfo,System.String>[NotNull/NotNull]<System.Globalization.CultureInfo[NotNull/NotNull],System.String[Nullable/Nullable]>) -> StructuralInspection.PresentationMemberOptions`1<TValue>[NotNull/NotNull]<TValue[Nullable/Nullable]>
+StructuralInspection.PresentationMemberOptions`1<TValue> method public instance   UseDefaultFormatter (None enabled:System.Boolean[NotNull/NotNull]) -> StructuralInspection.PresentationMemberOptions`1<TValue>[NotNull/NotNull]<TValue[Nullable/Nullable]>
+StructuralInspection.PresentationMemberOptions`1<TValue> method public instance   UseDefaultLabel (None enabled:System.Boolean[NotNull/NotNull]) -> StructuralInspection.PresentationMemberOptions`1<TValue>[NotNull/NotNull]<TValue[Nullable/Nullable]>
 StructuralInspection.PresentationOptions method public static   CreateBuilder () -> StructuralInspection.PresentationOptionsBuilder[NotNull/NotNull]
 StructuralInspection.PresentationOptions method public static   get_Empty () -> StructuralInspection.PresentationOptions[NotNull/NotNull]
 StructuralInspection.PresentationOptions property Empty () : StructuralInspection.PresentationOptions[NotNull/Unknown] accessors=get_Empty:public static
-StructuralInspection.PresentationOptionsBuilder constructor public instance   ()
 StructuralInspection.PresentationOptionsBuilder method public instance   At (None path:StructuralInspection.InspectionPath[NotNull/NotNull]) -> StructuralInspection.PresentationScopeOptions[NotNull/NotNull]
 StructuralInspection.PresentationOptionsBuilder method public instance   Build () -> StructuralInspection.PresentationOptions[NotNull/NotNull]
 StructuralInspection.PresentationOptionsBuilder method public instance   ForT:None: () -> StructuralInspection.PresentationTypeOptions`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>
@@ -344,8 +349,12 @@ StructuralInspection.PresentationScopeOptions method public instance   Label (No
 StructuralInspection.PresentationScopeOptions method public instance   UseDefaultFormatter (None enabled:System.Boolean[NotNull/NotNull]) -> StructuralInspection.PresentationScopeOptions[NotNull/NotNull]
 StructuralInspection.PresentationScopeOptions method public instance   UseDefaultKeyFormatter (None enabled:System.Boolean[NotNull/NotNull]) -> StructuralInspection.PresentationScopeOptions[NotNull/NotNull]
 StructuralInspection.PresentationScopeOptions method public instance   UseDefaultLabel (None enabled:System.Boolean[NotNull/NotNull]) -> StructuralInspection.PresentationScopeOptions[NotNull/NotNull]
-StructuralInspection.PresentationTypeOptions`1<T> method public instance   Formatter (None formatter:System.Func`3<T,System.Globalization.CultureInfo,System.String>[NotNull/NotNull]<T[Nullable/Nullable],System.Globalization.CultureInfo[NotNull/NotNull],System.String[Nullable/Nullable]>) -> StructuralInspection.PresentationScopeOptions[NotNull/NotNull]
+StructuralInspection.PresentationTypeOptions`1<T> method public instance   DisplayName (None name:System.String[NotNull/NotNull]) -> StructuralInspection.PresentationTypeOptions`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>
+StructuralInspection.PresentationTypeOptions`1<T> method public instance   Formatter (None formatter:System.Func`3<T,System.Globalization.CultureInfo,System.String>[NotNull/NotNull]<T[Nullable/Nullable],System.Globalization.CultureInfo[NotNull/NotNull],System.String[Nullable/Nullable]>) -> StructuralInspection.PresentationTypeOptions`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>
+StructuralInspection.PresentationTypeOptions`1<T> method public instance   Label (None label:System.Func`2<System.Globalization.CultureInfo,System.String>[NotNull/NotNull]<System.Globalization.CultureInfo[NotNull/NotNull],System.String[Nullable/Nullable]>) -> StructuralInspection.PresentationTypeOptions`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>
 StructuralInspection.PresentationTypeOptions`1<T> method public instance   MemberTValue:None: (None selector:System.Linq.Expressions.Expression`1<System.Func`2<T,TValue>>[NotNull/NotNull]<System.Func`2<T,TValue>[NotNull/NotNull]<T[Nullable/Nullable],TValue[Nullable/Nullable]>>) -> StructuralInspection.PresentationMemberOptions`1<TValue>[NotNull/NotNull]<TValue[Nullable/Nullable]>
+StructuralInspection.PresentationTypeOptions`1<T> method public instance   UseDefaultFormatter (None enabled:System.Boolean[NotNull/NotNull]) -> StructuralInspection.PresentationTypeOptions`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>
+StructuralInspection.PresentationTypeOptions`1<T> method public instance   UseDefaultLabel (None enabled:System.Boolean[NotNull/NotNull]) -> StructuralInspection.PresentationTypeOptions`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>
 StructuralInspection.ProjectedComparison method public instance   get_After () -> StructuralInspection.ProjectedNode[Nullable/Nullable]
 StructuralInspection.ProjectedComparison method public instance   get_Before () -> StructuralInspection.ProjectedNode[Nullable/Nullable]
 StructuralInspection.ProjectedComparison method public instance   get_Changes () -> StructuralInspection.InspectionArray`1<System.ValueTuple`2<StructuralInspection.Change,StructuralInspection.ProjectionVisibility>>[NotNull/NotNull]<System.ValueTuple`2<StructuralInspection.Change,StructuralInspection.ProjectionVisibility>[NotNull/NotNull]<StructuralInspection.Change[NotNull/NotNull],StructuralInspection.ProjectionVisibility[NotNull/NotNull]>>
@@ -359,7 +368,6 @@ StructuralInspection.ProjectedNode method public instance   get_Origin () -> Str
 StructuralInspection.ProjectedNode method public instance   get_Role () -> StructuralInspection.ProjectionRole[NotNull/NotNull]
 StructuralInspection.ProjectedNode method public instance   get_Shape () -> StructuralInspection.ProjectionShape[NotNull/NotNull]
 StructuralInspection.ProjectedNode method public instance   get_Source () -> StructuralInspection.ProjectionSource[NotNull/NotNull]
-StructuralInspection.ProjectedNode method public instance   get_Value () -> System.Object[Nullable/Nullable]
 StructuralInspection.ProjectedNode property Children () : System.Collections.Generic.IEnumerable`1<StructuralInspection.ProjectedNode>[NotNull/Unknown]<StructuralInspection.ProjectedNode[NotNull/NotNull]> accessors=get_Children:public instance
 StructuralInspection.ProjectedNode property DirectChange () : StructuralInspection.Change[Nullable/Unknown] accessors=get_DirectChange:public instance
 StructuralInspection.ProjectedNode property Index () : System.Nullable`1<System.Int32>[Nullable/Unknown] accessors=get_Index:public instance
@@ -367,7 +375,6 @@ StructuralInspection.ProjectedNode property Origin () : StructuralInspection.Pro
 StructuralInspection.ProjectedNode property Role () : StructuralInspection.ProjectionRole[NotNull/Unknown] accessors=get_Role:public instance
 StructuralInspection.ProjectedNode property Shape () : StructuralInspection.ProjectionShape[NotNull/Unknown] accessors=get_Shape:public instance
 StructuralInspection.ProjectedNode property Source () : StructuralInspection.ProjectionSource[NotNull/Unknown] accessors=get_Source:public instance
-StructuralInspection.ProjectedNode property Value () : System.Object[Nullable/Unknown] accessors=get_Value:public instance
 StructuralInspection.ProjectionAsListAttribute constructor public instance   ()
 StructuralInspection.ProjectionFlattenAttribute constructor public instance   ()
 StructuralInspection.ProjectionFlattenAttribute method public instance   get_ComposeName () -> System.Boolean[NotNull/NotNull]
@@ -383,7 +390,6 @@ StructuralInspection.ProjectionOperations method public static   Project (None s
 StructuralInspection.ProjectionOptions method public static   CreateBuilder () -> StructuralInspection.ProjectionOptionsBuilder[NotNull/NotNull]
 StructuralInspection.ProjectionOptions method public static   get_Empty () -> StructuralInspection.ProjectionOptions[NotNull/NotNull]
 StructuralInspection.ProjectionOptions property Empty () : StructuralInspection.ProjectionOptions[NotNull/Unknown] accessors=get_Empty:public static
-StructuralInspection.ProjectionOptionsBuilder constructor public instance   ()
 StructuralInspection.ProjectionOptionsBuilder method public instance   At (None path:StructuralInspection.InspectionPath[NotNull/NotNull]) -> StructuralInspection.ProjectionScopeOptions[NotNull/NotNull]
 StructuralInspection.ProjectionOptionsBuilder method public instance   Build () -> StructuralInspection.ProjectionOptions[NotNull/NotNull]
 StructuralInspection.ProjectionOptionsBuilder method public instance   ForT:None: () -> StructuralInspection.ProjectionTypeOptions`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>
@@ -426,7 +432,6 @@ StructuralInspection.ProjectionSource method public instance   get_Before () -> 
 StructuralInspection.ProjectionSource method public instance   get_BeforeIndex () -> System.Nullable`1<System.Int32>[Nullable/Nullable]
 StructuralInspection.ProjectionSource method public instance   get_BeforePath () -> StructuralInspection.InspectionPath[Nullable/Nullable]
 StructuralInspection.ProjectionSource method public instance   get_DirectChange () -> StructuralInspection.Change[Nullable/Nullable]
-StructuralInspection.ProjectionSource method public instance   get_HasChanges () -> System.Boolean[NotNull/NotNull]
 StructuralInspection.ProjectionSource method public instance   get_IsBoundary () -> System.Boolean[NotNull/NotNull]
 StructuralInspection.ProjectionSource method public instance   get_RelatedChange () -> StructuralInspection.Change[Nullable/Nullable]
 StructuralInspection.ProjectionSource property After () : StructuralInspection.InspectionNode[Nullable/Unknown] accessors=get_After:public instance
@@ -436,7 +441,6 @@ StructuralInspection.ProjectionSource property Before () : StructuralInspection.
 StructuralInspection.ProjectionSource property BeforeIndex () : System.Nullable`1<System.Int32>[Nullable/Unknown] accessors=get_BeforeIndex:public instance
 StructuralInspection.ProjectionSource property BeforePath () : StructuralInspection.InspectionPath[Nullable/Unknown] accessors=get_BeforePath:public instance
 StructuralInspection.ProjectionSource property DirectChange () : StructuralInspection.Change[Nullable/Unknown] accessors=get_DirectChange:public instance
-StructuralInspection.ProjectionSource property HasChanges () : System.Boolean[NotNull/Unknown] accessors=get_HasChanges:public instance
 StructuralInspection.ProjectionSource property IsBoundary () : System.Boolean[NotNull/Unknown] accessors=get_IsBoundary:public instance
 StructuralInspection.ProjectionSource property RelatedChange () : StructuralInspection.Change[Nullable/Unknown] accessors=get_RelatedChange:public instance
 StructuralInspection.ProjectionTypeOptions`1<T> method public instance   MemberTValue:None: (None selector:System.Linq.Expressions.Expression`1<System.Func`2<T,TValue>>[NotNull/NotNull]<System.Func`2<T,TValue>[NotNull/NotNull]<T[Nullable/Nullable],TValue[Nullable/Nullable]>>) -> StructuralInspection.ProjectionScopeOptions[NotNull/NotNull]
@@ -447,22 +451,18 @@ StructuralInspection.ProjectionVisibility field Public, Static, Literal, HasDefa
 StructuralInspection.ReflectionInspection method public static   CompareT:None: (None before:T[Nullable/Nullable], None after:T[Nullable/Nullable], Optional, HasDefault options:StructuralInspection.InspectionOptions[Nullable/Nullable]=null) -> StructuralInspection.Comparison[NotNull/NotNull]
 StructuralInspection.ReflectionInspection method public static   DiffT:None: (None before:T[Nullable/Nullable], None after:T[Nullable/Nullable], Optional, HasDefault options:StructuralInspection.InspectionOptions[Nullable/Nullable]=null) -> System.Collections.Generic.IEnumerable`1<StructuralInspection.Change>[NotNull/NotNull]<StructuralInspection.Change[NotNull/NotNull]>
 StructuralInspection.ReflectionInspection method public static   InspectT:None: (None value:T[Nullable/Nullable], Optional, HasDefault options:StructuralInspection.InspectionOptions[Nullable/Nullable]=null) -> StructuralInspection.InspectionNode[NotNull/NotNull]
-StructuralInspection.ScalarChangeDisplay constructor public instance   (None Before:System.String[NotNull/NotNull], None After:System.String[NotNull/NotNull])
 StructuralInspection.ScalarChangeDisplay method public instance   <Clone>$ () -> StructuralInspection.ScalarChangeDisplay[NotNull/NotNull]
-StructuralInspection.ScalarChangeDisplay method public instance   Deconstruct (Out Before:System.String&[NotNull/NotNull], Out After:System.String&[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
 StructuralInspection.ScalarChangeDisplay method public instance   get_After () -> System.String[NotNull/NotNull]
 StructuralInspection.ScalarChangeDisplay method public instance   get_Before () -> System.String[NotNull/NotNull]
 StructuralInspection.ScalarChangeDisplay method public instance   get_HasDisplayCollision () -> System.Boolean[NotNull/NotNull]
-StructuralInspection.ScalarChangeDisplay method public instance   set_After (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
-StructuralInspection.ScalarChangeDisplay method public instance   set_Before (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
 StructuralInspection.ScalarChangeDisplay method public instance virtual  Equals (None obj:System.Object[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
 StructuralInspection.ScalarChangeDisplay method public instance virtual  GetHashCode () -> System.Int32[NotNull/NotNull]
 StructuralInspection.ScalarChangeDisplay method public instance virtual  ToString () -> System.String[NotNull/NotNull]
 StructuralInspection.ScalarChangeDisplay method public instance virtual final Equals (None other:StructuralInspection.ScalarChangeDisplay[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
 StructuralInspection.ScalarChangeDisplay method public static   op_Equality (None left:StructuralInspection.ScalarChangeDisplay[Nullable/Nullable], None right:StructuralInspection.ScalarChangeDisplay[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
 StructuralInspection.ScalarChangeDisplay method public static   op_Inequality (None left:StructuralInspection.ScalarChangeDisplay[Nullable/Nullable], None right:StructuralInspection.ScalarChangeDisplay[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
-StructuralInspection.ScalarChangeDisplay property After () : System.String[NotNull/NotNull] accessors=get_After:public instance  ;set_After:public instance
-StructuralInspection.ScalarChangeDisplay property Before () : System.String[NotNull/NotNull] accessors=get_Before:public instance  ;set_Before:public instance
+StructuralInspection.ScalarChangeDisplay property After () : System.String[NotNull/Unknown] accessors=get_After:public instance
+StructuralInspection.ScalarChangeDisplay property Before () : System.String[NotNull/Unknown] accessors=get_Before:public instance
 StructuralInspection.ScalarChangeDisplay property HasDisplayCollision () : System.Boolean[NotNull/Unknown] accessors=get_HasDisplayCollision:public instance
 StructuralInspection.SnapshotComparison method public static   Compare (None before:StructuralInspection.InspectionNode[NotNull/NotNull], None after:StructuralInspection.InspectionNode[NotNull/NotNull]) -> StructuralInspection.Comparison[NotNull/NotNull]
 StructuralInspection.SnapshotComparison method public static   Diff (None before:StructuralInspection.InspectionNode[NotNull/NotNull], None after:StructuralInspection.InspectionNode[NotNull/NotNull]) -> System.Collections.Generic.IEnumerable`1<StructuralInspection.Change>[NotNull/NotNull]<StructuralInspection.Change[NotNull/NotNull]>
@@ -480,6 +480,7 @@ type StructuralInspection.Generated.GeneratedSchema`1<T> sealed class base=Syste
 type StructuralInspection.Generated.GeneratedShapes static class base=System.Object interfaces=
 type StructuralInspection.GroupKind enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
 type StructuralInspection.IPresentationFormatter`1<T> interface base=- interfaces= T:None:
+type StructuralInspection.InspectionArray`1+Enumerator<T> struct base=System.ValueType interfaces= T:None:
 type StructuralInspection.InspectionArray`1<T> struct base=System.ValueType interfaces=System.Collections.Generic.IEnumerable`1<T>;System.Collections.Generic.IReadOnlyCollection`1<T>;System.Collections.Generic.IReadOnlyList`1<T>;System.Collections.IEnumerable;System.IEquatable`1<StructuralInspection.InspectionArray`1<T>> T:None:
 type StructuralInspection.InspectionAtomicAttribute sealed class base=System.Attribute interfaces=
 type StructuralInspection.InspectionElementOptions`2<T,TElement> sealed class base=System.Object interfaces= T:None:;TElement:None:
@@ -506,13 +507,13 @@ type StructuralInspection.PresentationCollectionScope`1<T> sealed class base=Sys
 type StructuralInspection.PresentationContext sealed class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.PresentationContext>
 type StructuralInspection.PresentationFormatTarget enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
 type StructuralInspection.PresentationFormatterAttribute sealed class base=System.Attribute interfaces=
-type StructuralInspection.PresentationMemberOptions`1<TValue> sealed class base=StructuralInspection.PresentationScopeOptions interfaces= TValue:None:
+type StructuralInspection.PresentationMemberOptions`1<TValue> sealed class base=System.Object interfaces= TValue:None:
 type StructuralInspection.PresentationOptions sealed class base=System.Object interfaces=
 type StructuralInspection.PresentationOptionsBuilder sealed class base=System.Object interfaces=
 type StructuralInspection.PresentationResourceAttribute sealed class base=System.Attribute interfaces=
 type StructuralInspection.PresentationResourceKeyAttribute sealed class base=System.Attribute interfaces=
-type StructuralInspection.PresentationScopeOptions class base=System.Object interfaces=
-type StructuralInspection.PresentationTypeOptions`1<T> sealed class base=StructuralInspection.PresentationScopeOptions interfaces= T:None:
+type StructuralInspection.PresentationScopeOptions sealed class base=System.Object interfaces=
+type StructuralInspection.PresentationTypeOptions`1<T> sealed class base=System.Object interfaces= T:None:
 type StructuralInspection.ProjectedComparison sealed class base=System.Object interfaces=
 type StructuralInspection.ProjectedNode sealed class base=System.Object interfaces=
 type StructuralInspection.ProjectionAsListAttribute sealed class base=System.Attribute interfaces=
