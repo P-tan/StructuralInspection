@@ -1,0 +1,126 @@
+# 表示名・書式・表示衝突
+
+元の型付き値・比較Identityを変更せず、利用者向けの文字列を生成する。表示用カルチャとリソース選択を分離する。
+
+## 表示用属性
+
+| 属性 | 対象 | 意味と注意点 |
+| --- | --- | --- |
+| Display(Name="面積", Order=1) | プロパティ・フィールド、enum定数 | 名前・静的表示順。Nameは比較IDを変えない。Orderは出力順であり比較順ではない。 |
+| DisplayFormat(DataFormatString="{0:F3}", NullDisplayText="—") | Scalarメンバー | 複合書式（引数0）とnullの表示。コレクション自体に付けず、要素/キーには下記Formatterを選ぶ。 |
+| PresentationFormatter(typeof(MyFormatter), Target=PresentationFormatTarget.Element) | プロパティ・フィールド | 宣言型に厳密に一致する型付きカスタム書式。TargetはValue（既定）/ Element / Key。対象が存在すること。 |
+
+## 操作と動的設定
+
+`PresentationOptions.CreateBuilder()` は For<T>() / Member / At(元Path) の DisplayName / Label / Formatter、コレクションメンバーの Elements<T>() / Keys<T>() の Formatter。型付きスコープでは Formatter の型を固定する。型スコープの Formatter は同じ宣言型の値・キーに適用。元Pathの At(path) だけは Formatter<T> / KeyFormatter<T> / UseDefaultKeyFormatter を提供する。指定した宣言型が対象の元ノード・キーと一致する必要がある。該当ノードがない場合、誤った型設定が未検証になる。Projection と Presentation は元Path > メンバー > 型 > 属性 > 既定を軸別に適用。コレクションスコープは直下の元要素・キーに限定される。同一軸の競合は避ける。UseDefaults(false) は宣言的既定の無効化。個別の UseDefaultLabel / UseDefaultFormatter / UseDefaultKeyFormatter も使える。
+
+Culture は数値・日時等、UICulture はリソースの選択。PresentationContext.ForCulture は両方を設定する。Display / DisplayFormat / PresentationFormatter / IPresentationFormatter<T> / PresentationResource / PresentationResourceKey を使用可能。PresentationFormatTarget は Value / Element / Key。既定の数値表示は精度を保持する。書式で同じ文字列になっても値や差分を変更しない。GetChangeDisplay の HasDisplayCollision を利用側で扱い、自動的に異なる書式へ変更しない。ProjectedNode.GetDisplayName(context,options) は string、GetDisplayValue / GetDisplayKey は string?、GetChangeDisplay は ScalarChangeDisplay?（Before / After / HasDisplayCollision）。非Scalar行では値やScalar差分表示が得られない場合がある。元の Scalar 値は row.Origin.Node を InspectionNode.Scalar としてパターンマッチし、Value から取得する。Change.GetChangeDisplay(context) は既定書式だけを使う。型別 Formatter が null を返す場合は既定書式を使用する。
+
+PresentationContext.Current は呼び出し時のカルチャを取得する。PresentationOptions.Empty または null は既定設定。Path > メンバー > 型 > 属性 > 既定を軸別に解決。単一元ノードの既定表示には `segment.GetDisplayName(context)` / `scalar.GetDisplayValue(context)`。左右で異なる表示設定を使うときは `row.GetChangeDisplay(context, beforeOptions: ..., afterOptions: ...)`。Change.GetChangeDisplay(context) は既定書式による表示。ScalarChangeDisplay の Before / After は表示文字列、HasDisplayCollision は異なる元値が同じ文字列となる場合の通知。比較結果は変更しない。
+
+### 属性だけの実行例：構造展開・表示位置・型付き書式
+
+固定設定をモデルに集約し、Optionsなしで動作する独立 Program.cs。Formatter は static class ではなく、アクセス可能な具象 class/struct で `IPresentationFormatter<T>` を実装し、`public static string? Format(T value, CultureInfo culture)` を定義する。null戻り値は標準表示へのフォールバック。Value/Element/Keyごとに1書式のみ。同じTargetにDisplayFormatとPresentationFormatterを併用しない。Elementは対応コレクション直下のScalar値、Keyは対応するキー（Map/Set/キー付きSequence）を指定する。
+
+```csharp
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using StructuralInspection;
+
+var before = new Configuration(new Calibration(1), new Calibration(2),
+    new Dictionary<int,double> { [7] = 1.25 }, Mode.Disabled);
+var after = before with { Details = new Calibration(3), Mode = Mode.Enabled };
+var comparison = before.Compare(after);
+var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
+var view = comparison.Project(changesOnly: false);
+var rows = view.After!.Children.ToArray();
+var atomic = rows.Single(x => x.Origin.Node.Segment is PathSegment.Member { Id: "Atomic" });
+var slope = rows.Single(x => x.GetDisplayName(context) == "Details/Slope");
+var mode = rows.Single(x => x.Origin.Node.Segment is PathSegment.Member { Id: "stable.mode" });
+var limits = rows.Single(x => x.Origin.Node.Segment is PathSegment.Member { Id: "Limits" });
+var entry = limits.Children.Single();
+if (atomic.Origin.Node is not InspectionNode.Scalar ||
+    slope.Origin.Node is not InspectionNode.Scalar { Value: 3d } ||
+    slope.Origin.Path.Count != 2 ||
+    !ReferenceEquals(rows[0], mode) ||
+    mode.GetDisplayValue(context) != "有効" ||
+    entry.GetDisplayKey(context) != "#7" ||
+    entry.GetDisplayValue(context) != "1.250 mg/L" ||
+    comparison.Changes.Count != 2 ||
+    !before.Diff(after).SequenceEqual(comparison.Changes))
+    throw new InvalidOperationException("Declarative attribute contract failed.");
+
+[GenerateInspection]
+public sealed record Configuration(
+    Calibration Atomic,
+    [property: InspectionStructural, ProjectionFlatten(ComposeName = true, Separator = "/")]
+    Calibration Details,
+    [property: PresentationFormatter(typeof(UnitFormatter), Target = PresentationFormatTarget.Element)]
+    [property: PresentationFormatter(typeof(KeyFormatter), Target = PresentationFormatTarget.Key)]
+    IReadOnlyDictionary<int,double> Limits,
+    [property: InspectionId("stable.mode"), Display(Name = "モード", Order = -1)] Mode Mode);
+
+[InspectionAtomic]
+public sealed record Calibration(double Slope);
+public enum Mode
+{
+    [Display(Name = "無効")] Disabled,
+    [Display(Name = "有効")] Enabled
+}
+public sealed class UnitFormatter : IPresentationFormatter<double>
+{
+    public static string Format(double value, CultureInfo culture) => value.ToString("F3", culture) + " mg/L";
+}
+public sealed class KeyFormatter : IPresentationFormatter<int>
+{
+    public static string Format(int value, CultureInfo culture) => "#" + value.ToString(culture);
+}
+```
+
+
+## 動的設定の実行例 B: 辞書の比較Identityとキー・値書式の独立
+
+単独の Program.cs。Map の key の比較は対応 BCL 辞書の Comparer に基づく。表示に使うキー名と等価性を混同しない。AsEntries の合成行は元の Path を共有するため、表示名や Path だけで合成行を区別しない。
+
+```csharp
+using System.Globalization;
+using StructuralInspection;
+
+var before = new Report(new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["A"] = 7 });
+var after = new Report(new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["a"] = 8 });
+var comparison = before.Compare(after);
+var change = comparison.Changes.OfType<Change.Modified>().Single();
+if (comparison.Changes.Count != 1 ||
+    change.Before.Segment is not PathSegment.Key { Value: "A" } ||
+    change.After.Segment is not PathSegment.Key { Value: "a" })
+    throw new InvalidOperationException("Map key identity failed.");
+
+var pb = ProjectionOptions.CreateBuilder();
+pb.For<Report>().Member(x => x.Values).AsEntries();
+var view = comparison.Project(pb.Build(), changesOnly: false);
+var entry = view.After!.Children.Single().Children.Single();
+var cells = entry.Children.ToArray();
+var sb = PresentationOptions.CreateBuilder();
+sb.For<Report>().Member(x => x.Values).Keys<string>().Formatter((v,_) => "key:" + v);
+sb.For<Report>().Member(x => x.Values).Elements<int>().Formatter((v,c) => v.ToString("D3",c));
+var presentation = sb.Build();
+var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
+if (cells.Length != 2 ||
+    cells[0].GetDisplayValue(context,presentation) != "key:a" ||
+    cells[1].GetDisplayValue(context,presentation) != "008")
+    throw new InvalidOperationException("Independent key/value presentation failed.");
+
+// Exact original path overrides a member element formatter, without modifying the key rule.
+sb.At(cells[1].Origin.Path).Formatter<int>((v,c) => v.ToString("D4",c));
+var pathOverride = sb.Build();
+if (cells[0].GetDisplayValue(context,pathOverride) != "key:a" ||
+    cells[1].GetDisplayValue(context,pathOverride) != "0008" ||
+    cells[1].GetDisplayValue(context,presentation) != "008")
+    throw new InvalidOperationException("Path override or immutable settings failed.");
+
+[GenerateInspection]
+public sealed record Report(IReadOnlyDictionary<string,int> Values);
+```
+
+
+多言語化は [localization.md](localization.md)。投影の構造・表示位置は [projection.md](projection.md)。
