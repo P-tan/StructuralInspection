@@ -112,7 +112,7 @@ public static class SnapshotComparison
     }
 
     // Indices are semantic positions, not display row numbers.
-    // A reorder is emitted after child changes, as in the v2 comparison.
+    // Emit relative reorder after the child changes.
     private readonly record struct Match(InspectionNode? Before, InspectionNode? After,
         int? BeforeIndex = null, int? AfterIndex = null, Change.Reordered? Reorder = null);
 

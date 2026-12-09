@@ -3,8 +3,7 @@ using System.Globalization;
 
 namespace StructuralInspection;
 
-// Internal during the v3 migration. The final namespace/API replaces v2 rather
-// than shipping two competing result models.
+/// <summary>元スナップショット内の比較用セグメントです。</summary>
 public abstract record PathSegment
 {
     private PathSegment() { }

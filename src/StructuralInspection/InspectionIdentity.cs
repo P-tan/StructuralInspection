@@ -55,7 +55,7 @@ internal sealed class InspectionEquality<T> : IInspectionEquality
 
 internal static class InspectionIdentity
 {
-    // Legacy runtime adapters omit default metadata until their migration to typed nodes.
+    // Optional collection-level policy metadata omits the declared default.
     internal static IInspectionEquality? Create<T>(IEqualityComparer<T> comparer)
         => ReferenceEquals(comparer, EqualityComparer<T>.Default) ? null : new InspectionEquality<T>(comparer);
 
