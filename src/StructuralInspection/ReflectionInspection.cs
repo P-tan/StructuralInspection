@@ -55,6 +55,7 @@ internal sealed class TraversalState
 internal abstract class ReflectionPlan
 {
     internal virtual bool UsesNativeScalarEquality => false;
+    internal virtual bool? ScalarEquals(object? before,object? after) => null;
     internal virtual IInspectionEquality? ExplicitScalarPolicy => null;
     internal virtual InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
         => throw new NotSupportedException("This reflection shape has not been migrated to v3.");
@@ -68,6 +69,7 @@ internal sealed class DeferredReflectionPlan : ReflectionPlan
 {
     internal ReflectionPlan Target { get; set; } = null!;
     internal override bool UsesNativeScalarEquality => Target.UsesNativeScalarEquality;
+    internal override bool? ScalarEquals(object? before,object? after) => Target.ScalarEquals(before,after);
     internal override IInspectionEquality? ExplicitScalarPolicy => Target.ExplicitScalarPolicy;
     internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
         => Target.InspectNode(value, state, segment);
@@ -90,15 +92,15 @@ internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,Formatte
     internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
         => new InspectionNode.Scalar(segment, value, policy ?? InspectionEquality<T>.Default, format, standard);
 
+    internal override bool? ScalarEquals(object? before,object? after)
+        => before is null || after is null ? before is null && after is null : comparer.Equals((T)before,(T)after);
+
     internal override IEnumerable<Change> DiffNodes(object? before, object? after, InspectionPath path,
         TraversalState bs, TraversalState as_)
     {
-        bool equal = before is null || after is null ? before is null && after is null : comparer.Equals((T)before, (T)after);
-        if (!equal)
-        {
-            var segment = path.LastSegment ?? PathSegment.Root.Instance;
-            yield return new Change.Modified(path, InspectNode(before, bs, segment), InspectNode(after, as_, segment));
-        }
+        if (ScalarEquals(before,after)==true) return Array.Empty<Change>();
+        var segment=path.LastSegment ?? PathSegment.Root.Instance;
+        return new Change[] { new Change.Modified(path,InspectNode(before,bs,segment),InspectNode(after,as_,segment)) };
     }
 
 
@@ -144,9 +146,20 @@ internal sealed class ReflectionObjectPlan(Type type,Func<PathSegment,Inspection
             try
             {
                 foreach (var entry in v3Members)
-                    foreach (var change in entry.Member.Plan.DiffNodes(entry.Member.Read(before), entry.Member.Read(after),
-                        path.Append(entry.Segment), bs, as_))
-                        yield return change;
+                {
+                    var plan=entry.Member.Plan;
+                    var b=entry.Member.Read(before);
+                    var a=entry.Member.Read(after);
+                    var equal=plan.ScalarEquals(b,a);
+                    if(equal==true)continue;
+                    var child=path.Append(entry.Segment);
+                    if(equal==false)
+                        yield return new Change.Modified(child,plan.InspectNode(b,bs,entry.Segment),
+                            plan.InspectNode(a,as_,entry.Segment));
+                    else
+                        foreach(var change in plan.DiffNodes(b,a,child,bs,as_))
+                            yield return change;
+                }
             }
             finally { as_.Exit(after, trackReference); }
         }

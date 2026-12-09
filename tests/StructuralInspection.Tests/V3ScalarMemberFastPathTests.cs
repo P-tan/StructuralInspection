@@ -21,8 +21,10 @@ public sealed class V3ScalarMemberFastPathTests
         public int GetHashCode(int value)=>value;
     }
 
-    [Fact]
-    public void Scalar_member_short_circuit_is_lazy_and_reads_each_operand_once()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Scalar_member_short_circuit_is_lazy_and_reads_each_operand_once(bool reflection)
     {
         var before=new ScalarMemberFastPathSample(1,2);
         var after=new ScalarMemberFastPathSample(3,2);
@@ -30,7 +32,7 @@ public sealed class V3ScalarMemberFastPathTests
         var builder=InspectionOptions.CreateBuilder();
         builder.For<int>().Equality(comparer);
         var options=builder.Build();
-        var diff=before.Diff(after,options);
+        var diff=reflection?ReflectionInspection.Diff(before,after,options):before.Diff(after,options);
         Assert.Equal(0,before.Reads());
         Assert.Equal(0,after.Reads());
         Assert.Equal(0,comparer.Calls);
