@@ -89,7 +89,7 @@ public sealed class V3PresentationCollectionOptionsTests
             var oldRule=(key ? original.Rules.Keys! : original.Rules.Elements!)[address];
             var newRule=(key ? current.Rules.Keys! : current.Rules.Elements!)[address];
             Assert.Equal(oldRule,newRule);
-            Assert.Equal(false,newRule.UseDefaultFormatter);
+            Assert.False(newRule.UseDefaultFormatter);
             Assert.Equal(expected,newRule.Formatter!(sample,CultureInfo.InvariantCulture));
         }
     }
