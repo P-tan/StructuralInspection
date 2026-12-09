@@ -116,8 +116,8 @@ public sealed class ProjectedNode
 
     /// <summary>この行が直接表す元の差分。合成行や祖先差分の子孫ではnullです。</summary>
     public Change? DirectChange => Role == ProjectionRole.Node ? Source.DirectChange : null;
-    /// <summary>Scalarまたは合成キー行の元の値。Groupの値はnullです。</summary>
-    public object? Value => Role switch
+    // Raw value convenience for internal tests and rendering.
+    internal object? Value => Role switch
     {
         ProjectionRole.MapKey => ((PathSegment.Key)Origin.Node.Segment).Value,
         ProjectionRole.Node when Origin.Node is InspectionNode.Scalar scalar => scalar.Value,

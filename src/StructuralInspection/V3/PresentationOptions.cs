@@ -19,6 +19,7 @@ public sealed class PresentationOptions
 /// <summary>型・メンバー・元パスの表示設定を構築する可変Builder。</summary>
 public sealed class PresentationOptionsBuilder
 {
+    internal PresentationOptionsBuilder() { }
     private readonly Dictionary<Type,PresentationOverride> types=[];
     private readonly Dictionary<(Type,string),PresentationOverride> members=[];
     private readonly Dictionary<InspectionPath,PresentationOverride> paths=[];
@@ -64,8 +65,8 @@ public sealed class PresentationOptionsBuilder
         =>rules[key]=update(rules.TryGetValue(key,out var rule)?rule:new());
 }
 
-/// <summary>一つの表示スコープを設定します。矛盾する同一軸の設定は拒否します。</summary>
-public class PresentationScopeOptions
+/// <summary>元Path単位の表示設定。型は書式評価時に検証します。同一軸の矛盾する指定は拒否します。</summary>
+public sealed class PresentationScopeOptions
 {
     private readonly Action<Func<PresentationOverride,PresentationOverride>> update;
     internal PresentationScopeOptions(Action<Func<PresentationOverride,PresentationOverride>> update) => this.update=update;
@@ -99,9 +100,9 @@ public class PresentationScopeOptions
         return this;
     }
 
-    /// <summary>指定宣言型の値Formatterを登録します。</summary>
-    /// <typeparam name="T">値の宣言型。</typeparam>
-    /// <param name="format">値とCultureから文字列を返す関数。nullは既定書式。</param>
+    /// <summary>元Pathに対応するキーのFormatterを登録します。</summary>
+    /// <typeparam name="T">キーの宣言型。</typeparam>
+    /// <param name="format">キーとCultureから文字列を返す関数。nullは既定書式。</param>
     public PresentationScopeOptions KeyFormatter<T>(Func<T,CultureInfo,string?> format)
     {
         ArgumentNullException.ThrowIfNull(format);
@@ -140,15 +141,36 @@ public class PresentationScopeOptions
 
 /// <summary>宣言型単位の表示設定。</summary>
 /// <typeparam name="T">対象の宣言型。</typeparam>
-public sealed class PresentationTypeOptions<T> : PresentationScopeOptions
+public sealed class PresentationTypeOptions<T>
 {
     private readonly PresentationOptionsBuilder builder;
+    private readonly PresentationScopeOptions scope;
     internal PresentationTypeOptions(PresentationOptionsBuilder builder)
-        : base(update=>builder.UpdateType(typeof(T),update)) => this.builder=builder;
-    /// <summary>宣言型の値またはキーのFormatterを登録します。</summary>
-    /// <param name="formatter">値とCultureから文字列を返す関数。nullは既定書式。</param>
-    public PresentationScopeOptions Formatter(Func<T,CultureInfo,string?> formatter)
-        =>base.Formatter(formatter);
+    { this.builder=builder; scope=new(update=>builder.UpdateType(typeof(T),update)); }
+    /// <summary>対象の宣言型に固定したFormatterを登録します。</summary>
+    /// <param name="formatter">値とCultureから文字列を返す関数。nullを返す場合は既定書式。</param>
+    public PresentationTypeOptions<T> Formatter(Func<T,CultureInfo,string?> formatter)
+    { scope.Formatter(formatter); return this; }
+
+    /// <summary>固定表示名を指定します。</summary>
+    /// <param name="name">表示名。空文字も許容。</param>
+    public PresentationTypeOptions<T> DisplayName(string name)
+    { scope.DisplayName(name); return this; }
+
+    /// <summary>UICultureに応じた表示名を指定します。</summary>
+    /// <param name="label">表示名を返す安定した関数。</param>
+    public PresentationTypeOptions<T> Label(Func<CultureInfo,string?> label)
+    { scope.Label(label); return this; }
+
+    /// <summary>属性由来の表示名を使用するか指定します。</summary>
+    /// <param name="enabled">使用する場合true。</param>
+    public PresentationTypeOptions<T> UseDefaultLabel(bool enabled)
+    { scope.UseDefaultLabel(enabled); return this; }
+
+    /// <summary>属性由来・型固有の既定書式を使用するか指定します。</summary>
+    /// <param name="enabled">使用する場合true。</param>
+    public PresentationTypeOptions<T> UseDefaultFormatter(bool enabled)
+    { scope.UseDefaultFormatter(enabled); return this; }
 
     /// <summary>直接の宣言メンバーを設定します。</summary>
     /// <typeparam name="TValue">メンバーの宣言型。</typeparam>
@@ -162,18 +184,38 @@ public sealed class PresentationTypeOptions<T> : PresentationScopeOptions
 
 /// <summary>宣言メンバー単位の表示設定。</summary>
 /// <typeparam name="TValue">メンバーの宣言型。</typeparam>
-public sealed class PresentationMemberOptions<TValue> : PresentationScopeOptions
+public sealed class PresentationMemberOptions<TValue>
 {
     private readonly PresentationOptionsBuilder builder;
+    private readonly PresentationScopeOptions scope;
     private readonly Type owner;
     private readonly string member;
     internal PresentationMemberOptions(PresentationOptionsBuilder builder,Type owner,string member)
-        : base(update=>builder.UpdateMember(owner,member,update))
-    { this.builder=builder;this.owner=owner;this.member=member; }
-    /// <summary>宣言型の値またはキーのFormatterを登録します。</summary>
-    /// <param name="formatter">値とCultureから文字列を返す関数。nullは既定書式。</param>
-    public PresentationScopeOptions Formatter(Func<TValue,CultureInfo,string?> formatter)
-        =>base.Formatter(formatter);
+    { this.builder=builder;this.owner=owner;this.member=member;scope=new(update=>builder.UpdateMember(owner,member,update)); }
+    /// <summary>対象の宣言型に固定したFormatterを登録します。</summary>
+    /// <param name="formatter">値とCultureから文字列を返す関数。nullを返す場合は既定書式。</param>
+    public PresentationMemberOptions<TValue> Formatter(Func<TValue,CultureInfo,string?> formatter)
+    { scope.Formatter(formatter); return this; }
+
+    /// <summary>固定表示名を指定します。</summary>
+    /// <param name="name">表示名。空文字も許容。</param>
+    public PresentationMemberOptions<TValue> DisplayName(string name)
+    { scope.DisplayName(name); return this; }
+
+    /// <summary>UICultureに応じた表示名を指定します。</summary>
+    /// <param name="label">表示名を返す安定した関数。</param>
+    public PresentationMemberOptions<TValue> Label(Func<CultureInfo,string?> label)
+    { scope.Label(label); return this; }
+
+    /// <summary>属性由来の表示名を使用するか指定します。</summary>
+    /// <param name="enabled">使用する場合true。</param>
+    public PresentationMemberOptions<TValue> UseDefaultLabel(bool enabled)
+    { scope.UseDefaultLabel(enabled); return this; }
+
+    /// <summary>属性由来・型固有の既定書式を使用するか指定します。</summary>
+    /// <param name="enabled">使用する場合true。</param>
+    public PresentationMemberOptions<TValue> UseDefaultFormatter(bool enabled)
+    { scope.UseDefaultFormatter(enabled); return this; }
 
     // Validate the effective declared element/key type when the matching
     // original child is rendered. This avoids interface discovery and is

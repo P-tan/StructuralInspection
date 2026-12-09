@@ -18,6 +18,7 @@ public sealed class ProjectionOptions
 /// <summary>型・メンバー・元パスの投影設定を構築する可変Builder。</summary>
 public sealed class ProjectionOptionsBuilder
 {
+    internal ProjectionOptionsBuilder() { }
     private readonly Dictionary<Type,ProjectionOverride> types=[];
     private readonly Dictionary<(Type,string),ProjectionOverride> members=[];
     private readonly Dictionary<InspectionPath,ProjectionOverride> paths=[];

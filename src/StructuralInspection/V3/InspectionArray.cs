@@ -21,7 +21,18 @@ public readonly struct InspectionArray<T> : IEquatable<InspectionArray<T>>, IRea
     /// <param name="index">要素の位置。</param>
     public T this[int index] => Items[index];
     /// <summary>格納順に要素を列挙します。</summary>
-    public ImmutableArray<T>.Enumerator GetEnumerator() => Items.GetEnumerator();
+    public Enumerator GetEnumerator() => new(Items.GetEnumerator());
+
+    /// <summary>検査結果配列の読み取り専用列挙子。内部の格納形式を公開しません。</summary>
+    public struct Enumerator
+    {
+        private ImmutableArray<T>.Enumerator inner;
+        internal Enumerator(ImmutableArray<T>.Enumerator inner) => this.inner=inner;
+        /// <summary>現在の要素を取得します。</summary>
+        public T Current => inner.Current;
+        /// <summary>次の要素へ進みます。</summary>
+        public bool MoveNext() => inner.MoveNext();
+    }
     IEnumerator<T> IEnumerable<T>.GetEnumerator() => ((IEnumerable<T>)Items).GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable<T>)this).GetEnumerator();
 

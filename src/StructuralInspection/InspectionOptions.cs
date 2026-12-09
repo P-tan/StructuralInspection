@@ -151,6 +151,7 @@ internal static class KeyRules
 /// <summary>Mutable configuration builder. Build creates an independent immutable snapshot.</summary>
 public sealed class InspectionOptionsBuilder
 {
+    internal InspectionOptionsBuilder() { }
     private readonly Dictionary<RuleAddress, OptionRule> rules = [];
 
     /// <summary>指定した宣言型の設定スコープを取得します。</summary>

@@ -25,8 +25,8 @@ public sealed class ProjectionSource
     public Change? RelatedChange { get; }
     /// <summary>左右を再帰的に照合しない構造境界かどうか。</summary>
     public bool IsBoundary => alignment?.IsBoundary ?? false;
-    /// <summary>この対応元またはその子孫に差分があるかどうか。</summary>
-    public bool HasChanges => alignment?.HasChanges ?? RelatedChange is not null;
+    // Internal filter for changes-only projection.
+    internal bool HasChanges => alignment?.HasChanges ?? RelatedChange is not null;
 
     private ProjectionSource(AlignmentNode alignment)
     {

@@ -146,10 +146,15 @@ public sealed record PresentationContext
 }
 
 /// <summary>Scalar変更の左右の表示文字列。</summary>
-/// <param name="Before">変更前の表示文字列。</param>
-/// <param name="After">変更後の表示文字列。</param>
-public sealed record ScalarChangeDisplay(string Before,string After)
+public sealed record ScalarChangeDisplay
 {
+    internal ScalarChangeDisplay(string before,string after)
+    { Before=before; After=after; }
+    /// <summary>変更前の表示文字列。</summary>
+    public string Before { get; }
+    /// <summary>変更後の表示文字列。</summary>
+    public string After { get; }
+
     /// <summary>変更前後の表示文字列が序数比較で一致するか判定します。</summary>
     public bool HasDisplayCollision=>StringComparer.Ordinal.Equals(Before,After);
 }
