@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import zipfile
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,6 +92,10 @@ def package():
     current = version()
     package = ROOT/"artifacts"/f"{ID}.{current}.nupkg"
     require(package.is_file(), f"Missing {package}")
+    frameworks = ("net10.0", "net11.0")
+    with zipfile.ZipFile(package) as archive:
+        for tfm in frameworks:
+            require(f"lib/{tfm}/{ID}.dll" in archive.namelist(), f"Missing {tfm} assembly")
     prior = baseline(current)
     run("dotnet", "tool", "restore")
     with tempfile.TemporaryDirectory() as directory:
@@ -104,13 +109,14 @@ def package():
             args.append("--enable-strict-mode-for-baseline-validation")
         run(*args)
         project = work/"QuickStart.csproj"
-        project.write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><ItemGroup><PackageReference Include="{ID}" Version="[{current}]"/></ItemGroup></Project>')
+        project.write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>{";".join(frameworks)}</TargetFrameworks><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><ItemGroup><PackageReference Include="{ID}" Version="[{current}]"/></ItemGroup></Project>')
         config = work/"nuget.config"
         config.write_text(f'<configuration><packageSources><clear/><add key="local" value="{ROOT / "artifacts"}"/><add key="github" value="https://nuget.pkg.github.com/P-tan/index.json"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources><packageSourceMapping><packageSource key="local"><package pattern="{ID}"/></packageSource><packageSource key="github"><package pattern="ValueCollections"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping></configuration>')
         (work/"Program.cs").write_text((ROOT/"examples/QuickStart/Program.cs").read_text())
         run("dotnet","restore",str(project),"--configfile",str(config),"--packages",str(work/"packages"),"-warnaserror")
         run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
-        run("dotnet","run","--project",str(project),"-c","Release","--no-build")
+        for tfm in frameworks:
+            run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
 
 if __name__ == "__main__":
     require(sys.argv[1:] in ([], ["--package"]), "Unknown arguments")

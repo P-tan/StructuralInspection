@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <!-- v3 has its own assembly identity; v2 releases remain unchanged. -->
     <AssemblyVersion>3.0.0.0</AssemblyVersion>
     <ImplicitUsings>enable</ImplicitUsings>

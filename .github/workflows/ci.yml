@@ -26,7 +26,9 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - name: Read package version
         id: version
         shell: bash
@@ -255,7 +257,9 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - run: python -m unittest discover -s eng
       - run: python eng/validate.py
       - run: dotnet restore StructuralInspection.slnx -warnaserror
@@ -280,6 +284,7 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
+            11.0.x
       - name: Install pinned Dafny
         shell: bash
         run: |
@@ -333,7 +338,9 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - name: Install pinned Stryker.NET
         shell: bash
         run: |
