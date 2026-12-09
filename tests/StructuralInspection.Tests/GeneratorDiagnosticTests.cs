@@ -316,10 +316,36 @@ public sealed class GeneratorDiagnosticTests
                 [property: InspectionIgnore] UnsupportedPayload Unsupported,
                 [property: InspectionIgnore] Payload Supported);
             """;
+        AssertCompiles(source);
+    }
+
+    [Fact]
+    public void Valid_flags_and_collection_shapes_generate_compilable_schemas()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using StructuralInspection;
+            namespace CoverageCases;
+            [Flags] public enum Bits8 : sbyte { High = sbyte.MinValue }
+            [Flags] public enum Bits16 : short { High = short.MinValue }
+            [Flags] public enum Bits32 : int { High = int.MinValue }
+            [Flags] public enum Bits64 : long { High = long.MinValue }
+            public readonly record struct Payload(int Value);
+            [GenerateInspection]
+            public sealed record Sample(Bits8 A, Bits16 B, Bits32 C, Bits64 D,
+                Bits8? Optional, Payload? Maybe,
+                IReadOnlyDictionary<string,Payload> Map, IReadOnlySet<Bits8> Set);
+            """;
+        AssertCompiles(source);
+    }
+
+    private static void AssertCompiles(string source)
+    {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Append(typeof(GenerateInspectionAttribute).Assembly.Location).Distinct()
             .Select(p => MetadataReference.CreateFromFile(p));
-        var compilation = CSharpCompilation.Create("OptionalSchemaCoverage",
+        var compilation = CSharpCompilation.Create("GeneratedSchemaCoverage",
             new[] { CSharpSyntaxTree.ParseText(source) }, references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new InspectionGenerator().AsSourceGenerator());
