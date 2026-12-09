@@ -54,7 +54,7 @@ public sealed class OptionalSchemaTests
         Assert.Equal(tree,ReflectionInspection.Inspect(a));
         Assert.Equal(a.Diff(b).ToArray(),ReflectionInspection.Diff(a,b).ToArray());
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<DecompositionRoot>().Member(x=>x.Expanded).DisplayName("Expanded value");
+        builder.For<DecompositionRoot>().Member(x=>x.Expanded).Include();
         Assert.Equal(tree,a.Inspect(builder.Build()));
     }
 

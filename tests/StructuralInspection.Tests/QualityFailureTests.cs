@@ -43,7 +43,7 @@ public sealed class QualityFailureTests
     public void Enumerator_failure_releases_both_operands_in_all_direct_paths(bool failBefore)
     {
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<QualityFaultRoot>().Member(x=>x.Items).DisplayName("items");
+        builder.For<QualityFaultRoot>().Member(x=>x.Items).Include();
         var options=builder.Build();
         foreach(var backend in new Func<QualityFaultRoot,QualityFaultRoot,IEnumerable<Change>>[]{
             (a,b)=>a.Diff(b),(a,b)=>a.Diff(b,options),(a,b)=>ReflectionInspection.Diff(a,b,options)})

@@ -19,7 +19,7 @@ public sealed class ScalarFastPathTests
         var a=new ScalarFastPathRoot([double.NaN,-0.0,1],[null,"abc","removed"]);
         var b=new ScalarFastPathRoot([double.NaN,0.0,2,3],[null,"ABC"]);
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<ScalarFastPathRoot>().Member(x=>x.Numbers).DisplayName("Numbers label");
+        builder.For<ScalarFastPathRoot>().Member(x=>x.Numbers).Include();
         var options=builder.Build();
         var before=a.Inspect(options);
         var after=b.Inspect(options);
@@ -40,7 +40,7 @@ public sealed class ScalarFastPathTests
         var a=new ScalarFastPathRoot([],new ValueArray<string?>([null,"abc"],StringComparer.OrdinalIgnoreCase));
         var b=new ScalarFastPathRoot([],new ValueArray<string?>([null,"ABC"],StringComparer.OrdinalIgnoreCase));
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<ScalarFastPathRoot>().Member(x=>x.Text).DisplayName("Text label");
+        builder.For<ScalarFastPathRoot>().Member(x=>x.Text).Include();
         var options=builder.Build();
         Assert.Single(a.Diff(b,options));
         Assert.Single(ReflectionInspection.Diff(a,b,options));

@@ -88,8 +88,11 @@ public sealed class ReflectionInspectionTests
         builder.For<Configured>().Member(x=>x.ZIgnored).Ignore();
         builder.For<Configured>().Member(x=>x.Hidden).Include();
         builder.For<Configured>().Member(x=>x.Text)
-            .Equality(StringComparer.OrdinalIgnoreCase,"text-v1")
-            .DisplayName("Label").Formatter((v,_)=>v.ToUpperInvariant());
+            .Equality(StringComparer.OrdinalIgnoreCase,"text-v1");
+        var presentationBuilder=PresentationOptions.CreateBuilder();
+        presentationBuilder.For<Configured>().Member(x=>x.Text)
+            .Formatter((v,_)=>v.ToUpperInvariant()).DisplayName("Label");
+        var presentation=presentationBuilder.Build();
         var options=builder.Build();
         var a=new Configured{Text="a",Hidden=1};
         var b=new Configured{Text="A",Hidden=2};
@@ -100,8 +103,9 @@ public sealed class ReflectionInspectionTests
         Assert.Equal(change,Assert.Single(before.Diff(after)));
         var group=Assert.IsType<Group>(before);
         var text=Assert.Single(group.Children,c=>c.Segment is Member m&&m.Id=="Text");
-        Assert.Equal("Label",text.Segment.RenderLabel());
-        Assert.Equal("A",Assert.IsType<Scalar>(text).RenderValue(PresentationContext.Current));
+        var row=Assert.Single(before.Project()!.Children,c=>c.Origin.Node.Segment is Member {Id:"Text"});
+        Assert.Equal("Label",row.GetDisplayName(PresentationContext.Current,presentation));
+        Assert.Equal("A",row.GetDisplayValue(PresentationContext.Current,presentation));
         Assert.Equal("text-v1",Assert.IsType<Scalar>(text).Policy.ExplicitId);
     }
 

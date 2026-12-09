@@ -38,7 +38,7 @@ public sealed class AdapterQualityTests
         var baseline=new AdapterQualityRoot(Map(0,"a",1),Set(0,"a"));
         var expected=new AdapterQualityRoot(Map(0,"A",2),Set(0,"A"));
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<AdapterQualityRoot>().Member(x=>x.Map).DisplayName("map");
+        builder.For<AdapterQualityRoot>().Member(x=>x.Map).Include();
         var options=builder.Build();
         var bt=baseline.Inspect(options);
         var et=expected.Inspect(options);

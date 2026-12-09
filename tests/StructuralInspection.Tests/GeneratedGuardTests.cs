@@ -55,7 +55,7 @@ public sealed class GeneratedGuardTests
     public async Task Options_owned_cache_publishes_one_plan_and_does_not_share_traversal_state()
     {
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<V2RecursiveNode>().Member(x=>x.AValue).DisplayName("Value");
+        builder.For<V2RecursiveNode>().Member(x=>x.AValue).Include();
         var options=builder.Build();
         var key=new object();
         int calls=0;

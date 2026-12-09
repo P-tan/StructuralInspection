@@ -71,13 +71,12 @@ public sealed class QualityProperties
         var composite=InspectionOptions.CreateBuilder();
         composite.For<QualityRow>().KeyBy(x=>(x.Id,x.Tag),new PairComparer(),"case-insensitive-pair");
         composite.For<QualityRow>().Member(x=>x.Tag).Ignore();
-        composite.For<double>().Formatter((_,_)=>"constant");
         var positional=InspectionOptions.CreateBuilder();
         positional.For<QualityRow>().Positional();
         positional.For<QualityPayload>().Member(x=>x.Weight).Ignore();
         var atomic=InspectionOptions.CreateBuilder();
         atomic.For<QualityPayload?>().Atomic();
-        atomic.For<QualityRow>().Member(x=>x.Tag).Ignore().DisplayName("");
+        atomic.For<QualityRow>().Member(x=>x.Tag).Ignore();
         return [InspectionOptions.Empty,composite.Build(),positional.Build(),atomic.Build()];
     }
 
