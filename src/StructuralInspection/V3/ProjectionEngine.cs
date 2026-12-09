@@ -161,11 +161,24 @@ internal static class ProjectionEngine
         }
 
         var group=origin.Node as InspectionNode.Group;
-        if(rule.Flatten && (root || parentKind!=GroupKind.Object || group?.Kind!=GroupKind.Object))
-            throw new InvalidOperationException("Flatten requires an Object child of an Object parent.");
-        if (rule.Shape == ProjectionShape.AsEntries && group?.Kind != GroupKind.Map)
+        bool isNull=origin.Node is InspectionNode.Scalar { Value: null };
+        if(rule.Flatten)
+        {
+            if(root || parentKind!=GroupKind.Object || (!isNull && group?.Kind!=GroupKind.Object))
+                throw new InvalidOperationException("Flatten requires an Object child or a null child of an Object parent.");
+            if(isNull)
+            {
+                // No child can be promoted. This is a display omission, not
+                // absence in the original snapshot or a new semantic delta.
+                Mark(tree.Source,coverage,false);
+                return [];
+            }
+        }
+        // Shape conversion changes children, not the existence of a row.
+        // On a null side, retain the original scalar; no synthetic entry.
+        if (!isNull && rule.Shape == ProjectionShape.AsEntries && group?.Kind != GroupKind.Map)
             throw new InvalidOperationException("AsEntries requires a map.");
-        if (rule.Shape == ProjectionShape.AsList && group?.Kind != GroupKind.KeyedSequence)
+        if (!isNull && rule.Shape == ProjectionShape.AsList && group?.Kind != GroupKind.KeyedSequence)
             throw new InvalidOperationException("AsList requires a keyed sequence.");
         Mark(tree.Source,coverage,true);
         if (group is null)

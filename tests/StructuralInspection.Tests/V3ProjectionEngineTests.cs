@@ -81,4 +81,95 @@ public sealed class V3ProjectionEngineTests
         Assert.Throws<InvalidOperationException>(()=>ProjectionEngine.Project(Root(Value("A",1)),
             origin=>origin.Node.Segment is Segment.Member?new(Flatten:true):new()));
     }
+
+    private static ProjectionRule FlattenDetector(ProjectionOrigin origin) =>
+        origin.Node.Segment is Segment.Member { Id: "Detector" }
+            ? new(Flatten:true,ComposeName:true,Separator:".") : new();
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void Flatten_null_boundary_omits_only_the_null_side_and_preserves_original_change(
+        bool reverse,bool changesOnly)
+    {
+        var missingValue=Node.Scalar.Create<object?>(new Segment.Member("Detector"),null);
+        var emptySide=Root(missingValue,Value("Stable",0));
+        var presentSide=Root(Group("Detector",Value("Wavelength",254),Value("Bandwidth",4)),Value("Stable",0));
+        var before=reverse?presentSide:emptySide;
+        var after=reverse?emptySide:presentSide;
+        var comparison=before.Compare(after);
+        var change=Assert.IsType<Delta.Modified>(Assert.Single(comparison.Changes));
+        Assert.Equal(new Segment.Member("Detector"),change.Path.LastSegment);
+        Assert.Same(missingValue,reverse?change.After:change.Before);
+        var view=ProjectionEngine.Project(comparison,changesOnly,FlattenDetector,FlattenDetector);
+        var omitted=reverse?view.After!:view.Before!;
+        var expanded=reverse?view.Before!:view.After!;
+        Assert.Equal(changesOnly?Array.Empty<string>():["Stable"],omitted.Children.Select(x=>Id(x.Origin)).ToArray());
+        Assert.Equal(changesOnly?2:3,expanded.Children.Length);
+        foreach(var row in expanded.Children.Take(2))
+        {
+            Assert.Null(row.DirectChange);
+            Assert.Same(change,row.Source.RelatedChange);
+            Assert.Equal(2,row.Origin.Path.Count);
+        }
+        Assert.Equal(ProjectionVisibility.PartiallyVisible,Assert.Single(view.Changes).Visibility);
+        Assert.Same(change,Assert.Single(view.Changes).Change);
+        var restored=ProjectionEngine.Project(comparison,changesOnly,_=>new(),_=>new());
+        var restoredNull=reverse?restored.After!:restored.Before!;
+        Assert.Same(missingValue,restoredNull.Children.Single(x=>Id(x.Origin)=="Detector").Origin.Node);
+        Assert.True(emptySide.TryGetNode(change.Path,out var original));
+        Assert.Same(missingValue,original);
+    }
+
+    [Fact]
+    public void Flatten_null_omission_is_distinct_from_empty_group_and_absent_member()
+    {
+        var value=Node.Scalar.Create<object?>(new Segment.Member("Detector"),null);
+        var nullSnapshot=Root(value);
+        Assert.Empty(ProjectionEngine.Project(nullSnapshot,FlattenDetector)!.Children);
+        var empty=Assert.Single(ProjectionEngine.Project(Root(Group("Detector")),FlattenDetector)!.Children);
+        Assert.IsType<Node.Group>(empty.Origin.Node);
+        Assert.Empty(empty.Children);
+        var comparison=Root().Compare(nullSnapshot);
+        var view=ProjectionEngine.Project(comparison,true,FlattenDetector,FlattenDetector);
+        Assert.Empty(view.Before!.Children);
+        Assert.Empty(view.After!.Children);
+        var item=Assert.Single(view.Changes);
+        Assert.Equal(ProjectionVisibility.Hidden,item.Visibility);
+        Assert.Same(value,Assert.IsType<Delta.Added>(item.Change).After);
+        Assert.Same(Assert.Single(comparison.Changes),item.Change);
+        var restored=ProjectionEngine.Project(comparison,true,_=>new(),_=>new());
+        Assert.Empty(restored.Before!.Children);
+        Assert.Same(value,Assert.Single(restored.After!.Children).Origin.Node);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Null_collection_shape_conversion_keeps_the_scalar_row(bool entries)
+    {
+        var member=new Segment.Member("Items");
+        var absentValue=Node.Scalar.Create<object?>(member,null);
+        var nullSnapshot=Root(absentValue);
+        var key=Segment.Key.Create(1);
+        var present=Root(new Node.Group(member,entries?GroupKind.Map:GroupKind.KeyedSequence,
+            [Node.Scalar.Create(key,2)],InspectionEquality<int>.Default));
+        ProjectionRule ConvertShape(ProjectionOrigin origin) =>
+            origin.Node.Segment is Segment.Member {Id:"Items"}
+                ? new(Shape:entries?ProjectionShape.AsEntries:ProjectionShape.AsList) : new();
+        var comparison=nullSnapshot.Compare(present);
+        var view=ProjectionEngine.Project(comparison,true,ConvertShape,ConvertShape);
+        var left=Assert.Single(view.Before!.Children);
+        var right=Assert.Single(view.After!.Children);
+        Assert.Same(absentValue,left.Origin.Node);
+        Assert.Null(left.Value);
+        Assert.Equal(ProjectionShape.Original,left.Shape);
+        Assert.Empty(left.Children);
+        Assert.Equal(entries?ProjectionShape.AsEntries:ProjectionShape.AsList,right.Shape);
+        Assert.Single(right.Children);
+        Assert.Same(Assert.Single(comparison.Changes),left.DirectChange);
+        Assert.Equal(ProjectionVisibility.Visible,Assert.Single(view.Changes).Visibility);
+    }
 }
