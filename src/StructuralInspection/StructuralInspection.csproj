@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageId>StructuralInspection</PackageId>
     <EnablePackageValidation>true</EnablePackageValidation>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>Compile-time inspection and structural diff for immutable snapshots.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>

@@ -124,7 +124,7 @@ public sealed record PresentationContext
 {
     /// <summary>数値・日時などの読み取り専用カルチャ。</summary>
     public CultureInfo Culture { get; }
-    /// <summary>数値・日時などの読み取り専用カルチャ。</summary>
+    /// <summary>表示リソース用の読み取り専用カルチャ。</summary>
     public CultureInfo UICulture { get; }
 
     /// <summary>表示カルチャとリソースカルチャを指定します。</summary>

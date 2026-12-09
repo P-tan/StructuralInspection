@@ -142,6 +142,15 @@ def package():
             skill_example = validate_skill(archive)
         for tfm in frameworks:
             require(f"lib/{tfm}/{ID}.dll" in archive.namelist(), f"Missing {tfm} assembly")
+            if parse(current)[0][0] >= 3:
+                xml_path = f"lib/{tfm}/{ID}.xml"
+                require(xml_path in archive.namelist(), f"Missing {tfm} XML documentation")
+                members = {m.attrib.get("name") for m in ET.fromstring(archive.read(xml_path)).iter("member")}
+                for name in ("T:StructuralInspection.InspectionNode", "T:StructuralInspection.Comparison",
+                             "T:StructuralInspection.ProjectedNode", "T:StructuralInspection.ProjectionOptions",
+                             "T:StructuralInspection.PresentationOptions", "T:StructuralInspection.ReflectionInspection",
+                             "T:StructuralInspection.Generated.GeneratedSchema`1"):
+                    require(name in members, f"Missing {tfm} XML member: {name}")
     prior = compatibility_baseline(current)
     run("dotnet", "tool", "restore")
     with tempfile.TemporaryDirectory() as directory:

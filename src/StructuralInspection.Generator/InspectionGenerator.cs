@@ -740,11 +740,30 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             foreach (var n in roots)
             {
                 var descriptor = $"ConfiguredSchemas.{n.S}";
+                source.AppendLine("/// <summary>宣言型の元スナップショットを取得します。</summary>");
+                source.AppendLine("/// <param name=\"value\">対象値。</param>");
                 source.AppendLine($"public static InspectionNode Inspect(this {n.Name} value) => {descriptor}.Inspect(value);");
+                source.AppendLine("/// <summary>宣言型の差分を遅延列挙します。Getterは列挙時に評価します。存在確認はAnyを使用してください。</summary>");
+                source.AppendLine("/// <param name=\"before\">変更前。</param>");
+                source.AppendLine("/// <param name=\"after\">変更後。</param>");
                 source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after) => {descriptor}.Diff(before,after);");
+                source.AppendLine("/// <summary>宣言型の元スナップショットを取得します。</summary>");
+                source.AppendLine("/// <param name=\"value\">対象値。</param>");
+                source.AppendLine("/// <param name=\"options\">比較設定。nullは既定設定。</param>");
                 source.AppendLine($"public static InspectionNode Inspect(this {n.Name} value, InspectionOptions options) => {descriptor}.Inspect(value,options);");
+                source.AppendLine("/// <summary>宣言型の差分を遅延列挙します。Getterは列挙時に評価します。存在確認はAnyを使用してください。</summary>");
+                source.AppendLine("/// <param name=\"before\">変更前。</param>");
+                source.AppendLine("/// <param name=\"after\">変更後。</param>");
+                source.AppendLine("/// <param name=\"options\">比較設定。nullは既定設定。</param>");
                 source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after, InspectionOptions options) => {descriptor}.Diff(before,after,options);");
+                source.AppendLine("/// <summary>左右の元スナップショットと差分を保持し、再投影・再表示に利用します。</summary>");
+                source.AppendLine("/// <param name=\"before\">変更前。</param>");
+                source.AppendLine("/// <param name=\"after\">変更後。</param>");
                 source.AppendLine($"public static Comparison Compare(this {n.Name} before, {n.Name} after) => {descriptor}.Compare(before,after);");
+                source.AppendLine("/// <summary>左右の元スナップショットと差分を保持し、再投影・再表示に利用します。</summary>");
+                source.AppendLine("/// <param name=\"before\">変更前。</param>");
+                source.AppendLine("/// <param name=\"after\">変更後。</param>");
+                source.AppendLine("/// <param name=\"options\">比較設定。nullは既定設定。</param>");
                 source.AppendLine($"public static Comparison Compare(this {n.Name} before, {n.Name} after, InspectionOptions options) => {descriptor}.Compare(before,after,options);");
             }
             source.AppendLine("private static class ConfiguredSchemas {");
