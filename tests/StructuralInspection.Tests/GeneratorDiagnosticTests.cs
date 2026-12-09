@@ -301,4 +301,34 @@ public sealed class GeneratorDiagnosticTests
         driver.RunGeneratorsAndUpdateCompilation(compilation,out _,out var diagnostics);
         Assert.Contains(diagnostics,d=>d.Id=="SI005"&&d.Severity==DiagnosticSeverity.Error);
     }
+
+    [Fact]
+    public void Optional_schema_rollback_preserves_compilable_supported_schemas()
+    {
+        const string source = """
+            using StructuralInspection;
+            using System.Collections.Generic;
+            namespace CoverageCases;
+            public sealed record Payload(int Count, IReadOnlyList<int> Values);
+            public sealed record UnsupportedPayload(int Count, object Unsupported);
+            [GenerateInspection]
+            public sealed record Sample(int Id,
+                [property: InspectionIgnore] UnsupportedPayload Unsupported,
+                [property: InspectionIgnore] Payload Supported);
+            """;
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Append(typeof(GenerateInspectionAttribute).Assembly.Location).Distinct()
+            .Select(p => MetadataReference.CreateFromFile(p));
+        var compilation = CSharpCompilation.Create("OptionalSchemaCoverage",
+            new[] { CSharpSyntaxTree.ParseText(source) }, references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new InspectionGenerator().AsSourceGenerator());
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var generated, out var diagnostics);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS8785");
+        Assert.NotEmpty(driver.GetRunResult().GeneratedTrees);
+        Assert.Empty(generated.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        using var assembly = new MemoryStream();
+        var result = generated.Emit(assembly);
+        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+    }
 }
