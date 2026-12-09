@@ -30,7 +30,7 @@ if(projectedPeaks.Shape!=ProjectionShape.AsList ||
     throw new InvalidOperationException("Public projection contract failed.");
 var sb=PresentationOptions.CreateBuilder();
 sb.For<int>().Formatter((v,c)=>v.ToString("D3",c));
-sb.For<Model>().Member(x=>x.Id).DisplayName("ID");
+sb.For<Model>().Member(x=>x.Id).DisplayName("ID").Formatter((v,c)=>v.ToString("D3",c));
 sb.For<Model>().Member(x=>x.Map).Keys<string>().Formatter((v,_)=>"key:"+v);
 var presentation=sb.Build();
 var context=PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture);
@@ -46,7 +46,32 @@ if(mapEntry.Children.First().GetDisplayValue(context,presentation)!="key:aa")
 var configured = left.Compare(right,InspectionOptions.Empty);
 if (configured.Changes != comparison.Changes)
     throw new InvalidOperationException("Configured comparison parity failed.");
+// Concrete foreach remains allocation-free; the enumerator is our own type.
+var count=0;
+InspectionArray<Change>.Enumerator enumerator=comparison.Changes.GetEnumerator();
+while(enumerator.MoveNext())
+{
+    if(!ReferenceEquals(enumerator.Current,comparison.Changes[count++]))
+        throw new InvalidOperationException("InspectionArray enumeration mismatch.");
+}
+if(count!=comparison.Changes.Count || default(InspectionArray<Change>).GetEnumerator().MoveNext())
+    throw new InvalidOperationException("InspectionArray enumeration count/default mismatch.");
 #if !NATIVE_AOT_PROBE
+foreach(var scopeType in new[] {typeof(PresentationTypeOptions<double>),typeof(PresentationMemberOptions<double>),
+    typeof(PresentationCollectionScope<double>)})
+{
+    if(scopeType.GetMethods().Any(m=>m.Name=="Formatter"&&m.IsGenericMethod ||
+        m.Name=="KeyFormatter" || m.Name=="UseDefaultKeyFormatter"))
+        throw new InvalidOperationException("Typed presentation scope exposes unrestricted formatting.");
+}
+foreach(var builderType in new[] {typeof(InspectionOptionsBuilder),typeof(ProjectionOptionsBuilder),typeof(PresentationOptionsBuilder),typeof(ScalarChangeDisplay)})
+    if(builderType.GetConstructors().Length!=0)
+        throw new InvalidOperationException("Unexpected public constructor.");
+if(typeof(ProjectedNode).GetProperty("Value") is not null ||
+    typeof(ProjectionSource).GetProperty("HasChanges") is not null ||
+    typeof(ScalarChangeDisplay).GetProperty("Before")!.SetMethod is not null ||
+    typeof(ScalarChangeDisplay).GetProperty("After")!.SetMethod is not null)
+    throw new InvalidOperationException("Unexpected public result implementation detail.");
 if (ReflectionInspection.Compare(left,right).Changes != comparison.Changes)
     throw new InvalidOperationException("Reflection comparison parity failed.");
 if (before != ReflectionInspection.Inspect(left) || after != ReflectionInspection.Inspect(right) ||

@@ -77,3 +77,13 @@ foreach (var row in view.After!.Children)
 [CI 48273860259](https://github.com/P-tan/StructuralInspection/actions/runs/48273860259) の独立ApiAuditで、net10.0/net11.0の公開面534行（公開型66個、アクセサー・暗黙recordメンバー等を含む）が一致した。[公開APIスナップショット候補](v3-public-api-candidate.txt) はその実出力。仕様確定ではなく、レビュー時の具体的な基準とする。
 
 留意点：InspectionArray<T>.GetEnumerator は現在 ImmutableArray<T>.Enumerator を返すため、公開依存はBCL内だが格納実装の変更自由度を制限する。ProjectionSource.HasChanges、ProjectedNode.DirectChange/Value は便宜的な公開メンバー。必要性・意味を確定する。型付きPresentationスコープの基底型から汎用Formatter指定も可能で、対象型の不一致は書式評価時に検出する。キーと値の独立設定は維持する。これらを含め最終APIのレビュー後に固定する。
+
+## G. 公開面の削減（2026-12-09 ユーザー承認）
+
+- ProjectedNode.Value / ProjectionSource.HasChanges をinternal化する。元の値はOrigin.NodeとRoleから取得し、元差分はSource/DirectChangeで参照する。ProjectedNode.DirectChangeは合成行を除外するため維持する。
+- 3種類のBuilderの構築入口をCreateBuilderに統一する。ScalarChangeDisplayは読み取り専用の結果recordとし、明示構築・init更新・Deconstructを公開しない。
+- 型付きPresentationTypeOptions<T> / PresentationMemberOptions<TValue> / PresentationCollectionScope<T>のFormatterは各型に固定する。型付きスコープから汎用Pathスコープの継承を除去する。型・メンバーはDisplayName/Label/UseDefaultLabel/UseDefaultFormatterを維持し、Pathだけに汎用Formatter<T> / KeyFormatter<T> / UseDefaultKeyFormatterを置く。メンバーのキー設定はKeys<TKey>()。型スコープのFormatterは同じ宣言型の値とキーに適用される既存契約を維持する。直下のElements/Keysの宣言型は評価時に検証する。
+- InspectionArray<T>.GetEnumeratorは専用struct Enumeratorを返し、ImmutableArrayの格納形式を公開しない。IReadOnlyList<T>の契約・順序・等価性は維持する。
+- 直接Diff利用者向けの既定表示操作、Generatorの別アセンブリ用公開Runtime、既存のrecord等価性は維持する。
+
+FのAPI候補は変更前の履歴。変更後CIの実出力で置換してレビューする。

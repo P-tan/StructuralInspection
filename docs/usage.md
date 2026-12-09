@@ -138,7 +138,7 @@ foreach (var row in full.After!.Children)
 
 PresentationFormatter / IPresentationFormatter<T>、PresentationResource / PresentationResourceKey、Display / DisplayFormat の宣言的設定を使用できます。PresentationFormatTarget は Value / Element / Key。既定数値表示は精度を保持します。動的設定の Formatter が null を返した場合は既定の書式へフォールバックします。UseDefaults(false) と軸別 UseDefaultLabel / UseDefaultFormatter / UseDefaultKeyFormatter で宣言的設定を無効化できます。
 
-コレクションの Elements<T>() / Keys<T>() は元のコレクション直下のみ。型は実際の宣言型で一致させ、誤りは該当ノードの評価時に検出します（空・未使用の設定は検証されません）。At(path) は元パスの指定です。左右別設定・実パスが必要な場合は Compare / Project を利用します。Change.GetChangeDisplay(context) 単体は既定書式のみを使用します。
+型・メンバースコープの Formatter は宣言型に固定され、型スコープの Formatter は同じ宣言型の値とキーに適用されます。元Pathの At(path) だけは Formatter<T> / KeyFormatter<T> と UseDefaultKeyFormatter を提供します。コレクションメンバーの Elements<T>() / Keys<T>() は元のコレクション直下のみ。型は実際の宣言型で一致させ、誤りは該当ノードの評価時に検出します（空・未使用の設定は検証されません）。At(path) は元パスの指定です。左右別設定・実パスが必要な場合は Compare / Project を利用します。Change.GetChangeDisplay(context) 単体は既定書式のみを使用します。
 
 ## 5. 対応境界
 
