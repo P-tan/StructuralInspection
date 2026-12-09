@@ -41,7 +41,11 @@ public sealed class DafnyOracleTests
                 before.Diff(after),
                 before.Diff(after,options),
                 ReflectionInspection.Diff(before,after,options),
-                before.Inspect().Diff(after.Inspect())})
+                before.Inspect().Diff(after.Inspect()),
+                before.Compare(after).Changes.AsEnumerable(),
+                before.Compare(after,options).Changes.AsEnumerable(),
+                ReflectionInspection.Compare(before,after,options).Changes.AsEnumerable(),
+                before.Inspect().Compare(after.Inspect()).Changes.AsEnumerable()})
             {
                 Assert.Equal(reordered,changes.Any(c=>c is Change.Reordered));
             }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using FsCheck;
 using FsCheck.Fluent;
 using FsCheck.Xunit;
@@ -86,6 +87,102 @@ public sealed class QualityProperties
     public void Mixed_nested_models_obey_equality_inverse_and_backend_parity(int[] input)
         => CheckMixed(input);
 
+    private static IEnumerable<ProjectedNode> Rows(ProjectedNode? node)
+    {
+        if(node is null)yield break;
+        yield return node;
+        foreach(var child in node.Children)
+        foreach(var row in Rows(child))
+            yield return row;
+    }
+
+    private static void CheckProjection(InspectionNode before,InspectionNode after,Change[] direct,int[] input)
+    {
+        var comparison=before.Compare(after);
+        Assert.Equal(direct,comparison.Changes.ToArray());
+        var full=comparison.Project(changesOnly:false);
+        var sparse=comparison.Project();
+        var left=Rows(full.Before).ToArray();
+        var right=Rows(full.After).ToArray();
+        Assert.Equal(before.EnumerateNodes().Count(),left.Length);
+        Assert.Equal(after.EnumerateNodes().Count(),right.Length);
+        Assert.Equal(left.Length,left.Select(x=>x.Origin.Path).Distinct().Count());
+        Assert.Equal(right.Length,right.Select(x=>x.Origin.Path).Distinct().Count());
+
+        var hidden=ProjectionOptions.CreateBuilder();
+        hidden.At(InspectionPath.Root).Ignore();
+        var asymmetric=comparison.Project(hidden.Build(),null,changesOnly:false);
+        Assert.Null(asymmetric.Before);
+        Assert.Equal(right.Length,Rows(asymmetric.After).Count());
+        var allHidden=comparison.Project(hidden.Build());
+        Assert.Null(allHidden.Before);
+        Assert.Null(allHidden.After);
+        Assert.All(allHidden.Changes,x=>Assert.Equal(ProjectionVisibility.Hidden,x.Visibility));
+
+        var formats=PresentationOptions.CreateBuilder();
+        formats.For<double>().Formatter((v,c)=>v.ToString("F2",c));
+        formats.For<int>().Formatter((v,c)=>v.ToString("D3",c));
+        var presentation=formats.Build();
+        var contexts=new[]{PresentationContext.ForCulture(CultureInfo.InvariantCulture),
+            PresentationContext.ForCulture(CultureInfo.GetCultureInfo("fr-FR"))};
+        foreach(var view in new[]{full,sparse,asymmetric,allHidden})
+        {
+            Assert.Equal(comparison.Changes.Count,view.Changes.Count);
+            for(int i=0;i<view.Changes.Count;i++)
+                Assert.Same(comparison.Changes[i],view.Changes[i].Change);
+            CheckSide(view.Before,before,true);
+            CheckSide(view.After,after,false);
+        }
+        // The unfiltered view must retain every original difference, including reorders.
+        Assert.All(full.Changes,x=>Assert.Equal(ProjectionVisibility.Visible,x.Visibility));
+        Assert.All(sparse.Changes,x=>Assert.Equal(ProjectionVisibility.Visible,x.Visibility));
+        var beforeRows=left.ToDictionary(x=>x.Source,ReferenceEqualityComparer.Instance);
+        foreach(var row in right)
+            if(row.Source.Before is not null)
+            {
+                Assert.True(beforeRows.TryGetValue(row.Source,out var opposite));
+                Assert.Same(row.Source.Before,opposite!.Origin.Node);
+                Assert.Equal(row.Source.BeforePath,opposite.Origin.Path);
+            }
+        Assert.Equal(direct,comparison.Changes.ToArray());
+        Assert.Equal(direct,before.Diff(after).ToArray());
+
+        void CheckSide(ProjectedNode? root,InspectionNode snapshot,bool isBefore)
+        {
+            foreach(var row in Rows(root))
+            {
+                var origin=row.Origin;
+                Assert.True(snapshot.TryGetNode(origin.Path,out var original));
+                Assert.Same(origin.Node,original);
+                Assert.Same(origin.Node,isBefore?row.Source.Before:row.Source.After);
+                Assert.Equal(origin.Path,isBefore?row.Source.BeforePath:row.Source.AfterPath);
+                if(row.DirectChange is {} change)
+                    Assert.Contains(comparison.Changes,c=>ReferenceEquals(c,change));
+                if(row.Source.RelatedChange is {} related)
+                    Assert.Contains(comparison.Changes,c=>ReferenceEquals(c,related));
+                // Check the persistent Path laws on real generated paths.
+                var segments=origin.Path.ToArray();
+                var split=Slot(input,segments.Length)%(segments.Length+1);
+                var prefix=InspectionPath.Create(segments.Take(split));
+                var suffix=InspectionPath.Create(segments.Skip(split));
+                Assert.True(origin.Path.StartsWith(prefix));
+                Assert.Equal(suffix,origin.Path.RelativeTo(prefix));
+                var rebuilt=prefix.Concat(suffix);
+                Assert.Equal(origin.Path,rebuilt);
+                Assert.Equal(origin.Path.GetHashCode(),rebuilt.GetHashCode());
+                Assert.Equal(segments.Reverse(),origin.Path.LeafFirst());
+                foreach(var context in contexts)
+                {
+                    _=row.GetDisplayName(context,presentation);
+                    _=row.GetDisplayValue(context,presentation);
+                    _=row.GetDisplayKey(context,presentation);
+                    _=row.GetChangeDisplay(context,presentation);
+                }
+                Assert.Same(original,row.Origin.Node);
+            }
+        }
+    }
+
     private static void CheckMixed(int[] input)
     {
         var options=Options;
@@ -103,6 +200,7 @@ public sealed class QualityProperties
             var direct=a.Diff(b,option).ToArray();
             Assert.Equal(direct,ReflectionInspection.Diff(a,b,option).ToArray());
             Assert.Equal(direct,at.Diff(bt).ToArray());
+            CheckProjection(at,bt,direct,input);
             Assert.Equal(at.Equals(bt),direct.Length==0);
             Assert.Equal(at.Equals(bt),bt.Equals(at));
             Assert.Equal(at.Equals(bt),ct.Equals(bt));
