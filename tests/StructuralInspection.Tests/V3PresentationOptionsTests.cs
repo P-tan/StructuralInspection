@@ -77,4 +77,69 @@ public sealed class V3PresentationOptionsTests
         Assert.Equal("007",ProjectionPresentation.Value(row.ChildArray[1],context,options.Rules));
         Assert.Throws<InvalidOperationException>(()=>scope.Formatter<int>((v,c)=>v.ToString(c)));
     }
+
+    [Theory]
+    [InlineData("label")]
+    [InlineData("value")]
+    [InlineData("key")]
+    public void Default_switches_allow_repeated_identical_settings_and_reject_conflicts(string axis)
+    {
+        var builder=PresentationOptions.CreateBuilder();
+        var scope=builder.At(InspectionPath.Root);
+        void Set(bool enabled)
+        {
+            switch(axis)
+            {
+                case "label": scope.UseDefaultLabel(enabled); break;
+                case "value": scope.UseDefaultFormatter(enabled); break;
+                case "key": scope.UseDefaultKeyFormatter(enabled); break;
+                default: throw new ArgumentException(nameof(axis));
+            }
+        }
+        Set(false);
+        var first=builder.Build();
+        Set(false);
+        Assert.Throws<InvalidOperationException>(()=>Set(true));
+        var rule=builder.Build().Rules.Paths[InspectionPath.Root];
+        var original=first.Rules.Paths[InspectionPath.Root];
+        Assert.Equal(original,rule);
+        Assert.Equal(false,axis switch
+        {
+            "label"=>rule.UseDefaultLabel,
+            "value"=>rule.UseDefaultFormatter,
+            _=>rule.UseDefaultKeyFormatter
+        });
+    }
+
+    [Fact]
+    public void Duplicate_label_and_key_formatter_are_rejected_without_replacing_first_setting()
+    {
+        var builder=PresentationOptions.CreateBuilder();
+        var scope=builder.At(InspectionPath.Root);
+        scope.Label(_=>"first").KeyFormatter<string>((v,_)=>"first:"+v);
+        Assert.Throws<InvalidOperationException>(()=>scope.DisplayName("second"));
+        Assert.Throws<InvalidOperationException>(()=>scope.KeyFormatter<string>((v,_)=>"second:"+v));
+        var rule=builder.Build().Rules.Paths[InspectionPath.Root];
+        Assert.Equal("first",rule.Label!(CultureInfo.InvariantCulture));
+        Assert.Equal("first:A",rule.KeyFormatter!("A",CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
+    public void Typed_member_default_switches_override_type_switches_independently()
+    {
+        var row=Assert.Single(new V3PresentationSample(1.02).Inspect().Project()!.Children);
+        var builder=PresentationOptions.CreateBuilder();
+        builder.For<double>().UseDefaultLabel(false).UseDefaultFormatter(false);
+        var context=PresentationContext.ForCulture(CultureInfo.InvariantCulture);
+        var first=builder.Build();
+        Assert.Equal("Signal",row.GetDisplayName(context,first));
+        Assert.Equal("1.02",row.GetDisplayValue(context,first));
+        builder.For<V3PresentationSample>().Member(x=>x.Signal)
+            .UseDefaultLabel(true).UseDefaultFormatter(true);
+        var second=builder.Build();
+        Assert.Equal("Area",row.GetDisplayName(context,second));
+        Assert.Equal("1.0",row.GetDisplayValue(context,second));
+        Assert.Equal("Signal",row.GetDisplayName(context,first));
+        Assert.Equal("1.02",row.GetDisplayValue(context,first));
+    }
 }
