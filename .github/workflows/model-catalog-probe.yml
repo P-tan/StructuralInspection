@@ -1,7 +1,7 @@
 name: Copilot available model catalog probe (no generation)
 on:
   pull_request:
-    types: [opened]
+    types: [opened, synchronize]
     branches: [main]
 permissions: {}
 jobs:
@@ -27,7 +27,7 @@ jobs:
           "$binary" --version
           dirname "$binary" >> "$GITHUB_PATH"
           python3 -m venv "$RUNNER_TEMP/catalog-venv"
-          "$RUNNER_TEMP/catalog-venv/bin/python" -m pip install --disable-pip-version-check --retries 1 --timeout 30 github-copilot-sdk==1.0.35
+          "$RUNNER_TEMP/catalog-venv/bin/python" -m pip install --disable-pip-version-check --retries 1 --timeout 30 microsoft-copilot-sdk==2.0.2
       - name: Query available model IDs without creating or prompting a session
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -44,9 +44,9 @@ jobs:
 
           async def main():
               async with CopilotClient(
-                  connection=RuntimeConnection.for_stdio(path=shutil.which("copilot")),
-                  github_token=os.environ["GITHUB_TOKEN"],
-                  base_directory=os.path.join(os.environ["RUNNER_TEMP"], "catalog-home"),
+                  mode="coding-agent",
+                  runtime=RuntimeConnection.for_spawned_stdio(path=shutil.which("copilot"), working_directory=os.getcwd()),
+                  github={"token": os.environ["GITHUB_TOKEN"]},
               ) as client:
                   models=await client.list_models()
                   ids=sorted({m.id for m in models})
