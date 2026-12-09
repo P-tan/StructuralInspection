@@ -9,14 +9,16 @@ description: .NET のデータモデルを構造ツリーに展開し、変更�
 
 設定や計測メソッドなどの不変データモデルを宣言型に基づいて構造化し、追加・削除・変更・並べ替えと対象のパス・元値を取得する .NET 10 / 11 向けライブラリ。比較のルールと、利用者に見せる構造・名前・書式を独立に設定できる。
 
-設定の編集前後の保存確認、変更レビュー・監査ログ、プロパティ一覧や左右の比較画面、帳票の構築に使う。等値判定だけで足りる場合は導入不要。可変オブジェクトの変更監視、差分の適用（パッチ）、シリアライズ、UI描画、監査ログの永続化自体は対象外。
+設定の編集前後の保存確認、変更レビュー・監査ログ、プロパティ一覧や左右の比較画面、帳票の構築に使う。既存の等値判定で必要な比較意味論を満たせる場合は導入不要。構造的な変更有無を知りたい場合は Diff の短絡を使う。可変オブジェクトの変更監視、差分の適用（パッチ）、シリアライズ、UI描画、監査ログの永続化自体は対象外。
 
-## 1. 実行経路を選ぶ
+## 1. 実行経路を選ぶ（元モデルから取得・比較する場合）
 
 NuGet の StructuralInspection を参照し、`using StructuralInspection;` を使う。入力は不変・非循環、Getter・Comparer・キーは安定し副作用がないこと。
 
 - **第一選択：Source Generator。** モデルまたは外側のルート型に `[GenerateInspection]` を付け、`before.Diff(after)` などの生成された拡張メソッドを使う。固定の設定は属性で宣言する。Native AOT / trimming が必要な場合も生成経路を選ぶ。
 - **Reflection：属性不要の実行経路。** モデルを変更できない場合や生成対象を宣言しない場合は `ReflectionInspection.Diff<T>(before, after, options)` などを使う。比較・投影・表示の結果型と設定を生成経路と共通利用できる。Native AOT / trimming は保証外。
+
+取得済みの InspectionNode / Comparison を利用するだけなら生成・Reflection の再実行は不要。結果・走査や投影・表示の参照先へ直接進む。
 
 選択した経路の実装例だけを読む：[Source Generator](references/source-generator.md) または [Reflection](references/reflection.md)。共通の入力型・API・制約は [実行経路](references/entrypoints.md)。
 
