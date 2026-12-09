@@ -17,7 +17,7 @@ v3の品質検証と過去のv2監査履歴。既存のテストを維持し、�
 
 ## v3の受入要件トレーサビリティ
 
-2026-12-09、CI 48289508962で335テスト/TFM、移行回帰281テスト/TFM、Linux/Windows、独立Consumer、Linux Native AOT、形式検証、API候補一致・XML/Skill検証が成功。以下は実装テストの対応付けであり、全入力の正当性を証明するものではない。
+2026-12-09、CI 48343966763で370テスト/TFM、移行回帰314テスト/TFM、Linux/Windows、独立Consumer、Linux Native AOT、形式検証、API候補一致・XML/Skill検証が成功。以下は実装テストの対応付けであり、全入力の正当性を証明するものではない。
 
 | 要件 | 主な実装テスト | 確認内容 |
 |---|---|---|
@@ -30,7 +30,7 @@ v3の品質検証と過去のv2監査履歴。既存のテストを維持し、�
 
 S01/S07/S13: V3ProjectionEngineTests、S02/S03/S14: V3ProjectionAttributeTests/V3DisplayKeyTests/V3ProjectionCollectionTests、S04/S17: V3ProjectionCollectionTests/V3ProjectionOperationsTests、S06/S10/S11/S12: V3ProjectionOptionsTests/V3ProjectionRuleBindingTests/V3PresentationOptionsTests、S08: V3PresentationTestsおよびPresentationScopeTests、S09: V3ComparisonTests/V3ProjectionCollectionTests、S15/S16: V3ProjectionEngineTests/V3ProjectionSourceTests。S05（利用側LINQでの任意抽出/整列との合成）: V3ProjectionOperationsTests.Caller_linq_filter_and_sort_preserve_original_row_identity_and_comparison（CI 48290999077で成功）。外部抽出後の自動可視性追跡は対象外。
 
-[性能監査](v3-performance-audit.md)に保持メモリ、幅/深さ、生成C#ソース、直接Diffの制約を記録。任意Stryker監査はv3のSnapshotComparisonのRoot検証・直接Diff、KeyedIndex.HasRelativeReorder、InspectionRuntime.V3.DiffKeyedV3に対象を修正。旧対象のMutation Scoreをv3へ転用しない。新規監査の実行結果は未取得。v3/quality-cost-audit ブランチの監査PRで実行する。通常CIでStryker全変異を要求しない。
+[性能監査](v3-performance-audit.md)に保持メモリ、幅/深さ、生成C#ソース、直接Diffの制約を記録。任意Stryker監査はv3のSnapshotComparisonのRoot検証・直接Diff、KeyedIndex.HasRelativeReorder、InspectionRuntime.V3.DiffKeyedV3に対象を修正。旧対象のMutation Scoreをv3へ転用しない。重点監査の最終結果と限界は後段を参照する。通常CIでStryker全変異を要求しない。
 
 ## PBT
 
@@ -196,7 +196,7 @@ FsCheckのテスト実時間は約39%増加したが、絶対値の増分は約0
 | ReflectionInspection.cs | 19 | 20 | CreateDelegate失敗時のfallback、スキーマ上限や内部ガード等。未到達理由と再現可能性の評価を継続 |
 | InspectionRuntime.V3.cs | 14 | 5 | BCL既定Sequenceのポリシー差は通常のBCL providerでは発生しない。内部防御分岐を埋めるためだけの人工入力は追加しない |
 | GeneratedSchema.cs | 12 | 7 | 設定・任意スキーマ・null境界の公開経路を追加レビュー |
-| ScalarSequenceKernel.cs | 11 | 9 | 非配列列挙カーネルの実際の呼び出し経路を確認。既存の非配列/短絡/列挙子破棄テストは維持 |
+| ScalarSequenceKernel.cs | 11 | 9 | 配列のカスタムComparer経路等の実際の到達性を確認。既存の非配列/短絡/列挙子破棄テストは維持 |
 
 Generatorのビルド時実行は通常のテストプロセスのカバレッジに計上されないため、既存の実Generatorで生成した型のテストと、Roslynをテスト内で実行するカバレッジを区別する。今回、Presentation設定7ケース、Generatorコンパイル2ケースを追加。新CIの測定値・テスト結果は未確認。カバレッジ100%を機械的なリリース条件にしない。
 
@@ -204,5 +204,13 @@ Generatorのビルド時実行は通常のテストプロセスのカバレッ�
 
 未実行箇所の追加レビューはReflection/生成設定の実際に到達する契約、直接Diffの実行可能変異に集中する。数値だけのためのテストは追加しない。直接Diffの76 CompileErrorについてはStrykerの具体的コンパイル診断が未取得。既存の回帰・有限照合・形式モデルとの接続は維持する。
 
-追加の契約レビュー: ReflectionInspection/GeneratedSchemaのルートnull境界を、両方向・既定/設定付きの4ケースでInspect/Diff/Compareとsnapshot比較の一致として検証する。ScalarSequenceKernelの短絡に加えて、構造要素を持つ非配列Sequenceについて、生成/Reflectionの2ケースで列挙開始前の未評価・Any短絡・両列挙子破棄・再列挙時の独立性を検証する（cef8d46, 3853fef）。テスト結果は最新CI確認後に確定する。型システムやBCL providerの不変条件上到達不能な防御分岐を埋めるための人工的なテストは追加しない。
+追加の契約レビュー: ReflectionInspection/GeneratedSchemaのルートnull境界を、両方向・既定/設定付きの4ケースでInspect/Diff/Compareとsnapshot比較の一致として検証する。ScalarSequenceKernelの短絡に加えて、構造要素を持つ非配列Sequenceについて、生成/Reflectionの2ケースで列挙開始前の未評価・Any短絡・両列挙子破棄・再列挙時の独立性を検証する（cef8d46, 3853fef）。統合CI 48315890306および後続CIで成功した。型システムやBCL providerの不変条件上到達不能な防御分岐を埋めるための人工的なテストは追加しない。
 
+
+## v3候補の最終品質整理
+
+[CI 48343966763](https://github.com/P-tan/StructuralInspection/actions/runs/48343966763): 370テスト/TFM、移行回帰314/TFM、ランタイム行94.6%/分岐90.4%、Generator行94.7%/分岐80.4%。同梱Skillの5例を両TFMでコンパイル・実行。独立Consumer・Linux Native AOT・公開API候補一致・Windows・Dafnyを含む必須job成功。main統合後の[CI 48352751518](https://github.com/P-tan/StructuralInspection/actions/runs/48352751518)も全必須job成功。
+
+#114の[CI 48317056207](https://github.com/P-tan/StructuralInspection/actions/runs/48317056207)では、直接Diffの代表Negate変異をソースに直接適用し、コンパイルでき、既存テストが失敗することを確認。Strykerの直接Diffの76 CompileErrorすべての原因を確定したわけではない。実行可能な重点変異52/54、残存2件は位置一意性に基づく等価変異。未実行領域を含め100%の検出を主張しない。PBT・有限照合・例示テスト・Dafnyの保証範囲は維持する。
+
+独立Skill評価の実現性は[CI 48331695184](https://github.com/P-tan/StructuralInspection/actions/runs/48331695184)で確認。CLI既定モデルの初稿はSkillあり8/8、Native AOT7/7成功、なし0/8（未実装）。各1回、実モデル・費用未確認、対照群にAPIメタデータを与えない限定試験。GPT-6 Lunaはモデル選択不可、追加の有料評価は停止。基本・高度課題の正解実装は[CI 48343966896](https://github.com/P-tan/StructuralInspection/actions/runs/48343966896)で8/8・9/9およびAOT成功。高度課題の独立AI評価は未実施。
