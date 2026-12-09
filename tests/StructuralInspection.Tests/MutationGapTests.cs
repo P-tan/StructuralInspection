@@ -19,6 +19,20 @@ public sealed class MutationGapTests
     }
 
     [Fact]
+    public void Shared_snapshot_short_circuits_without_comparer_invocation()
+    {
+        var comparer=new ThrowingComparer();
+        var value=Scalar.Create(PathSegment.Root.Instance,1,comparer);
+        Assert.Empty(value.Diff(value));
+    }
+
+    private sealed class ThrowingComparer : IEqualityComparer<int>
+    {
+        public bool Equals(int x,int y)=>throw new InvalidOperationException("Must not compare a shared snapshot.");
+        public int GetHashCode(int x)=>x;
+    }
+
+    [Fact]
     public void Shared_keyed_sequence_short_circuits_before_key_extraction_or_enumeration()
     {
         var source=new[]{1};

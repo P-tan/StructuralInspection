@@ -22,14 +22,22 @@ def run(args, log, cwd=ROOT, timeout=600):
     return elapsed
 
 def scope():
-    source=(ROOT/"src/StructuralInspection/InspectionRuntime.cs").read_text(encoding="utf-8")
-    spans=[("private static IEnumerable<Change> DiffDefaultArray<","private static IEnumerable<Change> DiffScalarSequenceCore<"),
-           ("private static IEnumerable<Change> DiffKeyedCore<","private static Element MakeElement<")]
-    # Roslyn uses UTF-16 character offsets.
-    offset=lambda index:len(source[:index].encode("utf-16-le"))//2
-    return ["**/ValueTreeInspection.cs"]+[
-        "**/InspectionRuntime.cs{"+str(offset(source.index(a)))+".."+str(offset(source.index(b)))+"}"
-        for a,b in spans]
+    # Target the current comparison kernel and relative reorder predicate.
+    # Keep the bounded optional audit affordable; ordinary CI remains separate.
+    spans=[
+        ("V3/SnapshotComparison.cs","private static void ValidateRoots(","// A complete comparison is deliberately eager initially."),
+        ("V3/KeyedIndex.cs","internal bool HasRelativeReorder(","internal IEnumerable<TKey> SurvivingKeys("),
+        ("InspectionRuntime.V3.cs","private static IEnumerable<Delta> DiffKeyedV3<","internal static")
+    ]
+    result=[]
+    for file,first,last in spans:
+        source=(ROOT/"src/StructuralInspection"/file).read_text(encoding="utf-8")
+        begin=source.index(first)
+        end=source.index(last,begin+len(first))
+        # Roslyn uses UTF-16 character offsets.
+        offset=lambda index:len(source[:index].encode("utf-16-le"))//2
+        result.append("**/"+Path(file).name+"{"+str(offset(begin))+".."+str(offset(end))+"}")
+    return result
 
 def mutation(tool,name):
     config={"stryker-config":{"project":"StructuralInspection.csproj","configuration":"Release",
@@ -87,16 +95,13 @@ if __name__=="__main__":
     # These are known non-equivalent mutations with explicit regression tests.
     # A regression in their detection indicates an unreliable audit.
     sentinels=[
-        ("ValueTreeInspection.cs","ArgumentNullException.ThrowIfNull(before);","Statement mutation",";"),
-        ("ValueTreeInspection.cs","ArgumentNullException.ThrowIfNull(after);","Statement mutation",";"),
-        ("InspectionRuntime.cs","if (ReferenceEquals(before, after)) yield break;","Statement mutation",";"),
-        ("InspectionRuntime.cs","inspectAfter??=inspect;","CoalesceAssignmentExpression to SimpleAssignmentExpression mutation","inspectAfter=inspect"),
+        ("V3/SnapshotComparison.cs","ArgumentNullException.ThrowIfNull(before);","Statement mutation",";"),
+        ("V3/SnapshotComparison.cs","ArgumentNullException.ThrowIfNull(after);","Statement mutation",";"),
     ]
     for file,anchor,mutator,replacement in sentinels:
         source=(ROOT/"src/StructuralInspection"/file).read_text(encoding="utf-8")
-        start=source.index("private static IEnumerable<Change> DiffKeyedCore<") if file=="InspectionRuntime.cs" else 0
-        line=source[:source.index(anchor,start)].count("\n")+1
+        line=source[:source.index(anchor)].count("\n")+1
         found=[status for (f,location,m,r),status in mutants.items()
-               if Path(f).name==file and json.loads(location)["start"]["line"]==line and m==mutator and r==replacement]
+               if Path(f).name==Path(file).name and json.loads(location)["start"]["line"]==line and m==mutator and r==replacement]
         if found!=["Killed"]:
             raise RuntimeError(f"Known mutation was not detected: {file}:{line} {mutator}: {found}")

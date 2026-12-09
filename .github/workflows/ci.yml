@@ -390,7 +390,7 @@ jobs:
           path: formal-results
           if-no-files-found: error
   quality-cost-audit:
-    if: (github.event_name == 'workflow_dispatch' && inputs.quality_audit == 'stryker') || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/quality-cost-audit'))
+    if: (github.event_name == 'workflow_dispatch' && inputs.quality_audit == 'stryker') || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'v3/quality-cost-audit'))
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
