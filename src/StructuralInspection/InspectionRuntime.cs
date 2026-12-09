@@ -7,7 +7,7 @@ namespace StructuralInspection;
 public static partial class InspectionRuntime
 {
     public static string? FormatValue<TFormatter, T>(object? value, CultureInfo culture)
-        where TFormatter : IInspectionFormatter<T>
+        where TFormatter : IPresentationFormatter<T>
         => value is null ? default(T) is null ? TFormatter.Format(default!, culture) : null
                          : TFormatter.Format((T)value, culture);
 
