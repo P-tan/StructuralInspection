@@ -36,6 +36,14 @@ jobs:
           set -euo pipefail
           version=$(dotnet msbuild src/StructuralInspection/StructuralInspection.csproj -getProperty:Version)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Verify v3 migration regression on both target frameworks
+        run: dotnet test eng/spikes/V3Regression/V3Regression.csproj -c Release -warnaserror --logger trx --results-directory MigrationTestResults
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: v3-migration-test-results
+          path: MigrationTestResults
+          if-no-files-found: error
       - run: python3 -m unittest discover -s eng
       - run: python3 eng/validate.py
       - run: dotnet restore StructuralInspection.slnx -warnaserror
