@@ -174,6 +174,24 @@ def package():
         for tfm in frameworks:
             run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
         if skill_example is not None:
+            # Discover the actual restored version in the explicitly selected
+            # custom NuGet cache. Simulate only user-initiated installation
+            # into an isolated directory, never into the real user's project.
+            import shutil
+            restored = work/"packages"/ID.lower()/current.lower()/"skills"/"structuralinspection"
+            expected = {"SKILL.md", "references/contracts.md"}
+            require({p.relative_to(restored).as_posix() for p in restored.rglob("*") if p.is_file()} == expected,
+                    "Restored Skill files missing or unexpected")
+            with tempfile.TemporaryDirectory() as staging:
+                installed = Path(staging)/".agents"/"skills"/"structuralinspection"
+                shutil.copytree(restored, installed)
+                for relative in expected:
+                    original = ROOT/"skills"/"structuralinspection"/relative
+                    require((installed/relative).read_bytes() == original.read_bytes(),
+                            f"Restored/installed Skill differs: {relative}")
+                require("[API利用契約](references/contracts.md)" in (installed/"SKILL.md").read_text(encoding="utf-8"),
+                        "Installed Skill reference missing")
+            print("Verified Skill discovery in custom restore cache and explicit isolated installation.", flush=True)
             (work/"Program.cs").write_text(skill_example, encoding="utf-8")
             run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
             for tfm in frameworks:
