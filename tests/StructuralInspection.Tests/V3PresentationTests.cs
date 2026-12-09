@@ -56,4 +56,60 @@ public sealed class V3PresentationTests
         }
         Assert.Equal(4,calls);
     }
+
+    [Fact]
+    public void Flattened_name_parts_keep_original_paths_for_independent_relabeling()
+    {
+        var outer=new Segment.Member("A","Outer",typeof(V3PresentationSample),_=>"attribute-A");
+        var inner=new Segment.Member("B","Inner",typeof(V3PresentationSample),_=>"attribute-B");
+        var root=new Node.Group(Segment.Root.Instance,GroupKind.Object,
+            [new Node.Group(outer,GroupKind.Object,[Node.Scalar.Create(inner,2)])]);
+        var view=ProjectionEngine.Project(root,o=>o.Node.Segment.Equals(outer)
+            ? new(Flatten:true,ComposeName:true,Separator:"/"):new())!;
+        var row=Assert.Single(view.Children);
+        var outerPath=InspectionPath.Root.Append(outer);
+        var innerPath=outerPath.Append(inner);
+        var rules=PresentationRules.Empty with
+        {
+            Paths=PresentationRules.Empty.Paths.Add(outerPath,new(Label:c=>c.Name+"A")),
+            Members=PresentationRules.Empty.Members.Add((typeof(V3PresentationSample),"Inner"),new(Label:_=>"member-B")),
+            Types=PresentationRules.Empty.Types.Add(typeof(int),new(Formatter:(v,c)=>((int)v!).ToString("D3",c)))
+        };
+        var context=new PresentationContext(CultureInfo.InvariantCulture,CultureInfo.GetCultureInfo("ja-JP"));
+        Assert.Equal("attribute-A/attribute-B",ProjectionPresentation.Name(row,context));
+        Assert.Equal("ja-JPA/member-B",ProjectionPresentation.Name(row,context,rules));
+        Assert.Equal("002",ProjectionPresentation.Value(row,context,rules));
+        Assert.Equal(innerPath,row.Origin.Path);
+        Assert.Equal(outerPath,row.Name[0].Origin.Path);
+        Assert.Equal(innerPath,row.Name[1].Origin.Path);
+        var disabled=PresentationRules.Empty with { UseDefaults=false };
+        Assert.Equal("Outer/Inner",ProjectionPresentation.Name(row,context,disabled));
+        Assert.Equal("2",ProjectionPresentation.Value(row,context,disabled));
+    }
+
+    [Fact]
+    public void Formatting_override_changes_collision_without_reinspection_or_recomparison()
+    {
+        var before=new V3PresentationSample(1.01).Inspect();
+        var after=new V3PresentationSample(1.02).Inspect();
+        var comparison=before.Compare(after);
+        var view=ProjectionEngine.Project(comparison,true);
+        var row=Assert.Single(view.After!.Children);
+        var original=Assert.Single(comparison.Changes);
+        var context=PresentationContext.ForCulture(CultureInfo.InvariantCulture);
+        var rules=PresentationRules.Empty with
+        {
+            Paths=PresentationRules.Empty.Paths.Add(row.Origin.Path,new(UseDefaultFormatter:false))
+        };
+        Assert.True(ProjectionPresentation.ChangeDisplay(row.Source,context,null,null)!.HasDisplayCollision);
+        var display=ProjectionPresentation.ChangeDisplay(row.Source,context,rules,rules)!;
+        Assert.False(display.HasDisplayCollision);
+        Assert.Equal("1.01",display.Before);
+        Assert.Equal("1.02",display.After);
+        Assert.Equal(display.After,ProjectionPresentation.Value(row,context,rules));
+        Assert.Same(original,row.Source.DirectChange);
+        Assert.True(after.TryGetNode(row.Origin.Path,out var node));
+        Assert.Same(node,row.Origin.Node);
+        Assert.Equal("1.0",ProjectionPresentation.Value(row,context));
+    }
 }

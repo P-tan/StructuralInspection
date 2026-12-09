@@ -20,7 +20,7 @@ internal enum ProjectionSide { Before, After }
 
 internal sealed record ProjectionOrigin(InspectionNode Node, InspectionPath Path, int? Index);
 
-internal readonly record struct ProjectionNamePart(PathSegment Segment, string Separator);
+internal readonly record struct ProjectionNamePart(PathSegment Segment, string Separator, ProjectionOrigin Origin);
 
 // Each side is transformed independently, retaining the same original source
 // object for aligned rows. This permits asymmetrical options and boundaries
@@ -169,7 +169,7 @@ internal static class ProjectionEngine
             throw new InvalidOperationException("AsList requires a keyed sequence.");
         Mark(tree.Source,coverage,true);
         if (group is null)
-            return [new(tree.Source,origin,root ? [] : [new(origin.Node.Segment,"")],[],null)];
+            return [new(tree.Source,origin,root ? [] : [new(origin.Node.Segment,"",origin)],[],null)];
         // Use the actual source-side order for unordered groups too. Alignment
         // enumerates object matches by comparison ID, not source display order.
         var children = new List<(SourceTree Tree, ProjectionRule Rule, int Position)>();
@@ -209,7 +209,7 @@ internal static class ProjectionEngine
             RecordOrder(coverage![reorder],side,output,reorder);
 
         var name=root ? ImmutableArray<ProjectionNamePart>.Empty :
-            ImmutableArray.Create(new ProjectionNamePart(origin.Node.Segment,""));
+            ImmutableArray.Create(new ProjectionNamePart(origin.Node.Segment,"",origin));
         if(rule.Flatten && output.Count!=0)
         {
             // Keep name parts as metadata; localized strings are composed

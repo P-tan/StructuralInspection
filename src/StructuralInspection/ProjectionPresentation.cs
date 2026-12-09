@@ -7,12 +7,26 @@ namespace StructuralInspection;
 // are invoked only by the requested display operation.
 internal static class ProjectionPresentation
 {
-    internal static string Name(ProjectedNode row, PresentationContext context)
+    internal static string Name(ProjectedNode row, PresentationContext context, PresentationRules? rules = null)
     {
         var text = new StringBuilder();
         foreach (var part in row.Name)
-            text.Append(part.Separator).Append(Name(part.Segment,context));
+            text.Append(part.Separator).Append(rules is null ? Name(part.Segment,context) : Name(part.Origin,context,rules));
         return text.ToString();
+    }
+
+    private static string Name(ProjectionOrigin origin,PresentationContext context,PresentationRules rules)
+    {
+        var segment=origin.Node.Segment;
+        var rule=rules.Resolve(origin,segment is PathSegment.Key key ? key.KeyType : null);
+        var label=rule.Label?.Invoke(context.UICulture);
+        if (label is not null) return label;
+        return segment switch
+        {
+            PathSegment.Member member => (rule.UseDefaultLabel != false ? member.Label?.Invoke(context.UICulture) : null) ?? member.OriginalName,
+            PathSegment.Key k => Key(k,context,rule),
+            _ => Name(segment,context)
+        };
     }
 
     internal static string Name(PathSegment segment, PresentationContext context) => segment switch
@@ -25,7 +39,7 @@ internal static class ProjectionPresentation
 
     // The member lookup reads the immutable original group, including rows
     // removed by projection. Missing and present-null have different results.
-    internal static string? DisplayKey(ProjectedNode row, PresentationContext context)
+    internal static string? DisplayKey(ProjectedNode row, PresentationContext context, PresentationRules? rules = null)
     {
         var rule = row.DisplayKey;
         return rule?.Kind switch
@@ -35,18 +49,33 @@ internal static class ProjectionPresentation
             DisplayKeyKind.Member => row.Origin.Node is InspectionNode.Group group
                 ? group.Children.OfType<InspectionNode.Scalar>().FirstOrDefault(n =>
                     n.Segment is PathSegment.Member member && member.Id == rule.MemberId) is { } memberValue
-                    ? Value(memberValue,context) : null : null,
-            _ => Name(row,context)
+                    ? ValueAt(memberValue,new(memberValue,row.Origin.Path.Append(memberValue.Segment),null),context,rules) : null : null,
+            _ => Name(row,context,rules)
         };
     }
 
-    internal static string? Value(ProjectedNode row, PresentationContext context) =>
+    internal static string? Value(ProjectedNode row, PresentationContext context, PresentationRules? rules = null) =>
         row.Role switch
         {
-            ProjectionRole.MapKey => Key((PathSegment.Key)row.Origin.Node.Segment,context),
-            ProjectionRole.Node when row.Origin.Node is InspectionNode.Scalar scalar => Value(scalar,context),
+            ProjectionRole.MapKey when row.Origin.Node.Segment is PathSegment.Key key =>
+                Key(key,context,rules?.Resolve(row.Origin,key.KeyType)),
+            ProjectionRole.Node when row.Origin.Node is InspectionNode.Scalar scalar =>
+                ValueAt(scalar,row.Origin,context,rules),
             _ => null
         };
+
+    private static string ValueAt(InspectionNode.Scalar scalar,ProjectionOrigin origin,
+        PresentationContext context,PresentationRules? rules) =>
+        Format(scalar.Value,scalar.Formatter,scalar.StandardFormatter,context,rules?.Resolve(origin));
+
+    // Unlike Change.Path, a matched source preserves the actual path on each
+    // side, including ancestors whose equivalent keys have different spellings.
+    internal static ScalarChangeDisplay? ChangeDisplay(ProjectionSource source,PresentationContext context,
+        PresentationRules? beforeRules,PresentationRules? afterRules) =>
+        source.DirectChange is Change.Modified { Before: InspectionNode.Scalar before, After: InspectionNode.Scalar after }
+            ? new(ValueAt(before,new(before,source.BeforePath!,source.BeforeIndex),context,beforeRules),
+                ValueAt(after,new(after,source.AfterPath!,source.AfterIndex),context,afterRules))
+            : null;
 
     internal static ScalarChangeDisplay? ChangeDisplay(Change change, PresentationContext context) =>
         change is Change.Modified { Before: InspectionNode.Scalar before, After: InspectionNode.Scalar after }
@@ -55,11 +84,13 @@ internal static class ProjectionPresentation
     internal static string Value(InspectionNode.Scalar scalar, PresentationContext context) =>
         Format(scalar.Value,scalar.Formatter,scalar.StandardFormatter,context);
 
-    private static string Key(PathSegment.Key key, PresentationContext context) =>
-        Format(key.Value,key.Formatter,key.StandardFormatter,context);
+    private static string Key(PathSegment.Key key, PresentationContext context,PresentationOverride? rule = null) =>
+        Format(key.Value,key.Formatter,key.StandardFormatter,context,rule);
 
     private static string Format(object? value, Func<object?,CultureInfo,string?>? formatter,
-        Func<object?,CultureInfo,string?>? standard, PresentationContext context) =>
-        formatter?.Invoke(value,context.Culture) ?? standard?.Invoke(value,context.UICulture) ??
-        DisplayFormatting.Format(value,context.Culture);
+        Func<object?,CultureInfo,string?>? standard, PresentationContext context,PresentationOverride? rule = null) =>
+        rule?.Formatter?.Invoke(value,context.Culture) ??
+        (rule?.UseDefaultFormatter != false
+            ? formatter?.Invoke(value,context.Culture) ?? standard?.Invoke(value,context.UICulture)
+            : null) ?? DisplayFormatting.Format(value,context.Culture);
 }
