@@ -17,6 +17,24 @@ public sealed class V3ProjectionCollectionTests
     private static ProjectionRule AsList(ProjectionOrigin origin) =>
         origin.Path.IsRoot ? new(Shape: ProjectionShape.AsList) : new();
 
+    [Theory]
+    [InlineData("ABC","CBA","ABC","ABC",ProjectionVisibility.Visible)]
+    [InlineData("ABC","CBA","AC","AC",ProjectionVisibility.PartiallyVisible)]
+    [InlineData("ABC","CBA","A","BC",ProjectionVisibility.Hidden)]
+    [InlineData("ABC","BAC","A","AB",ProjectionVisibility.Hidden)]
+    public void Reorder_visibility_minimal_regressions(string before,string after,
+        string leftKeys,string rightKeys,ProjectionVisibility expected)
+    {
+        var comparison=List(before).Compare(List(after));
+        ProjectionRule Filter(ProjectionOrigin origin,string keys) =>
+            origin.Node.Segment is Segment.Key {Value:string key}
+                ? new(Ignore:!keys.Contains(key,StringComparison.Ordinal)) : AsList(origin);
+        var view=ProjectionEngine.Project(comparison,true,o=>Filter(o,leftKeys),o=>Filter(o,rightKeys));
+        var item=Assert.Single(view.Changes);
+        Assert.Equal(expected,item.Visibility);
+        Assert.Same(Assert.Single(comparison.Changes),item.Change);
+    }
+
     [Fact]
     public void Reorder_visibility_uses_only_pairs_present_on_both_sides()
     {

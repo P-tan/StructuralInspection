@@ -160,3 +160,5 @@ FsCheckのテスト実時間は約39%増加したが、絶対値の増分は約0
 通常CIでの追加Stryker実行は省略し、v3/quality-cost-audit のPRで対象を限定して実行する。SnapshotComparison（Root検証、直接Diff）、KeyedIndex.HasRelativeReorder、InspectionRuntime.V3.DiffKeyedV3。既知のnullガード除去変異の検出を監査健全性の条件とし、生存変異・NoCoverage・Timeout・CompileErrorを区別する。旧v2のMutation Scoreを今回の結果とみなさない。製品の公開API・依存は変更しない。
 
 [CI 48294747558](https://github.com/P-tan/StructuralInspection/actions/runs/48294747558) / PR #112: 100.68秒、Killed 30、Survived/NoCoverage/Timeout 0、CompileError 270、Ignored 1240。実行可能30/30検出、既知nullガード変異も検出。コンパイル不能/対象外は分母に含めない。全プロジェクトの報告集計であり、CompileErrorの発生箇所・対象内外の内訳はこのログから未確認。比較カーネルの監査は成功し#110へ統合済み。v3固有のProjection可視性判定も重点監査に追加し、ファイル別集計を記録する。
+
+[CI 48295982426](https://github.com/P-tan/StructuralInspection/actions/runs/48295982426): 230.22秒、51 Killed、3 Timeout、0 Survived/NoCoverage、391 CompileError、1270 Ignored。実行可能54件の94.44%を検出。ProjectionEngine 21 Killed/3 Timeout、SnapshotComparison 22 Killed、KeyedIndex 8 Killed。InspectionRuntime.V3は0 Killed/76 CompileError/80 Ignoredで、直接キー付きDiff自体のミューテーション検証は成立していない。タイムアウトはBeforeRows.Add文削除、TryGetValue否定反転、OR→XOR。小さい回帰ケースを追加し、追加タイムアウト10秒で再試行する。コンパイル不能変異の扱いは別途分析する。

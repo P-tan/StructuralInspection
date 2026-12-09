@@ -44,6 +44,7 @@ def mutation(tool,name):
     config={"stryker-config":{"project":"StructuralInspection.csproj","configuration":"Release",
         "target-framework":"net10.0","test-runner":"vstest","mutation-level":"Standard",
         "coverage-analysis":"off","concurrency":2,"mutate":scope(),
+        "additional-timeout":10000,
         "reporters":["json","html","cleartext"],"thresholds":{"high":80,"low":60,"break":0}}}
     config_path=RESULTS/f"{name}.json"
     config_path.write_text(json.dumps(config,indent=2),encoding="utf-8")
