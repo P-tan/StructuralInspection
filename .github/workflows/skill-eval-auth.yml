@@ -1,0 +1,35 @@
+name: Copilot Skill evaluation authentication probe
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened]
+    branches: [main]
+permissions: {}
+jobs:
+  probe:
+    # One authorized, same-repository feasibility experiment only.
+    # Remove the pull_request trigger before merging.
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'v3/copilot-skill-auth-probe')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      copilot-requests: write
+    steps:
+      - name: Install Copilot CLI and record exact version
+        run: |
+          npm install -g @github/copilot
+          copilot --version
+      - name: Single non-interactive authentication probe
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          export COPILOT_HOME="$work/config"
+          mkdir -p "$COPILOT_HOME" "$work/empty"
+          cd "$work/empty"
+          # No checkout, no repository/secret data, no shell/file/MCP tool access.
+          timeout 90s copilot -p 'Respond with exactly SKILL_EVAL_AUTH_OK. Do not use tools.' -s --no-ask-user --no-custom-instructions --disable-builtin-mcps --available-tools=ask_user --deny-tool=ask_user --sync-session=off > "$work/response.txt"
+          grep -qx 'SKILL_EVAL_AUTH_OK' "$work/response.txt"
+          echo 'Copilot CLI authentication and non-interactive response verified.' >> "$GITHUB_STEP_SUMMARY"
