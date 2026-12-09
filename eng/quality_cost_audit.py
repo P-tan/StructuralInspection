@@ -27,7 +27,8 @@ def scope():
     spans=[
         ("V3/SnapshotComparison.cs","private static void ValidateRoots(","// A complete comparison is deliberately eager initially."),
         ("V3/KeyedIndex.cs","internal bool HasRelativeReorder(","internal IEnumerable<TKey> SurvivingKeys("),
-        ("InspectionRuntime.V3.cs","private static IEnumerable<Delta> DiffKeyedV3<","private static Segment.Key KeyV3<")
+        ("InspectionRuntime.V3.cs","private static IEnumerable<Delta> DiffKeyedV3<","private static Segment.Key KeyV3<"),
+        ("V3/ProjectionEngine.cs","private static void Mark(","private static readonly DisplayKeyRule ListKey")
     ]
     result=[]
     for file,first,last in spans:
@@ -89,6 +90,14 @@ if __name__=="__main__":
             continue
         loc=json.loads(location)["start"]
         lines.append(f"| {status} | {Path(file).name} | {loc['line']}:{loc['column']} | {mutator}: {replacement.replace('|',chr(92)+'|')} |")
+    by_file={}
+    for (file,location,mutator,replacement),status in mutants.items():
+        by_file.setdefault(file,Counter())[status]+=1
+    lines += ["", "## Per-file status counts", "", "| File | Killed | Survived | NoCoverage | Timeout | CompileError | Ignored | Other |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    statuses=("Killed","Survived","NoCoverage","Timeout","CompileError","Ignored")
+    for file,stats in sorted(by_file.items()):
+        if any(stats[x] for x in statuses[:-1]):
+            lines.append(f"| {file} | "+" | ".join(str(stats[x]) for x in statuses)+f" | {sum(stats.values())-sum(stats[x] for x in statuses)} |")
     report="\n".join(lines)+"\n"
     (RESULTS/"summary.md").write_text(report,encoding="utf-8")
     print(report)
