@@ -18,6 +18,28 @@ public sealed class MutationGapTests
         Assert.Throws<ArgumentNullException>(()=>{_=value.Diff(null!);});
     }
 
+    [Theory]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, true)]
+    public void Snapshot_comparison_rejects_each_non_root_operand_at_call(
+        bool compare, bool nonRootBefore, bool nonRootAfter)
+    {
+        InspectionNode before = Scalar.Create(nonRootBefore
+            ? new Member("Value") : PathSegment.Root.Instance, 1);
+        InspectionNode after = Scalar.Create(nonRootAfter
+            ? new Member("Value") : PathSegment.Root.Instance, 2);
+        var error = Assert.Throws<ArgumentException>(() =>
+        {
+            if (compare) _ = before.Compare(after);
+            else _ = before.Diff(after);
+        });
+        Assert.Contains("root", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void Shared_snapshot_short_circuits_without_comparer_invocation()
     {
