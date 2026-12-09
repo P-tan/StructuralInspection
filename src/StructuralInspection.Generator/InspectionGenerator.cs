@@ -183,16 +183,16 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
         private AttributeData? ResourceDefault(ISymbol symbol, out string origin)
         {
-            const string attribute = Prefix + "InspectionResourceAttribute";
+            const string attribute = Prefix + "PresentationResourceAttribute";
             var defaults = symbol.ContainingType.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attribute);
             if (defaults != null)
             {
-                origin = "InspectionResource on type " + DiagnosticName(symbol.ContainingType);
+                origin = "PresentationResource on type " + DiagnosticName(symbol.ContainingType);
                 return defaults;
             }
             defaults = symbol.ContainingAssembly.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attribute);
-            origin = defaults == null ? "no InspectionResource default"
-                : "InspectionResource on assembly " + Q(symbol.ContainingAssembly.Identity.Name);
+            origin = defaults == null ? "no PresentationResource default"
+                : "PresentationResource on assembly " + Q(symbol.ContainingAssembly.Identity.Name);
             return defaults;
         }
 
@@ -208,12 +208,12 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var display = symbol.GetAttributes().FirstOrDefault(a =>
                 a.AttributeClass?.ToDisplayString() == "System.ComponentModel.DataAnnotations.DisplayAttribute");
             var explicitKey = symbol.GetAttributes().FirstOrDefault(a =>
-                a.AttributeClass?.ToDisplayString() == Prefix + "InspectionResourceKeyAttribute");
+                a.AttributeClass?.ToDisplayString() == Prefix + "PresentationResourceKeyAttribute");
             var name = display?.NamedArguments.FirstOrDefault(x => x.Key == "Name").Value.Value as string;
             var resource = display?.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value as INamedTypeSymbol;
             if (explicitKey != null && (name != null || resource != null))
             {
-                DisplayDiagnostic(InvalidDisplay, symbol, "Conflicting Display and InspectionResourceKey attributes. Fix: remove one explicit display-name configuration.");
+                DisplayDiagnostic(InvalidDisplay, symbol, "Conflicting Display and PresentationResourceKey attributes. Fix: remove one explicit display-name configuration.");
                 return null;
             }
             if (name != null && resource == null && explicitKey == null) return (Q(name), Q(name));
@@ -229,7 +229,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 {
                     name = explicitKey.ConstructorArguments.FirstOrDefault().Value as string;
                     origin = explicitKey.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value is INamedTypeSymbol
-                        ? "InspectionResourceKey.ResourceType" : "InspectionResourceKey; resource type from " + origin;
+                        ? "PresentationResourceKey.ResourceType" : "PresentationResourceKey; resource type from " + origin;
                 }
                 else if (defaults != null)
                 {
@@ -264,7 +264,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 if (resource is null)
                 {
                     reason = "Display resource type is not configured.";
-                    fix = "Set InspectionResource on the declaring type or assembly, or specify ResourceType on InspectionResourceKey.";
+                    fix = "Set PresentationResource on the declaring type or assembly, or specify ResourceType on PresentationResourceKey.";
                 }
                 else if (!compilation.IsSymbolAccessibleWithin(resource, compilation.Assembly))
                 {
@@ -274,7 +274,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 else if (string.IsNullOrWhiteSpace(name))
                 {
                     reason = "Display resource key is missing or empty.";
-                    fix = "Specify a nonempty resource key in Display.Name or InspectionResourceKey, or correct KeyPattern.";
+                    fix = "Specify a nonempty resource key in Display.Name or PresentationResourceKey, or correct KeyPattern.";
                 }
                 else
                 {
@@ -305,7 +305,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 if (keys.TryGetValue(name!, out var previous))
                 {
                     if (!SymbolEqualityComparer.Default.Equals(previous, symbol.OriginalDefinition))
-                        DisplayDiagnostic(InvalidDisplay, symbol, $"Automatic resource key collision with {DiagnosticName(previous)}. {ResourceContext(resource, name, origin, keyPattern)} Fix: use a distinct KeyPattern or explicitly select a key with InspectionResourceKey.");
+                        DisplayDiagnostic(InvalidDisplay, symbol, $"Automatic resource key collision with {DiagnosticName(previous)}. {ResourceContext(resource, name, origin, keyPattern)} Fix: use a distinct KeyPattern or explicitly select a key with PresentationResourceKey.");
                 }
                 else
                 {
@@ -536,7 +536,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 "System.ComponentModel.DataAnnotations.DisplayFormatAttribute");
             if (display != null)
             {
-                if (!ScalarShape(MemberType(p), atomic)) FormatError(p, "DisplayFormat applies only to a Scalar member. Fix: remove DisplayFormat, select an Element or Key InspectionFormatter, or use InspectionAtomic when scalar comparison is appropriate.");
+                if (!ScalarShape(MemberType(p), atomic)) FormatError(p, "DisplayFormat applies only to a Scalar member. Fix: remove DisplayFormat, select an Element or Key PresentationFormatter, or use InspectionAtomic when scalar comparison is appropriate.");
                 else
                 {
                     var format = display.NamedArguments.FirstOrDefault(x => x.Key == "DataFormatString").Value.Value as string;
@@ -550,22 +550,22 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         formats[0] = $"static (value,culture) => value is null ? {(nullText == null ? "null" : Q(nullText))} : {(format == null ? "null" : "global::System.String.Format(culture," + Q(format) + ",value)")}";
                 }
             }
-            foreach (var attr in p.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == Prefix + "InspectionFormatterAttribute"))
+            foreach (var attr in p.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == Prefix + "PresentationFormatterAttribute"))
             {
                 var target = attr.NamedArguments.FirstOrDefault(x => x.Key == "Target").Value.Value;
                 int slot = target is int i ? i : 0;
-                if (slot < 0 || slot > 2) { FormatError(p, $"Unknown InspectionFormatTarget: {slot}. Fix: specify Value, Element or Key."); continue; }
+                if (slot < 0 || slot > 2) { FormatError(p, $"Unknown PresentationFormatTarget: {slot}. Fix: specify Value, Element or Key."); continue; }
                 var type = slot == 0 ? MemberType(p) : slot == 1 ? elementType : keyType;
                 if (type == null || slot != 2 && !ScalarShape(type, slot == 0 && atomic))
                 { FormatError(p, $"Invalid formatter target {(InspectionTargetName(slot))}; target type: {(type is null ? "<not available>" : DiagnosticName(type))}. Expected: an existing scalar value or supported key. Fix: select a valid target, or use InspectionAtomic when scalar comparison is appropriate."); continue; }
                 if (formats[slot] != null)
-                { FormatError(p, $"Multiple formatters configured for target {InspectionTargetName(slot)}. Fix: retain only one DisplayFormat or InspectionFormatter for that target."); continue; }
+                { FormatError(p, $"Multiple formatters configured for target {InspectionTargetName(slot)}. Fix: retain only one DisplayFormat or PresentationFormatter for that target."); continue; }
                 var formatter = attr.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol;
-                var contract = compilation.GetTypeByMetadataName(Prefix + "IInspectionFormatter`1");
+                var contract = compilation.GetTypeByMetadataName(Prefix + "IPresentationFormatter`1");
                 if (formatter == null || contract == null || formatter.IsUnboundGenericType || formatter.IsAbstract || formatter.IsStatic || formatter.TypeKind == TypeKind.Interface ||
                     !compilation.IsSymbolAccessibleWithin(formatter, compilation.Assembly) ||
                     !formatter.AllInterfaces.Any(x => SymbolEqualityComparer.Default.Equals(x, contract.Construct(type))))
-                { FormatError(p, $"Formatter: {(formatter is null ? "<unresolved>" : DiagnosticName(formatter))}; target: {InspectionTargetName(slot)}. Expected: accessible concrete IInspectionFormatter<{DiagnosticName(type)}>. Fix: implement the exact target-type interface or select the correct formatter."); continue; }
+                { FormatError(p, $"Formatter: {(formatter is null ? "<unresolved>" : DiagnosticName(formatter))}; target: {InspectionTargetName(slot)}. Expected: accessible concrete IPresentationFormatter<{DiagnosticName(type)}>. Fix: implement the exact target-type interface or select the correct formatter."); continue; }
                 string formatterName = formatter.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 string typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 formats[slot] = $"static (value,culture) => InspectionRuntime.FormatValue<{formatterName},{typeName}>(value,culture)";

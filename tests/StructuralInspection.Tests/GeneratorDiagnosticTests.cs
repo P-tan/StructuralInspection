@@ -60,7 +60,7 @@ public sealed class GeneratorDiagnosticTests
     {
         const string source = """
             using StructuralInspection;
-            [assembly: InspectionResource(typeof(Example.Resources.Labels))]
+            [assembly: PresentationResource(typeof(Example.Resources.Labels))]
             namespace Example.Resources { public static class Labels {} }
             namespace Example.Models { [GenerateInspection] public sealed record Peak(double Area); }
             """;
@@ -69,7 +69,7 @@ public sealed class GeneratorDiagnosticTests
         Assert.Contains("global::Example.Resources.Labels",message);
         Assert.Contains("DiagnosticCase",message);
         Assert.Contains("Peak_Area",message);
-        Assert.Contains("InspectionResource on assembly",message);
+        Assert.Contains("PresentationResource on assembly",message);
         Assert.Contains("{Type}_{Member}",message);
         Assert.Contains("property is missing",message);
         Assert.Contains("public static string",message);
@@ -119,9 +119,9 @@ public sealed class GeneratorDiagnosticTests
             using StructuralInspection;
             namespace Example;
             public static class Labels { public static string Value => "Label"; }
-            [GenerateInspection, InspectionResource(typeof(Labels), KeyPattern = "{Member}")]
+            [GenerateInspection, PresentationResource(typeof(Labels), KeyPattern = "{Member}")]
             public sealed record A(int Value);
-            [GenerateInspection, InspectionResource(typeof(Labels), KeyPattern = "{Member}")]
+            [GenerateInspection, PresentationResource(typeof(Labels), KeyPattern = "{Member}")]
             public sealed record B(int Value);
             """;
         var message=Message("SI002",RunSource(source));
@@ -129,7 +129,7 @@ public sealed class GeneratorDiagnosticTests
         Assert.Contains("global::Example.B.Value",message);
         Assert.Contains("global::Example.Labels",message);
         Assert.Contains("collision",message);
-        Assert.Contains("InspectionResourceKey",message);
+        Assert.Contains("PresentationResourceKey",message);
     }
 
     [Fact]
@@ -139,17 +139,17 @@ public sealed class GeneratorDiagnosticTests
             using StructuralInspection;
             using System.Globalization;
             namespace Example;
-            public sealed class IntFormatter : IInspectionFormatter<int>
+            public sealed class IntFormatter : IPresentationFormatter<int>
             {
                 public static string Format(int value, CultureInfo culture) => value.ToString(culture);
             }
             [GenerateInspection]
-            public sealed record Sample([property: InspectionFormatter(typeof(IntFormatter))] double Value);
+            public sealed record Sample([property: PresentationFormatter(typeof(IntFormatter))] double Value);
             """;
         var message=Message("SI005",RunSource(source));
         Assert.Contains("global::Example.Sample.Value",message);
         Assert.Contains("global::Example.IntFormatter",message);
-        Assert.Contains("IInspectionFormatter<double>",message);
+        Assert.Contains("IPresentationFormatter<double>",message);
         Assert.Contains("Fix:",message);
     }
 
@@ -228,7 +228,7 @@ public sealed class GeneratorDiagnosticTests
     {
         var source = $$"""
             using StructuralInspection;
-            [assembly: InspectionResource(typeof(Example.Labels), KeyPattern = "{{pattern}}")]
+            [assembly: PresentationResource(typeof(Example.Labels), KeyPattern = "{{pattern}}")]
             namespace Example;
             public static class Labels { public static string {{key}} => "Label"; }
             [GenerateInspection] public sealed record Sample(int Value);
@@ -247,7 +247,7 @@ public sealed class GeneratorDiagnosticTests
     {
         var source = $$"""
             using StructuralInspection;
-            [assembly: InspectionResource(typeof(Labels), KeyPattern = "{{pattern}}")]
+            [assembly: PresentationResource(typeof(Labels), KeyPattern = "{{pattern}}")]
             public static class Labels { public static string Value => "Label"; }
             [GenerateInspection] public sealed record Sample(int Value);
             """;
@@ -259,13 +259,13 @@ public sealed class GeneratorDiagnosticTests
     {
         const string source = """
             using StructuralInspection;
-            [assembly: InspectionResource(typeof(Labels), KeyPattern = "{Member}")]
+            [assembly: PresentationResource(typeof(Labels), KeyPattern = "{Member}")]
             public static class Labels { public static string Value => "Label"; }
             [GenerateInspection] public sealed record A(int Value);
             [GenerateInspection] public sealed record B(int Value);
             """;
         Assert.Contains(RunSource(source),x=>x.Id=="SI002");
-        Assert.DoesNotContain(RunSource(source.Replace("B(int Value)", "B([property: InspectionResourceKey(nameof(Labels.Value))] int Value)")),x=>x.Id.StartsWith("SI",StringComparison.Ordinal));
+        Assert.DoesNotContain(RunSource(source.Replace("B(int Value)", "B([property: PresentationResourceKey(nameof(Labels.Value))] int Value)")),x=>x.Id.StartsWith("SI",StringComparison.Ordinal));
     }
 
     [Fact]
@@ -274,22 +274,22 @@ public sealed class GeneratorDiagnosticTests
         const string source = """
             using StructuralInspection;
             using System.ComponentModel.DataAnnotations;
-            [GenerateInspection] public sealed record Sample([property: InspectionResourceKey("Value")] int Value);
+            [GenerateInspection] public sealed record Sample([property: PresentationResourceKey("Value")] int Value);
             """;
         Assert.Contains(RunSource(source),x=>x.Id=="SI002");
-        Assert.Contains(RunSource(source.Replace("InspectionResourceKey(\"Value\")","InspectionResourceKey(\"Value\"), Display(Name=\"literal\")")),x=>x.Id=="SI002");
+        Assert.Contains(RunSource(source.Replace("PresentationResourceKey(\"Value\")","PresentationResourceKey(\"Value\"), Display(Name=\"literal\")")),x=>x.Id=="SI002");
     }
 
     [Theory]
     [InlineData("[property: DisplayFormat(DataFormatString = \"{1:F2}\")] double X")]
     [InlineData("[property: DisplayFormat(DataFormatString = \"{0}\")] IReadOnlyList<double> X")]
-    [InlineData("[property: InspectionFormatter(typeof(IntFormatter))] double X")]
-    [InlineData("[property: InspectionFormatter(typeof(IntFormatter), Target=InspectionFormatTarget.Key)] int X")]
-    [InlineData("[property: DisplayFormat(DataFormatString = \"{0}\")][property: InspectionFormatter(typeof(IntFormatter))] int X")]
+    [InlineData("[property: PresentationFormatter(typeof(IntFormatter))] double X")]
+    [InlineData("[property: PresentationFormatter(typeof(IntFormatter), Target=PresentationFormatTarget.Key)] int X")]
+    [InlineData("[property: DisplayFormat(DataFormatString = \"{0}\")][property: PresentationFormatter(typeof(IntFormatter))] int X")]
     public void Invalid_formatter_configuration_is_a_compile_time_error(string parameter)
     {
         var source = "using StructuralInspection; using System; using System.Globalization; using System.Collections.Generic; using System.ComponentModel.DataAnnotations; " +
-            "public sealed class IntFormatter : IInspectionFormatter<int> { public static string Format(int x, CultureInfo c) => x.ToString(c); } " +
+            "public sealed class IntFormatter : IPresentationFormatter<int> { public static string Format(int x, CultureInfo c) => x.ToString(c); } " +
             "[GenerateInspection] public sealed record Formatted(" + parameter + ");";
         var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
             .Append(typeof(GenerateInspectionAttribute).Assembly.Location)

@@ -84,7 +84,7 @@ internal sealed partial class ReflectionPlanBuilder
             {
                 var element=args[0];
                 var rule=Rule(element,owner,member,OptionAxis.Identity);
-                var itemPlan=Build(element,owner,member,InspectionFormatTarget.Element);
+                var itemPlan=Build(element,owner,member,PresentationFormatTarget.Element);
                 if(rule is not null)
                     return (ReflectionPlan)Create(nameof(ConfiguredSequencePlan),[element],
                         type,nullNode,itemPlan,rule,member);
@@ -102,9 +102,9 @@ internal sealed partial class ReflectionPlanBuilder
                 return (ReflectionPlan)Create(nameof(SequencePlan),args,type,nullNode,itemPlan);
             }
             case SchemaShape.Map:
-                return (ReflectionPlan)Create(nameof(MapPlan),args,type,nullNode,Build(args[1],owner,member,InspectionFormatTarget.Element),member);
+                return (ReflectionPlan)Create(nameof(MapPlan),args,type,nullNode,Build(args[1],owner,member,PresentationFormatTarget.Element),member);
             case SchemaShape.Set:
-                return (ReflectionPlan)Create(nameof(SetPlan),args,type,nullNode,Build(args[0],owner,member,InspectionFormatTarget.Element),member);
+                return (ReflectionPlan)Create(nameof(SetPlan),args,type,nullNode,Build(args[0],owner,member,PresentationFormatTarget.Element),member);
             default:
                 throw new NotSupportedException($"Unsupported collection shape: {schema.Shape}.");
         }
@@ -143,7 +143,7 @@ internal sealed partial class ReflectionPlanBuilder
             Func<object?,CultureInfo,string?>? standardFormatter) where K:notnull
             {
                 var standard=standardFormatter;
-                var custom=ReflectionPresentation.Formatter(collectionMember,InspectionFormatTarget.Key,typeof(K));
+                var custom=ReflectionPresentation.Formatter(collectionMember,PresentationFormatTarget.Key,typeof(K));
                 return new ReflectionCollectionPlan<IEnumerable<T>>(type,nullNode,
                 (v,s,segment)=>InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,v,segment,type,key,comparer,policyId,
                     (x,q)=>item.InspectNode(x,s,q),standard,custom,item.ExplicitScalarPolicy),
@@ -167,7 +167,7 @@ internal sealed partial class ReflectionPlanBuilder
     private static ReflectionPlan MapPlan<K,V>(Type type,Func<PathSegment,InspectionNode> nullNode,ReflectionPlan item,MemberInfo? member) where K:notnull
     {
         var standard=ReflectionPresentation.EnumFormatter(typeof(K));
-        var custom=ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(K));
+        var custom=ReflectionPresentation.Formatter(member,PresentationFormatTarget.Key,typeof(K));
         return new ReflectionCollectionPlan<IReadOnlyDictionary<K,V>>(type,nullNode,
             (v,s,segment)=>InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,v,segment,type,(x,q)=>item.InspectNode(x,s,q),
                 item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,standard,custom),
@@ -179,7 +179,7 @@ internal sealed partial class ReflectionPlanBuilder
     private static ReflectionPlan SetPlan<T>(Type type,Func<PathSegment,InspectionNode> nullNode,ReflectionPlan item,MemberInfo? member)
     {
         var standard=ReflectionPresentation.EnumFormatter(typeof(T));
-        var custom=ReflectionPresentation.Formatter(member,InspectionFormatTarget.Key,typeof(T));
+        var custom=ReflectionPresentation.Formatter(member,PresentationFormatTarget.Key,typeof(T));
         return new ReflectionCollectionPlan<IReadOnlySet<T>>(type,nullNode,
             (v,s,segment)=>InspectionRuntime.InspectSetV3(BclCollectionPolicies.Instance,v,segment,type,(x,q)=>item.InspectNode(x,s,q),
                 item.ExplicitScalarPolicy,standard,custom),

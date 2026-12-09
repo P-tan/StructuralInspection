@@ -145,8 +145,8 @@ public sealed record NewItem([property: New.InspectionKey] int Id, int Value);
 
 [New.GenerateInspection] public sealed record MetadataRoot(IReadOnlyList<int> Values);
 [New.GenerateInspection] public sealed record FormattedMetadataRoot(
-    [property: New.InspectionFormatter(typeof(IntFormat),Target=New.InspectionFormatTarget.Element)] IReadOnlyList<int> Values);
-public sealed class IntFormat : New.IInspectionFormatter<int>
+    [property: New.PresentationFormatter(typeof(IntFormat),Target=New.PresentationFormatTarget.Element)] IReadOnlyList<int> Values);
+public sealed class IntFormat : New.IPresentationFormatter<int>
 {public static string Format(int x,System.Globalization.CultureInfo c)=>x.ToString("D6",c);}
 public sealed class IntPolicy : IEqualityComparer<int>
 {public bool Equals(int a,int b)=>a==b;public int GetHashCode(int x)=>x.GetHashCode();}

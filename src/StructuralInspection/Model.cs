@@ -6,7 +6,7 @@ namespace StructuralInspection;
 public sealed class GenerateInspectionAttribute : Attribute;
 /// <summary>Default display resource type and key pattern for declared members.</summary>
 [AttributeUsage(AttributeTargets.Assembly | AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface | AttributeTargets.Enum, Inherited = false)]
-public sealed class InspectionResourceAttribute(Type resourceType) : Attribute
+public sealed class PresentationResourceAttribute(Type resourceType) : Attribute
 {
     public Type ResourceType { get; } = resourceType ?? throw new ArgumentNullException(nameof(resourceType));
     public string KeyPattern { get; set; } = ResourceKeyPattern.Default;
@@ -14,7 +14,7 @@ public sealed class InspectionResourceAttribute(Type resourceType) : Attribute
 
 /// <summary>Explicit display resource key, optionally overriding the default resource type.</summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = false)]
-public sealed class InspectionResourceKeyAttribute(string key) : Attribute
+public sealed class PresentationResourceKeyAttribute(string key) : Attribute
 {
     public string Key { get; } = key;
     public Type? ResourceType { get; set; }
@@ -54,17 +54,17 @@ public sealed class InspectionIdAttribute(string id) : Attribute
 }
 
 /// <summary>Explicit scope of a property-level presentation override.</summary>
-public enum InspectionFormatTarget { Value, Element, Key }
+public enum PresentationFormatTarget { Value, Element, Key }
 
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = true)]
-public sealed class InspectionFormatterAttribute(Type formatterType) : Attribute
+public sealed class PresentationFormatterAttribute(Type formatterType) : Attribute
 {
     public Type FormatterType { get; } = formatterType;
-    public InspectionFormatTarget Target { get; set; }
+    public PresentationFormatTarget Target { get; set; }
 }
 
 /// <summary>Statically dispatched presentation policy. Returning null selects standard display.</summary>
-public interface IInspectionFormatter<T>
+public interface IPresentationFormatter<T>
 {
     static abstract string? Format(T value, CultureInfo culture);
 }

@@ -15,15 +15,15 @@ public sealed record ConfiguredPresentationRoot(IReadOnlyList<ConfiguredPresenta
 public sealed record ConfiguredFormatItem([property:InspectionKey] int Id,int AlternateId,string Code,int Count);
 [GenerateInspection]
 public sealed record ConfiguredFormatRoot(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)]
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)]
     IReadOnlyList<ConfiguredFormatItem> Items);
 
 public sealed record InvalidScopeScalar(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)] int Value);
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)] int Value);
 public sealed record InvalidScopeSequence(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)] IReadOnlyList<int> Values);
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)] IReadOnlyList<int> Values);
 public sealed record InvalidScopeTarget(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=(InspectionFormatTarget)999)] int Value);
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=(PresentationFormatTarget)999)] int Value);
 
 public sealed class ConfiguredKeyPresentationTests
 {

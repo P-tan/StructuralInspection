@@ -182,11 +182,11 @@ public sealed class EnumLocalizationTests
 }
 
 [GenerateInspection]
-[InspectionResource(typeof(Labels))]
+[PresentationResource(typeof(Labels))]
 public sealed record ResourceDefaults(
     int Value,
     ResourceMode Mode,
-    [property: InspectionResourceKey(nameof(Labels.Threshold))] int Other,
+    [property: PresentationResourceKey(nameof(Labels.Threshold))] int Other,
     [property: Display(Name = "")] int Literal);
 
 public static class AlternateResourceLabels
@@ -196,22 +196,22 @@ public static class AlternateResourceLabels
 }
 
 [GenerateInspection]
-[InspectionResource(typeof(Labels))]
+[PresentationResource(typeof(Labels))]
 public sealed record ResourceMemberOverrides(
-    [property: InspectionResourceKey(nameof(AlternateResourceLabels.Enabled), ResourceType = typeof(AlternateResourceLabels))] int Custom,
+    [property: PresentationResourceKey(nameof(AlternateResourceLabels.Enabled), ResourceType = typeof(AlternateResourceLabels))] int Custom,
     [property: Display(Name = nameof(AlternateResourceLabels.Enabled), ResourceType = typeof(AlternateResourceLabels))] int Standard);
 
-[InspectionResource(typeof(Labels))]
+[PresentationResource(typeof(Labels))]
 public enum ResourceMode { A, B }
 
 [GenerateInspection]
-[InspectionResource(typeof(Labels), KeyPattern = "{Member}")]
+[PresentationResource(typeof(Labels), KeyPattern = "{Member}")]
 public sealed record ResourcePattern(string Name);
 
 public static class Outer
 {
     [GenerateInspection]
-    [InspectionResource(typeof(Labels))]
+    [PresentationResource(typeof(Labels))]
     public sealed record Nested(int Value);
 }
 
@@ -282,22 +282,22 @@ public sealed class ResourceDefaultTests
     }
 }
 
-[InspectionResource(typeof(Labels))]
+[PresentationResource(typeof(Labels))]
 public class ResourceBase
 {
     [InspectionId("base.identity")]
     public int Id { get; init; }
 }
 
-[InspectionResource(typeof(Labels))]
+[PresentationResource(typeof(Labels))]
 public sealed record ResourceBox<T>(T Item);
 
 [Flags]
-[InspectionResource(typeof(Labels))]
+[PresentationResource(typeof(Labels))]
 public enum ResourceFlags { A=1, B=2 }
 
 [GenerateInspection]
-[InspectionResource(typeof(Labels))]
+[PresentationResource(typeof(Labels))]
 public sealed class ResourceDerived : ResourceBase
 {
     public int Value { get; init; }
@@ -307,10 +307,10 @@ public sealed class ResourceDerived : ResourceBase
     public int Field;
 }
 
-[InspectionResource(typeof(Labels), KeyPattern = "{Unknown}")]
+[PresentationResource(typeof(Labels), KeyPattern = "{Unknown}")]
 public sealed record InvalidResourcePattern(int Value);
 
-[InspectionResource(typeof(Labels))]
+[PresentationResource(typeof(Labels))]
 public sealed record MissingResourceAccessor(int Absent);
 
 public sealed class ResourceBoundaryTests

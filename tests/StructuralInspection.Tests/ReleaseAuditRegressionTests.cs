@@ -10,7 +10,7 @@ namespace StructuralInspection.Tests;
 
 [GenerateInspection]
 public sealed record NestedScopeRoot(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)]
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)]
     IReadOnlyDictionary<int,IReadOnlyDictionary<string,int>> Values);
 
 public class AuditBase

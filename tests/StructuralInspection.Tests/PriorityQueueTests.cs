@@ -12,8 +12,8 @@ namespace StructuralInspection.Tests;
 // Native ValueCollections priority-queue policy support is deferred.
 // A caller can present an already dequeue-ordered sequence of explicit rows.
 public sealed record PriorityEntry(
-    [property:InspectionFormatter(typeof(UnitFormatter))] double Element,
-    [property:InspectionFormatter(typeof(KeyFormatter))] int Priority);
+    [property:PresentationFormatter(typeof(UnitFormatter))] double Element,
+    [property:PresentationFormatter(typeof(KeyFormatter))] int Priority);
 [GenerateInspection]
 public sealed record PrioritySnapshot(IReadOnlyList<PriorityEntry> Queue);
 [GenerateInspection]

@@ -10,27 +10,27 @@ using Xunit;
 
 namespace StructuralInspection.Tests;
 
-public sealed class UnitFormatter : IInspectionFormatter<double>
+public sealed class UnitFormatter : IPresentationFormatter<double>
 {
     public static string Format(double value, CultureInfo culture) => value.ToString("F3",culture)+" mg/L";
 }
-public sealed class KeyFormatter : IInspectionFormatter<int>
+public sealed class KeyFormatter : IPresentationFormatter<int>
 {
     public static string Format(int value, CultureInfo culture) => "#"+value.ToString(culture);
 }
-public sealed class NullableFormatter : IInspectionFormatter<double?>
+public sealed class NullableFormatter : IPresentationFormatter<double?>
 {
     public static string? Format(double? value, CultureInfo culture) => value?.ToString("R",culture) ?? "missing";
 }
 [GenerateInspection]
 public sealed record FormattedPeak(
     [property: DisplayFormat(DataFormatString="{0:R} min")] double Time,
-    [property: InspectionFormatter(typeof(UnitFormatter))] double Area,
+    [property: PresentationFormatter(typeof(UnitFormatter))] double Area,
     double Raw,
-    [property: InspectionFormatter(typeof(UnitFormatter),Target=InspectionFormatTarget.Element)] IReadOnlyList<double> Values,
-    [property: InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)]
-    [property: InspectionFormatter(typeof(UnitFormatter),Target=InspectionFormatTarget.Element)] IReadOnlyDictionary<int,double> Map,
-    [property: InspectionFormatter(typeof(NullableFormatter))] double? Optional);
+    [property: PresentationFormatter(typeof(UnitFormatter),Target=PresentationFormatTarget.Element)] IReadOnlyList<double> Values,
+    [property: PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)]
+    [property: PresentationFormatter(typeof(UnitFormatter),Target=PresentationFormatTarget.Element)] IReadOnlyDictionary<int,double> Map,
+    [property: PresentationFormatter(typeof(NullableFormatter))] double? Optional);
 
 public sealed class ScalarFormattingTests
 {

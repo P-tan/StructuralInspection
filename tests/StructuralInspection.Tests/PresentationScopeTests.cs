@@ -18,10 +18,10 @@ public sealed record DisplayFlattenPayload(int Value);
 
 [GenerateInspection]
 public sealed record MultiMapPresentationRoot(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)]
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)]
     IReadOnlyDictionary<int,SetPresentationPayload> Values);
 public sealed record SetPresentationPayload(
-    [property:InspectionFormatter(typeof(UnitFormatter),Target=InspectionFormatTarget.Element)]
+    [property:PresentationFormatter(typeof(UnitFormatter),Target=PresentationFormatTarget.Element)]
     IReadOnlySet<double> Items);
 
 public sealed class PresentationScopeTests

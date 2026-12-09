@@ -110,7 +110,7 @@ jobs:
           using System.Globalization;
           using System.Resources;
           using StructuralInspection;
-          [assembly: InspectionResource(typeof(ExternalResources.Labels))]
+          [assembly: PresentationResource(typeof(ExternalResources.Labels))]
           namespace ExternalResources;
           public static class Labels
           {

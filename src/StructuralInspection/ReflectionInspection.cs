@@ -235,11 +235,11 @@ internal static class ReflectionAccessors
 // traversal state is never retained by a resolved plan.
 internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
 {
-    private readonly record struct Address(Type Type,Type? Owner,MemberInfo? Member,InspectionFormatTarget? Target);
+    private readonly record struct Address(Type Type,Type? Owner,MemberInfo? Member,PresentationFormatTarget? Target);
     private readonly Dictionary<Address,DeferredReflectionPlan> plans=[];
     private int depth;
 
-    internal ReflectionPlan Build(Type type,Type? owner=null,MemberInfo? member=null,InspectionFormatTarget? target=null)
+    internal ReflectionPlan Build(Type type,Type? owner=null,MemberInfo? member=null,PresentationFormatTarget? target=null)
     {
         var address=new Address(type,owner,member,target);
         if(plans.TryGetValue(address,out var existing))return existing;
@@ -265,7 +265,7 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         return atomic?Decomposition.Atomic:structural?Decomposition.Structural:null;
     }
 
-    private ReflectionPlan Resolve(Type type,Type? owner,MemberInfo? member,InspectionFormatTarget? target)
+    private ReflectionPlan Resolve(Type type,Type? owner,MemberInfo? member,PresentationFormatTarget? target)
     {
         if(type.ContainsGenericParameters||type.IsByRefLike||type.IsPointer||type.IsByRef||
             type.IsFunctionPointer||type==typeof(void))
@@ -275,7 +275,7 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
             AttributeDecomposition(ruleMember),AttributeDecomposition(type));
         var equality=Rule(type,owner,ruleMember,OptionAxis.Equality);
         var formatter=Rule(type,owner,ruleMember,OptionAxis.Formatter);
-        var attributeFormatter=formatter is null?ReflectionPresentation.Formatter(member,target??InspectionFormatTarget.Value,type):null;
+        var attributeFormatter=formatter is null?ReflectionPresentation.Formatter(member,target??PresentationFormatTarget.Value,type):null;
         var nullable=Nullable.GetUnderlyingType(type);
         if(decomposition is Decomposition.Atomic && ruleMember is not null &&
             options.Rules.ContainsKey(new(owner??type,ruleMember,OptionAxis.Identity)))
