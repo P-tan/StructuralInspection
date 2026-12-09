@@ -125,12 +125,16 @@ def validate_skill(archive):
     require(len(examples) == 1, "Expected one executable entry-point Skill example")
     reference = archive.read(root+"references/contracts.md").decode("utf-8").replace("\r\n", "\n")
     additional = re.findall(r"^```csharp\n(.*?)^```\s*$", reference, re.M | re.S)
-    require(len(additional) >= 2, "Expected standalone composite-key and map Skill examples")
+    require(len(additional) == 4, "Expected attribute, localization, composite-key and map Skill examples")
     examples.extend(additional)
+    resources = dict(re.findall(r"^### (Labels(?:\.ja)?\.resx)\n\n```xml\n(.*?)^```\s*$", reference, re.M | re.S))
+    require(set(resources) == {"Labels.resx", "Labels.ja.resx"}, "Missing packaged Skill resource example files")
+    for xml in resources.values():
+        ET.fromstring(xml)
     require(not any(n.lower().startswith(("build/", "buildtransitive/", "buildmultitargeting/", "tools/"))
                     and not n.endswith("/") for n in archive.namelist()),
             "Package must not install build or script hooks")
-    return examples
+    return examples, resources
 
 def package():
     current = version()
@@ -138,12 +142,13 @@ def package():
     require(package.is_file(), f"Missing {package}")
     frameworks = ("net10.0", "net11.0")
     skill_examples = None
+    skill_resources = {}
     with zipfile.ZipFile(package) as archive:
         if parse(current)[0][0] >= 3:
             nuspec = ET.fromstring(archive.read(ID+".nuspec"))
             require(not any(n.attrib.get("id", "").lower() == "valuecollections" for n in nuspec.iter() if n.tag.split("}")[-1] == "dependency"),
                     "v3 package must not depend on ValueCollections")
-            skill_examples = validate_skill(archive)
+            skill_examples, skill_resources = validate_skill(archive)
         for tfm in frameworks:
             require(f"lib/{tfm}/{ID}.dll" in archive.namelist(), f"Missing {tfm} assembly")
             if parse(current)[0][0] >= 3:
@@ -169,7 +174,7 @@ def package():
             args.append("--enable-strict-mode-for-baseline-validation")
         run(*args)
         project = work/"QuickStart.csproj"
-        project.write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>{";".join(frameworks)}</TargetFrameworks><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><ItemGroup><PackageReference Include="{ID}" Version="[{current}]"/></ItemGroup></Project>')
+        project.write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>{";".join(frameworks)}</TargetFrameworks><OutputType>Exe</OutputType><RootNamespace>SkillExamples</RootNamespace><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><ItemGroup><PackageReference Include="{ID}" Version="[{current}]"/></ItemGroup></Project>')
         config = work/"nuget.config"
         config.write_text(f'<configuration><packageSources><clear/><add key="local" value="{ROOT / "artifacts"}"/><add key="github" value="https://nuget.pkg.github.com/P-tan/index.json"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources><packageSourceMapping><packageSource key="local"><package pattern="{ID}"/></packageSource><packageSource key="github"><package pattern="ValueCollections"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping></configuration>')
         (work/"Program.cs").write_text((ROOT/"examples/QuickStart/Program.cs").read_text())
@@ -196,6 +201,8 @@ def package():
                 require("[API利用契約](references/contracts.md)" in (installed/"SKILL.md").read_text(encoding="utf-8"),
                         "Installed Skill reference missing")
             print("Verified Skill discovery in custom restore cache and explicit isolated installation.", flush=True)
+            for filename, xml in skill_resources.items():
+                (work/filename).write_text(xml, encoding="utf-8")
             for i, example in enumerate(skill_examples, 1):
                 print(f"Compile/run packaged Skill example {i}/{len(skill_examples)}", flush=True)
                 (work/"Program.cs").write_text(example, encoding="utf-8")
