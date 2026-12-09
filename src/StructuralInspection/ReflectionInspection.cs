@@ -331,7 +331,13 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
                 throw new InvalidOperationException($"Invalid or duplicate inspection member ID on {type}.");
             var display=Rule(candidate.ValueType,type,candidate.Member,OptionAxis.DisplayName) as string;
             var label=display is not null?new Func<CultureInfo,string?>(_=>display):ReflectionPresentation.Label(candidate.Member);
-            var name=new PathSegment.Member(candidate.Id,candidate.Name,candidate.Member.DeclaringType,label);
+            var flatten=candidate.Member.GetCustomAttribute<ProjectionFlattenAttribute>(false);
+            var projectionDefaults=Generated.GeneratedShapes.ProjectionDefaults(
+                candidate.Member.IsDefined(typeof(ProjectionIgnoreAttribute),false),
+                flatten is not null,flatten?.ComposeName ?? false,flatten?.Separator ?? ".",
+                candidate.Member.IsDefined(typeof(ProjectionAsListAttribute),false),
+                candidate.Member.GetCustomAttribute<DisplayAttribute>(false)?.GetOrder());
+            var name=new PathSegment.Member(candidate.Id,candidate.Name,candidate.Member.DeclaringType,label,projectionDefaults);
             var getter=(Func<object,object?>)Create(nameof(Accessor),
                 [candidate.Member.DeclaringType!,candidate.ValueType],candidate.Member);
             members.Add(new(name,getter,Build(candidate.ValueType,type,candidate.Member)));

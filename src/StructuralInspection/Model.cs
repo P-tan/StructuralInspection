@@ -24,6 +24,25 @@ public sealed class InspectionResourceKeyAttribute(string key) : Attribute
 public sealed class InspectionKeyAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class InspectionIgnoreAttribute : Attribute;
+
+/// <summary>比較対象を維持したまま、既定の出力からメンバーを除外します。</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = false)]
+public sealed class ProjectionIgnoreAttribute : Attribute;
+
+/// <summary>Objectの子を親のObjectへ昇格します。nullは出力せず、空Groupは保持します。</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = false)]
+public sealed class ProjectionFlattenAttribute : Attribute
+{
+    /// <summary>昇格する子の表示名に元メンバーの表示名を連結するかを指定します。既定値はfalseです。</summary>
+    public bool ComposeName { get; set; }
+
+    /// <summary>名前を連結する場合の区切り文字です。既定値はピリオドです。</summary>
+    public string Separator { get; set; } = ".";
+}
+
+/// <summary>キー付きシーケンスを、比較用Identityを維持したまま表示位置で連番化します。</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = false)]
+public sealed class ProjectionAsListAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface)]
 public sealed class InspectionAtomicAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface)]

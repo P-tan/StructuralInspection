@@ -156,7 +156,29 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var display = DisplayExpressions(property);
             var declaring = property.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             var metadata = $"{Q(id)}, {Q(property.Name)}, typeof({declaring})";
-            return $"GeneratedShapes.Member({metadata}" + (display is null ? ")" : $", static culture => {display.Value.Explicit})");
+            return $"GeneratedShapes.Member({metadata}" +
+                (display is null ? "" : $", static culture => {display.Value.Explicit}") +
+                ProjectionArguments(property) + ")";
+        }
+
+        private static string ProjectionArguments(ISymbol member)
+        {
+            var args = new List<string>();
+            if (Attr(member,"ProjectionIgnore") != null) args.Add("projectionIgnore: true");
+            if (Attr(member,"ProjectionFlatten") is { } flatten)
+            {
+                args.Add("projectionFlatten: true");
+                if (flatten.NamedArguments.FirstOrDefault(x => x.Key == "ComposeName").Value.Value is true)
+                    args.Add("composeName: true");
+                if (flatten.NamedArguments.FirstOrDefault(x => x.Key == "Separator").Value.Value is string separator)
+                    args.Add("separator: " + Q(separator));
+            }
+            if (Attr(member,"ProjectionAsList") != null) args.Add("projectionAsList: true");
+            var display = member.GetAttributes().FirstOrDefault(a =>
+                a.AttributeClass?.ToDisplayString() == "System.ComponentModel.DataAnnotations.DisplayAttribute");
+            if (display?.NamedArguments.FirstOrDefault(x => x.Key == "Order").Value.Value is int order)
+                args.Add("projectionOrder: " + order.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return args.Count == 0 ? "" : ", " + string.Join(", ",args);
         }
 
         private AttributeData? ResourceDefault(ISymbol symbol, out string origin)
@@ -831,7 +853,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     {
                         if(!IsRepresentable(type))continue;
                         var declaring=TypeName(p.ContainingType);
-                        var name=$"GeneratedShapes.Member({Q(id!)}, {Q(p.Name)}, typeof({declaring}))";
+                        var name=$"GeneratedShapes.Member({Q(id!)}, {Q(p.Name)}, typeof({declaring}){ProjectionArguments(p)})";
                         var fallback=$"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, static value => {ReadMember("value",n.Type,p)}, static () => GeneratedSchema<{valueType}>.Unavailable(), ignored:true, field:{isField})";
                         var token="/*optional-member-"+optionalMembers.Count+"*/";
                         optionalMembers.Add((token,n,p,fallback));

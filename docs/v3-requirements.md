@@ -87,6 +87,14 @@ Group.Childrenまたは共有空配列を返す。任意部分木からの相対
 | R11 | 表示設定の再利用 | 属性の個別/一括無効化・上書き、不変の用途別設定を再利用。型・宣言メンバー・元Path単位で指定。表示設定だけ変更しても再Inspection/再Diffしない。 |
 | R12 | 性能・評価方式 | 表示未使用時に変換/書式を実行せず、直接Diffの短絡を維持。不要な全体処理・再計算・複製を抑制し、Immutableデータ/設定を並行共有。生成AOT範囲を維持。先行/遅延、構造共有、キャッシュは実測で選択する。 |
 
+### 宣言的Projection（2026-12-09 ユーザー承認）
+
+- ProjectionIgnore / ProjectionFlatten / ProjectionAsList はプロパティ・フィールドに適用する。ProjectionIgnoreは比較対象を除外しない。
+- ProjectionFlattenは引数なしを基本とし、名前付きプロパティ ComposeName=false、Separator="."。Objectの子をObject親へ昇格する。
+- 静的表示順は標準DisplayAttribute.Orderを利用する。未指定は既定の元順を維持する。比較順・Identityとは独立。
+- ProjectionAsListはキー付きシーケンスの表示連番化。AsEntriesは専用属性を追加せず動的設定で指定する。
+- Generator・Reflectionは宣言メタデータを保持する。適用はProjection時のみ。公開ProjectionOptionsの詳細は引き続きレビューする。
+
 ### nullと構造変換（2026-12-09 ユーザー承認）
 
 - Flatten対象がScalar(null)の場合、出力ノードを生成しない（0件への変換）。空Object Groupは空Groupとして保持する。元のInspectionNode、Path、Changeは変更しない。
