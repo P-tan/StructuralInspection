@@ -33,7 +33,7 @@ Compare は比較結果を保持するため、全体表示・変更のみ表示
 
 NuGet の StructuralInspection を参照し、ルート型に `[GenerateInspection]` を付ける。`using StructuralInspection;` で Inspect / Diff / Compare の拡張メソッドを利用できる。Source Generator が同梱されるため別途導入不要。入力は不変・非循環で、Getter・比較関数・キーは安定し副作用がないこと。
 
-**固定のルールは、変更可能なモデル上の属性で宣言する。** コレクションは既定で位置比較。安定した ID で照合したい場合は要素の直接メンバーに InspectionKey を付ける。positional record のプロパティには `[property: ...]` を使用する。
+**固定のルールは、変更可能なモデル上の属性で宣言する。** 順序付きシーケンスは既定で位置比較。辞書・集合は対応する比較ポリシーに従う。安定した ID で照合したい場合は要素の直接メンバーに InspectionKey を付ける。positional record のプロパティには `[property: ...]` を使用する。
 
 以下は独立した Program.cs（implicit usings 有効）。ピーク ID で照合して面積の変化を比較し、表示上は ID を非表示にする。
 
@@ -63,7 +63,7 @@ public sealed record Peak(
         DisplayFormat(DataFormatString = "{0:F2} mg/L")] double Area);
 ```
 
-差分の有無だけが必要な処理では Compare の代わりに Diff(after).Any() を使う。差分の詳細は Change.Added / Removed / Modified / Reordered のパターンマッチで取得する。元の Scalar 値は `row.Origin.Node` を `InspectionNode.Scalar` として取得する。Children は階層的に走査する。
+差分の有無だけが必要な処理では Compare の代わりに `before.Diff(after).Any()` を使う。差分の詳細は Change.Added / Removed / Modified / Reordered のパターンマッチで取得する。元の Scalar 値は `row.Origin.Node` を `InspectionNode.Scalar` として取得する。Children は階層的に走査する。
 
 ## 比較・投影・表示の設定を分ける
 
@@ -77,7 +77,7 @@ InspectionIgnore は比較から除外し、ProjectionIgnore は元の差分を�
 
 複合キー、カスタムComparer、実行時の条件、画面別の投影や書式など、属性で表現できないルールや用途別の上書きには InspectionOptions / ProjectionOptions / PresentationOptions の Builder を使う。固定の属性設定と同じ内容を二重に記述しない。
 
-対象型を変更できない場合も、属性を付けられる外側のルートから生成できるならその方法を優先する。生成経路を利用できない場合は明示的な ReflectionInspection.Inspect<T> / Diff<T> / Compare<T> を検討する。Native AOT・trimming が必要な場合は生成経路を使い、実際の publish/run で検証する。
+対象型を変更できない場合も、属性を付けられる外側のルートから生成できるならその方法を優先する。生成経路を利用できない場合は明示的な `ReflectionInspection.Inspect<T>` / `Diff<T>` / `Compare<T>` を検討する。Native AOT・trimming が必要な場合は生成経路を使い、実際の publish/run で検証する。
 
 ## 詳細を確認して実装する
 
