@@ -200,3 +200,7 @@ FsCheckのテスト実時間は約39%増加したが、絶対値の増分は約0
 
 Generatorのビルド時実行は通常のテストプロセスのカバレッジに計上されないため、既存の実Generatorで生成した型のテストと、Roslynをテスト内で実行するカバレッジを区別する。今回、Presentation設定7ケース、Generatorコンパイル2ケースを追加。新CIの測定値・テスト結果は未確認。カバレッジ100%を機械的なリリース条件にしない。
 
+[CI 48308019109](https://github.com/P-tan/StructuralInspection/actions/runs/48308019109): 全4 job成功、364テスト/TFM、移行308/TFM。Stryker 112.53秒、52/54 Killed、残存は前述の等価変異2件、Timeout/NoCoverage 0。CompileError 391、Ignored 1270は変化なし。カバレッジはランタイム94.6% line / 90.4% branch、Generator 94.7% line / 80.4% branch（CIで選択したCoberturaレポートの集計）。追加9ケースの成功を確認。#113はこのCIで検証したheadをmergeし、#110へ統合した。
+
+未実行箇所の追加レビューはReflection/生成設定の実際に到達する契約、直接Diffの実行可能変異に集中する。数値だけのためのテストは追加しない。直接Diffの76 CompileErrorについてはStrykerの具体的コンパイル診断が未取得。既存の回帰・有限照合・形式モデルとの接続は維持する。
+
