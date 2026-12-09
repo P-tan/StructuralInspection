@@ -17,3 +17,12 @@ if (before.Diff(after).Single() is not Change.Modified modified ||
 if (typeof(InspectionNode).Assembly.GetReferencedAssemblies().Any(x => x.Name == "ValueCollections"))
     throw new InvalidOperationException("Unexpected ValueCollections assembly reference.");
 Console.WriteLine("V3 core model compiled and ran without ValueCollections.");
+
+var children = new ResultArray<InspectionNode>(before.Children);
+var copy = new ResultArray<InspectionNode>([Item("A", 1), Item("B", 2)]);
+if (children != copy || children.GetHashCode() != copy.GetHashCode() ||
+    children == new ResultArray<InspectionNode>(equivalent.Children) ||
+    !ReferenceEquals(children[0], before.Children[0]) ||
+    default(ResultArray<string?>) != new ResultArray<string?>([]) ||
+    new ResultArray<string?>([null, ""]).Equals(new ResultArray<string?>(["", null])))
+    throw new InvalidOperationException("Result array value, order, default or storage contract mismatch.");
