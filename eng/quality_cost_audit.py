@@ -43,14 +43,24 @@ def scope():
 def mutation(tool,name):
     config={"stryker-config":{"project":"StructuralInspection.csproj","configuration":"Release",
         "target-framework":"net10.0","test-runner":"vstest","mutation-level":"Standard",
-        "coverage-analysis":"off","concurrency":2,"mutate":scope(),
-        "additional-timeout":10000,
+        "coverage-analysis":"off","concurrency":1,"mutate":scope(),
+        "additional-timeout":20000,
         "reporters":["json","html","cleartext"],"thresholds":{"high":80,"low":60,"break":0}}}
     config_path=RESULTS/f"{name}.json"
     config_path.write_text(json.dumps(config,indent=2),encoding="utf-8")
     reports=TEST/"StrykerOutput"
     before=set(reports.rglob("mutation-report.json"))
-    elapsed=run([tool,"--config-file",str(config_path)],RESULTS/f"{name}-stryker.log",cwd=TEST,timeout=1500)
+    # Keep coverage selection disabled. Explicitly run the targeted contract tests,
+    # while the full property/exhaustive suite runs separately in mandatory CI.
+    test_filter="|".join("FullyQualifiedName~"+name for name in (
+        "MutationGapTests","SnapshotDiffTests","V3ComparisonTests","V3KeyedIndexTests",
+        "V3KeyedPlanTests","V3ProjectionCollectionTests","V3ProjectionEngineTests",
+        "V3ProjectionSourceTests","V3ProjectionOptionsTests","V3ProjectionOperationsTests",
+        "V3ProjectionAttributeTests","V3ProjectionRuleBindingTests","V3DisplayKeyTests",
+        "V3PresentationTests","V3GeneratedIntegrationTests","CollectionPolicyTests",
+        "ReflectionConfiguredKeyTests","GeneratedCollectionOptionsTests"))
+    elapsed=run([tool,"--config-file",str(config_path),"--test-case-filter",test_filter],
+        RESULTS/f"{name}-stryker.log",cwd=TEST,timeout=1500)
     created=set(reports.rglob("mutation-report.json"))-before
     if len(created)!=1:
         raise RuntimeError(f"Expected exactly one new report, got {created}")
@@ -67,6 +77,17 @@ def mutation(tool,name):
             if key in mutants:
                 raise RuntimeError(f"Duplicate mutant: {key}")
             mutants[key]=m["status"]
+    # Report compile-error locations in the requested spans. File-wide counts
+    # include mutants generated outside the configured text ranges.
+    for file,details in data["files"].items():
+        if Path(file).name not in ("SnapshotComparison.cs","KeyedIndex.cs","InspectionRuntime.V3.cs","ProjectionEngine.cs"):
+            continue
+        errors=[m for m in details["mutants"] if m["status"]=="CompileError"]
+        print(f"{Path(file).name}: compile-error mutants={len(errors)}; reasons={dict(Counter(m.get('statusReason') or '<none>' for m in errors))}",flush=True)
+        if Path(file).name=="InspectionRuntime.V3.cs":
+            for m in errors:
+                loc=m["location"]["start"]
+                print(f"  compile-error {loc['line']}:{loc['column']} {m['mutatorName']}: {m['replacement']}",flush=True)
     if not mutants:
         raise RuntimeError("No mutants produced")
     return elapsed,mutants
