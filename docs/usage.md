@@ -61,6 +61,8 @@ Change.Reordered は残存キーの相対順序の変化であり、挿入・削
 
 ## 2. 比較・投影・表示設定の分離
 
+固定の契約はモデル上の属性（InspectionKey / InspectionIgnore / InspectionAtomic / InspectionStructural / InspectionId、ProjectionIgnore / ProjectionFlatten / ProjectionAsList、Display / DisplayFormat / PresentationFormatter / PresentationResource / PresentationResourceKey）を第一選択とします。モデルを編集できる場合は原則として属性ベースの Source Generator 経路を使用し、同じ契約を Builder に重複記述しません。以下の Options は、属性で表現できない条件、実行時の選択、画面別の上書き、変更できないモデルのために使用します。属性の適用条件と宣言的な実行例は [Agent Skill の属性リファレンス](../skills/structuralinspection/references/contracts.md#宣言的属性リファレンス) を参照してください。
+
 | 設定型 | 対象 | 再利用 |
 | --- | --- | --- |
 | InspectionOptions | 比較対象、展開、等価性、Identity | Inspect / Diff / Compare |
