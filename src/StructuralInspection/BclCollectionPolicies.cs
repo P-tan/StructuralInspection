@@ -44,9 +44,7 @@ internal class BclCollectionPolicies
 
 
     internal virtual IEqualityComparer<T> SequencePolicy<T>(IEnumerable<T> source) =>
-        source is T[] or List<T> or ImmutableArray<T> or ImmutableList<T> or Queue<T> or Stack<T> or LinkedList<T>
-            ? EqualityComparer<T>.Default
-            : throw new NotSupportedException("Unknown sequence policy.");
+        EqualityComparer<T>.Default;
 
     internal virtual GroupKind SequenceKind<T>(IEnumerable<T> source) =>
         source is IReadOnlySet<T> or System.Collections.IDictionary

@@ -14,7 +14,7 @@ public sealed class V3SequencePlanTests
         GeneratedShapes.Sequence<IReadOnlyCollection<string>, string>(v => v, () => Text);
 
     [Fact]
-    public void Native_sequence_policy_and_all_paths_agree()
+    public void Erased_sequence_uses_declared_default_unless_element_equality_is_configured()
     {
         IReadOnlyCollection<string> b = new ValueArray<string>(["a", "x"], StringComparer.OrdinalIgnoreCase);
         IReadOnlyCollection<string> a = new ValueList<string>(["A", "y", "z"], StringComparer.OrdinalIgnoreCase);
@@ -25,10 +25,16 @@ public sealed class V3SequencePlanTests
         Assert.Equal(after, ReflectionInspection.InspectV3(a));
         Assert.Equal(expected, Sequence.DiffV3(b, a).ToArray());
         Assert.Equal(expected, ReflectionInspection.DiffV3(b, a).ToArray());
-        Assert.Equal(2, expected.Length);
+        Assert.Equal(3, expected.Length);
         IReadOnlyCollection<string> other = new ValueArray<string>(["a", "x"]);
-        var boundary = Assert.IsType<Delta.Modified>(Assert.Single(Sequence.DiffV3(b, other)));
-        Assert.Equal(CollectionPolicyChange.ValueEquality, boundary.PolicyChanges);
+        Assert.Empty(Sequence.DiffV3(b, other));
+        var builder = InspectionOptions.CreateBuilder();
+        builder.For<string>().Equality(StringComparer.OrdinalIgnoreCase);
+        var configured = builder.Build();
+        var custom = Sequence.DiffV3(b,a,configured).ToArray();
+        Assert.Equal(2,custom.Length);
+        Assert.Equal(custom,ReflectionInspection.DiffV3(b,a,configured).ToArray());
+        Assert.Equal(custom,Sequence.InspectV3(b,configured).Diff(Sequence.InspectV3(a,configured)).ToArray());
         Assert.Equal(Sequence.InspectV3(b).Diff(Sequence.InspectV3(other)).ToArray(),
             Sequence.DiffV3(b, other).ToArray());
     }

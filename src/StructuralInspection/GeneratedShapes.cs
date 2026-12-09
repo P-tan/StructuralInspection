@@ -124,9 +124,9 @@ public static class GeneratedShapes
             (a,b,p,bs,as_)=>InspectionRuntime.DiffCollection(convert(a),convert(b),p,
                 x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.UsesNativeScalarEquality,
                 x=>item.Inspect(x,as_),item.ExplicitScalarPolicy),
-            (v,s,segment)=>InspectionRuntime.InspectSequenceV3(ValueCollectionPolicies.Legacy,convert(v),segment,typeof(C),
+            (v,s,segment)=>InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),
                 (x,p)=>item.InspectNode(x,s,p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
-            (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(ValueCollectionPolicies.Legacy,convert(a),convert(b),p,typeof(C),
+            (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));
         public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
@@ -142,9 +142,9 @@ public static class GeneratedShapes
                 (v,s)=>InspectionRuntime.InspectConfiguredKeyedSequence(convert(v),key,x=>item.Inspect(x,s),comparer,policyId,keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequence(convert(a),convert(b),key,p,
                     x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),comparer,policyId,x=>item.Inspect(x,as_),keyFormatter,customKeyFormatter),
-                (v,s,segment)=>InspectionRuntime.InspectConfiguredKeyedSequenceV3(ValueCollectionPolicies.Legacy,convert(v),segment,typeof(C),key,comparer,policyId,
+                (v,s,segment)=>InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),key,comparer,policyId,
                     (x,q)=>item.InspectNode(x,s,q),keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy),
-                (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(ValueCollectionPolicies.Legacy,convert(a),convert(b),p,key,comparer,policyId,
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,key,comparer,policyId,
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),keyFormatter,customKeyFormatter));
     }
