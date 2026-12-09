@@ -1,0 +1,42 @@
+using System.Collections.Immutable;
+
+namespace StructuralInspection.V3;
+
+// Sparse per-axis overrides let a path re-include a member without resetting
+// its order or its collection display. This is an internal binding experiment.
+internal sealed record ProjectionOverride(bool? Ignore = null, int? Order = null,
+    bool? Flatten = null, bool? ComposeName = null, string? Separator = null,
+    ProjectionShape? Shape = null, DisplayKeyRule? DisplayKey = null)
+{
+    internal ProjectionRule Apply(ProjectionRule rule) =>
+        new(Ignore ?? rule.Ignore, Order ?? rule.Order, Flatten ?? rule.Flatten,
+            ComposeName ?? rule.ComposeName, Separator ?? rule.Separator, Shape ?? rule.Shape,
+            DisplayKey ?? rule.DisplayKey);
+}
+
+internal sealed record ProjectionRules(
+    ImmutableDictionary<Type,ProjectionOverride> Types,
+    ImmutableDictionary<(Type Owner,string Member),ProjectionOverride> Members,
+    ImmutableDictionary<InspectionPath,ProjectionOverride> Paths)
+{
+    internal static readonly ProjectionRules Empty = new(
+        ImmutableDictionary<Type,ProjectionOverride>.Empty,
+        ImmutableDictionary<(Type,string),ProjectionOverride>.Empty,
+        ImmutableDictionary<InspectionPath,ProjectionOverride>.Empty);
+
+    internal ProjectionRule Resolve(ProjectionOrigin origin)
+    {
+        var rule = new ProjectionRule(Separator:".");
+        var type = origin.Node switch
+        {
+            InspectionNode.Scalar s => s.DeclaredType,
+            InspectionNode.Group g => g.DeclaredType,
+            _ => null
+        };
+        if (type is not null && Types.TryGetValue(type,out var typed)) rule = typed.Apply(rule);
+        if (origin.Node.Segment is PathSegment.Member { DeclaringType: { } owner } member &&
+            Members.TryGetValue((owner,member.OriginalName),out var declared)) rule = declared.Apply(rule);
+        if (!Paths.IsEmpty && Paths.TryGetValue(origin.Path,out var exact)) rule = exact.Apply(rule);
+        return rule;
+    }
+}

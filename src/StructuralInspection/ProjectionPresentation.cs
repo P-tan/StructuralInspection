@@ -21,6 +21,23 @@ internal static class ProjectionPresentation
         return text.ToString();
     }
 
+    // The member lookup reads the immutable original group, including rows
+    // removed by projection. Missing and present-null have different results.
+    internal static string? DisplayKey(ProjectedNode row, PresentationContext context)
+    {
+        var rule = row.DisplayKey;
+        return rule?.Kind switch
+        {
+            DisplayKeyKind.SourceIndex => row.Origin.Index?.ToString(context.Culture),
+            DisplayKeyKind.ProjectedIndex => row.Index?.ToString(context.Culture),
+            DisplayKeyKind.Member => row.Origin.Node is InspectionNode.Group group
+                ? group.Children.OfType<InspectionNode.Scalar>().FirstOrDefault(n =>
+                    n.Segment is PathSegment.Member member && member.Id == rule.MemberId) is { } memberValue
+                    ? Value(memberValue,context) : null : null,
+            _ => Name(row,context)
+        };
+    }
+
     internal static string? Value(ProjectedNode row, PresentationContext context) =>
         row.Role switch
         {

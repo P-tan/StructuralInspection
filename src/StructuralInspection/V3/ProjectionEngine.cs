@@ -7,7 +7,10 @@ namespace StructuralInspection.V3;
 // callback is invoked by this engine.
 internal readonly record struct ProjectionRule(bool Ignore = false, int? Order = null,
     bool Flatten = false, bool ComposeName = false, string Separator = ".",
-    ProjectionShape Shape = ProjectionShape.Original);
+    ProjectionShape Shape = ProjectionShape.Original, DisplayKeyRule? DisplayKey = null);
+
+internal enum DisplayKeyKind { Identity, SourceIndex, ProjectedIndex, Member }
+internal sealed record DisplayKeyRule(DisplayKeyKind Kind, string? MemberId = null);
 
 internal enum ProjectionShape { Original, AsList, AsEntries }
 internal enum ProjectionRole { Node, MapEntry, MapKey }
@@ -24,7 +27,8 @@ internal readonly record struct ProjectionNamePart(PathSegment Segment, string S
 // without interpreting hidden/moved display rows as comparison changes.
 internal sealed record ProjectedNode(ProjectionSource Source, ProjectionOrigin Origin,
     ImmutableArray<ProjectionNamePart> Name, ImmutableArray<ProjectedNode> Children, int? Index,
-    ProjectionRole Role = ProjectionRole.Node, ProjectionShape Shape = ProjectionShape.Original)
+    ProjectionRole Role = ProjectionRole.Node, ProjectionShape Shape = ProjectionShape.Original,
+    DisplayKeyRule? DisplayKey = null)
 {
     // Synthetic fields refer to the same alignment but never own an event.
     internal Change? DirectChange => Role == ProjectionRole.Node ? Source.DirectChange : null;
@@ -131,6 +135,8 @@ internal static class ProjectionEngine
         coverage.BeforeRows = null;
     }
 
+    private static readonly DisplayKeyRule ListKey = new(DisplayKeyKind.ProjectedIndex);
+
     private static ProjectedNode Entry(ProjectedNode value, int position)
     {
         var key = new ProjectedNode(value.Source, value.Origin, value.Name, [], 0, ProjectionRole.MapKey);
@@ -196,7 +202,8 @@ internal static class ProjectionEngine
         {
             foreach(var row in Render(child.Tree,side,rules,coverage,false,group.Kind,child.Rule))
                 output.Add(rule.Shape == ProjectionShape.AsEntries
-                    ? Entry(row,output.Count) : row with { Index=output.Count });
+                    ? Entry(row,output.Count) : row with { Index=output.Count,
+                        DisplayKey = rule.DisplayKey ?? (rule.Shape == ProjectionShape.AsList ? ListKey : row.DisplayKey) });
         }
         if (tree.Source.DirectChange is Change.Reordered reorder)
             RecordOrder(coverage![reorder],side,output,reorder);
