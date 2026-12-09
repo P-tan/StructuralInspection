@@ -69,8 +69,20 @@ jobs:
         with:
           name: evaluation-material
           path: ${{ runner.temp }}/material
-      - name: Install Copilot CLI
-        run: npm install -g @github/copilot
+      - name: Install verified Copilot CLI 1.0.123
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/copilot-bin"
+          mkdir -p "$dir"
+          curl --fail --location --connect-timeout 15 --max-time 180 --silent --show-error https://github.com/github/copilot-cli/releases/download/v1.0.123/copilot-linux-x64.tar.gz -o "$dir/copilot.tar.gz"
+          echo "bf75bd960dc6e33b8293bc838bf70e0425d63e1f8ff8b8dae8cde00e24b3f103  $dir/copilot.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/copilot.tar.gz" -C "$dir"
+          binary=$(find "$dir" -type f -name copilot -print -quit)
+          test -n "$binary"
+          chmod +x "$binary"
+          "$binary" --version
+          dirname "$binary" >> "$GITHUB_PATH"
       - name: Generate once in a clean session
         env:
           GITHUB_TOKEN: ${{ github.token }}
