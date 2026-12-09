@@ -1,0 +1,26 @@
+Implement one C# source file for .NET 10 using the installed StructuralInspection v3 NuGet library. Use its recommended approach. You have not seen the library source or prior development conversations. No web, tools, external repositories, invented APIs, replacement comparison engine, build, or revision. Output only C# source (no Main, top-level statements, package references, tests, file/network/process operations). Use the global namespace and these exact public positional records and enum (annotations allowed):
+
+Run(IReadOnlyList<Reading> Readings, IReadOnlyDictionary<string,int> Values)
+Reading(int Channel, int Number, string Label, double Area, Mode Mode)
+enum Mode { A, B }
+
+Requirements:
+- Identify readings by the composite (Channel, Number) key and compare strings without regard to case. Preserve additions, removals, value changes and relative order changes. Preserve the original typed values and paths. Do not invent a single artificial key property.
+- The dictionary supplied by callers may use StringComparer.OrdinalIgnoreCase. Honor its key equality and retain original key spelling.
+- Present the dictionary as entry rows with separate key and value cells. Default key format: "key:" followed by actual key spelling. Default integer value format: D3. Use independently typed formatting.
+- Use localized default names for Reading members and Mode enum values. Label's display name uses the resource key CustomLabel instead of its conventional key. Use the provided resources, not hardcoded translation dictionaries.
+- Area's default format: two decimal places and " mg/L"; numeric culture must be independent of UI culture. Use library presentation context and preserve actual values.
+- For a specified original path of a dictionary value cell, allow a presentation override to D4 without changing its key format, other values, or the existing comparison. Do not recompute comparison to re-display.
+- Static contracts belong in declarations when supported; use runtime configuration where necessary. Native AOT compatible.
+
+A separate trusted fixture is already compiled into the consumer project. Do not redefine it. It provides an accessible public static class EvalLabels with a public static System.Resources.ResourceManager ResourceManager and public static string properties named Reading_Channel, Reading_Number, Reading_Label, Reading_Area, Reading_Mode, CustomLabel, Mode_A, Mode_B. Neutral resource entries exist for all these keys; Japanese entries exist except Mode_B (neutral fallback "Mode B"). A Japanese translation of Reading_Area is "面積"; CustomLabel is "ラベル". Mode_A is "モードA". English neutral names for Reading_Area and CustomLabel are "Area" and "Label".
+
+Implement this public facade (signatures only):
+public static class Solution
+{
+    public static StructuralInspection.Comparison Compare(Run before, Run after);
+    public static StructuralInspection.ProjectedComparison Project(StructuralInspection.Comparison comparison, bool changesOnly);
+    public static string Name(StructuralInspection.ProjectedNode row, StructuralInspection.PresentationContext context);
+    public static string? Value(StructuralInspection.ProjectedNode row, StructuralInspection.PresentationContext context, StructuralInspection.PresentationOptions? options = null);
+    public static StructuralInspection.PresentationOptions OverrideMapValue(StructuralInspection.ProjectedNode valueCell);
+}
