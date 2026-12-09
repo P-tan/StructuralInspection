@@ -45,7 +45,7 @@ public sealed class V3FoundationTests
         Assert.Empty(a.Diff(b));
         Assert.NotEqual(a, c);
         Assert.Equal(2, a.Diff(c).Count());
-        var named = new Node.Group(new Segment.Member("Other"), GroupKind.Object, a.Children);
+        var named = new Node.Group(new Segment.Member("Other"), GroupKind.Object, a.Children.Storage);
         Assert.True(a.ContentEquals(named));
         Assert.NotEqual(a, named);
         Assert.Throws<ArgumentException>(() => a.Diff(named));
@@ -152,7 +152,7 @@ public sealed class V3FoundationTests
         Assert.Equal(new[] { 0, 1, 2, 2, 1 }, rows.Select(x => x.Path.Count).ToArray());
         Assert.Equal(2, root.EnumerateScalars().Count());
         Assert.Empty(leaf.GetChildren());
-        Assert.Equal(ImmutableArray<Node>.Empty, leaf.GetChildren());
+        Assert.True(default(ResultArray<Node>) == leaf.GetChildren());
         Assert.True(child.TryGetNode(Path.Create([new Segment.Member("Value")]), out var found));
         Assert.Same(leaf, found);
         Assert.True(child.TryGetNode(Path.Root, out var self));

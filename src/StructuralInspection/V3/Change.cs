@@ -80,8 +80,8 @@ internal abstract record Change
 
     public sealed record Reordered : Change
     {
-        public ImmutableArray<PathSegment.Key> BeforeOrder { get; }
-        public ImmutableArray<PathSegment.Key> AfterOrder { get; }
+        public ResultArray<PathSegment.Key> BeforeOrder { get; }
+        public ResultArray<PathSegment.Key> AfterOrder { get; }
         internal Reordered(InspectionPath path, ImmutableArray<PathSegment.Key> beforeOrder,
             ImmutableArray<PathSegment.Key> afterOrder) : base(path)
         {
@@ -103,14 +103,14 @@ internal abstract record Change
                 changed |= !beforeOrder[i].Equals(key);
             }
             if (!changed) throw new ArgumentException("Relative order must change.");
-            BeforeOrder = beforeOrder;
-            AfterOrder = afterOrder;
+            BeforeOrder = new(beforeOrder);
+            AfterOrder = new(afterOrder);
         }
 
         public bool Equals(Reordered? other) => ReferenceEquals(this, other) ||
             other is not null && base.Equals(other) &&
-            BeforeOrder.AsSpan().SequenceEqual(other.BeforeOrder.AsSpan()) &&
-            AfterOrder.AsSpan().SequenceEqual(other.AfterOrder.AsSpan());
+            BeforeOrder.Equals(other.BeforeOrder) &&
+            AfterOrder.Equals(other.AfterOrder);
 
         public override int GetHashCode()
         {

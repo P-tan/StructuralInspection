@@ -142,7 +142,7 @@ internal abstract record InspectionNode
     {
         public GroupKind Kind { get; }
         public Type? KeyType => metadata?.Key?.ValueType;
-        public ImmutableArray<InspectionNode> Children { get; }
+        public ResultArray<InspectionNode> Children { get; }
         internal Type? DeclaredType { get; }
         private readonly GroupMetadata? metadata;
         private HashSet<InspectionNode>? unordered;
@@ -194,7 +194,7 @@ internal abstract record InspectionNode
             }
 
             Kind = kind;
-            Children = children;
+            Children = new(children);
             DeclaredType = declaredType;
             metadata = keyPolicy is null && valuePolicy is null && orderingPolicy is null
                 ? null : new(keyPolicy, valuePolicy, orderingPolicy);
@@ -224,7 +224,7 @@ internal abstract record InspectionNode
 
         internal override bool ContentEquals(InspectionNode other)
             => other is Group group && GetPolicyChanges(group) == CollectionPolicyChange.None &&
-                (IsUnordered ? Unordered().SetEquals(group.Unordered()) : Children.AsSpan().SequenceEqual(group.Children.AsSpan()));
+                (IsUnordered ? Unordered().SetEquals(group.Unordered()) : Children.Equals(group.Children));
 
         public bool Equals(Group? other) => ReferenceEquals(this, other) ||
             other is not null && base.Equals(other) && ContentEquals(other);

@@ -1,16 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Collections.Immutable;
 
 namespace StructuralInspection.V3;
 
 internal static class InspectionTraversal
 {
-    private static readonly ImmutableArray<InspectionNode> EmptyChildren = ImmutableArray<InspectionNode>.Empty;
-
-    public static ImmutableArray<InspectionNode> GetChildren(this InspectionNode node)
+    public static ResultArray<InspectionNode> GetChildren(this InspectionNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        return node is InspectionNode.Group group ? group.Children : EmptyChildren;
+        return node is InspectionNode.Group group ? group.Children : default;
     }
 
     public static IEnumerable<(InspectionPath Path, InspectionNode Node)> EnumerateNodes(this InspectionNode node)

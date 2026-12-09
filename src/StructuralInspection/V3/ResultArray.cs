@@ -11,6 +11,9 @@ internal readonly struct ResultArray<T> : IEquatable<ResultArray<T>>, IReadOnlyL
     internal ResultArray(ImmutableArray<T> items) => storage = items;
     private ImmutableArray<T> Items => storage.IsDefault ? ImmutableArray<T>.Empty : storage;
 
+    internal ImmutableArray<T> Storage => Items;
+    internal int Length => Count;
+
     public int Count => storage.IsDefault ? 0 : storage.Length;
     public T this[int index] => Items[index];
     public ImmutableArray<T>.Enumerator GetEnumerator() => Items.GetEnumerator();
