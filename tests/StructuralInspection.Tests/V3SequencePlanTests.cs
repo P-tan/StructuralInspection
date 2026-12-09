@@ -58,5 +58,46 @@ public sealed class V3SequencePlanTests
             change => Assert.IsType<Node.Group>(Assert.IsType<Delta.Added>(change).After));
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Structural_sequence_short_circuits_and_disposes_both_enumerators(bool reflection)
+    {
+        var number=GeneratedSchema<int>.Scalar(null,null,null);
+        var item=GeneratedSchema<Item>.Object(
+            GeneratedMember<Item>.Create(new PathSegment.Member("Value","Value",typeof(Item)),
+                v=>v.Value,()=>number));
+        var schema=GeneratedShapes.Sequence<IReadOnlyCollection<Item>,Item>(v=>v,()=>item);
+        int reads=0,disposals=0;
+        var before=new TrackedItems(new Item(1),()=>reads++,()=>disposals++);
+        var after=new TrackedItems(new Item(2),()=>reads++,()=>disposals++);
+        var changes=reflection?ReflectionInspection.Diff<IReadOnlyCollection<Item>>(before,after):
+            schema.Diff(before,after);
+        Assert.Equal(0,reads);
+        Assert.True(changes.Any());
+        Assert.Equal(2,reads);
+        Assert.Equal(2,disposals);
+        Assert.True(changes.Any());
+        Assert.Equal(4,reads);
+        Assert.Equal(4,disposals);
+    }
+
+    private sealed class TrackedItems(Item first,Action read,Action disposed):IReadOnlyCollection<Item>
+    {
+        public int Count=>2;
+        public IEnumerator<Item> GetEnumerator()
+        {
+            try
+            {
+                read();
+                yield return first;
+                throw new InvalidOperationException("The suffix must not be read.");
+            }
+            finally { disposed(); }
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
+    }
+
     public sealed record Item(int Value);
 }
