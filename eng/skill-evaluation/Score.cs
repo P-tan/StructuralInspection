@@ -53,7 +53,7 @@ ProjectedNode Peaks() => full!.After!.Children.Single(x => x.Origin.Node.Segment
 ProjectedNode Area() => Peaks().Children.Single(x => x.Origin.Node.Segment is PathSegment.Key { Value: 1 })
     .Children.Single(x => x.Origin.Node.Segment is PathSegment.Member { Id: "Area" });
 Check("keyed_display", () => Peaks().Children.Select(x => Solution.Key(x,context)).SequenceEqual(new[]{"0","1","2"}) &&
-    Peaks().Children.Select(x => (int)((PathSegment.Key)x.Origin.Node.Segment).Value).SequenceEqual(new[]{2,1,4}) &&
+    Peaks().Children.Select(x => x.Origin.Node.Segment is PathSegment.Key { Value: int id } ? id : int.MinValue).SequenceEqual(new[]{2,1,4}) &&
     Peaks().Children.All(x => x.Children.All(c => c.Origin.Node.Segment is not PathSegment.Member { Id: "Id" })));
 Check("value_and_collision", () => Solution.Name(Area(),context) == "Area" &&
     Solution.Value(Area(),context) == "1.234 mg/L" &&
