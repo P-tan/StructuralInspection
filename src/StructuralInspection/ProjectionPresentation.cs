@@ -18,7 +18,7 @@ internal static class ProjectionPresentation
     private static string Name(ProjectionOrigin origin,PresentationContext context,PresentationRules rules)
     {
         var segment=origin.Node.Segment;
-        var rule=rules.Resolve(origin,segment is PathSegment.Key key ? key.KeyType : null);
+        var rule=rules.Resolve(origin,key:segment is PathSegment.Key);
         var label=rule.Label?.Invoke(context.UICulture);
         if (label is not null) return label;
         return segment switch
@@ -58,7 +58,7 @@ internal static class ProjectionPresentation
         row.Role switch
         {
             ProjectionRole.MapKey when row.Origin.Node.Segment is PathSegment.Key key =>
-                Key(key,context,rules?.Resolve(row.Origin,key.KeyType)),
+                Key(key,context,rules?.Resolve(row.Origin,key:true)),
             ProjectionRole.Node when row.Origin.Node is InspectionNode.Scalar scalar =>
                 ValueAt(scalar,row.Origin,context,rules),
             _ => null

@@ -10,12 +10,22 @@ internal sealed record PresentationOverride(
     Func<CultureInfo,string?>? Label = null,
     Func<object?,CultureInfo,string?>? Formatter = null,
     bool? UseDefaultLabel = null,
-    bool? UseDefaultFormatter = null)
+    bool? UseDefaultFormatter = null,
+    Func<object?,CultureInfo,string?>? KeyFormatter = null,
+    bool? UseDefaultKeyFormatter = null)
 {
     internal PresentationOverride Apply(PresentationOverride previous) => new(
         Label ?? previous.Label, Formatter ?? previous.Formatter,
         UseDefaultLabel ?? previous.UseDefaultLabel,
-        UseDefaultFormatter ?? previous.UseDefaultFormatter);
+        UseDefaultFormatter ?? previous.UseDefaultFormatter,
+        KeyFormatter ?? previous.KeyFormatter,
+        UseDefaultKeyFormatter ?? previous.UseDefaultKeyFormatter);
+
+    // Key and value cells may originate at the same comparison path.
+    // A scoped value formatter must never receive a key of another type.
+    internal PresentationOverride ForKey() => new(
+        Label: Label, Formatter: KeyFormatter,
+        UseDefaultLabel: UseDefaultLabel, UseDefaultFormatter: UseDefaultKeyFormatter);
 }
 
 internal sealed record PresentationRules(
@@ -29,10 +39,11 @@ internal sealed record PresentationRules(
         ImmutableDictionary<(Type,string),PresentationOverride>.Empty,
         ImmutableDictionary<InspectionPath,PresentationOverride>.Empty);
 
-    internal PresentationOverride Resolve(ProjectionOrigin origin,Type? formattingType = null)
+    internal PresentationOverride Resolve(ProjectionOrigin origin,bool key = false)
     {
         var rule = new PresentationOverride(UseDefaultLabel:UseDefaults,UseDefaultFormatter:UseDefaults);
-        var type = formattingType ?? origin.Node switch
+        var type = key && origin.Node.Segment is PathSegment.Key segment
+            ? segment.KeyType : origin.Node switch
         {
             InspectionNode.Scalar scalar => scalar.DeclaredType,
             InspectionNode.Group group => group.DeclaredType,
@@ -40,8 +51,8 @@ internal sealed record PresentationRules(
         };
         if (type is not null && Types.TryGetValue(type,out var typed)) rule=typed.Apply(rule);
         if (origin.Node.Segment is PathSegment.Member { DeclaringType: { } owner } member &&
-            Members.TryGetValue((owner,member.OriginalName),out var declared)) rule=declared.Apply(rule);
-        if (!Paths.IsEmpty && Paths.TryGetValue(origin.Path,out var exact)) rule=exact.Apply(rule);
+            Members.TryGetValue((owner,member.OriginalName),out var declared)) rule=(key ? declared.ForKey() : declared).Apply(rule);
+        if (!Paths.IsEmpty && Paths.TryGetValue(origin.Path,out var exact)) rule=(key ? exact.ForKey() : exact).Apply(rule);
         return rule;
     }
 }

@@ -112,4 +112,55 @@ public sealed class V3PresentationTests
         Assert.Same(node,row.Origin.Node);
         Assert.Equal("1.0",ProjectionPresentation.Value(row,context));
     }
+
+    [Fact]
+    public void Map_key_and_value_formatters_are_independent_at_the_same_origin_path()
+    {
+        var key=Segment.Key.Create("A",StringComparer.OrdinalIgnoreCase);
+        var scalar=new Node.Scalar(key,7,InspectionEquality<int>.Default,
+            static (v,c)=>((int)v!).ToString("D2",c));
+        var root=new Node.Group(Segment.Root.Instance,GroupKind.Map,[scalar],
+            InspectionIdentity.CreateTyped<string>(StringComparer.OrdinalIgnoreCase));
+        var row=Assert.Single(ProjectionEngine.Project(root,o=>o.Path.IsRoot
+            ? new(Shape:ProjectionShape.AsEntries):new())!.Children);
+        var keyRow=row.Children[0];
+        var valueRow=row.Children[1];
+        Assert.Equal(keyRow.Origin.Path,valueRow.Origin.Path);
+        var rules=PresentationRules.Empty with
+        {
+            Paths=PresentationRules.Empty.Paths.Add(row.Origin.Path,new(
+                Formatter:(v,c)=>((int)v!).ToString("D4",c),
+                KeyFormatter:(v,_)=>"key:"+((string)v!)))
+        };
+        var context=PresentationContext.ForCulture(CultureInfo.InvariantCulture);
+        Assert.Equal("key:A",ProjectionPresentation.Value(keyRow,context,rules));
+        Assert.Equal("0007",ProjectionPresentation.Value(valueRow,context,rules));
+        var valueOnly=rules with { Paths=rules.Paths.SetItem(row.Origin.Path,
+            new(Formatter:(v,c)=>((int)v!).ToString("D3",c))) };
+        Assert.Equal("A",ProjectionPresentation.Value(keyRow,context,valueOnly));
+        Assert.Equal("007",ProjectionPresentation.Value(valueRow,context,valueOnly));
+        Assert.Equal("07",ProjectionPresentation.Value(valueRow,context));
+    }
+
+    [Fact]
+    public void Display_key_can_use_hidden_original_member_with_its_own_format_rule()
+    {
+        var itemKey=Segment.Key.Create(1);
+        var id=Node.Scalar.Create(new Segment.Member("Id"),7);
+        var signal=Node.Scalar.Create(new Segment.Member("Signal"),3);
+        var item=new Node.Group(itemKey,GroupKind.Object,[id,signal]);
+        var root=new Node.Group(Segment.Root.Instance,GroupKind.KeyedSequence,[item],
+            InspectionEquality<int>.Default);
+        var row=Assert.Single(ProjectionEngine.Project(root,o=>o.Path.IsRoot
+            ? new(Shape:ProjectionShape.AsList,DisplayKey:new(DisplayKeyKind.Member,"Id"))
+            : o.Node.Segment is Segment.Member {Id:"Id"} ? new(Ignore:true):new())!.Children);
+        Assert.Single(row.Children);
+        var rules=PresentationRules.Empty with
+        {
+            Paths=PresentationRules.Empty.Paths.Add(row.Origin.Path.Append(id.Segment),
+                new(Formatter:(v,c)=>((int)v!).ToString("D3",c)))
+        };
+        Assert.Equal("007",ProjectionPresentation.DisplayKey(row,PresentationContext.Current,rules));
+        Assert.Same(id,item.Children[0]);
+    }
 }
