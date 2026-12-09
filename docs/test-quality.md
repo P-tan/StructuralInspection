@@ -175,3 +175,28 @@ FsCheckのテスト実時間は約39%増加したが、絶対値の増分は約0
 
 回帰テスト12ケースを追加。再実行前の時点では検出結果は未確定。InspectionRuntime.V3 のCompileError 76件はログに位置と変異内容が出力されたが、理由はいずれも一般的な「Mutant caused compile errors」で具体的なコンパイラ診断は取得できていない。直接Diffの変異検証を完了とはしない。通常CIの直接Diff回帰・有限照合・Dafny接続は維持する。
 
+[CI 48305840474](https://github.com/P-tan/StructuralInspection/actions/runs/48305840474): 全4 job成功。355テスト/TFM、移行301/TFM。Stryker 52 Killed / 2 Survived / 0 Timeout / 0 NoCoverage（96.30%）、391 CompileError、1270 Ignored。前回の非等価生存変異5件を全件検出し、残存2件は前述の位置一意性に基づく等価変異のみ。直接Diffの76 CompileErrorは未解決。
+
+### Coberturaによる未検証契約レビュー（2026-12-09）
+
+同CIの [linux-test-results](https://github.com/P-tan/StructuralInspection/actions/runs/48305840474/artifacts/16285079499) 内の独立した両TFM Cobertura XMLを解析した。Assembly集計は両TFMで一致。
+
+| Assembly | Line | Branch |
+|---|---:|---:|
+| StructuralInspection | 93.9% | 89.5% |
+| StructuralInspection.Generator | 83.3% | 72.8% |
+
+同一ファイル/行の重複レコードを集約した概算の優先箇所:
+
+| File | 未検証分岐 | 未実行行 | 対応 |
+|---|---:|---:|---|
+| InspectionGenerator.cs | 175 | 103 | 任意スキーマのロールバック、正常Flags/nullable/Map/Set生成をテストプロセス内Roslynで実行・コンパイル・Emit検証 |
+| KnownScalarTypes.cs (Generator) | 33 | 0 | 型分類の多数の分岐。型ごとの公開動作を優先、数値だけの網羅はしない |
+| PresentationOptions.cs | 19 | 21 | 既定ラベル・値/キー書式の競合、同一値の再設定、Builder失敗時の不変性、型とメンバーの優先順位 |
+| ReflectionInspection.cs | 19 | 20 | CreateDelegate失敗時のfallback、スキーマ上限や内部ガード等。未到達理由と再現可能性の評価を継続 |
+| InspectionRuntime.V3.cs | 14 | 5 | BCL既定Sequenceのポリシー差は通常のBCL providerでは発生しない。内部防御分岐を埋めるためだけの人工入力は追加しない |
+| GeneratedSchema.cs | 12 | 7 | 設定・任意スキーマ・null境界の公開経路を追加レビュー |
+| ScalarSequenceKernel.cs | 11 | 9 | 非配列列挙カーネルの実際の呼び出し経路を確認。既存の非配列/短絡/列挙子破棄テストは維持 |
+
+Generatorのビルド時実行は通常のテストプロセスのカバレッジに計上されないため、既存の実Generatorで生成した型のテストと、Roslynをテスト内で実行するカバレッジを区別する。今回、Presentation設定7ケース、Generatorコンパイル2ケースを追加。新CIの測定値・テスト結果は未確認。カバレッジ100%を機械的なリリース条件にしない。
+
