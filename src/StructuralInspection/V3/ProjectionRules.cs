@@ -6,18 +6,20 @@ namespace StructuralInspection;
 // its order or its collection display. This is an internal binding experiment.
 internal sealed record ProjectionOverride(bool? Ignore = null, int? Order = null,
     bool? Flatten = null, bool? ComposeName = null, string? Separator = null,
-    ProjectionShape? Shape = null, DisplayKeyRule? DisplayKey = null)
+    ProjectionShape? Shape = null, DisplayKeyRule? DisplayKey = null,
+    bool ClearOrder = false, bool ClearDisplayKey = false)
 {
     internal ProjectionRule Apply(ProjectionRule rule) =>
-        new(Ignore ?? rule.Ignore, Order ?? rule.Order, Flatten ?? rule.Flatten,
+        new(Ignore ?? rule.Ignore, ClearOrder ? null : Order ?? rule.Order, Flatten ?? rule.Flatten,
             ComposeName ?? rule.ComposeName, Separator ?? rule.Separator, Shape ?? rule.Shape,
-            DisplayKey ?? rule.DisplayKey);
+            ClearDisplayKey ? null : DisplayKey ?? rule.DisplayKey);
 }
 
 internal sealed record ProjectionRules(
     ImmutableDictionary<Type,ProjectionOverride> Types,
     ImmutableDictionary<(Type Owner,string Member),ProjectionOverride> Members,
-    ImmutableDictionary<InspectionPath,ProjectionOverride> Paths)
+    ImmutableDictionary<InspectionPath,ProjectionOverride> Paths,
+    bool UseDefaults = true)
 {
     internal static readonly ProjectionRules Empty = new(
         ImmutableDictionary<Type,ProjectionOverride>.Empty,
@@ -27,6 +29,8 @@ internal sealed record ProjectionRules(
     internal ProjectionRule Resolve(ProjectionOrigin origin)
     {
         var rule = new ProjectionRule(Separator:".");
+        if (UseDefaults && origin.Node.Segment is PathSegment.Member { ProjectionDefaults: { } defaults })
+            rule = defaults.Apply(rule);
         var type = origin.Node switch
         {
             InspectionNode.Scalar s => s.DeclaredType,

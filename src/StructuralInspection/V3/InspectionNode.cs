@@ -24,15 +24,18 @@ public abstract record PathSegment
         internal string OriginalName { get; }
         internal Type? DeclaringType { get; }
         internal Func<CultureInfo, string?>? Label { get; }
+        // Immutable declaration metadata; deliberately excluded from identity.
+        internal ProjectionOverride? ProjectionDefaults { get; }
 
         internal Member(string id, string? originalName = null, Type? declaringType = null,
-            Func<CultureInfo, string?>? label = null)
+            Func<CultureInfo, string?>? label = null, ProjectionOverride? projectionDefaults = null)
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Member ID must be nonempty.", nameof(id));
             Id = id;
             OriginalName = originalName ?? id;
             DeclaringType = declaringType;
             Label = label;
+            ProjectionDefaults = projectionDefaults;
         }
 
         internal override bool IsRoot => false;

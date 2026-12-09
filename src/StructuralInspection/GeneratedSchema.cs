@@ -197,7 +197,7 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
             return null;
         var plan=schema().Bind(context,address);
         var label=context.Rule(typeof(TValue),address,OptionAxis.DisplayName) as string;
-        var resolved=label is null?name:new PathSegment.Member(name.Id,name.OriginalName,name.DeclaringType,_=>label);
+        var resolved=label is null?name:new PathSegment.Member(name.Id,name.OriginalName,name.DeclaringType,_=>label,name.ProjectionDefaults);
         return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),
             (a,b,path,bs,as_)=>plan.DiffNodes(getter(a),getter(b),path,bs,as_));
     }

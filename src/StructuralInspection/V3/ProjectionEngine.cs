@@ -85,7 +85,7 @@ internal static class ProjectionEngine
         }).ToImmutableArray());
     }
 
-    private static ProjectionRule Default(ProjectionOrigin origin) => new();
+    private static ProjectionRule Default(ProjectionOrigin origin) => ProjectionRules.Empty.Resolve(origin);
 
     private static SourceTree Build(ProjectionSource source,bool changesOnly)
         => new(source,source.EnumerateChildren(changesOnly).Select(child=>Build(child,changesOnly)).ToImmutableArray());
