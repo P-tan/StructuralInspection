@@ -136,7 +136,7 @@ public sealed class QualityProperties
         // The unfiltered view must retain every original difference, including reorders.
         Assert.All(full.Changes,x=>Assert.Equal(ProjectionVisibility.Visible,x.Visibility));
         Assert.All(sparse.Changes,x=>Assert.Equal(ProjectionVisibility.Visible,x.Visibility));
-        var beforeRows=left.ToDictionary(x=>x.Source,ReferenceEqualityComparer.Instance);
+        var beforeRows=left.ToDictionary<ProjectedNode,ProjectionSource>(x=>x.Source,ReferenceEqualityComparer.Instance);
         foreach(var row in right)
             if(row.Source.Before is not null)
             {
