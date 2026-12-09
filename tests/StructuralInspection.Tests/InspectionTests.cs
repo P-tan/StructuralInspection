@@ -4,7 +4,6 @@ using Xunit;
 
 namespace StructuralInspection.Tests;
 
-public sealed record Peak([property: InspectionKey] int Id, double Area);
 [GenerateInspection]
 public sealed record Document(
     [property: InspectionId("threshold")] double Threshold,

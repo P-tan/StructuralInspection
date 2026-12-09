@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <AssemblyName>StructuralInspection.Tests</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <TestSources>../../../tests/StructuralInspection.Tests</TestSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(TestSources)/V3*Tests.cs;$(TestSources)/SnapshotDiffTests.cs;$(TestSources)/Peak.cs" />
+    <ProjectReference Include="../../../src/StructuralInspection/StructuralInspection.csproj" />
+    <ProjectReference Include="../../../src/StructuralInspection.Generator/StructuralInspection.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="ValueCollections" Version="1.0.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
