@@ -6,4 +6,4 @@ StructuralInspectionのnupkgは非公開配布とする。公開ソースリポ�
 
 Registryへの認証は必要最小限の権限を持つユーザーの資格情報を使用し、資格情報はコミットしない。詳細は[GitHub PackagesのNuGet Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)。
 
-旧majorの互換性・性能検証に用いる基準パッケージは非公開保管先へ移す。公開資産の撤去前に必要な基準パッケージを保存・チェックサム検証する。現行の旧major用比較Harnessは公開Release資産に依存しているため、撤去後は基準の取得経路を変更する必要がある。基準が欠損した場合は検証を成功扱いしない。
+過去のReleaseは撤去済み。互換性保証はv3から開始する。性能比較用の旧nupkgを保持している場合は非公開環境でのみ使用する。将来の同一major互換性検証には非公開保管した実nupkgをSTRUCTURALINSPECTION_BASELINE_DIRで指定する。基準欠損は成功扱いしない。

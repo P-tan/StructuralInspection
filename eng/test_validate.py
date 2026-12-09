@@ -1,5 +1,5 @@
 import unittest
-from validate import parse, precedence, baseline_for
+from validate import parse, precedence, baseline_for, compatibility_baseline_for
 
 class VersionTests(unittest.TestCase):
     def test_canonical_versions(self):
@@ -27,6 +27,14 @@ class VersionTests(unittest.TestCase):
         self.assertEqual("0.3.0", baseline_for("0.3.0", ["v0.3.0"]))
         self.assertIsNone(baseline_for("0.4.0", ["v0.3.0"]))
         self.assertIsNone(baseline_for("1.0.0", ["v0.3.0", "v1.0.0"], exclude_current=True))
+
+    def test_compatibility_starts_at_v3_without_requiring_legacy_assets(self):
+        tags = ["v1.0.0", "v2.0.0"]
+        self.assertIsNone(compatibility_baseline_for("2.0.0", tags, 3))
+        self.assertIsNone(compatibility_baseline_for("3.0.0-rc.1", tags, 3))
+        self.assertEqual("3.0.0", compatibility_baseline_for("3.0.1", tags + ["v3.0.0"], 3))
+        with self.assertRaises(SystemExit):
+            compatibility_baseline_for("2.0.0", tags + ["v3.0.0"], 3)
 
 if __name__ == "__main__":
     unittest.main()

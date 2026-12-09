@@ -48,6 +48,24 @@ def baseline(current, exclude_current=False):
     tags = subprocess.check_output(["git", "tag", "--list", "v*"], cwd=ROOT, text=True).splitlines()
     return baseline_for(current, tags, exclude_current)
 
+def compatibility_baseline_for(current, tags, first_supported_major):
+    candidate = baseline_for(current, tags)
+    return candidate if parse(current)[0][0] >= first_supported_major else None
+
+def compatibility_baseline(current):
+    policy = json.loads((ROOT / "eng/release-policy.json").read_text())
+    first = policy["firstCompatibilityMajor"]
+    require(type(first) is int and first >= 1, "Invalid firstCompatibilityMajor")
+    tags = subprocess.check_output(["git", "tag", "--list", "v*"], cwd=ROOT, text=True).splitlines()
+    return compatibility_baseline_for(current, tags, first)
+
+def private_baseline_package(prior):
+    directory = os.environ.get("STRUCTURALINSPECTION_BASELINE_DIR")
+    require(directory, "Same-major compatibility requires STRUCTURALINSPECTION_BASELINE_DIR from trusted private storage")
+    package = Path(directory).resolve() / f"{ID}.{prior}.nupkg"
+    require(package.is_file(), f"Missing private compatibility baseline: {package}")
+    return package
+
 def validate():
     current = version()
     core, pre = parse(current)
@@ -91,14 +109,15 @@ def package():
     current = version()
     package = ROOT/"artifacts"/f"{ID}.{current}.nupkg"
     require(package.is_file(), f"Missing {package}")
-    prior = baseline(current)
+    prior = compatibility_baseline(current)
     run("dotnet", "tool", "restore")
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         previous = package
         if prior:
-            previous = work/f"{ID}.{prior}.nupkg"
-            run("gh","release","download","v"+prior,"--repo",os.environ["GITHUB_REPOSITORY"],"--pattern",previous.name,"--dir",str(work))
+            previous = private_baseline_package(prior)
+        else:
+            print("No supported same-major compatibility baseline; validating current package only.", flush=True)
         args = ["dotnet","tool","run","apicompat","package",str(package),"--baseline-package",str(previous),"--enable-rule-cannot-change-parameter-name"]
         if prior and parse(current)[0][0]>=1 and parse(current)[0][:2]==parse(prior)[0][:2]:
             args.append("--enable-strict-mode-for-baseline-validation")
