@@ -168,9 +168,9 @@ internal sealed partial class ReflectionPlanBuilder
             (before,after,path,bs,as_)=>InspectionRuntime.DiffCollection(before,after,path,
                 x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),
                 item.UsesNativeScalarEquality,item.UsesNativeScalarEquality,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy),
-            (v,s,segment)=>InspectionRuntime.InspectSequenceV3(v,segment,type,
+            (v,s,segment)=>InspectionRuntime.InspectSequenceV3(ValueCollectionPolicies.Legacy,v,segment,type,
                 (x,p)=>item.InspectNode(x,s,p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
-            (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(a,b,p,type,
+            (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(ValueCollectionPolicies.Legacy,a,b,p,type,
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));
 
@@ -203,9 +203,9 @@ internal sealed partial class ReflectionPlanBuilder
                     x=>item.Inspect(x,state),comparer,policyId,standard,custom,item.ExplicitScalarPolicy),
                 (before,after,path,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequence(before,after,key,path,
                     x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),comparer,policyId,x=>item.Inspect(x,as_),standard,custom),
-                (v,s,segment)=>InspectionRuntime.InspectConfiguredKeyedSequenceV3(v,segment,type,key,comparer,policyId,
+                (v,s,segment)=>InspectionRuntime.InspectConfiguredKeyedSequenceV3(ValueCollectionPolicies.Legacy,v,segment,type,key,comparer,policyId,
                     (x,q)=>item.InspectNode(x,s,q),standard,custom,item.ExplicitScalarPolicy),
-                (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(a,b,p,key,comparer,policyId,
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(ValueCollectionPolicies.Legacy,a,b,p,key,comparer,policyId,
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),standard,custom));
             }
@@ -230,9 +230,9 @@ internal sealed partial class ReflectionPlanBuilder
             (values,state)=>InspectionRuntime.InspectMap(values,x=>item.Inspect(x,state),item.UsesNativeScalarEquality,standard,custom,item.ExplicitScalarPolicy),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffMap(before,after,path,
                 x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),item.UsesNativeScalarEquality,standard,custom,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy),
-            (v,s,segment)=>InspectionRuntime.InspectMapV3(v,segment,type,(x,q)=>item.InspectNode(x,s,q),
+            (v,s,segment)=>InspectionRuntime.InspectMapV3(ValueCollectionPolicies.Legacy,v,segment,type,(x,q)=>item.InspectNode(x,s,q),
                 item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,standard,custom),
-            (a,b,p,bs,as_)=>InspectionRuntime.DiffMapV3(a,b,p,type,
+            (a,b,p,bs,as_)=>InspectionRuntime.DiffMapV3(ValueCollectionPolicies.Legacy,a,b,p,type,
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,standard,custom));
     }
@@ -245,9 +245,9 @@ internal sealed partial class ReflectionPlanBuilder
             (values,state)=>InspectionRuntime.InspectSet(values,x=>item.Inspect(x,state),false,standard,custom,item.ExplicitScalarPolicy),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffSet(before,after,path,
                 x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),false,standard,custom,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy),
-            (v,s,segment)=>InspectionRuntime.InspectSetV3(v,segment,type,(x,q)=>item.InspectNode(x,s,q),
+            (v,s,segment)=>InspectionRuntime.InspectSetV3(ValueCollectionPolicies.Legacy,v,segment,type,(x,q)=>item.InspectNode(x,s,q),
                 item.ExplicitScalarPolicy,standard,custom),
-            (a,b,p,bs,as_)=>InspectionRuntime.DiffSetV3(a,b,p,type,
+            (a,b,p,bs,as_)=>InspectionRuntime.DiffSetV3(ValueCollectionPolicies.Legacy,a,b,p,type,
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.ExplicitScalarPolicy,standard,custom));
     }

@@ -19,15 +19,6 @@ public static partial class InspectionRuntime
         => value is null ? default(T) is null ? TFormatter.Format(default!, culture) : null
                          : TFormatter.Format((T)value, culture);
 
-    // Enumerate set bits in ascending bit order, including unnamed bits.
-    // The generator supplies width-normalized bits and a typed conversion.
-    private static ulong TakeLowestBit(ref ulong bits)
-    {
-        var bit = bits & unchecked(0UL - bits);
-        bits &= bits - 1;
-        return bit;
-    }
-
     public static Group InspectFlags<T>(ulong bits, Func<ulong, T> fromBits,
         Func<object?, CultureInfo, string?>? formatter) where T : struct, Enum
     {

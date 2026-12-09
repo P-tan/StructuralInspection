@@ -9,74 +9,13 @@ public static partial class InspectionRuntime
 {
     private static bool IsDefault<T>(IEqualityComparer<T> comparer) => ReferenceEquals(comparer,EqualityComparer<T>.Default);
 
-    // Native sorted structures expose order, not a hash equality policy. Accept
-    // only known string ordinal policies or the default non-string ordering
-    // under the documented order/equality coherence contract.
-    private static IEqualityComparer<T> FromOrdering<T>(IComparer<T> ordering)
-    {
-        if (typeof(T)==typeof(string))
-        {
-            if (ReferenceEquals(ordering,StringComparer.Ordinal) || ReferenceEquals(ordering,StringComparer.OrdinalIgnoreCase))
-                return (IEqualityComparer<T>)ordering;
-        }
-        else if (ReferenceEquals(ordering,Comparer<T>.Default)) return EqualityComparer<T>.Default;
-        throw new NotSupportedException("Sorted collection ordering has no known compatible hash equality policy. Use ValueCollections or InspectionAtomic.");
-    }
-
     private static (IEqualityComparer<K> Key,IEqualityComparer<V> Value,bool Ordered) MapPolicy<K,V>(IReadOnlyDictionary<K,V> map) where K:notnull
-        => map switch
-        {
-            IValueOrderedDictionary<K,V> x => (x.KeyComparer,x.ValueComparer,true),
-            IValueDictionary<K,V> x => (x.KeyComparer,x.ValueComparer,false),
-            OrderedDictionary<K,V> x => (x.Comparer,EqualityComparer<V>.Default,true),
-            Dictionary<K,V> x => (x.Comparer,EqualityComparer<V>.Default,false),
-            ImmutableDictionary<K,V> x => (x.KeyComparer,x.ValueComparer,false),
-            FrozenDictionary<K,V> x => (x.Comparer,EqualityComparer<V>.Default,false),
-            SortedDictionary<K,V> x => (FromOrdering(x.Comparer),EqualityComparer<V>.Default,false),
-            SortedList<K,V> x => (FromOrdering(x.Comparer),EqualityComparer<V>.Default,false),
-            ImmutableSortedDictionary<K,V> x => (FromOrdering(x.KeyComparer),x.ValueComparer,false),
-            _ => throw new NotSupportedException("Dictionary equality policy is unknown. Use a supported map or InspectionAtomic.")
-        };
-    private static IEqualityComparer<T> SetPolicy<T>(IReadOnlySet<T> set) => set switch
-    {
-        IValueSet<T> x => x.ElementComparer,
-        HashSet<T> x => x.Comparer,
-        ImmutableHashSet<T> x => x.KeyComparer,
-        FrozenSet<T> x => x.Comparer,
-        SortedSet<T> x => FromOrdering(x.Comparer),
-        ImmutableSortedSet<T> x => FromOrdering(x.KeyComparer),
-        _ => throw new NotSupportedException("Set equality policy is unknown. Use a supported set or InspectionAtomic.")
-    };
-
-    private static IEqualityComparer<T> SequencePolicy<T>(IEnumerable<T> source)
-        => (source as IValueSequence<T>)?.ElementComparer ?? EqualityComparer<T>.Default;
-
-    // Normalize ordered value sequences to positional semantics. Unknown value
-    // domains and erased sets cannot safely use sequence semantics.
-    private static GroupKind SequenceKind<T>(IEnumerable<T> source) => source switch
-    {
-        IValueStack<T> => GroupKind.Sequence,
-        IValueQueue<T> => GroupKind.Sequence,
-        IValueDeque<T> => GroupKind.Sequence,
-        IValueList<T> => GroupKind.Sequence,
-        IValueCollection<T> or IReadOnlySet<T> or System.Collections.IDictionary =>
-            throw new NotSupportedException("Collection domain erased or unsupported. Declare its semantic interface or use InspectionAtomic."),
-        _ => GroupKind.Sequence
-    };
+        => ValueCollectionPolicies.Legacy.MapPolicy(map);
+    private static IEqualityComparer<T> SetPolicy<T>(IReadOnlySet<T> set) => ValueCollectionPolicies.Legacy.SetPolicy(set);
+    private static IEqualityComparer<T> SequencePolicy<T>(IEnumerable<T> source) => ValueCollectionPolicies.Legacy.SequencePolicy(source);
+    private static GroupKind SequenceKind<T>(IEnumerable<T> source) => ValueCollectionPolicies.Legacy.SequenceKind(source);
     private static bool NeedsSequencePolicy<T>(IEnumerable<T> source)
         => source is IValueCollection<T> or IReadOnlySet<T> or System.Collections.IDictionary;
-
-    // Native value comparers supply defaults for scalar projection only.
-    // A native collection policy never changes the declared decomposition.
-    private static IEqualityComparer<T> EffectiveValueComparer<T>(IEqualityComparer<T> comparer, bool scalar)
-        => scalar ? comparer : EqualityComparer<T>.Default;
-
-    private static bool SameComparer<T>(IEqualityComparer<T> before, IEqualityComparer<T> after)
-        => ReferenceEquals(before, after) ||
-           InspectionIdentity.SamePolicy(InspectionIdentity.CreateTyped(before), InspectionIdentity.CreateTyped(after));
-
-    private static bool PolicyEquals<T>(T before, T after, IEqualityComparer<T> comparer)
-        => before is null || after is null ? before is null && after is null : comparer.Equals(before, after);
 
     private static ValueTree PolicyValue<T>(T value, Func<T,ValueTree> inspect, bool scalar, IInspectionEquality? policy)
     {
@@ -189,16 +128,6 @@ public static partial class InspectionRuntime
         foreach(var c in DiffKeyedCore(before,after,x=>x.Key,path,x=>Inspect(x.Value),
             (a,b,p)=>vp is null?diff(a.Value,b.Value,p):DiffPolicyValue(a.Value,b.Value,p,Inspect,av,InspectAfter),
             ao,keyFormatter,customKeyFormatter,ak,kp,inspectAfter:x=>InspectAfter(x.Value))) yield return c;
-    }
-
-    // Dictionary cannot accept null keys, even when a native set can. A typed
-    // value wrapper preserves native comparer semantics without boxing keys or
-    // reserving an out-of-band key that could collide with a real element.
-    private readonly record struct SetKey<T>(T Value);
-    private sealed class SetKeyComparer<T>(IEqualityComparer<T> comparer) : IEqualityComparer<SetKey<T>>
-    {
-        public bool Equals(SetKey<T> a, SetKey<T> b) => comparer.Equals(a.Value,b.Value);
-        public int GetHashCode(SetKey<T> key) => key.Value is null ? 0 : comparer.GetHashCode(key.Value);
     }
 
     public static Group InspectSet<T>(IReadOnlySet<T> set,Func<T,ValueTree> inspect,bool scalar,

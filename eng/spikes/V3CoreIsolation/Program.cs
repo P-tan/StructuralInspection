@@ -26,3 +26,25 @@ if (children != copy || children.GetHashCode() != copy.GetHashCode() ||
     default(ResultArray<string?>) != new ResultArray<string?>([]) ||
     new ResultArray<string?>([null, ""]).Equals(new ResultArray<string?>(["", null])))
     throw new InvalidOperationException("Result array value, order, default or storage contract mismatch.");
+
+var policies = BclCollectionPolicies.Instance;
+var keys = StringComparer.OrdinalIgnoreCase;
+var left = new Dictionary<string,int>(keys) { ["A"] = 1 };
+var right = new Dictionary<string,int>(keys) { ["a"] = 2 };
+InspectionNode InspectInt(int v,PathSegment s) => InspectionNode.Scalar.Create(s,v);
+IEnumerable<Change> NoFallback(int x,int y,InspectionPath path) =>
+    throw new InvalidOperationException("Unexpected structural fallback.");
+var mapChange = InspectionRuntime.DiffMapV3(policies,left,right,InspectionPath.Root,
+    left.GetType(),InspectInt,InspectInt,NoFallback,true,null,null,null).Single();
+if (mapChange is not Change.Modified { Before.Segment: PathSegment.Key { Value: "A" },
+    After.Segment: PathSegment.Key { Value: "a" } })
+    throw new InvalidOperationException("Direct BCL map comparer or original spelling was lost.");
+int read = 0;
+InspectionNode Read(int value,PathSegment s)
+{
+    if (++read > 2) throw new InvalidOperationException("Read beyond first change.");
+    return InspectInt(value,s);
+}
+if (!InspectionRuntime.DiffSequenceV3<int>(policies,new[]{1,2,3},new[]{4,5,6},
+    InspectionPath.Root,typeof(int[]),Read,Read,NoFallback,true,null).Any() || read != 2)
+    throw new InvalidOperationException("Direct sequence Diff did not short-circuit.");
