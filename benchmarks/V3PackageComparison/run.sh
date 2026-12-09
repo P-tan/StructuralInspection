@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# 公開済みv2.0.0と今回packしたv3を、同じモデル・同じrunnerで比較する。
+# 非公開保管のv2.0.0と今回packしたv3を、同じモデル・同じ環境で比較する。
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 version="${1:?current package version required}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/feed"
-gh release download v2.0.0 --repo P-tan/StructuralInspection --pattern StructuralInspection.2.0.0.nupkg --pattern SHA256SUMS.txt --dir "$work/feed"
-(cd "$work/feed" && sha256sum -c SHA256SUMS.txt && echo "f43932527ab13d9bb4c709b9a36967d11bc77926438f36976a217d4f55e336a3  StructuralInspection.2.0.0.nupkg" | sha256sum -c -)
+baseline="${2:?private v2.0.0 baseline nupkg required}"
+cp "$baseline" "$work/feed/StructuralInspection.2.0.0.nupkg"
+(cd "$work/feed" && echo "f43932527ab13d9bb4c709b9a36967d11bc77926438f36976a217d4f55e336a3  StructuralInspection.2.0.0.nupkg" | sha256sum -c -)
 cp "$root/artifacts/StructuralInspection.$version.nupkg" "$work/feed/"
 cat > "$work/nuget.config" <<XML
 <configuration>

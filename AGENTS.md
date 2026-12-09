@@ -22,3 +22,7 @@ SemVer 2.0.0に従う。majorは公開APIまたは動作の非互換変更、min
 ## 計画と公開
 
 GitHub IssuesとバージョンMilestoneで機能、依存関係、受入条件、リリース準備状況を管理する。Milestoneの設定は公開承認ではない。プレリリース（alpha、beta、preview、rc）はCIでビルド・テスト・packし、期限付きのCI Artifactとして保持する。パッケージレジストリやGitHub Releaseに自動公開しない。安定版の公開には明示的なリリース承認と品質ゲート通過が必要。例外的なプレリリース公開には別途レビュー・決定が必要。既存リリース・レジストリ上のバージョンを削除・上書きしない。
+
+## パッケージの非公開配布（必須）
+
+ソースリポジトリの可視性とNuGetの配布権限を分離する。公開GitHub Release・公開Actions Artifact・NuGet.orgにnupkgを置かない。配布は明示承認後、アクセスを限定したPrivate RegistryまたはローカルFeedから行う。公開リポジトリにPrivate Registryの配布権限を付与しない。CIは公開配布せずpack・検証する。既存資産の撤去は非公開保管と基準検証を確認して管理者が実行する。

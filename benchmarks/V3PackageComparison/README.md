@@ -1,3 +1,5 @@
+> 配布方針変更（2026-12-09）：本Harnessは公開CIから切り離した。非公開保管の基準nupkgを第2引数に指定し、信頼できるローカル環境で `bash benchmarks/V3PackageComparison/run.sh VERSION /private/StructuralInspection.2.0.0.nupkg` を実行する。基準SHA-256は固定して検証する。以下は過去の測定記録。
+
 # v2.0.0 / v3 実パッケージ性能比較
 
 公開済み v2.0.0 の nupkg (SHA-256: f43932527ab13d9bb4c709b9a36967d11bc77926438f36976a217d4f55e336a3) と現在の CI pack を比較する。両者の実際の同梱 Generator を使用し、独立した consumer・プロセスで測定する。旧 Eager 実装との比較および v1/v2 監査は別のまま維持する。
