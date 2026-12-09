@@ -125,7 +125,7 @@ def validate_skill(archive):
     require(len(examples) == 1, "Expected one executable entry-point Skill example")
     reference = archive.read(root+"references/contracts.md").decode("utf-8").replace("\r\n", "\n")
     additional = re.findall(r"^```csharp\n(.*?)^```\s*$", reference, re.M | re.S)
-    require(len(additional) == 4, "Expected attribute, localization, composite-key and map Skill examples")
+    require(len(additional) == 5, "Expected detailed comparison, attribute, localization, composite-key and map Skill examples")
     examples.extend(additional)
     resources = dict(re.findall(r"^### (Labels(?:\.ja)?\.resx)\n\n```xml\n(.*?)^```\s*$", reference, re.M | re.S))
     require(set(resources) == {"Labels.resx", "Labels.ja.resx"}, "Missing packaged Skill resource example files")
