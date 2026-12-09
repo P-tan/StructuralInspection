@@ -1,9 +1,11 @@
-# プライベートリリース手順
+# 非公開リリース手順
 
-Directory.Build.propsのバージョンがNuGetパッケージバージョン、vVERSIONがリリースタグとなる。[開発Harness](../AGENTS.md)と[安定版majorの判定基準](v1-readiness.md)に従う。CHANGELOG.mdにバージョンを記録し、依存関係の利用可能性とAPI互換性をレビューする。安定版majorはeng/release-policy.jsonで明示承認する必要がある。
+[開発Harness](../AGENTS.md)と[NuGet設定](nuget.md)に従う。バージョン・変更履歴・品質ゲート・必要な互換性検証を確認する。安定版majorにはeng/release-policy.jsonの明示承認が必要である。
 
-CI成功後にのみバージョン変更をマージする。main CIは実際のパッケージをpack・検証し、隔離Consumerで動作確認する。リリースjobは対象バージョンのプライベートGitHub Releaseがなければ作成し、nupkgとSHA256SUMS.txtをアップロードする。その後双方をダウンロードし、チェックサムとバイト単位の一致を検証する。公開済み資産を置換しない。タグとリリース資産は不変のAPI基準として保持する。Consumerはnupkgを取得し、[NuGet設定](nuget.md)に従ってValueCollections Feedを設定する。失敗時は原因を確認し同一コミットを再実行する。タグの付け替え・パッケージ上書きは禁止する。公開版に欠陥があれば新バージョンを使用する。
+CIはpackとパッケージ検証を実行するが、公開リポジトリのReleaseやActions Artifactにはnupkgを配置しない。リリースjobによる公開資産アップロードは廃止した。Privateリポジトリの短期Artifactはアクセス権を確認した上で利用可能。プレリリースはレジストリに自動配布しない。
 
-## プレリリース検証
+安定版の配布は明示承認後、管理者の信頼できる環境で検証済みコミットからpackし、チェックサムを記録し、非公開の配布先へ格納する。GitHub Packagesを用いる場合はPrivateかつアクセス権の継承を解除したことを確認する。配布後は権限を持つアカウントによるrestore、権限のないアカウントによる取得拒否を確認する。タグ・バージョンの上書きは禁止する。
 
-正規SemVerのプレリリースも通常どおりビルド・テストし、同一major最新安定版とのApiCompatを含めて検証する。CIはnupkgを7日間のActions Artifactとして保持する。下流検証にはローカルNuGet Feedへ取得する。プレリリースでタグ・GitHub Releaseを自動作成せず、パッケージレジストリにもアップロードしない。例外的公開には別途レビュー済み変更が必要。安定版の資産・チェックサムは永続的な互換性基準として保持する。新リリースの対象範囲は対応GitHub Milestoneで管理する。
+既存公開資産と未期限切れの公開パッケージArtifactの撤去は管理者操作を必要とする。公開済みの第三者コピーは回収できない。撤去前に必要な基準nupkgを非公開保管し、旧majorの互換性検証を維持する。
+
+互換性保証はv3から開始する（eng/release-policy.jsonのfirstCompatibilityMajor）。旧v1/v2のReleaseは撤去済みであり、CIは取得しない。将来の同一major検証は信頼できる非公開環境からSTRUCTURALINSPECTION_BASELINE_DIRを指定し、基準欠損を成功扱いしない。v3の初回安定版は別途明示承認を必要とする。
