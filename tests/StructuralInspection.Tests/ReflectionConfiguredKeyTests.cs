@@ -115,6 +115,6 @@ public sealed class ReflectionConfiguredKeyTests
         var x=ReflectionInspection.Inspect(Array.Empty<Item>(),a.Build());
         var y=ReflectionInspection.Inspect(Array.Empty<Item>(),b.Build());
         Assert.NotEqual(x,y);
-        Assert.Equal(CollectionPolicyChange.KeyEquality,Assert.Single(x.Diff(y)).PolicyChanges);
+        Assert.Equal(CollectionPolicyChange.KeyEquality,Assert.IsType<Modified>(Assert.Single(x.Diff(y))).PolicyChanges);
     }
 }
