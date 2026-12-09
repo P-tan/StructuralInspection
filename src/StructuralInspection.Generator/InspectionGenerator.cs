@@ -993,7 +993,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         {
             var formatter = EnumFormatter(type);
             var fromBits = FlagFromBits(type);
-            n.SchemaExpression=$"GeneratedShapes.Flags<{n.Name}>({n.I},{n.D})";
+            n.SchemaExpression=$"GeneratedShapes.Flags<{n.Name}>({n.I},{n.D},static v => {FlagBits(type, "v")},{fromBits},{formatter})";
             body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => InspectionRuntime.InspectFlags<{n.Name}>({FlagBits(type, "v")}, {fromBits}, {formatter});");
             body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) => InspectionRuntime.DiffFlags<{n.Name}>({FlagBits(type, "a")}, {FlagBits(type, "b")}, p, {fromBits}, {formatter});");
         }

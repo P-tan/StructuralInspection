@@ -95,6 +95,11 @@ internal sealed class ReflectionFlagsPlan<T> : ReflectionPlan where T:struct,Enu
     };
     internal static T FromBits(ulong bits)=>(T)Enum.ToObject(typeof(T),bits);
     private readonly Func<object?,CultureInfo,string?>? formatter=ReflectionPresentation.EnumFormatter(typeof(T));
+    internal override V3.InspectionNode InspectNode(object? value,TraversalState state,V3.PathSegment segment)
+        => InspectionRuntime.InspectFlagsV3(Bits((T)value!),FromBits,formatter,segment);
+    internal override IEnumerable<V3.Change> DiffNodes(object? before,object? after,V3.InspectionPath path,
+        TraversalState bs,TraversalState as_)
+        => InspectionRuntime.DiffFlagsV3(Bits((T)before!),Bits((T)after!),FromBits,formatter,path);
     internal override ValueTree Inspect(object? value,TraversalState state)
         => InspectionRuntime.InspectFlags(Bits((T)value!),FromBits,formatter);
     internal override IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
@@ -254,7 +259,11 @@ internal sealed partial class ReflectionPlanBuilder
         return new ReflectionCollectionPlan<IValueMultiMap<K,V>>(type,nullNode,
             (values,state)=>InspectionRuntime.InspectMultiMap(values,x=>item.Inspect(x,state),standard,custom),
             (before,after,path,bs,as_)=>InspectionRuntime.DiffMultiMap(before,after,path,
-                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),standard,custom,x=>item.Inspect(x,as_)));
+                x=>item.Inspect(x,bs),(a,b,p)=>item.Diff(a,b,p,bs,as_),standard,custom,x=>item.Inspect(x,as_)),
+            (v,s,segment)=>InspectionRuntime.InspectMultiMapV3(v,segment,type,(x,q)=>item.InspectNode(x,s,q),standard,custom),
+            (a,b,p,bs,as_)=>InspectionRuntime.DiffMultiMapV3(a,b,p,type,
+                (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
+                (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),standard,custom));
     }
 
     private static ReflectionPlan PriorityPlan<E,P>(Type type,Func<ValueTree> nullNode,
@@ -266,5 +275,13 @@ internal sealed partial class ReflectionPlanBuilder
                 x=>element.Inspect(x,bs),x=>priority.Inspect(x,bs),
                 (a,b,p)=>element.Diff(a,b,p,bs,as_),(a,b,p)=>priority.Diff(a,b,p,bs,as_),
                 element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,
-                x=>element.Inspect(x,as_),x=>priority.Inspect(x,as_),element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy));
+                x=>element.Inspect(x,as_),x=>priority.Inspect(x,as_),element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy),
+            (v,s,segment)=>InspectionRuntime.InspectPriorityQueueV3(v,segment,type,
+                (x,q)=>element.InspectNode(x,s,q),(x,q)=>priority.InspectNode(x,s,q),
+                element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy),
+            (a,b,p,bs,as_)=>InspectionRuntime.DiffPriorityQueueV3(a,b,p,type,
+                (x,q)=>element.InspectNode(x,bs,q),(x,q)=>priority.InspectNode(x,bs,q),
+                (x,q)=>element.InspectNode(x,as_,q),(x,q)=>priority.InspectNode(x,as_,q),
+                (x,y,q)=>element.DiffNodes(x,y,q,bs,as_),(x,y,q)=>priority.DiffNodes(x,y,q,bs,as_),
+                element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy));
 }

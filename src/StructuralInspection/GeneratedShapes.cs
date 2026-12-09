@@ -78,6 +78,13 @@ public static class GeneratedShapes
         Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff) where T:struct,Enum
         => GeneratedSchema<T>.FromBinder((_,_)=>new((v,_)=>inspect(v),(a,b,p,_,_)=>diff(a,b,p)));
 
+    public static GeneratedSchema<T> Flags<T>(Func<T,ValueTree> inspect,
+        Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,Func<T,ulong> bits,
+        Func<ulong,T> fromBits,Func<object?,CultureInfo,string?>? formatter) where T:struct,Enum
+        => GeneratedSchema<T>.FromBinder((_,_)=>new((v,_)=>inspect(v),(a,b,p,_,_)=>diff(a,b,p),
+            V3Inspect:(v,_,s)=>InspectionRuntime.InspectFlagsV3(bits(v),fromBits,formatter,s),
+            V3Diff:(a,b,p,_,_)=>InspectionRuntime.DiffFlagsV3(bits(a),bits(b),fromBits,formatter,p)));
+
     public static GeneratedSchema<T?> Nullable<T>(Func<GeneratedSchema<T>> schema) where T:struct
         => GeneratedSchema<T?>.FromBinder((context,address)=>
         {
@@ -216,7 +223,11 @@ public static class GeneratedShapes
                 (v,s)=>InspectionRuntime.InspectMultiMap(convert(v),x=>item.Inspect(x,s),formatter,customFormatter),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffMultiMap(convert(a),convert(b),p,
                     x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),formatter,customFormatter,
-                    x=>item.Inspect(x,as_)));
+                    x=>item.Inspect(x,as_)),
+                (v,s,segment)=>InspectionRuntime.InspectMultiMapV3(convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s,q),formatter,customFormatter),
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffMultiMapV3(convert(a),convert(b),p,typeof(C),
+                    (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
+                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),formatter,customFormatter));
         });
 
     public static GeneratedSchema<C> PriorityQueue<C,E,P>(Func<C,IValuePriorityQueue<E,P>> convert,
@@ -232,6 +243,14 @@ public static class GeneratedShapes
                     x=>element.Inspect(x,bs),x=>priority.Inspect(x,bs),
                     (x,y,q)=>element.Diff(x,y,q,bs,as_),(x,y,q)=>priority.Diff(x,y,q,bs,as_),
                     element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,
-                    x=>element.Inspect(x,as_),x=>priority.Inspect(x,as_),element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy));
+                    x=>element.Inspect(x,as_),x=>priority.Inspect(x,as_),element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy),
+                (v,s,segment)=>InspectionRuntime.InspectPriorityQueueV3(convert(v),segment,typeof(C),
+                    (x,q)=>element.InspectNode(x,s,q),(x,q)=>priority.InspectNode(x,s,q),
+                    element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy),
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffPriorityQueueV3(convert(a),convert(b),p,typeof(C),
+                    (x,q)=>element.InspectNode(x,bs,q),(x,q)=>priority.InspectNode(x,bs,q),
+                    (x,q)=>element.InspectNode(x,as_,q),(x,q)=>priority.InspectNode(x,as_,q),
+                    (x,y,q)=>element.DiffNodes(x,y,q,bs,as_),(x,y,q)=>priority.DiffNodes(x,y,q,bs,as_),
+                    element.UsesNativeScalarEquality,priority.UsesNativeScalarEquality,element.ExplicitScalarPolicy,priority.ExplicitScalarPolicy));
         });
 }
