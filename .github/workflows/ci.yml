@@ -275,6 +275,18 @@ jobs:
         run: |
           set -o pipefail
           dotnet run --project benchmarks/V3ProjectionBenchmarks/V3ProjectionBenchmarks.csproj -c Release -warnaserror | tee v3-projection-benchmark.md
+          python3 - <<'PY' | tee -a v3-projection-benchmark.md
+          from pathlib import Path
+          root = Path("benchmarks/V3ProjectionBenchmarks/obj/Release/net10.0/generated")
+          files = sorted(root.rglob("*.cs"))
+          assert files, "No compiler-generated source files"
+          print("\n# Generated C# source size\n")
+          print("| File | Bytes |")
+          print("|---|---:|")
+          for p in files:
+              print(f"| {p.relative_to(root)} | {p.stat().st_size} |")
+          print(f"| Total | {sum(p.stat().st_size for p in files)} |")
+          PY
           cat v3-projection-benchmark.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'pull_request' && (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
