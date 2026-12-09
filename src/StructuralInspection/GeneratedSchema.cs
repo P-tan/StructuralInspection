@@ -83,18 +83,15 @@ public sealed class GeneratedSchema<T>
         {
             var decomposition=context.Rule(typeof(T),address,OptionAxis.Decomposition);
             var equality=(EqualityRule<T>?)context.Rule(typeof(T),address,OptionAxis.Equality);
-            var formatter=(FormatterRule<T>?)context.Rule(typeof(T),address,OptionAxis.Formatter);
             if(decomposition is Decomposition.Atomic||scalar&&decomposition is not Decomposition.Structural)
             {
                 if(context.HasMemberRule(address,OptionAxis.Identity))
                     throw new InvalidOperationException("Sequence identity override cannot be applied to an atomic collection.");
                 var comparer=equality?.Comparer??EqualityComparer<T>.Default;
                 var policy=equality?.Policy;
-                Func<object?,CultureInfo,string?>? format=formatter is null?null:
-                    (value,culture)=>formatter.Format((T)value!,culture);
                 InspectionNode InspectScalarNode(T value, TraversalState state, PathSegment segment)
                     => new InspectionNode.Scalar(segment,value,policy ?? InspectionEquality<T>.Default,
-                        format ?? scalarFormatter,scalarStandardFormatter);
+                        scalarFormatter,scalarStandardFormatter);
                 bool? ScalarEquals(T a,T b)
                     => a is null || b is null ? a is null && b is null : comparer.Equals(a,b);
                 IEnumerable<Change> DiffScalarNodes(T a, T b, InspectionPath path, TraversalState bs, TraversalState as_)
@@ -107,7 +104,7 @@ public sealed class GeneratedSchema<T>
             }
             if(scalar&&decomposition is Decomposition.Structural)
             {
-                if(equality is not null||formatter is not null||hasScalarFormatter)
+                if(equality is not null||hasScalarFormatter)
                     throw new InvalidOperationException("Scalar equality or formatting requires scalar decomposition.");
                 if(structural is null)
                     throw new NotSupportedException($"No generated structural descriptor for {typeof(T)}.");
@@ -117,13 +114,13 @@ public sealed class GeneratedSchema<T>
             {
                 if(decomposition is Decomposition.Structural)
                     throw new NotSupportedException("Explicit structural override on this generated shape is not supported.");
-                if(equality is not null||formatter is not null)
+                if(equality is not null)
                     throw new InvalidOperationException("Scalar equality or formatting requires scalar decomposition.");
                 return binder(context,address);
             }
             if(members is null)
                 throw new NotSupportedException($"Configured generated inspection cannot expand {typeof(T)} with this schema.");
-            if(equality is not null||formatter is not null)
+            if(equality is not null)
                 throw new InvalidOperationException("Scalar equality or formatting requires scalar decomposition.");
 
             context.ValidateMembers(typeof(T),members.Select(m=>m.Address));
@@ -204,8 +201,7 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
         if(context.Rule(typeof(TValue),address,OptionAxis.Projection,ignored?Projection.Ignore:null) is Projection.Ignore)
             return null;
         var plan=schema().Bind(context,address);
-        var label=context.Rule(typeof(TValue),address,OptionAxis.DisplayName) as string;
-        var resolved=label is null?name:new PathSegment.Member(name.Id,name.OriginalName,name.DeclaringType,_=>label,name.ProjectionDefaults);
+        var resolved=name;
         // Called by the enclosing iterator only when this member is reached.
         // Read each getter once; defer path and payload creation until needed.
         IEnumerable<Change> DiffMember(T a,T b,InspectionPath parent,TraversalState bs,TraversalState as_)

@@ -89,19 +89,16 @@ internal sealed class DeferredReflectionPlan : ReflectionPlan
 
 }
 
-internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,FormatterRule<T>? formatter,
+internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,
     Func<object?,CultureInfo,string?>? attributeFormatter) : ReflectionPlan
 {
     internal override bool UsesNativeScalarEquality => policy is null;
     internal override IInspectionEquality? ExplicitScalarPolicy => policy is {Kind:not EqualityPolicyKind.Default}?policy:null;
     private readonly IEqualityComparer<T> comparer=equality?.Comparer??EqualityComparer<T>.Default;
     private readonly IInspectionEquality? policy=equality?.Policy;
-    private readonly Func<object?,CultureInfo,string?>? format=formatter is null?attributeFormatter:
-        (value,culture)=>formatter.Format((T)value!,culture);
-
     private readonly Func<object?,CultureInfo,string?>? standard=ReflectionPresentation.EnumFormatter(typeof(T));
     internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
-        => new InspectionNode.Scalar(segment, value, policy ?? InspectionEquality<T>.Default, format, standard);
+        => new InspectionNode.Scalar(segment, value, policy ?? InspectionEquality<T>.Default, attributeFormatter, standard);
 
     internal override bool? ScalarEquals(object? before,object? after)
         => before is null || after is null ? before is null && after is null : comparer.Equals((T)before,(T)after);
@@ -285,8 +282,7 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         var decomposition=Rule(type,owner,ruleMember,OptionAxis.Decomposition,
             AttributeDecomposition(ruleMember),AttributeDecomposition(type));
         var equality=Rule(type,owner,ruleMember,OptionAxis.Equality);
-        var formatter=Rule(type,owner,ruleMember,OptionAxis.Formatter);
-        var attributeFormatter=formatter is null?ReflectionPresentation.Formatter(member,target??PresentationFormatTarget.Value,type):null;
+        var attributeFormatter=ReflectionPresentation.Formatter(member,target??PresentationFormatTarget.Value,type);
         var nullable=Nullable.GetUnderlyingType(type);
         if(decomposition is Decomposition.Atomic && ruleMember is not null &&
             options.Rules.ContainsKey(new(owner??type,ruleMember,OptionAxis.Identity)))
@@ -299,7 +295,7 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
             if(target is null&&(AttributeDecomposition(member) is Decomposition.Atomic||
                 AttributeDecomposition(type) is Decomposition.Atomic))
                 ReflectionPresentation.ValidateTargets(member,false,false);
-            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,formatter,attributeFormatter);
+            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,attributeFormatter);
         }
         var schema=ReflectionSchema.Get(type);
         if(target is null)
@@ -310,8 +306,8 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         bool knownScalar=schema.Shape==SchemaShape.Scalar||
             nullable is not null&&ReflectionSchema.Get(nullable).Shape==SchemaShape.Scalar;
         if(decomposition is not Decomposition.Structural&&knownScalar)
-            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,formatter,attributeFormatter);
-        if(equality is not null||formatter is not null||attributeFormatter is not null)
+            return (ReflectionPlan)Create(nameof(ScalarPlan),[type],equality,attributeFormatter);
+        if(equality is not null||attributeFormatter is not null)
             throw new InvalidOperationException("Scalar equality or formatting requires scalar decomposition.");
         var nullNode=(Func<PathSegment,InspectionNode>)Create(nameof(NullFactory),[type]);
         if(nullable is not null)
@@ -340,8 +336,7 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
             if(projection is Projection.Ignore)continue;
             if(string.IsNullOrWhiteSpace(candidate.Id)||!ids.Add(candidate.Id))
                 throw new InvalidOperationException($"Invalid or duplicate inspection member ID on {type}.");
-            var display=Rule(candidate.ValueType,type,candidate.Member,OptionAxis.DisplayName) as string;
-            var label=display is not null?new Func<CultureInfo,string?>(_=>display):ReflectionPresentation.Label(candidate.Member);
+            var label=ReflectionPresentation.Label(candidate.Member);
             var flatten=candidate.Member.GetCustomAttribute<ProjectionFlattenAttribute>(false);
             var projectionDefaults=Generated.GeneratedShapes.ProjectionDefaults(
                 candidate.Member.IsDefined(typeof(ProjectionIgnoreAttribute),false),
@@ -367,8 +362,8 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         }
     }
 
-    private static ReflectionPlan ScalarPlan<T>(object? equality,object? formatter,object? attributeFormatter)
-        => new ReflectionScalarPlan<T>((EqualityRule<T>?)equality,(FormatterRule<T>?)formatter,
+    private static ReflectionPlan ScalarPlan<T>(object? equality,object? attributeFormatter)
+        => new ReflectionScalarPlan<T>((EqualityRule<T>?)equality,
             (Func<object?,CultureInfo,string?>?)attributeFormatter);
     private static Func<PathSegment,InspectionNode> NullFactory<T>()=>static s=>InspectionNode.Scalar.Create(s,default(T));
     private static Func<object,object?> Accessor<T,TValue>(MemberInfo member)

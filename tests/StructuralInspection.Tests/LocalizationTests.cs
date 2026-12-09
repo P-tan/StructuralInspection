@@ -241,11 +241,11 @@ public sealed class ResourceDefaultTests
             }
             Assert.Equal("Mode B",Assert.IsType<Scalar>(FindMember(tree,"Mode")).RenderValue(ja));
         }
-        var options=InspectionOptions.CreateBuilder();
+        var options=PresentationOptions.CreateBuilder();
         options.For<ResourceDefaults>().Member(x=>x.Value).DisplayName("Override");
         var configured=options.Build();
-        Assert.Equal("Override",FindMember((Group)sample.Inspect(configured),"Value").Segment.RenderLabel(ja));
-        Assert.Equal("Override",FindMember((Group)ReflectionInspection.Inspect(sample,configured),"Value").Segment.RenderLabel(ja));
+        foreach(var snapshot in new[]{sample.Inspect(),ReflectionInspection.Inspect(sample)})
+            Assert.Equal("Override",Assert.Single(snapshot.Project()!.Children,x=>x.Origin.Node.Segment is Member {Id:"Value"}).GetDisplayName(PresentationContext.ForCulture(ja),configured));
         Assert.Equal("Value label",Assert.Single(sample.Diff(sample with {Value=2})).Path.LastSegment!.RenderLabel(en));
     }
 

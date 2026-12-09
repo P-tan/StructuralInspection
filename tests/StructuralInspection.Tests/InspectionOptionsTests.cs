@@ -46,7 +46,7 @@ public sealed class InspectionOptionsTests
     {
         var builder=InspectionOptions.CreateBuilder();
         builder.For<int>().Atomic().Equality(EqualityComparer<int>.Default,"integer-v1");
-        builder.For<Model>().Member(x=>x.Field).Structural().Ignore().DisplayName("Field label");
+        builder.For<Model>().Member(x=>x.Field).Structural().Ignore();
         var options=builder.Build();
         var field=InspectionSelector.Resolve<Model,int>(x=>x.Field);
         var property=InspectionSelector.Resolve<Model,int>(x=>x.Property);
@@ -55,11 +55,7 @@ public sealed class InspectionOptionsTests
         Assert.Equal(Decomposition.Atomic,options.Resolve(typeof(Model),property,typeof(int),OptionAxis.Decomposition,
             Decomposition.Structural));
         Assert.Equal(Projection.Ignore,options.Resolve(typeof(Model),field,typeof(int),OptionAxis.Projection,Projection.Include));
-        Assert.Equal("Field label",options.Resolve(typeof(Model),field,typeof(int),OptionAxis.DisplayName,"Attribute"));
         Assert.Equal("integer-v1",Assert.IsType<EqualityRule<int>>(options.Resolve(typeof(Model),field,typeof(int),OptionAxis.Equality)).PolicyId);
-        Assert.Equal("member-attribute",options.Resolve(typeof(Model),property,typeof(int),OptionAxis.DisplayName,"member-attribute","type-attribute","default"));
-        Assert.Equal("type-attribute",options.Resolve(typeof(Model),property,typeof(int),OptionAxis.DisplayName,null,"type-attribute","default"));
-        Assert.Equal("default",options.Resolve(typeof(Model),property,typeof(int),OptionAxis.DisplayName,null,null,"default"));
     }
 
     [Fact]

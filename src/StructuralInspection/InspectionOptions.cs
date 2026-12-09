@@ -48,7 +48,7 @@ public sealed class InspectionOptions
     public static InspectionOptionsBuilder CreateBuilder() => new();
 }
 
-internal enum OptionAxis { Projection, Decomposition, Equality, Identity, DisplayName, Formatter }
+internal enum OptionAxis { Projection, Decomposition, Equality, Identity }
 internal enum Projection { Include, Ignore }
 internal enum Decomposition { Atomic, Structural }
 
@@ -72,8 +72,6 @@ internal sealed record EqualityRule<T>(IEqualityComparer<T> Comparer, string? Po
 {
     internal IInspectionEquality Policy => InspectionIdentity.CreateTyped(Comparer, PolicyId);
 }
-
-internal sealed record FormatterRule<T>(Func<T, CultureInfo, string?> Format);
 
 // The backend provides accessors; rule registration supplies the closed typed
 // composition. This does not require runtime tuple construction or Compile().
@@ -191,9 +189,6 @@ public sealed class InspectionTypeOptions<T>
         return Set(OptionAxis.Equality, new EqualityRule<T>(comparer, policyId));
     }
 
-    public InspectionTypeOptions<T> Formatter(Func<T,CultureInfo,string?> formatter)
-        => Set(OptionAxis.Formatter,new FormatterRule<T>(formatter ?? throw new ArgumentNullException(nameof(formatter))));
-
     public InspectionTypeOptions<T> Key<TKey>(Expression<Func<T,TKey>> selector,
         IEqualityComparer<TKey>? comparer = null, string? policyId = null) where TKey:notnull
     {
@@ -240,15 +235,6 @@ public sealed class InspectionMemberOptions<T,TValue>
         _ = InspectionIdentity.CreateTyped(comparer,policyId);
         return Set(OptionAxis.Equality,new EqualityRule<TValue>(comparer,policyId));
     }
-
-    public InspectionMemberOptions<T,TValue> DisplayName(string name)
-    {
-        ArgumentNullException.ThrowIfNull(name);
-        return Set(OptionAxis.DisplayName,name);
-    }
-
-    public InspectionMemberOptions<T,TValue> Formatter(Func<TValue,CultureInfo,string?> formatter)
-        => Set(OptionAxis.Formatter,new FormatterRule<TValue>(formatter ?? throw new ArgumentNullException(nameof(formatter))));
 
     public InspectionElementOptions<T,TElement> Elements<TElement>()
     {

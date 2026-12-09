@@ -68,20 +68,22 @@ public sealed class PresentationScopeTests
     {
         var a=new DisplayFlattenRoot(new(1),new(2));
         var b=new DisplayFlattenRoot(new(3),new(4));
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=PresentationOptions.CreateBuilder();
         builder.For<DisplayFlattenRoot>().Member(x=>x.Second).DisplayName("");
         var options=builder.Build();
-        var tree=a.Inspect(options);
-        var changes=a.Diff(b,options).ToArray();
-        Assert.Equal(a.Inspect(),tree);
-        Assert.Equal(a.Inspect().GetHashCode(),tree.GetHashCode());
-        Assert.Equal(a.Diff(b).ToArray(),changes);
-        Assert.Equal(new[]{"Value","Value"},changes.Select(VisiblePath));
-        Assert.Equal(new[]{"Value","Value"},VisibleLeaves(tree));
-        Assert.NotEqual(changes[0].Path,changes[1].Path);
-        Assert.Equal(changes,ReflectionInspection.Diff(a,b,options).ToArray());
-        Assert.Equal(new[]{"Value","Value"},ReflectionInspection.Diff(a,b,options).Select(VisiblePath));
-        Assert.Equal(changes,tree.Diff(b.Inspect(options)).ToArray());
+        var tree=a.Inspect();
+        var changes=a.Diff(b).ToArray();
+        foreach(var comparison in new[]{a.Compare(b),ReflectionInspection.Compare(a,b)})
+        {
+            var view=comparison.Project();
+            Assert.Equal(changes,comparison.Changes.ToArray());
+            Assert.All(view.Before!.Children,row=>Assert.Equal("",row.GetDisplayName(Context,options)));
+            Assert.All(view.After!.Children,row=>Assert.Equal("Value",Assert.Single(row.Children).GetDisplayName(Context,options)));
+            Assert.NotEqual(changes[0].Path,changes[1].Path);
+            Assert.Equal(tree,comparison.Before);
+            Assert.Equal(tree.GetHashCode(),comparison.Before.GetHashCode());
+        }
+        Assert.Equal(changes,tree.Diff(b.Inspect()).ToArray());
     }
 
     [Fact]
@@ -90,7 +92,7 @@ public sealed class PresentationScopeTests
         var a=new MultiMapPresentationRoot(new Dictionary<int,SetPresentationPayload>{{1,new(new HashSet<double>{1.2345})}});
         var b=new MultiMapPresentationRoot(new Dictionary<int,SetPresentationPayload>{{1,new(new HashSet<double>{2.3456})}});
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<MultiMapPresentationRoot>().Member(x=>x.Values).DisplayName("Values");
+        builder.For<MultiMapPresentationRoot>().Member(x=>x.Values).Include();
         var options=builder.Build();
         var trees=new[]{a.Inspect(),a.Inspect(options),ReflectionInspection.Inspect(a),ReflectionInspection.Inspect(a,options)};
         foreach(var tree in trees)

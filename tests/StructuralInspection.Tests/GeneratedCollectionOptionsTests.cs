@@ -58,7 +58,7 @@ public sealed class GeneratedCollectionOptionsTests
             new Dictionary<string,HashSet<int>>(p) { ["A"]=[3],["b"]=[2] },
             [new(3,1),new(2,2)],SignedFlags.High);
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<ReflectionCollectionSample>().Member(x=>x.Map).DisplayName("Map label");
+        builder.For<ReflectionCollectionSample>().Member(x=>x.Map).Include();
         var options=builder.Build();
         var before=a.Inspect(options);
         var after=b.Inspect(options);
