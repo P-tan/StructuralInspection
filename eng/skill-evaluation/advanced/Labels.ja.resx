@@ -1,0 +1,11 @@
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Reading_Channel"><value>チャネル</value></data>
+  <data name="Reading_Number"><value>番号</value></data>
+  <data name="Reading_Label"><value>未使用</value></data>
+  <data name="Reading_Area"><value>面積</value></data>
+  <data name="Reading_Mode"><value>モード</value></data>
+  <data name="CustomLabel"><value>ラベル</value></data>
+  <data name="Mode_A"><value>モードA</value></data>
+</root>
