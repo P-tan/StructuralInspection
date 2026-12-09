@@ -15,7 +15,7 @@ args = parser.parse_args()
 args.destination.mkdir(parents=True, exist_ok=True)
 # Non-interactive blind trials do not simulate navigation or file tools.
 # Select only references relevant to the fixed scenario, in stable order.
-references = ["entrypoints.md", "inspection.md", "results.md", "projection.md", "presentation.md"]
+references = ["entrypoints.md", "source-generator.md", "inspection.md", "results.md", "projection.md", "presentation.md"]
 if args.task == "advanced":
     references.append("localization.md")
 with zipfile.ZipFile(args.package) as archive:
