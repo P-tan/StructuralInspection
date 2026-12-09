@@ -1,86 +1,51 @@
 ---
 name: structuralinspection
-description: .NET のデータモデルを構造ツリーに展開し、変更前後の値・コレクション要素の差分を検出する StructuralInspection の利用ガイド。設定変更の確認・監査ログ・編集画面の変更判定・比較表示・汎用的なプロパティ一覧の実装やレビューに使用する。
+description: .NET のデータモデルを構造ツリーに展開し、変更前後の値・コレクション要素の差分を検出する StructuralInspection の利用ガイド。設定変更の確認・監査ログ・編集画面の変更判定・比較表示・汎用プロパティ一覧の実装やレビューに使用する。
 ---
 
 # StructuralInspection
 
 ## 目的と利用タイミング
 
-StructuralInspection は、設定や計測メソッドなどの不変データモデルを、宣言型に基づいて構造化し、メンバーやコレクション要素の変更を特定する .NET 10 / 11 向けライブラリである。変更の種類、対象のパス、元の値を取得できる。比較のルールと、ユーザーに見せる構造・名前・書式を分離できる。
+設定や計測メソッドなどの不変データモデルを宣言型に基づいて構造化し、追加・削除・変更・並べ替えと対象のパス・元値を取得する .NET 10 / 11 向けライブラリ。比較のルールと、利用者に見せる構造・名前・書式を独立に設定できる。
 
-- 設定の編集前後を比較し、保存確認や変更された項目の表示を行う。
-- 監査ログや変更レビューで、何が追加・削除・変更・並べ替えされたかを記録する。
-- データモデルを共通のツリーとして走査し、プロパティ一覧や比較画面、帳票を構築する。
+設定の編集前後の保存確認、変更レビュー・監査ログ、プロパティ一覧や左右の比較画面、帳票の構築に使う。等値判定だけで足りる場合は導入不要。可変オブジェクトの変更監視、差分の適用（パッチ）、シリアライズ、UI描画、監査ログの永続化自体は対象外。
 
-既存の等値判定だけで目的を満たせる場合は導入不要。可変オブジェクトの変更監視、変更の適用（パッチ）、シリアライズ、UIの描画自体を行うライブラリではない。監査ログの保存・完全性やアクセス制御は利用側で実装する。
+## 1. 実行経路を選ぶ
 
-## 目的に応じてAPIを選ぶ
+NuGet の StructuralInspection を参照し、`using StructuralInspection;` を使う。入力は不変・非循環、Getter・Comparer・キーは安定し副作用がないこと。
 
-| 必要な結果 | 操作 |
-| --- | --- |
-| 現在の構造・値のツリー | `value.Inspect()` → InspectionNode |
-| 変更の有無だけ | `before.Diff(after).Any()`（遅延列挙・短絡） |
-| 詳細な差分だけ | `before.Diff(after)` → `IEnumerable<Change>` |
-| 左右の構造と差分を繰り返し利用 | `before.Compare(after)` → Comparison |
-| 元ツリーの走査・特定パスの検索 | `node.EnumerateScalars()` / `node.TryGetNode(path, out node)` |
-| 一覧・比較画面向けの出力構造 | `node.Project()` / `comparison.Project()` |
-| ローカライズ・値やキーの書式 | ProjectedNode の GetDisplayName / GetDisplayValue / GetDisplayKey / GetChangeDisplay |
+- **第一選択：Source Generator。** モデルまたは外側のルート型に `[GenerateInspection]` を付け、`before.Diff(after)` などの生成された拡張メソッドを使う。固定の設定は属性で宣言する。Native AOT / trimming が必要な場合も生成経路を選ぶ。
+- **Reflection：属性不要の実行経路。** モデルを変更できない場合や生成対象を宣言しない場合は `ReflectionInspection.Diff<T>(before, after, options)` などを使う。比較・投影・表示の結果型と設定を生成経路と共通利用できる。Native AOT / trimming は保証外。
 
-Compare は比較結果を保持するため、全体表示・変更のみ表示・カルチャ変更で再比較する必要がない。比較結果の Project は既定で変更のみ。全体には `changesOnly: false` を指定する。
+両経路の最小実装例・対象型・制約は [実行経路](references/entrypoints.md) を参照する。
 
-## 基本の使い方
+## 2. 必要な機能を選ぶ
 
-NuGet の StructuralInspection を参照し、ルート型に `[GenerateInspection]` を付ける。`using StructuralInspection;` で Inspect / Diff / Compare の拡張メソッドを利用できる。Source Generator が同梱されるため別途導入不要。入力は不変・非循環で、Getter・比較関数・キーは安定し副作用がないこと。
+| 目的 | API・機能 | 参照先 |
+| --- | --- | --- |
+| 元の構造・値を取得 | Inspect | [実行経路](references/entrypoints.md) |
+| 変更の有無・詳細 | Diff / Diff の Any（遅延・短絡） | [実行経路](references/entrypoints.md) |
+| 左右と差分を保持・再利用 | Compare | [結果・走査](references/results.md) |
+| 比較対象、等価性、単一・複合キー | 属性 / InspectionOptions | [比較設定](references/inspection.md) |
+| 元のツリー走査・検索、差分分類・パス | InspectionNode / Change / InspectionPath / Traversal | [結果・走査](references/results.md) |
+| 一覧・比較画面の構造、非表示、Flatten、並び、辞書・連番表示 | Project / 属性 / ProjectionOptions | [投影](references/projection.md) |
+| 表示名、キー・値書式、丸めによる表示衝突 | GetDisplayName / GetDisplayValue / GetDisplayKey / GetChangeDisplay / PresentationOptions | [表示](references/presentation.md) |
+| 多言語名、enumラベル、リソース | PresentationResource / Display / PresentationContext | [多言語化](references/localization.md) |
+| 診断、対応境界、検証 | SI診断、実パッケージでのテスト | [診断とテスト](references/diagnostics.md) |
 
-**固定のルールは、変更可能なモデル上の属性で宣言する。** 順序付きシーケンスは既定で位置比較。辞書・集合は対応する比較ポリシーに従う。安定した ID で照合したい場合は要素の直接メンバーに InspectionKey を付ける。positional record のプロパティには `[property: ...]` を使用する。
+## 3. 必要な設定だけを行う
 
-以下は独立した Program.cs（implicit usings 有効）。ピーク ID で照合して面積の変化を比較し、表示上は ID を非表示にする。
+固定の比較・投影・表示ルールは属性を第一選択とする。positional record のプロパティには `[property: ...]`。複合キー、カスタムComparer、変更できないモデルや用途別・実行時の上書きは対応する Options の Builder を使う。
 
-```csharp
-using System.ComponentModel.DataAnnotations;
-using System.Globalization;
-using StructuralInspection;
+- Inspection は元の比較対象・Identity・等価性を決める。InspectionIgnore は比較そのものから除外。
+- Projection は比較を保持したまま出力構造を変更する。ProjectionIgnore は表示だけ除外。比較結果の Project は既定で変更のみ、全体は changesOnly: false。
+- Presentation は元の値・パス・キーを変えず表示文字列を生成する。表示衝突も元の差分を変更しない。
 
-var before = new Method([new Peak(7, 12.3)]);
-var after = new Method([new Peak(7, 13.5)]);
-var comparison = before.Compare(after);
-var view = comparison.Project(changesOnly: false);
-var area = view.After!.Children.Single().Children.Single().Children.Single();
-var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
+比較設定が変わらなければ、取得済み Comparison を再投影・再書式化する。表示だけのために再比較しない。
 
-if (comparison.Changes.Single() is not Change.Modified ||
-    area.GetDisplayName(context) != "面積" ||
-    area.GetDisplayValue(context) != "13.50 mg/L")
-    throw new InvalidOperationException("Unexpected comparison or display.");
-Console.WriteLine($"{area.GetDisplayName(context)}: {area.GetDisplayValue(context)}");
+## 4. 必要なリファレンスを読む
 
-[GenerateInspection]
-public sealed record Method(IReadOnlyList<Peak> Peaks);
-public sealed record Peak(
-    [property: InspectionKey, ProjectionIgnore] int Id,
-    [property: Display(Name = "面積"),
-        DisplayFormat(DataFormatString = "{0:F2} mg/L")] double Area);
-```
+上表で選んだ機能のファイルだけを読み、詳細契約・実行例に従って実装する。関連機能が必要になった時点で該当リンクを辿る。全リファレンスを一律に読み込む必要はない。利用者の restore 済みパッケージとコンパイル・動作を確認する。
 
-差分の有無だけが必要な処理では Compare の代わりに `before.Diff(after).Any()` を使う。差分の詳細は Change.Added / Removed / Modified / Reordered のパターンマッチで取得する。元の Scalar 値は `row.Origin.Node` を `InspectionNode.Scalar` として取得する。Children は階層的に走査する。
-
-## 比較・投影・表示の設定を分ける
-
-| 設定するもの | 主な属性 |
-| --- | --- |
-| 比較対象・照合・等価性 | InspectionIgnore / InspectionKey / InspectionId / InspectionAtomic / InspectionStructural |
-| 出力の構造・順序 | ProjectionIgnore / ProjectionFlatten / ProjectionAsList / Display(Order) |
-| 表示名・書式・翻訳 | Display / DisplayFormat / PresentationFormatter / PresentationResource / PresentationResourceKey |
-
-InspectionIgnore は比較から除外し、ProjectionIgnore は元の差分を保持して表示だけ除外する。元のキー・パス・値は投影や書式化によって変化しない。丸めで表示文字列が一致する場合も差分は残り、GetChangeDisplay の HasDisplayCollision で検知する。
-
-複合キー、カスタムComparer、実行時の条件、画面別の投影や書式など、属性で表現できないルールや用途別の上書きには InspectionOptions / ProjectionOptions / PresentationOptions の Builder を使う。固定の属性設定と同じ内容を二重に記述しない。
-
-対象型を変更できない場合も、属性を付けられる外側のルートから生成できるならその方法を優先する。生成経路を利用できない場合は明示的な `ReflectionInspection.Inspect<T>` / `Diff<T>` / `Compare<T>` を検討する。Native AOT・trimming が必要な場合は生成経路を使い、実際の publish/run で検証する。
-
-## 詳細を確認して実装する
-
-[API利用契約](references/contracts.md) に、属性の適用対象、具体的な呼び出し方、比較・投影・表示の設定優先順位、対応境界、診断、実行可能な例（追加・削除・並べ替え、書式衝突、リソースによる多言語化、複合キー、辞書のキー・値書式）を記載している。必要な契約と例を参照し、restore 済みのパッケージでコンパイルと動作を確認する。生成コード用の StructuralInspection.Generated の補助型を直接構築しない。
-
-この Skill はパッケージに同梱される。restore 済みの実バージョンの `structuralinspection/<version>/skills/structuralinspection/` を参照する（キャッシュの場所は `dotnet nuget locals global-packages --list` で確認）。エージェントへの配置が必要な場合は利用者の承認を得て references を含むフォルダー全体を配置する。バージョン変更時に同期する。
+Skill は NuGet に同梱される。restore 済みバージョンの `structuralinspection/<version>/skills/structuralinspection/` を使用する（キャッシュは `dotnet nuget locals global-packages --list`）。エージェントへの配置は利用者の承認を得て references を含むフォルダー全体を配置し、バージョン変更時に同期する。
