@@ -31,6 +31,25 @@ public static class ReflectionInspection
                 new TraversalState(),new TraversalState()))yield return change;
         }
     }
+    [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
+    [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
+    internal static V3.InspectionNode InspectV3<T>(T value, InspectionOptions? options = null)
+        => GetPlan<T>(options ?? InspectionOptions.Empty)
+            .InspectNode(value, new TraversalState(), V3.PathSegment.Root.Instance);
+
+    [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
+    [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
+    internal static IEnumerable<V3.Change> DiffV3<T>(T before, T after, InspectionOptions? options = null)
+    {
+        var plan = GetPlan<T>(options ?? InspectionOptions.Empty);
+        return EnumerateV3();
+        IEnumerable<V3.Change> EnumerateV3()
+        {
+            foreach (var change in plan.DiffNodes(before, after, V3.InspectionPath.Root, new(), new()))
+                yield return change;
+        }
+    }
+
     private static ReflectionPlan GetPlan<T>(InspectionOptions options)
         => options.GetPlan(typeof(T),()=>new ReflectionPlanBuilder(options).Build(typeof(T)));
 }
@@ -57,6 +76,11 @@ internal abstract class ReflectionPlan
 {
     internal virtual bool UsesNativeScalarEquality => false;
     internal virtual IInspectionEquality? ExplicitScalarPolicy => null;
+    internal virtual V3.InspectionNode InspectNode(object? value, TraversalState state, V3.PathSegment segment)
+        => throw new NotSupportedException("This reflection shape has not been migrated to v3.");
+    internal virtual IEnumerable<V3.Change> DiffNodes(object? before, object? after, V3.InspectionPath path,
+        TraversalState bs, TraversalState as_)
+        => throw new NotSupportedException("This reflection shape has not been migrated to v3.");
     internal abstract ValueTree Inspect(object? value,TraversalState state);
     internal abstract IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
         TraversalState beforeState,TraversalState afterState);
@@ -67,6 +91,10 @@ internal sealed class DeferredReflectionPlan : ReflectionPlan
     internal ReflectionPlan Target { get; set; } = null!;
     internal override bool UsesNativeScalarEquality => Target.UsesNativeScalarEquality;
     internal override IInspectionEquality? ExplicitScalarPolicy => Target.ExplicitScalarPolicy;
+    internal override V3.InspectionNode InspectNode(object? value, TraversalState state, V3.PathSegment segment)
+        => Target.InspectNode(value, state, segment);
+    internal override IEnumerable<V3.Change> DiffNodes(object? before, object? after, V3.InspectionPath path,
+        TraversalState bs, TraversalState as_) => Target.DiffNodes(before, after, path, bs, as_);
     internal override ValueTree Inspect(object? value,TraversalState state)=>Target.Inspect(value,state);
     internal override IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,
         TraversalState beforeState,TraversalState afterState)=>Target.Diff(before,after,path,beforeState,afterState);
@@ -83,6 +111,20 @@ internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,Formatte
         (value,culture)=>formatter.Format((T)value!,culture);
 
     private readonly Func<object?,CultureInfo,string?>? standard=ReflectionPresentation.EnumFormatter(typeof(T));
+    internal override V3.InspectionNode InspectNode(object? value, TraversalState state, V3.PathSegment segment)
+        => new V3.InspectionNode.Scalar(segment, value, policy ?? InspectionEquality<T>.Default, format, standard);
+
+    internal override IEnumerable<V3.Change> DiffNodes(object? before, object? after, V3.InspectionPath path,
+        TraversalState bs, TraversalState as_)
+    {
+        bool equal = before is null || after is null ? before is null && after is null : comparer.Equals((T)before, (T)after);
+        if (!equal)
+        {
+            var segment = path.LastSegment ?? V3.PathSegment.Root.Instance;
+            yield return new V3.Change.Modified(path, InspectNode(before, bs, segment), InspectNode(after, as_, segment));
+        }
+    }
+
     internal override ValueTree Inspect(object? value,TraversalState state)
     {
         var scalar=Scalar.CreateFormatted((T)value!,format,standard);
@@ -104,6 +146,49 @@ internal sealed class ReflectionObjectPlan(Type type,Func<ValueTree> nullNode,
     ImmutableArray<BoundReflectionMember> members) : ReflectionPlan
 {
     private readonly bool trackReference=!type.IsValueType;
+    private readonly (BoundReflectionMember Member, V3.PathSegment.Member Segment)[] v3Members =
+        members.Select(member => (member, member.Name.ToV3Segment())).ToArray();
+
+    internal override V3.InspectionNode InspectNode(object? value, TraversalState state, V3.PathSegment segment)
+    {
+        if (value is null) return ((Scalar)nullNode()).ToV3Node(segment);
+        state.Enter(value, trackReference);
+        try
+        {
+            var children = ImmutableArray.CreateBuilder<V3.InspectionNode>(v3Members.Length);
+            foreach (var entry in v3Members)
+                children.Add(entry.Member.Plan.InspectNode(entry.Member.Read(value), state, entry.Segment));
+            return new V3.InspectionNode.Group(segment, GroupKind.Object, children.MoveToImmutable(), declaredType: type);
+        }
+        finally { state.Exit(value, trackReference); }
+    }
+
+    internal override IEnumerable<V3.Change> DiffNodes(object? before, object? after, V3.InspectionPath path,
+        TraversalState bs, TraversalState as_)
+    {
+        if (ReferenceEquals(before, after)) yield break;
+        if (before is null || after is null)
+        {
+            var segment = path.LastSegment ?? V3.PathSegment.Root.Instance;
+            yield return new V3.Change.Modified(path, InspectNode(before, bs, segment), InspectNode(after, as_, segment));
+            yield break;
+        }
+        bs.Enter(before, trackReference);
+        try
+        {
+            as_.Enter(after, trackReference);
+            try
+            {
+                foreach (var entry in v3Members)
+                    foreach (var change in entry.Member.Plan.DiffNodes(entry.Member.Read(before), entry.Member.Read(after),
+                        path.Append(entry.Segment), bs, as_))
+                        yield return change;
+            }
+            finally { as_.Exit(after, trackReference); }
+        }
+        finally { bs.Exit(before, trackReference); }
+    }
+
     internal override ValueTree Inspect(object? value,TraversalState state)
     {
         if(value is null)return nullNode();
@@ -149,6 +234,23 @@ internal sealed class ReflectionObjectPlan(Type type,Func<ValueTree> nullNode,
 
 internal sealed class ReflectionNullablePlan(ReflectionPlan underlying,Func<ValueTree> nullNode) : ReflectionPlan
 {
+    internal override V3.InspectionNode InspectNode(object? value, TraversalState state, V3.PathSegment segment)
+        => value is null ? ((Scalar)nullNode()).ToV3Node(segment) : underlying.InspectNode(value, state, segment);
+    internal override IEnumerable<V3.Change> DiffNodes(object? before, object? after, V3.InspectionPath path,
+        TraversalState bs, TraversalState as_)
+    {
+        if (before is null || after is null)
+        {
+            if (before is not null || after is not null)
+            {
+                var segment = path.LastSegment ?? V3.PathSegment.Root.Instance;
+                yield return new V3.Change.Modified(path, InspectNode(before, bs, segment), InspectNode(after, as_, segment));
+            }
+            yield break;
+        }
+        foreach (var change in underlying.DiffNodes(before, after, path, bs, as_)) yield return change;
+    }
+
     internal override ValueTree Inspect(object? value,TraversalState state)
         => value is null?nullNode():underlying.Inspect(value,state);
     internal override IEnumerable<Change> Diff(object? before,object? after,ValueStack<PathSegment> path,

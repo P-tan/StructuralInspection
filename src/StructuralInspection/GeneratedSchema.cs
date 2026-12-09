@@ -54,6 +54,23 @@ public sealed class GeneratedSchema<T>
     public IEnumerable<Change> Diff(T before,T after,InspectionOptions options)
         => Enumerate(GetPlan(options),before,after);
 
+    // Internal migration entry points. The existing public generated API
+    // remains unchanged until all shapes have been migrated.
+    internal V3.InspectionNode InspectV3(T value, InspectionOptions? options = null)
+        => (options is null ? defaultPlan.Value : GetPlan(options))
+            .InspectNode(value, new TraversalState(), V3.PathSegment.Root.Instance);
+
+    internal IEnumerable<V3.Change> DiffV3(T before, T after, InspectionOptions? options = null)
+    {
+        var plan = options is null ? defaultPlan.Value : GetPlan(options);
+        return EnumerateV3();
+        IEnumerable<V3.Change> EnumerateV3()
+        {
+            foreach (var change in plan.DiffNodes(before, after, V3.InspectionPath.Root, new(), new()))
+                yield return change;
+        }
+    }
+
     private GeneratedPlan<T> GetPlan(InspectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -93,7 +110,22 @@ public sealed class GeneratedSchema<T>
                     bool same=a is null||b is null?a is null&&b is null:comparer.Equals(a,b);
                     return same?Array.Empty<Change>():[new Modified(path,Inspect(a,bs),Inspect(b,as_))];
                 }
-                return new GeneratedPlan<T>(Inspect,Diff,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null);
+                V3.InspectionNode InspectNode(T value, TraversalState state, V3.PathSegment segment)
+                    => scalar is null
+                        ? new V3.InspectionNode.Scalar(segment, value, policy ?? InspectionEquality<T>.Default, format)
+                        : ((StructuralInspection.Scalar)scalar(value)).ToV3Node(segment,
+                            InspectionEquality<T>.Default, policy, format);
+                IEnumerable<V3.Change> DiffNodes(T a, T b, V3.InspectionPath path, TraversalState bs, TraversalState as_)
+                {
+                    bool same = a is null || b is null ? a is null && b is null : comparer.Equals(a, b);
+                    if (!same)
+                    {
+                        var segment = path.LastSegment ?? V3.PathSegment.Root.Instance;
+                        yield return new V3.Change.Modified(path, InspectNode(a, bs, segment), InspectNode(b, as_, segment));
+                    }
+                }
+                return new GeneratedPlan<T>(Inspect,Diff,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null,
+                    InspectNode, DiffNodes);
             }
             if(scalar is not null&&decomposition is Decomposition.Structural)
             {
@@ -156,7 +188,45 @@ public sealed class GeneratedSchema<T>
                 }
                 finally{bs.Exit(a,trackReference);}
             }
-            return new GeneratedPlan<T>(InspectObject,DiffObject);
+            var v3Bound = bound.Select(member => (Member: member, Segment: member.Name.ToV3Segment())).ToArray();
+            var v3Ordered = v3Bound.OrderBy(entry => entry.Segment.Id, StringComparer.Ordinal).ToArray();
+            V3.InspectionNode InspectNode(T value, TraversalState state, V3.PathSegment segment)
+            {
+                if (value is null) return V3.InspectionNode.Scalar.Create(segment, value);
+                state.Enter(value, trackReference);
+                try
+                {
+                    var children = ImmutableArray.CreateBuilder<V3.InspectionNode>(v3Bound.Length);
+                    foreach (var entry in v3Bound)
+                        children.Add(entry.Member.InspectNode(value, state, entry.Segment));
+                    return new V3.InspectionNode.Group(segment, GroupKind.Object, children.MoveToImmutable(), declaredType: typeof(T));
+                }
+                finally { state.Exit(value, trackReference); }
+            }
+            IEnumerable<V3.Change> DiffNodes(T a, T b, V3.InspectionPath path, TraversalState bs, TraversalState as_)
+            {
+                if (trackReference && ReferenceEquals(a, b)) yield break;
+                if (a is null || b is null)
+                {
+                    var segment = path.LastSegment ?? V3.PathSegment.Root.Instance;
+                    yield return new V3.Change.Modified(path, InspectNode(a, bs, segment), InspectNode(b, as_, segment));
+                    yield break;
+                }
+                bs.Enter(a, trackReference);
+                try
+                {
+                    as_.Enter(b, trackReference);
+                    try
+                    {
+                        foreach (var entry in v3Ordered)
+                            foreach (var change in entry.Member.DiffNodes(a, b, path.Append(entry.Segment), bs, as_))
+                                yield return change;
+                    }
+                    finally { as_.Exit(b, trackReference); }
+                }
+                finally { bs.Exit(a, trackReference); }
+            }
+            return new GeneratedPlan<T>(InspectObject,DiffObject,V3Inspect: InspectNode,V3Diff: DiffNodes);
         });
     }
 }
@@ -194,17 +264,28 @@ internal sealed class TypedGeneratedMember<T,TValue>(Member name,Func<T,TValue> 
         var label=context.Rule(typeof(TValue),address,OptionAxis.DisplayName) as string;
         var resolved=label is null?name:new Member(name.Id,name.OriginalName,name.DeclaringType!,()=>label,_=>label);
         return new(resolved,(value,state)=>plan.Inspect(getter(value),state),
-            (a,b,path,bs,as_)=>plan.Diff(getter(a),getter(b),path,bs,as_));
+            (a,b,path,bs,as_)=>plan.Diff(getter(a),getter(b),path,bs,as_),
+            (value,state,segment)=>plan.InspectNode(getter(value),state,segment),
+            (a,b,path,bs,as_)=>plan.DiffNodes(getter(a),getter(b),path,bs,as_));
     }
 }
 
 internal sealed record BoundGeneratedMember<T>(Member Name,Func<T,TraversalState,ValueTree> Inspect,
-    Func<T,T,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> Diff);
+    Func<T,T,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> Diff,
+    Func<T,TraversalState,V3.PathSegment,V3.InspectionNode> InspectNode,
+    Func<T,T,V3.InspectionPath,TraversalState,TraversalState,IEnumerable<V3.Change>> DiffNodes);
 
 internal sealed record GeneratedPlan<T>(Func<T,TraversalState,ValueTree> Inspect,
     Func<T,T,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> Diff,
-    Func<bool>? NativeScalar = null, Func<IInspectionEquality?>? ScalarPolicy = null)
+    Func<bool>? NativeScalar = null, Func<IInspectionEquality?>? ScalarPolicy = null,
+    Func<T,TraversalState,V3.PathSegment,V3.InspectionNode>? V3Inspect = null,
+    Func<T,T,V3.InspectionPath,TraversalState,TraversalState,IEnumerable<V3.Change>>? V3Diff = null)
 {
+    internal V3.InspectionNode InspectNode(T value, TraversalState state, V3.PathSegment segment)
+        => (V3Inspect ?? throw new NotSupportedException("This generated shape has not been migrated to v3."))(value, state, segment);
+    internal IEnumerable<V3.Change> DiffNodes(T before, T after, V3.InspectionPath path, TraversalState bs, TraversalState as_)
+        => (V3Diff ?? throw new NotSupportedException("This generated shape has not been migrated to v3."))(before, after, path, bs, as_);
+
     internal bool UsesNativeScalarEquality => NativeScalar?.Invoke() ?? false;
     internal IInspectionEquality? ExplicitScalarPolicy => ScalarPolicy?.Invoke();
 }
@@ -272,7 +353,8 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
         if(plans.TryGetValue(key,out var existing))return (GeneratedPlan<T>)existing;
         if(plans.Count>=4096||depth>=512)throw new NotSupportedException("Generated plan complexity limit exceeded.");
         GeneratedPlan<T>? target=null;
-        var slot=new GeneratedPlan<T>((v,s)=>target!.Inspect(v,s),(a,b,p,bs,as_)=>target!.Diff(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy);
+        var slot=new GeneratedPlan<T>((v,s)=>target!.Inspect(v,s),(a,b,p,bs,as_)=>target!.Diff(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy,
+            (v,s,segment)=>target!.InspectNode(v,s,segment),(a,b,p,bs,as_)=>target!.DiffNodes(a,b,p,bs,as_));
         plans.Add(key,slot);
         depth++;
         try { target=build();return slot; }

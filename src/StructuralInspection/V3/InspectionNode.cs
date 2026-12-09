@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace StructuralInspection.V3;
 
@@ -22,13 +23,16 @@ internal abstract record PathSegment
         public string Id { get; }
         internal string OriginalName { get; }
         internal Type? DeclaringType { get; }
+        internal Func<CultureInfo, string?>? Label { get; }
 
-        internal Member(string id, string? originalName = null, Type? declaringType = null)
+        internal Member(string id, string? originalName = null, Type? declaringType = null,
+            Func<CultureInfo, string?>? label = null)
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Member ID must be nonempty.", nameof(id));
             Id = id;
             OriginalName = originalName ?? id;
             DeclaringType = declaringType;
+            Label = label;
         }
 
         internal override bool IsRoot => false;
@@ -94,10 +98,17 @@ internal abstract record InspectionNode
         public Type DeclaredType => Policy.ValueType;
         internal IInspectionEquality Policy { get; }
 
-        private Scalar(PathSegment segment, object? value, IInspectionEquality policy) : base(segment)
+        internal Func<object?, CultureInfo, string?>? Formatter { get; }
+        internal Func<object?, CultureInfo, string?>? StandardFormatter { get; }
+
+        internal Scalar(PathSegment segment, object? value, IInspectionEquality policy,
+            Func<object?, CultureInfo, string?>? formatter = null,
+            Func<object?, CultureInfo, string?>? standardFormatter = null) : base(segment)
         {
             Value = value;
-            Policy = policy;
+            Policy = policy ?? throw new ArgumentNullException(nameof(policy));
+            Formatter = formatter;
+            StandardFormatter = standardFormatter;
         }
 
         internal static Scalar Create<T>(PathSegment segment, T value,
@@ -119,12 +130,13 @@ internal abstract record InspectionNode
         public GroupKind Kind { get; }
         public Type? KeyType => metadata?.Key?.ValueType;
         public ImmutableArray<InspectionNode> Children { get; }
+        internal Type? DeclaredType { get; }
         private readonly GroupMetadata? metadata;
         private HashSet<InspectionNode>? unordered;
 
         internal Group(PathSegment segment, GroupKind kind, ImmutableArray<InspectionNode> children,
             IInspectionEquality? keyPolicy = null, IInspectionEquality? valuePolicy = null,
-            object? orderingPolicy = null) : base(segment)
+            object? orderingPolicy = null, Type? declaredType = null) : base(segment)
         {
             if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
             if (children.IsDefault) throw new ArgumentException("Children must be initialized.", nameof(children));
@@ -170,6 +182,7 @@ internal abstract record InspectionNode
 
             Kind = kind;
             Children = children;
+            DeclaredType = declaredType;
             metadata = keyPolicy is null && valuePolicy is null && orderingPolicy is null
                 ? null : new(keyPolicy, valuePolicy, orderingPolicy);
         }

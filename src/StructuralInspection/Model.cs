@@ -115,6 +115,9 @@ public sealed record Member(string Id) : PathSegment
         return localizedDisplayName is null ? GetDisplayName() : localizedDisplayName(culture) ?? OriginalName;
     }
 
+    internal V3.PathSegment.Member ToV3Segment() =>
+        new(Id, OriginalName, DeclaringType, localizedDisplayName ?? (displayName is null ? null : _ => displayName()));
+
     // Presentation metadata must not affect identity, equality, or path hashing.
     public bool Equals(Member? other) => other is not null && StringComparer.Ordinal.Equals(Id, other.Id);
     public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Id);
@@ -260,6 +263,15 @@ public sealed record Scalar(object? Value) : ValueTree
             : NodeMetadata.Create(formatter, standardFormatter, InspectionEquality<T>.Default));
 
     private Scalar(object? value,NodeMetadata? metadata) : this(value) => this.metadata=metadata;
+    // Transitional adapter for a single scalar returned by an existing
+    // generated descriptor. No legacy object/collection tree is built.
+    internal V3.InspectionNode.Scalar ToV3Node(V3.PathSegment segment,
+        IInspectionEquality? fallback = null, IInspectionEquality? overridePolicy = null,
+        Func<object?,CultureInfo,string?>? overrideFormatter = null)
+        => new(segment, Value, overridePolicy ?? metadata?.Equality ?? fallback ??
+            throw new InvalidOperationException("A typed scalar policy is required."),
+            overrideFormatter ?? metadata?.Formatter, metadata?.StandardFormatter);
+
     internal Scalar WithEquality(IInspectionEquality policy) =>
         new(Value,NodeMetadata.Create(metadata?.Formatter,metadata?.StandardFormatter,policy));
     internal Scalar WithFormatter(Func<object?,CultureInfo,string?> formatter) =>
