@@ -117,25 +117,29 @@ def validate_skill(archive):
             "Unexpected or missing packaged skill files")
     for name in expected:
         require(archive.read(name) == (ROOT / name).read_bytes(), f"Packaged skill differs: {name}")
-    skill = archive.read(root+"SKILL.md").decode("utf-8")
+    skill = archive.read(root+"SKILL.md").decode("utf-8").replace("\r\n", "\n")
     require(skill.startswith("---\nname: structuralinspection\ndescription: ") and "\n---\n" in skill,
             "Invalid skill frontmatter")
     require("[API利用契約](references/contracts.md)" in skill, "Missing skill reference")
+    examples = re.findall(r"^```csharp\n(.*?)^```\s*$", skill, re.M | re.S)
+    require(len(examples) == 1, "Expected one executable skill example")
     require(not any(n.lower().startswith(("build/", "buildtransitive/", "buildmultitargeting/", "tools/"))
                     and not n.endswith("/") for n in archive.namelist()),
             "Package must not install build or script hooks")
+    return examples[0]
 
 def package():
     current = version()
     package = ROOT/"artifacts"/f"{ID}.{current}.nupkg"
     require(package.is_file(), f"Missing {package}")
     frameworks = ("net10.0", "net11.0")
+    skill_example = None
     with zipfile.ZipFile(package) as archive:
         if parse(current)[0][0] >= 3:
             nuspec = ET.fromstring(archive.read(ID+".nuspec"))
             require(not any(n.attrib.get("id", "").lower() == "valuecollections" for n in nuspec.iter() if n.tag.split("}")[-1] == "dependency"),
                     "v3 package must not depend on ValueCollections")
-            validate_skill(archive)
+            skill_example = validate_skill(archive)
         for tfm in frameworks:
             require(f"lib/{tfm}/{ID}.dll" in archive.namelist(), f"Missing {tfm} assembly")
     prior = compatibility_baseline(current)
@@ -160,6 +164,11 @@ def package():
         run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
         for tfm in frameworks:
             run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
+        if skill_example is not None:
+            (work/"Program.cs").write_text(skill_example, encoding="utf-8")
+            run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
+            for tfm in frameworks:
+                run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
 
 if __name__ == "__main__":
     require(sys.argv[1:] in ([], ["--package"]), "Unknown arguments")

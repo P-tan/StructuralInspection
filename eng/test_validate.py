@@ -2,8 +2,6 @@ import unittest
 import io
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
-import tempfile
 from validate import parse, precedence, baseline_for, compatibility_baseline_for, validate_skill
 
 class VersionTests(unittest.TestCase):
