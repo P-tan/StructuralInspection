@@ -32,7 +32,7 @@ public sealed class V3SpecialCollectionPlanTests
             (a,b,p)=>InspectionRuntime.DiffFlags(ToBits(a),ToBits(b),p,FromBits,null),
             ToBits,FromBits,null);
         Verify(schema,Bits.A|Bits.High,Bits.B|(Bits)4);
-        Verify(schema,0,Bits.High);
+        Verify(schema,(Bits)0,Bits.High);
     }
 
     [Fact]

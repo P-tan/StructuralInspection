@@ -759,6 +759,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var guarded=RequiresGuard(n);
                 var inspect=guarded?$"ConfiguredSchemas.{n.S}.InspectDefault(value)":$"{n.I}(value)";
                 var diff=guarded?$"ConfiguredSchemas.{n.S}.DiffDefault(before,after)":$"{n.D}(before, after, ValueStack<PathSegment>.Empty)";
+                source.AppendLine($"internal static GeneratedSchema<{n.Name}> GetSchemaForMigration({n.Name} value) => ConfiguredSchemas.{n.S};");
                 source.AppendLine($"public static ValueTree Inspect(this {n.Name} value) => {inspect};");
                 source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after) => {diff};");
                 source.AppendLine($"public static ValueTree Inspect(this {n.Name} value, InspectionOptions options) => options is null || options == InspectionOptions.Empty ? {inspect} : ConfiguredSchemas.{n.S}.Inspect(value,options);");
@@ -1010,20 +1011,21 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 alternative="/*optional-structural-"+optionalMembers.Count+"*/";
                 optionalMembers.Add((alternative,n,null,"null"));
             }
-            n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Scalar({n.I},{alternative},{(n.ValueFormat!=null?"true":"false")})";
+            var enumType = n.Type is INamedTypeSymbol nullable &&
+                nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+                ? nullable.TypeArguments[0] : n.Type;
+            var standard = n.ValueFormat != null ? EnumFormatter(Unwrap(n.Type)) :
+                enumType.TypeKind == TypeKind.Enum ? EnumFormatter(enumType) : "null";
+            n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Scalar({n.I},{alternative},{(n.ValueFormat!=null?"true":"false")},{n.ValueFormat ?? "null"},{standard})";
             if (n.ValueFormat != null)
             {
-                var standard = EnumFormatter(Unwrap(n.Type));
                 body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => InspectionRuntime.InspectScalar(v,{n.ValueFormat},{standard});");
                 body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new global::StructuralInspection.Modified(p,{n.I}(a),{n.I}(b)); }}");
                 return;
             }
-            var enumType = n.Type is INamedTypeSymbol nullable &&
-                nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
-                ? nullable.TypeArguments[0] : n.Type;
             if (enumType.TypeKind == TypeKind.Enum)
             {
-                var formatter = EnumFormatter(enumType);
+                var formatter = standard;
                 body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => " +
                     (formatter == "null" ? "Scalar.Create(v);" : $"InspectionRuntime.InspectScalar(v, null, {formatter});"));
                 body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new global::StructuralInspection.Modified(p,{n.I}(a),{n.I}(b)); }}");

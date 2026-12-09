@@ -17,15 +17,23 @@ public sealed class GeneratedSchema<T>
     private readonly Lazy<GeneratedPlan<T>> defaultPlan;
     private readonly Func<GeneratedSchema<T>>? structural;
     private readonly bool hasScalarFormatter;
+    private readonly bool hasTypedScalarMetadata;
+    private readonly Func<object?,CultureInfo,string?>? scalarFormatter;
+    private readonly Func<object?,CultureInfo,string?>? scalarStandardFormatter;
     private GeneratedSchema(Func<T,ValueTree>? scalar,GeneratedMember<T>[]? members,
         Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder=null,
-        Func<GeneratedSchema<T>>? structural=null,bool hasScalarFormatter=false)
+        Func<GeneratedSchema<T>>? structural=null,bool hasScalarFormatter=false,
+        bool hasTypedScalarMetadata=false,Func<object?,CultureInfo,string?>? scalarFormatter=null,
+        Func<object?,CultureInfo,string?>? scalarStandardFormatter=null)
     {
         this.scalar=scalar;
         this.members=members;
         this.binder=binder;
         this.structural=structural;
         this.hasScalarFormatter=hasScalarFormatter;
+        this.hasTypedScalarMetadata=hasTypedScalarMetadata;
+        this.scalarFormatter=scalarFormatter;
+        this.scalarStandardFormatter=scalarStandardFormatter;
         defaultPlan=new(()=>Bind(new GeneratedPlanContext(InspectionOptions.Empty),default));
     }
 
@@ -35,6 +43,15 @@ public sealed class GeneratedSchema<T>
         Func<GeneratedSchema<T>>? structural,bool hasScalarFormatter)
         => new(inspect??throw new ArgumentNullException(nameof(inspect)),null,
             structural:structural,hasScalarFormatter:hasScalarFormatter);
+    // Generated descriptors supply formatter metadata independently of the
+    // legacy scalar factory. V3 no longer allocates a legacy scalar payload.
+    public static GeneratedSchema<T> Scalar(Func<T,ValueTree> inspect,
+        Func<GeneratedSchema<T>>? structural,bool hasScalarFormatter,
+        Func<object?,CultureInfo,string?>? formatter,Func<object?,CultureInfo,string?>? standardFormatter)
+        => new(inspect??throw new ArgumentNullException(nameof(inspect)),null,
+            structural:structural,hasScalarFormatter:hasScalarFormatter,hasTypedScalarMetadata:true,
+            scalarFormatter:formatter,scalarStandardFormatter:standardFormatter);
+
     public static GeneratedSchema<T> Object(params GeneratedMember<T>[] members)
         => new(null,(GeneratedMember<T>[])members.Clone());
     public static GeneratedSchema<T> Unavailable() => new(null,null);
@@ -111,8 +128,9 @@ public sealed class GeneratedSchema<T>
                     return same?Array.Empty<Change>():[new Modified(path,Inspect(a,bs),Inspect(b,as_))];
                 }
                 V3.InspectionNode InspectScalarNode(T value, TraversalState state, V3.PathSegment segment)
-                    => scalar is null
-                        ? new V3.InspectionNode.Scalar(segment, value, policy ?? InspectionEquality<T>.Default, format)
+                    => scalar is null || hasTypedScalarMetadata
+                        ? new V3.InspectionNode.Scalar(segment, value, policy ?? InspectionEquality<T>.Default,
+                            format ?? scalarFormatter, scalarStandardFormatter)
                         : ((StructuralInspection.Scalar)scalar(value)).ToV3Node(segment,
                             InspectionEquality<T>.Default, policy, format);
                 IEnumerable<V3.Change> DiffScalarNodes(T a, T b, V3.InspectionPath path, TraversalState bs, TraversalState as_)
