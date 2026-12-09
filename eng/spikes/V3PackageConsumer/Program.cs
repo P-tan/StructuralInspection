@@ -28,6 +28,21 @@ if(projectedPeaks.Shape!=ProjectionShape.AsList ||
     projection.Changes.Count!=comparison.Changes.Count ||
     projection.Changes.Any(x=>!comparison.Changes.Any(c=>ReferenceEquals(c,x.Change))))
     throw new InvalidOperationException("Public projection contract failed.");
+var sb=PresentationOptions.CreateBuilder();
+sb.For<int>().Formatter((v,c)=>v.ToString("D3",c));
+sb.For<Model>().Member(x=>x.Id).DisplayName("ID");
+sb.For<Model>().Member(x=>x.Map).Keys<string>().Formatter((v,_)=>"key:"+v);
+var presentation=sb.Build();
+var context=PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture);
+var projectedId=projection.After!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Id"});
+if(projectedId.GetDisplayName(context,presentation)!="ID" ||
+    projectedId.GetDisplayValue(context,presentation)!="002" ||
+    projectedId.GetChangeDisplay(context,presentation)?.Before!="001" ||
+    projectedId.GetChangeDisplay(context,presentation)?.After!="002")
+    throw new InvalidOperationException("Public presentation contract failed.");
+var mapEntry=projection.After!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Map"}).Children.Single();
+if(mapEntry.Children.First().GetDisplayValue(context,presentation)!="key:aa")
+    throw new InvalidOperationException("Public key presentation failed.");
 var configured = left.Compare(right,InspectionOptions.Empty);
 if (configured.Changes != comparison.Changes)
     throw new InvalidOperationException("Configured comparison parity failed.");

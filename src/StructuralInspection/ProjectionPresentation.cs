@@ -5,9 +5,9 @@ namespace StructuralInspection;
 
 // Display is evaluated against an existing projection. Formatting callbacks
 // are invoked only by the requested display operation.
-internal static class ProjectionPresentation
+public static class ProjectionPresentation
 {
-    internal static string GetDisplayName(this ProjectedNode row,PresentationContext context,
+    public static string GetDisplayName(this ProjectedNode row,PresentationContext context,
         PresentationOptions? options=null)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -15,7 +15,7 @@ internal static class ProjectionPresentation
         return Name(row,context,options?.Rules);
     }
 
-    internal static string? GetDisplayValue(this ProjectedNode row,PresentationContext context,
+    public static string? GetDisplayValue(this ProjectedNode row,PresentationContext context,
         PresentationOptions? options=null)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -23,7 +23,7 @@ internal static class ProjectionPresentation
         return Value(row,context,options?.Rules);
     }
 
-    internal static string? GetDisplayKey(this ProjectedNode row,PresentationContext context,
+    public static string? GetDisplayKey(this ProjectedNode row,PresentationContext context,
         PresentationOptions? options=null)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -31,11 +31,11 @@ internal static class ProjectionPresentation
         return DisplayKey(row,context,options?.Rules);
     }
 
-    internal static ScalarChangeDisplay? GetChangeDisplay(this ProjectedNode row,PresentationContext context,
+    public static ScalarChangeDisplay? GetChangeDisplay(this ProjectedNode row,PresentationContext context,
         PresentationOptions? options=null)
         =>row.GetChangeDisplay(context,options,options);
 
-    internal static ScalarChangeDisplay? GetChangeDisplay(this ProjectedNode row,PresentationContext context,
+    public static ScalarChangeDisplay? GetChangeDisplay(this ProjectedNode row,PresentationContext context,
         PresentationOptions? beforeOptions,PresentationOptions? afterOptions)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -43,6 +43,31 @@ internal static class ProjectionPresentation
         return row.Role==ProjectionRole.Node
             ? ChangeDisplay(row.Source,context,beforeOptions?.Rules,afterOptions?.Rules)
             : null;
+    }
+
+    /// <summary>差分単体の元のScalar値を、宣言時の既定書式で表示します。</summary>
+    /// <remarks>祖先の左右別の元Pathを必要とする設定には、ProjectedNodeの操作を使用してください。</remarks>
+    public static ScalarChangeDisplay? GetChangeDisplay(this Change change,PresentationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        ArgumentNullException.ThrowIfNull(context);
+        return ChangeDisplay(change,context);
+    }
+
+    /// <summary>元のセグメントの既定表示名を取得します。</summary>
+    public static string GetDisplayName(this PathSegment segment,PresentationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+        ArgumentNullException.ThrowIfNull(context);
+        return Name(segment,context);
+    }
+
+    /// <summary>元のScalar値の既定書式による表示文字列を取得します。</summary>
+    public static string GetDisplayValue(this InspectionNode.Scalar scalar,PresentationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(scalar);
+        ArgumentNullException.ThrowIfNull(context);
+        return Value(scalar,context);
     }
 
     internal static string Name(ProjectedNode row, PresentationContext context, PresentationRules? rules = null)

@@ -4,17 +4,17 @@ using System.Linq.Expressions;
 
 namespace StructuralInspection;
 
-// Candidate API; kept internal until the full presentation contract is agreed.
+/// <summary>比較や投影を変更せずに書式と表示名を設定する不変設定です。</summary>
 // All callbacks are evaluated at the presentation boundary, not during Inspect.
-internal sealed class PresentationOptions
+public sealed class PresentationOptions
 {
     internal PresentationRules Rules { get; }
     internal PresentationOptions(PresentationRules rules) => Rules=rules;
-    internal static PresentationOptions Empty { get; } = new(PresentationRules.Empty);
-    internal static PresentationOptionsBuilder CreateBuilder()=>new();
+    public static PresentationOptions Empty { get; } = new(PresentationRules.Empty);
+    public static PresentationOptionsBuilder CreateBuilder()=>new();
 }
 
-internal sealed class PresentationOptionsBuilder
+public sealed class PresentationOptionsBuilder
 {
     private readonly Dictionary<Type,PresentationOverride> types=[];
     private readonly Dictionary<(Type,string),PresentationOverride> members=[];
@@ -23,20 +23,20 @@ internal sealed class PresentationOptionsBuilder
     private readonly Dictionary<(Type,string),PresentationOverride> keys=[];
     private bool useDefaults=true;
 
-    internal PresentationOptionsBuilder UseDefaults(bool enabled)
+    public PresentationOptionsBuilder UseDefaults(bool enabled)
     {
         useDefaults=enabled;
         return this;
     }
 
-    internal PresentationTypeOptions<T> For<T>()=>new(this);
-    internal PresentationScopeOptions At(InspectionPath path)
+    public PresentationTypeOptions<T> For<T>()=>new(this);
+    public PresentationScopeOptions At(InspectionPath path)
     {
         ArgumentNullException.ThrowIfNull(path);
         return new(update=>Update(paths,path,update));
     }
 
-    internal PresentationOptions Build()=>new(new(types.ToImmutableDictionary(),members.ToImmutableDictionary(),
+    public PresentationOptions Build()=>new(new(types.ToImmutableDictionary(),members.ToImmutableDictionary(),
         paths.ToImmutableDictionary(),useDefaults,elements.ToImmutableDictionary(),keys.ToImmutableDictionary()));
 
     internal void UpdateType(Type type,Func<PresentationOverride,PresentationOverride> update)
@@ -54,24 +54,26 @@ internal sealed class PresentationOptionsBuilder
         =>rules[key]=update(rules.TryGetValue(key,out var rule)?rule:new());
 }
 
-internal class PresentationScopeOptions(Action<Func<PresentationOverride,PresentationOverride>> update)
+public class PresentationScopeOptions
 {
+    private readonly Action<Func<PresentationOverride,PresentationOverride>> update;
+    internal PresentationScopeOptions(Action<Func<PresentationOverride,PresentationOverride>> update) => this.update=update;
     private static InvalidOperationException Conflict(string axis)=>new($"Conflicting presentation {axis} rules in the same scope.");
 
-    internal PresentationScopeOptions DisplayName(string name)
+    public PresentationScopeOptions DisplayName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
         return Label(_=>name);
     }
 
-    internal PresentationScopeOptions Label(Func<CultureInfo,string?> label)
+    public PresentationScopeOptions Label(Func<CultureInfo,string?> label)
     {
         ArgumentNullException.ThrowIfNull(label);
         update(r=>r.Label is not null?throw Conflict("label"):r with {Label=label});
         return this;
     }
 
-    internal PresentationScopeOptions Formatter<T>(Func<T,CultureInfo,string?> format)
+    public PresentationScopeOptions Formatter<T>(Func<T,CultureInfo,string?> format)
     {
         ArgumentNullException.ThrowIfNull(format);
         update(r=>r.Formatter is not null?throw Conflict("value formatter"):
@@ -79,7 +81,7 @@ internal class PresentationScopeOptions(Action<Func<PresentationOverride,Present
         return this;
     }
 
-    internal PresentationScopeOptions KeyFormatter<T>(Func<T,CultureInfo,string?> format)
+    public PresentationScopeOptions KeyFormatter<T>(Func<T,CultureInfo,string?> format)
     {
         ArgumentNullException.ThrowIfNull(format);
         update(r=>r.KeyFormatter is not null?throw Conflict("key formatter"):
@@ -87,21 +89,21 @@ internal class PresentationScopeOptions(Action<Func<PresentationOverride,Present
         return this;
     }
 
-    internal PresentationScopeOptions UseDefaultLabel(bool enabled)
+    public PresentationScopeOptions UseDefaultLabel(bool enabled)
     {
         update(r=>r.UseDefaultLabel is bool old && old!=enabled?throw Conflict("default label"):
             r with {UseDefaultLabel=enabled});
         return this;
     }
 
-    internal PresentationScopeOptions UseDefaultFormatter(bool enabled)
+    public PresentationScopeOptions UseDefaultFormatter(bool enabled)
     {
         update(r=>r.UseDefaultFormatter is bool old && old!=enabled?throw Conflict("default value formatter"):
             r with {UseDefaultFormatter=enabled});
         return this;
     }
 
-    internal PresentationScopeOptions UseDefaultKeyFormatter(bool enabled)
+    public PresentationScopeOptions UseDefaultKeyFormatter(bool enabled)
     {
         update(r=>r.UseDefaultKeyFormatter is bool old && old!=enabled?throw Conflict("default key formatter"):
             r with {UseDefaultKeyFormatter=enabled});
@@ -109,40 +111,49 @@ internal class PresentationScopeOptions(Action<Func<PresentationOverride,Present
     }
 }
 
-internal sealed class PresentationTypeOptions<T>(PresentationOptionsBuilder builder)
-    : PresentationScopeOptions(update=>builder.UpdateType(typeof(T),update))
+public sealed class PresentationTypeOptions<T> : PresentationScopeOptions
 {
-    internal PresentationScopeOptions Formatter(Func<T,CultureInfo,string?> formatter)
+    private readonly PresentationOptionsBuilder builder;
+    internal PresentationTypeOptions(PresentationOptionsBuilder builder)
+        : base(update=>builder.UpdateType(typeof(T),update)) => this.builder=builder;
+    public PresentationScopeOptions Formatter(Func<T,CultureInfo,string?> formatter)
         =>base.Formatter(formatter);
 
-    internal PresentationMemberOptions<TValue> Member<TValue>(Expression<Func<T,TValue>> selector)
+    public PresentationMemberOptions<TValue> Member<TValue>(Expression<Func<T,TValue>> selector)
     {
         var member=InspectionSelector.Resolve(selector);
         return new(builder,member.DeclaringType!,member.Name);
     }
 }
 
-internal sealed class PresentationMemberOptions<TValue>(PresentationOptionsBuilder builder,Type owner,string member)
-    : PresentationScopeOptions(update=>builder.UpdateMember(owner,member,update))
+public sealed class PresentationMemberOptions<TValue> : PresentationScopeOptions
 {
-    internal PresentationScopeOptions Formatter(Func<TValue,CultureInfo,string?> formatter)
+    private readonly PresentationOptionsBuilder builder;
+    private readonly Type owner;
+    private readonly string member;
+    internal PresentationMemberOptions(PresentationOptionsBuilder builder,Type owner,string member)
+        : base(update=>builder.UpdateMember(owner,member,update))
+    { this.builder=builder;this.owner=owner;this.member=member; }
+    public PresentationScopeOptions Formatter(Func<TValue,CultureInfo,string?> formatter)
         =>base.Formatter(formatter);
 
     // Validate the effective declared element/key type when the matching
     // original child is rendered. This avoids interface discovery and is
     // compatible with Native AOT, custom collection descriptors and computed keys.
-    internal PresentationCollectionScope<TElement> Elements<TElement>()
+    public PresentationCollectionScope<TElement> Elements<TElement>()
         =>new(update=>builder.UpdateElement(owner,member,update));
 
     // Computed sequence keys are established by InspectionOptions and may
     // differ from the element type; validate the effective key type at display.
-    internal PresentationCollectionScope<TKey> Keys<TKey>()
+    public PresentationCollectionScope<TKey> Keys<TKey>()
         =>new(update=>builder.UpdateKey(owner,member,update));
 }
 
-internal sealed class PresentationCollectionScope<T>(Action<Func<PresentationOverride,PresentationOverride>> update)
+public sealed class PresentationCollectionScope<T>
 {
-    internal PresentationCollectionScope<T> Formatter(Func<T,CultureInfo,string?> formatter)
+    private readonly Action<Func<PresentationOverride,PresentationOverride>> update;
+    internal PresentationCollectionScope(Action<Func<PresentationOverride,PresentationOverride>> update) => this.update=update;
+    public PresentationCollectionScope<T> Formatter(Func<T,CultureInfo,string?> formatter)
     {
         ArgumentNullException.ThrowIfNull(formatter);
         update(r=>r.Formatter is not null
@@ -151,7 +162,7 @@ internal sealed class PresentationCollectionScope<T>(Action<Func<PresentationOve
         return this;
     }
 
-    internal PresentationCollectionScope<T> UseDefaultFormatter(bool enabled)
+    public PresentationCollectionScope<T> UseDefaultFormatter(bool enabled)
     {
         update(r=>r.UseDefaultFormatter is bool old && old!=enabled
             ? throw new InvalidOperationException("Conflicting collection default formatter rules.")
