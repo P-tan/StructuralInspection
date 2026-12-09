@@ -10,6 +10,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("package", type=Path)
 parser.add_argument("destination", type=Path)
 parser.add_argument("repetitions", type=int, choices=(1, 3))
+parser.add_argument('--task', choices=('basic', 'advanced'), default='basic')
 args = parser.parse_args()
 args.destination.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(args.package) as archive:
@@ -18,8 +19,12 @@ with zipfile.ZipFile(args.package) as archive:
         ("skills/structuralinspection/references/contracts.md", "contracts.md"),
     ):
         (args.destination / target).write_bytes(archive.read(source))
-(args.destination / "task.txt").write_bytes(Path(__file__).with_name("task.txt").read_bytes())
+root = Path(__file__).parent
+if args.task == "advanced":
+    root = root / "advanced"
+(args.destination / "task.txt").write_bytes((root / "task.txt").read_bytes())
 metadata = {
+    "task": args.task,
     "package_sha256": hashlib.sha256(args.package.read_bytes()).hexdigest(),
     "documents": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(args.destination.iterdir())},
 }

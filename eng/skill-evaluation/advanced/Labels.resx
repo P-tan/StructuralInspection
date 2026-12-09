@@ -1,0 +1,12 @@
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Reading_Channel"><value>Channel</value></data>
+  <data name="Reading_Number"><value>Number</value></data>
+  <data name="Reading_Label"><value>Unused label</value></data>
+  <data name="Reading_Area"><value>Area</value></data>
+  <data name="Reading_Mode"><value>Mode</value></data>
+  <data name="CustomLabel"><value>Label</value></data>
+  <data name="Mode_A"><value>Mode A</value></data>
+  <data name="Mode_B"><value>Mode B</value></data>
+</root>

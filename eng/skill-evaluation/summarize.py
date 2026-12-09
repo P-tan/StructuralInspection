@@ -8,7 +8,12 @@ p = argparse.ArgumentParser()
 p.add_argument("scores", type=Path)
 p.add_argument("candidates", type=Path)
 p.add_argument("repetitions", type=int, choices=(1, 3))
+p.add_argument('--task', choices=('basic','advanced'), default='basic')
 a = p.parse_args()
+functional = ('presence_and_cache', 'comparison', 'projection_reuse', 'hidden_change',
+              'flatten', 'keyed_display', 'value_and_collision')
+if a.task == 'advanced':
+    functional = tuple((Path(__file__).parent / 'advanced' / 'checks.txt').read_text().split())
 print("| Condition | Generated | Built | Functional | Declarative | Native AOT | Median generation seconds |")
 print("|---|---:|---:|---:|---:|---:|---:|")
 versions = set()
@@ -37,9 +42,7 @@ for condition in ("control", "skill"):
             if m:
                 times.append(int(m.group(1)))
         counts["built"] += "build=PASS" in status
-        counts["functional"] += all(f"CHECK {name} PASS" in checks for name in (
-            "presence_and_cache", "comparison", "projection_reuse", "hidden_change",
-            "flatten", "keyed_display", "value_and_collision"))
+        counts["functional"] += all(f"CHECK {name} PASS" in checks for name in functional)
         counts["declarative"] += "CHECK declarative_contract PASS" in checks
         counts["aot"] += "aot=PASS" in status
     print("| " + condition + " | " + " | ".join(f"{v}/{a.repetitions}" for v in counts.values())

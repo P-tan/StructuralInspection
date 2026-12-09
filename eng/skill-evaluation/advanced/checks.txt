@@ -1,0 +1,8 @@
+composite_identity
+map_identity
+projection_reuse
+localized_names
+localized_enum
+culture_and_precision
+independent_formatters
+path_override

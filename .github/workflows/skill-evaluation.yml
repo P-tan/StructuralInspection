@@ -7,6 +7,11 @@ on:
         type: choice
         options: [reference, pilot, release]
         default: reference
+      task:
+        description: "Evaluation scenario"
+        type: choice
+        options: [basic, advanced]
+        default: basic
       model:
         description: "Copilot CLI model ID available to this token, or default"
         type: string
@@ -36,6 +41,8 @@ jobs:
             11.0.x
       - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release -o "${RUNNER_TEMP}/skill-pack" -warnaserror
       - name: Validate positive control before any AI requests
+        env:
+          TASK: ${{ inputs.task }}
         shell: bash
         run: |
           set -euo pipefail
@@ -43,7 +50,9 @@ jobs:
           FROM mcr.microsoft.com/dotnet/sdk:10.0
           RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
           DOCKER
-          bash eng/skill-evaluation/score.sh eng/skill-evaluation/Reference.cs "$RUNNER_TEMP/skill-pack" "$RUNNER_TEMP/preflight"
+          ref=eng/skill-evaluation/Reference.cs
+          if [[ "$TASK" == advanced ]]; then ref=eng/skill-evaluation/advanced/Reference.cs; fi
+          bash eng/skill-evaluation/score.sh "$ref" "$RUNNER_TEMP/skill-pack" "$RUNNER_TEMP/preflight" "$TASK"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
@@ -53,12 +62,13 @@ jobs:
       - id: prepare
         env:
           MODE: ${{ inputs.mode }}
+          TASK: ${{ inputs.task }}
         shell: bash
         run: |
           set -euo pipefail
           repetitions=1
           if [[ "$MODE" == release ]]; then repetitions=3; fi
-          matrix=$(python3 eng/skill-evaluation/prepare.py "$RUNNER_TEMP"/skill-pack/StructuralInspection.*.nupkg "$RUNNER_TEMP/skill-material" "$repetitions")
+          matrix=$(python3 eng/skill-evaluation/prepare.py "$RUNNER_TEMP"/skill-pack/StructuralInspection.*.nupkg "$RUNNER_TEMP/skill-material" "$repetitions" --task "$TASK")
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
       # The package never leaves the runner. Only already-public skill text and synthetic task.
       - uses: actions/upload-artifact@v7.0.2
@@ -161,8 +171,12 @@ jobs:
           FROM mcr.microsoft.com/dotnet/sdk:10.0
           RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
           DOCKER
-      - name: Positive control (must pass before evaluating candidates)
-        run: bash eng/skill-evaluation/score.sh eng/skill-evaluation/Reference.cs "$RUNNER_TEMP/skill-pack" "$RUNNER_TEMP/score/reference"
+      - name: Positive controls (must pass before evaluating candidates)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash eng/skill-evaluation/score.sh eng/skill-evaluation/Reference.cs "$RUNNER_TEMP/skill-pack" "$RUNNER_TEMP/score/reference-basic" basic
+          bash eng/skill-evaluation/score.sh eng/skill-evaluation/advanced/Reference.cs "$RUNNER_TEMP/skill-pack" "$RUNNER_TEMP/score/reference-advanced" advanced
       - uses: actions/download-artifact@v8.0.2
         if: github.event_name == 'workflow_dispatch' && inputs.mode != 'reference'
         with:
@@ -170,6 +184,8 @@ jobs:
           path: ${{ runner.temp }}/candidates
       - name: Score candidates without credentials or network
         if: github.event_name == 'workflow_dispatch' && inputs.mode != 'reference'
+        env:
+          TASK: ${{ inputs.task }}
         shell: bash
         run: |
           set -euo pipefail
@@ -178,7 +194,7 @@ jobs:
             result="$RUNNER_TEMP/score/$(basename "$candidate")"
             mkdir -p "$result"
             if [[ -f "$candidate/generation.txt" ]] && grep -qx 'exit=0' "$candidate/generation.txt"; then
-              if ! bash eng/skill-evaluation/score.sh "$candidate/response.txt" "$RUNNER_TEMP/skill-pack" "$result"; then
+              if ! bash eng/skill-evaluation/score.sh "$candidate/response.txt" "$RUNNER_TEMP/skill-pack" "$result" "$TASK"; then
                 test -f "$result/status.txt" || echo 'harness_or_format=FAIL' > "$result/status.txt"
               fi
             else
@@ -202,12 +218,13 @@ jobs:
         if: always() && github.event_name == 'workflow_dispatch' && inputs.mode != 'reference'
         env:
           MODE: ${{ inputs.mode }}
+          TASK: ${{ inputs.task }}
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/score"
           repetitions=1
           if [[ "$MODE" == release ]]; then repetitions=3; fi
-          python3 eng/skill-evaluation/summarize.py "$RUNNER_TEMP/score" "$RUNNER_TEMP/candidates" "$repetitions" | tee "$RUNNER_TEMP/score/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          python3 eng/skill-evaluation/summarize.py "$RUNNER_TEMP/score" "$RUNNER_TEMP/candidates" "$repetitions" --task "$TASK" | tee "$RUNNER_TEMP/score/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:

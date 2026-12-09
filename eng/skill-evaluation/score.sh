@@ -5,11 +5,20 @@ candidate=$1
 package_dir=$(realpath "$2")
 results=$(realpath -m "$3")
 root=$(cd "$(dirname "$0")"; pwd)
+case "${4:-basic}" in
+  basic) ;;
+  advanced) root="$root/advanced" ;;
+  *) echo "Unknown evaluation task" >&2; exit 2 ;;
+esac
 mkdir -p "$results"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/input" "$work/build" "$work/cache"
 cp "$root/Score.cs" "$work/input/Score.cs"
+if [[ -f "$root/Fixture.cs" ]]; then
+    cp "$root/Fixture.cs" "$work/input/Fixture.cs"
+    cp "$root"/Labels*.resx "$work/build/"
+fi
 # Permit raw source or exactly one fenced C# block, never evaluate model-supplied shell.
 python3 - "$candidate" "$work/input/Solution.cs" <<'PY'
 import pathlib, re, sys
@@ -30,6 +39,7 @@ cat > "$work/build/Evaluation.csproj" <<XML
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <AssemblyName>SkillEvaluation</AssemblyName>
+    <RootNamespace>SkillEvaluation</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -39,6 +49,7 @@ cat > "$work/build/Evaluation.csproj" <<XML
     <PackageReference Include="StructuralInspection" Version="[$version]" />
     <Compile Include="/input/Score.cs" />
     <Compile Include="/input/Solution.cs" />
+    <Compile Include="/input/Fixture.cs" Condition="Exists('/input/Fixture.cs')" />
   </ItemGroup>
 </Project>
 XML
