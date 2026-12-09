@@ -65,7 +65,7 @@ jobs:
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       # Deliberately no checkout. No repo, hidden scorer, GitHub MCP, shell or file tools.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: evaluation-material
           path: ${{ runner.temp }}/material
@@ -133,7 +133,7 @@ jobs:
           DOCKER
       - name: Positive control (must pass before evaluating candidates)
         run: bash eng/skill-evaluation/score.sh eng/skill-evaluation/Reference.cs "$RUNNER_TEMP/skill-pack" "$RUNNER_TEMP/score/reference"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@v8.0.2
         if: github.event_name == 'workflow_dispatch' && inputs.mode != 'reference'
         with:
           pattern: candidate-*
@@ -168,6 +168,16 @@ jobs:
               grep -E '^CHECK [a-z_]+ (PASS|FAIL)( [A-Za-z]+)?$|^SCORE [0-9]+/[0-9]+$' "$d/checks.log" >> "$GITHUB_STEP_SUMMARY" || true
             fi
           done
+      - name: Aggregate A/B results
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.mode != 'reference'
+        env:
+          MODE: ${{ inputs.mode }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/score"
+          repetitions=1
+          if [[ "$MODE" == release ]]; then repetitions=3; fi
+          python3 eng/skill-evaluation/summarize.py "$RUNNER_TEMP/score" "$RUNNER_TEMP/candidates" "$repetitions" | tee "$RUNNER_TEMP/score/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
