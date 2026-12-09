@@ -10,7 +10,19 @@ if (changes.Length != 4 || changes.OfType<Change.Reordered>().Count() != 1 ||
     !after.TryGetNode(changes[0].Path, out _) ||
     !before.EnumerateScalars().Any())
     throw new InvalidOperationException("Generated, snapshot or traversal contract failed.");
+var comparison = left.Compare(right);
+var snapshotComparison = before.Compare(after);
+if (comparison.Before != before || comparison.After != after ||
+    comparison.Changes.Count != changes.Length || !changes.SequenceEqual(comparison.Changes) ||
+    !ReferenceEquals(before,snapshotComparison.Before) || !ReferenceEquals(after,snapshotComparison.After) ||
+    !changes.SequenceEqual(snapshotComparison.Changes))
+    throw new InvalidOperationException("Comparison entry point parity failed.");
+var configured = left.Compare(right,InspectionOptions.Empty);
+if (configured.Changes != comparison.Changes)
+    throw new InvalidOperationException("Configured comparison parity failed.");
 #if !NATIVE_AOT_PROBE
+if (ReflectionInspection.Compare(left,right).Changes != comparison.Changes)
+    throw new InvalidOperationException("Reflection comparison parity failed.");
 if (before != ReflectionInspection.Inspect(left) || after != ReflectionInspection.Inspect(right) ||
     !changes.SequenceEqual(ReflectionInspection.Diff(left,right)))
     throw new InvalidOperationException("Reflection parity failed.");

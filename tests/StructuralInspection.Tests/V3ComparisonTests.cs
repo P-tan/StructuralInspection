@@ -142,4 +142,55 @@ public sealed class V3ComparisonTests
         Assert.False(result.Root.Children[1].HasChanges);
         Assert.Equal(4,comparer.Calls);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Domain_compare_reads_each_side_once_and_supports_reusable_snapshots(bool reflection)
+    {
+        var left=new V3CompareEntrySample(1,2);
+        var right=new V3CompareEntrySample(3,2);
+        var comparison=reflection?ReflectionInspection.Compare(left,right):left.Compare(right);
+        Assert.Equal(2,left.Reads());
+        Assert.Equal(2,right.Reads());
+        var change=Assert.IsType<Delta.Modified>(Assert.Single(comparison.Changes));
+        Assert.Equal("A",Assert.IsType<Segment.Member>(change.Path.LastSegment).Id);
+        Assert.Equal(1,Assert.IsType<Node.Scalar>(change.Before).Value);
+        Assert.Equal(3,Assert.IsType<Node.Scalar>(change.After).Value);
+        var reused=comparison.Before.Compare(comparison.After);
+        Assert.Same(comparison.Before,reused.Before);
+        Assert.Same(comparison.After,reused.After);
+        Assert.Equal(comparison.Changes,reused.Changes);
+        Assert.Equal(2,left.Reads());
+        Assert.Equal(2,right.Reads());
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<V3CompareEntrySample>().Member(x=>x.A).Ignore();
+        var options=builder.Build();
+        var configured=reflection?ReflectionInspection.Compare(left,right,options):left.Compare(right,options);
+        Assert.Empty(configured.Changes);
+        Assert.Single(Assert.IsType<Node.Group>(configured.Before).Children);
+    }
+
+    [Fact]
+    public void Generated_and_reflection_compare_match_direct_diff()
+    {
+        var before=new V3CompareEntrySample(1,2);
+        var after=new V3CompareEntrySample(3,4);
+        var result=before.Compare(after);
+        var reflected=ReflectionInspection.Compare(before,after);
+        Assert.Equal(before.Diff(after).ToArray(),result.Changes.ToArray());
+        Assert.Equal(result.Before,reflected.Before);
+        Assert.Equal(result.After,reflected.After);
+        Assert.Equal(result.Changes,reflected.Changes);
+        Assert.Equal(result.Changes,result.Before.Compare(result.After).Changes);
+    }
+}
+
+[GenerateInspection]
+public sealed class V3CompareEntrySample(int a,int b)
+{
+    private int reads;
+    public int A { get { reads++;return a; } }
+    public int B { get { reads++;return b; } }
+    public int Reads()=>reads;
 }

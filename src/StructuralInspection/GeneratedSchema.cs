@@ -62,6 +62,15 @@ public sealed class GeneratedSchema<T>
         }
     }
 
+    /// <summary>左右のドメインオブジェクトの構造と差分を取得します。</summary>
+    public Comparison Compare(T before, T after, InspectionOptions? options = null)
+    {
+        var plan = options is null ? defaultPlan.Value : GetPlan(options);
+        var b = plan.InspectNode(before, new TraversalState(), PathSegment.Root.Instance);
+        var a = plan.InspectNode(after, new TraversalState(), PathSegment.Root.Instance);
+        return b.Compare(a);
+    }
+
     private GeneratedPlan<T> GetPlan(InspectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

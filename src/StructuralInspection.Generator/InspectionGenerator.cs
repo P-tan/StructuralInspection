@@ -744,6 +744,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after) => {descriptor}.Diff(before,after);");
                 source.AppendLine($"public static InspectionNode Inspect(this {n.Name} value, InspectionOptions options) => {descriptor}.Inspect(value,options);");
                 source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after, InspectionOptions options) => {descriptor}.Diff(before,after,options);");
+                source.AppendLine($"public static Comparison Compare(this {n.Name} before, {n.Name} after) => {descriptor}.Compare(before,after);");
+                source.AppendLine($"public static Comparison Compare(this {n.Name} before, {n.Name} after, InspectionOptions options) => {descriptor}.Compare(before,after,options);");
             }
             source.AppendLine("private static class ConfiguredSchemas {");
             foreach(var n in nodes)

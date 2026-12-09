@@ -2,15 +2,25 @@ using System.Collections.Immutable;
 
 namespace StructuralInspection;
 
-// Internal candidate; public shape will be determined by Projection and
-// Presentation requirements, not by this eager alignment representation.
-internal sealed class Comparison(InspectionNode before, InspectionNode after,
-    AlignmentNode root, ImmutableArray<Change> changes)
+/// <summary>元の左右のスナップショットと差分を保持する比較結果です。</summary>
+public sealed class Comparison
 {
-    internal InspectionNode Before { get; } = before;
-    internal InspectionNode After { get; } = after;
-    internal AlignmentNode Root { get; } = root;
-    internal ImmutableArray<Change> Changes { get; } = changes;
+    internal Comparison(InspectionNode before, InspectionNode after,
+        AlignmentNode root, ImmutableArray<Change> changes)
+    {
+        Before = before;
+        After = after;
+        Root = root;
+        Changes = new(changes);
+    }
+
+    /// <summary>変更前のスナップショット。</summary>
+    public InspectionNode Before { get; }
+    /// <summary>変更後のスナップショット。</summary>
+    public InspectionNode After { get; }
+    internal AlignmentNode Root { get; }
+    /// <summary>比較によって得られた差分。元の比較順序を保持します。</summary>
+    public InspectionArray<Change> Changes { get; }
 }
 
 internal sealed class AlignmentNode(InspectionNode? before, InspectionNode? after,

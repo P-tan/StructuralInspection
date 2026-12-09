@@ -30,6 +30,17 @@ public static class ReflectionInspection
         }
     }
 
+    /// <summary>宣言型Tの左右の構造と差分を取得します。</summary>
+    [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
+    [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
+    public static Comparison Compare<T>(T before, T after, InspectionOptions? options = null)
+    {
+        var plan = GetPlan<T>(options ?? InspectionOptions.Empty);
+        var b = plan.InspectNode(before, new TraversalState(), PathSegment.Root.Instance);
+        var a = plan.InspectNode(after, new TraversalState(), PathSegment.Root.Instance);
+        return b.Compare(a);
+    }
+
     private static ReflectionPlan GetPlan<T>(InspectionOptions options)
         => options.GetPlan(typeof(T),()=>new ReflectionPlanBuilder(options).Build(typeof(T)));
 }

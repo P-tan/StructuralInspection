@@ -8,17 +8,19 @@
 var before = oldMethod.Inspect(inspectionOptions);
 var after = newMethod.Inspect(inspectionOptions);
 var changes = oldMethod.Diff(newMethod, inspectionOptions); // 遅延・短絡
-var comparison = before.Compare(after); // 元スナップショットと差分を保持
+var comparison = oldMethod.Compare(newMethod, inspectionOptions); // 基本入口
+var reused = before.Compare(after); // 取得済みスナップショットを再利用
+var reflected = ReflectionInspection.Compare(oldMethod, newMethod, inspectionOptions);
 var view = comparison.Project(projectionOptions, changesOnly: true);
 var full = comparison.Project(projectionOptions, changesOnly: false);
 var single = after.Project(projectionOptions);
 ```
 
-Compare はスナップショットからの操作を初期公開範囲とする。直接ドメイン Compare の便利 API は初期必須としない。比較は生成/Reflection/スナップショットで同じ意味論。Compare による未変更側の参照保持と直接 Diff の短絡を混同しない。Projection は再比較・Getter再実行を要求しない。評価方式を公開契約に固定しない。
+ユーザー承認（2026-12-09）：Compare の基本入口は oldMethod.Compare(newMethod, inspectionOptions)。Inspect/Diff と並列の利用者向け API とする。取得済みスナップショット同士の Compare と明示的 ReflectionInspection.Compare も提供する。初期内部実装は左右を Inspect してスナップショット比較へ委譲し、将来の直接比較最適化を妨げない。比較は生成/Reflection/スナップショットで同じ意味論。Compare による未変更側の参照保持と直接 Diff の短絡を混同しない。Projection は再比較・Getter再実行を要求しない。評価方式を公開契約に固定しない。
 
 ## B. 結果の契約候補
 
-- Comparison: sealed class, Before/After: InspectionNode, Changes: InspectionArray<Change>。外部構築なし。内部 AlignmentNode を公開しない。
+- Comparison: sealed class, Before/After: InspectionNode, Changes: InspectionArray<Change>。外部構築なし。内部 AlignmentNode を公開しない。承認済みのCompareエントリーポイントを提供する最小結果型として実装。
 - InspectionNode.Project(ProjectionOptions? options = null): ProjectionNode?。Root 除外の場合は null。Comparison.Project(ProjectionOptions? options = null, bool changesOnly = true): ProjectedComparison。左右非対称設定の overload は Before/After の2設定を明示して指定する。
 - ProjectedComparison: Before/After: ProjectionNode?、変更ごとの Visibility (Visible/PartiallyVisible/Hidden) と元 Change の読み取り専用列。元 Change は同一インスタンスを保持。表示上の欠損と元データ欠損を区別。
 - ProjectionNode: sealed class、外部構築なし、参照同一性。Origin (Node/Path/Index)、Source（左右の元 Node/Path/Index、DirectChange、RelatedChange、IsBoundary）、Role (Node/MapEntry/MapKey)、Shape、Index (投影位置)、Children: IEnumerable<ProjectionNode>。MapEntry/MapKey は合成行であり独立 Change を生成しない。元の同一 Path が複数行に対応してよい。左右で Source を共有し照合する。Name の構成情報や内部ルールは公開しない。子列の列挙・キャッシュ・実体化タイミングを公開契約に固定しない。再列挙で同じ出力内容（参照同一性までは保証しない）、安定した純粋デリゲートによる並行読み取りを保証する候補。

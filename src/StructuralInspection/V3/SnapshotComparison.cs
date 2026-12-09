@@ -12,7 +12,9 @@ public static class SnapshotComparison
         return DiffCore(before, after, InspectionPath.Root);
     }
 
-    internal static Comparison Compare(this InspectionNode before, InspectionNode after)
+    /// <summary>取得済みのルートスナップショットを比較します。</summary>
+    /// <remarks>元のスナップショットを再利用し、ドメインオブジェクトを再評価しません。</remarks>
+    public static Comparison Compare(this InspectionNode before, InspectionNode after)
     {
         ValidateRoots(before, after);
         var changes = ImmutableArray.CreateBuilder<Change>();
