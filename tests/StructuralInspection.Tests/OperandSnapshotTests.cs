@@ -1,4 +1,9 @@
 using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -61,7 +66,7 @@ public sealed class OperandSnapshotTests
         Assert.Equal(1,cyclic.Reads);
         Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Diff(cyclic,empty).ToArray());
         Assert.Equal(2,cyclic.Reads);
-        var ordered=new MapNode{Children=new ValueOrderedDictionary<int,MapNode>([])};
+        var ordered=new MapNode{Children=new OrderedDictionary<int,MapNode>()};
         Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Diff(ordered,cyclic).ToArray());
         Assert.Equal(3,cyclic.Reads);
         var valid=new MapNode{Children=new Dictionary<int,MapNode>{{1,empty}}};
@@ -72,14 +77,17 @@ public sealed class OperandSnapshotTests
     [Fact]
     public void Shared_matching_projects_the_corresponding_operand()
     {
-        var root=ValueStack<PathSegment>.Empty;
-        Scalar Before(int x)=>Scalar.Create($"before:{x}");
-        Scalar After(int x)=>Scalar.Create($"after:{x}");
-        var changes=InspectionRuntime.DiffScalarSequence(new[]{1,2},new[]{3},root,Before,After).ToArray();
-        Assert.Equal(Scalar.Create("before:1"),Assert.IsType<Modified>(changes[0]).Before);
-        Assert.Equal(Scalar.Create("after:3"),Assert.IsType<Modified>(changes[0]).After);
-        Assert.Equal(Scalar.Create("before:2"),Assert.IsType<Removed>(changes[1]).Before);
-        var added=Assert.IsType<Added>(Assert.Single(InspectionRuntime.DiffScalarSequence(Array.Empty<int>(),new[]{3},root,Before,After)));
-        Assert.Equal(Scalar.Create("after:3"),added.After);
+        var root=InspectionPath.Root;
+        Scalar Before(int x,PathSegment s)=>Scalar.Create(s,$"before:{x}");
+        Scalar After(int x,PathSegment s)=>Scalar.Create(s,$"after:{x}");
+        IEnumerable<Change> Diff(int[] a,int[] b)=>InspectionRuntime.DiffSequenceV3(
+            BclCollectionPolicies.Instance,a,b,root,typeof(int[]),Before,After,
+            (_,_,_)=>throw new InvalidOperationException("Scalar fast path expected."),true,null);
+        var changes=Diff([1,2],[3]).ToArray();
+        Assert.Equal(Before(1,new Index(0)),Assert.IsType<Modified>(changes[0]).Before);
+        Assert.Equal(After(3,new Index(0)),Assert.IsType<Modified>(changes[0]).After);
+        Assert.Equal(Before(2,new Index(1)),Assert.IsType<Removed>(changes[1]).Before);
+        var added=Assert.IsType<Added>(Assert.Single(Diff([],[3])));
+        Assert.Equal(After(3,new Index(0)),added.After);
     }
 }

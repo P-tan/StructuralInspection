@@ -1,3 +1,8 @@
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -27,7 +32,7 @@ public sealed class DecompositionOptionsTests
         var a=new V2AtomicOptionsRoot(new(1,2),new(3,4),new object());
         var b=a with { A=new(2,2),B=new(4,4) };
         var before=Assert.IsType<Group>(a.Inspect());
-        Assert.All(before.Children,x=>Assert.IsType<Scalar>(x.Value));
+        Assert.All(before.Children,x=>Assert.IsType<Scalar>(x));
         var builder=InspectionOptions.CreateBuilder();
         builder.For<V2AtomicOptionsPayload>().Structural();
         builder.For<V2AtomicOptionsRoot>().Member(x=>x.B).Structural();
@@ -42,7 +47,7 @@ public sealed class DecompositionOptionsTests
         {
             Assert.IsType<Modified>(c);
             Assert.Equal(2,c.Path.Count);
-            Assert.Equal("X",Assert.IsType<Member>(c.Path.Peek()).Id);
+            Assert.Equal("X",Assert.IsType<Member>(c.Path.LastSegment!).Id);
         });
         Assert.Equal(changes,ReflectionInspection.Diff(a,b,options).ToArray());
         Assert.Equal(changes,at.Diff(bt).ToArray());
@@ -74,7 +79,7 @@ public sealed class DecompositionOptionsTests
         Assert.Single(group.Children);
         Assert.Equal(group,ReflectionInspection.Inspect(a,options));
         Assert.Equal(a.Diff(b,options).ToArray(),ReflectionInspection.Diff(a,b,options).ToArray());
-        Assert.Equal("X",Assert.IsType<Member>(Assert.Single(a.Diff(b,options)).Path.Peek()).Id);
+        Assert.Equal("X",Assert.IsType<Member>(Assert.Single(a.Diff(b,options)).Path.LastSegment!).Id);
     }
 
     [Fact]

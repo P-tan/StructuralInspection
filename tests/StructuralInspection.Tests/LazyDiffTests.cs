@@ -1,4 +1,9 @@
 using StructuralInspection;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -45,9 +50,9 @@ public sealed class LazyDiffTests
         var b = new LazySample(new[] { 1, 9 });
         var changes = a.Diff(b).ToArray();
         Assert.Collection(changes,
-            x => { Assert.Equal(ChangeKind.Modified, x.Kind); Assert.Equal(new StructuralInspection.Index(1), x.Path.Peek()); Assert.Equal(2, Assert.IsType<Scalar>(x.Before).Value); },
-            x => { Assert.Equal(ChangeKind.Removed, x.Kind); Assert.Equal(2, x.BeforeIndex); });
-        Assert.Equal(ChangeKind.Added, b.Diff(a).Last().Kind);
+            x => { var change=Assert.IsType<Modified>(x); Assert.Equal(new StructuralInspection.PathSegment.Index(1), x.Path.LastSegment!); Assert.Equal(2, Assert.IsType<Scalar>(change.Before).Value); },
+            x => { Assert.Equal(2,Assert.IsType<Removed>(x).BeforeIndex); });
+        Assert.IsType<Added>(b.Diff(a).Last());
     }
 
     [Fact]
