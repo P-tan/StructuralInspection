@@ -1,5 +1,166 @@
 # API利用契約（v3）
 
+
+## 宣言的属性リファレンス
+
+固定の比較・出力・表示契約は、変更可能なモデル上の属性を第一選択とする。下記の表は公開属性の一覧。動的 Options は属性で表現できない設定または用途別の上書き用であり、属性設定と二重に実装しない。すべての独自属性は `using StructuralInspection;`、標準の Display / DisplayFormat は `using System.ComponentModel.DataAnnotations;` で使用する。
+
+| 属性 | 対象 | 意味と注意点 |
+| --- | --- | --- |
+| GenerateInspection | class / struct / interface | 宣言型に対する Inspect / Diff / Compare 拡張を生成。ルートに付ける。到達する子型に一律に付ける必要はない。 |
+| InspectionKey | 要素型の公開プロパティ・フィールド | 順序付き要素の直接メンバーを照合キーに指定。1メンバーのみ。複数属性では複合キーにならない。複合キーは KeyBy。キーは非null、一意、安定。 |
+| InspectionId("stable.id") | 公開プロパティ・フィールド | メンバーの比較IDを明示。未指定はメンバー名。空白・重複不可。表示名やリソースキーとは独立。 |
+| InspectionIgnore | プロパティ・フィールド | 既定の検査・比較から除外。取得済みSnapshotの後段Projectionでは復元できない。 |
+| InspectionAtomic | class / struct / interface、プロパティ・フィールド | 値をScalarとして扱う。型の既定等価性（または明示Equality）が用途に合う場合だけ使う。 |
+| InspectionStructural | class / struct / interface、プロパティ・フィールド | 対応する構造展開を明示。メンバー指定で型のAtomicを上書き可能。非対応型を対応可能にはしない。同一箇所のAtomicとの併用不可。 |
+| ProjectionIgnore | プロパティ・フィールド | 元Snapshot・Diffを保持し出力のみ非表示。 |
+| ProjectionFlatten(ComposeName=true, Separator="/") | Object直下のObjectメンバー | 子行を親へ昇格する。元Path不変。nullは省略、空Objectは保持。ComposeName既定false、Separator既定"."。 |
+| ProjectionAsList | キー付きSequenceメンバー | 照合キーを維持して投影位置（0始まり）を表示キーにする。通常の位置SequenceやMapに適用しない。 |
+| Display(Name="面積", Order=1) | プロパティ・フィールド、enum定数 | 名前・静的表示順。Nameは比較IDを変えない。Orderは出力順であり比較順ではない。 |
+| DisplayFormat(DataFormatString="{0:F3}", NullDisplayText="—") | Scalarメンバー | 複合書式（引数0）とnullの表示。コレクション自体に付けず、要素/キーには下記Formatterを選ぶ。 |
+| PresentationFormatter(typeof(MyFormatter), Target=PresentationFormatTarget.Element) | プロパティ・フィールド | 宣言型に厳密に一致する型付きカスタム書式。TargetはValue（既定）/ Element / Key。対象が存在すること。 |
+| PresentationResource(typeof(Labels), KeyPattern="{Type}_{Member}") | assembly / class / struct / interface / enum | 既定の表示リソース型・キー命名。型指定がassembly指定に優先。 |
+| PresentationResourceKey("Custom", ResourceType=typeof(Labels)) | プロパティ・フィールド（enum定数含む） | 個別キーと任意のリソース型を指定。型省略時は既定リソース型が必要。Display.Name/ResourceTypeによる明示名と競合させない。 |
+
+positional record では `[property: InspectionKey]` や `[property: Display(Name = "面積")]` のようにプロパティを対象にする。型属性は型宣言の直前、enum定数は `[Display(Name = "有効")] Enabled = 1` のように指定する。Generatorの対象は公開のインスタンスGetter・フィールド等の対応宣言メンバーであり、privateやstaticを勝手に検査しない。アクセス可能性や非対応型はコンパイラ診断に従う。
+
+### 属性だけの実行例：構造展開・表示位置・型付き書式
+
+固定設定をモデルに集約し、Optionsなしで動作する独立 Program.cs。Formatter は static class ではなく、アクセス可能な具象 class/struct で `IPresentationFormatter<T>` を実装し、`public static string? Format(T value, CultureInfo culture)` を定義する。null戻り値は標準表示へのフォールバック。Value/Element/Keyごとに1書式のみ。同じTargetにDisplayFormatとPresentationFormatterを併用しない。Elementは対応コレクション直下のScalar値、Keyは対応するキー（Map/Set/キー付きSequence）を指定する。
+
+```csharp
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using StructuralInspection;
+
+var before = new Configuration(new Calibration(1), new Calibration(2),
+    new Dictionary<int,double> { [7] = 1.25 }, Mode.Disabled);
+var after = before with { Details = new Calibration(3), Mode = Mode.Enabled };
+var comparison = before.Compare(after);
+var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
+var view = comparison.Project(changesOnly: false);
+var rows = view.After!.Children.ToArray();
+var atomic = rows.Single(x => x.Origin.Node.Segment is PathSegment.Member { Id: "Atomic" });
+var slope = rows.Single(x => x.GetDisplayName(context) == "Details/Slope");
+var mode = rows.Single(x => x.Origin.Node.Segment is PathSegment.Member { Id: "stable.mode" });
+var limits = rows.Single(x => x.Origin.Node.Segment is PathSegment.Member { Id: "Limits" });
+var entry = limits.Children.Single();
+if (atomic.Origin.Node is not InspectionNode.Scalar ||
+    slope.Origin.Node is not InspectionNode.Scalar { Value: 3d } ||
+    slope.Origin.Path.Count != 2 ||
+    mode.GetDisplayValue(context) != "有効" ||
+    entry.GetDisplayKey(context) != "#7" ||
+    entry.GetDisplayValue(context) != "1.250 mg/L" ||
+    comparison.Changes.Count != 2 ||
+    !before.Diff(after).SequenceEqual(comparison.Changes))
+    throw new InvalidOperationException("Declarative attribute contract failed.");
+
+[GenerateInspection]
+public sealed record Configuration(
+    Calibration Atomic,
+    [property: InspectionStructural, ProjectionFlatten(ComposeName = true, Separator = "/")]
+    Calibration Details,
+    [property: PresentationFormatter(typeof(UnitFormatter), Target = PresentationFormatTarget.Element)]
+    [property: PresentationFormatter(typeof(KeyFormatter), Target = PresentationFormatTarget.Key)]
+    IReadOnlyDictionary<int,double> Limits,
+    [property: InspectionId("stable.mode"), Display(Name = "モード")] Mode Mode);
+
+[InspectionAtomic]
+public sealed record Calibration(double Slope);
+public enum Mode
+{
+    [Display(Name = "無効")] Disabled,
+    [Display(Name = "有効")] Enabled
+}
+public sealed class UnitFormatter : IPresentationFormatter<double>
+{
+    public static string Format(double value, CultureInfo culture) => value.ToString("F3", culture) + " mg/L";
+}
+public sealed class KeyFormatter : IPresentationFormatter<int>
+{
+    public static string Format(int value, CultureInfo culture) => "#" + value.ToString(culture);
+}
+```
+
+### リソースとenumのローカライズ
+
+- 単純な固定名は Display(Name=...)。個別リソースなら Display(Name=nameof(Labels.SomeKey), ResourceType=typeof(Labels))。多数のメンバー・enumには型またはassemblyの PresentationResource を使い、例外のみ PresentationResourceKey で上書きする。型の既定 > assemblyの既定。明示名 > 既定命名。リソース型はアクセス可能で、キーに対応する public static string プロパティ（public getter）が必要。実際の翻訳は ResourceManager を使用する。
+- 既定 KeyPattern は {Type}_{Member}。Type は宣言型名（ネスト型は "_" 連結、ジェネリックのarityを除く）、Member は元のメンバー名（InspectionIdではない）、Namespace は "." を "_" に変換した名前。自動キーの重複・未知のトークンは診断対象。
+- Visual Studio等でneutral .resxからアクセス可能な強い型付きリソースクラスを生成し、カルチャ別 .ja.resx 等を追加する。neutralのキーと型のプロパティを同期する。外部リソースアセンブリも利用可能。Generatorにneutral .resxを AdditionalFiles として登録すると内容を追加検証できる（任意、同名の候補を複数登録しない）。翻訳欠落は親/neutralへフォールバック。表示のCultureとUICultureを分離する。
+- enum定数のDisplay/PresentationResourceを値・キーの既定表示に利用できる。通常enumの別名や未定義値は新しいIdentityを作らない。[Flags] enumはビット単位の集合として検査される。値全体をScalarで比較したい場合はメンバーをInspectionAtomicで指定する。
+
+次のリソース例は複数ファイル構成。Consoleプロジェクトの RootNamespace を SkillExamples に設定（csprojの PropertyGroupに RootNamespace=SkillExamples）、Program.csと2個の.resxをプロジェクトルートに配置する。実プロジェクトでは対応する生成済みリソースクラスを使用してよい。ここでは手書きの最小型で要件を明示する。
+
+```csharp
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Resources;
+using StructuralInspection;
+
+var snapshot = new LocalizedMethod(1.25, Mode.B, 7).Inspect();
+var view = snapshot.Project()!;
+var ja = new PresentationContext(CultureInfo.GetCultureInfo("fr-FR"), CultureInfo.GetCultureInfo("ja-JP"));
+var en = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("en-US"));
+var threshold = view.Children.Single(x => x.Origin.Node.Segment is PathSegment.Member { Id: "Threshold" });
+var mode = view.Children.Single(x => x.Origin.Node.Segment is PathSegment.Member { Id: "Mode" });
+var manual = view.Children.Single(x => x.Origin.Node.Segment is PathSegment.Member { Id: "Manual" });
+if (threshold.GetDisplayName(ja) != "閾値" ||
+    threshold.GetDisplayName(en) != "Threshold" ||
+    threshold.GetDisplayValue(ja) != "1,25" ||
+    mode.GetDisplayValue(ja) != "Mode B" ||
+    manual.GetDisplayName(ja) != "手動" ||
+    manual.GetDisplayName(en) != "Manual")
+    throw new InvalidOperationException("Resource or culture contract failed.");
+
+[GenerateInspection, PresentationResource(typeof(Labels))]
+public sealed record LocalizedMethod(
+    [property: DisplayFormat(DataFormatString = "{0:F2}")] double Threshold,
+    Mode Mode,
+    [property: PresentationResourceKey(nameof(Labels.ManualLabel))] int Manual);
+
+[PresentationResource(typeof(Labels))]
+public enum Mode { A, B }
+
+public static class Labels
+{
+    public static ResourceManager ResourceManager { get; } = new("SkillExamples.Labels", typeof(Labels).Assembly);
+    public static string LocalizedMethod_Threshold => ResourceManager.GetString(nameof(LocalizedMethod_Threshold), CultureInfo.CurrentUICulture)!;
+    public static string LocalizedMethod_Mode => ResourceManager.GetString(nameof(LocalizedMethod_Mode), CultureInfo.CurrentUICulture)!;
+    public static string ManualLabel => ResourceManager.GetString(nameof(ManualLabel), CultureInfo.CurrentUICulture)!;
+    public static string Mode_A => ResourceManager.GetString(nameof(Mode_A), CultureInfo.CurrentUICulture)!;
+    public static string Mode_B => ResourceManager.GetString(nameof(Mode_B), CultureInfo.CurrentUICulture)!;
+}
+```
+
+### Labels.resx
+
+```xml
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="LocalizedMethod_Threshold"><value>Threshold</value></data>
+  <data name="LocalizedMethod_Mode"><value>Mode</value></data>
+  <data name="ManualLabel"><value>Manual</value></data>
+  <data name="Mode_A"><value>Mode A</value></data>
+  <data name="Mode_B"><value>Mode B</value></data>
+</root>
+```
+
+### Labels.ja.resx
+
+```xml
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="LocalizedMethod_Threshold"><value>閾値</value></data>
+  <data name="ManualLabel"><value>手動</value></data>
+  <data name="Mode_A"><value>モードA</value></data>
+</root>
+```
+
+この例では明示したCultureによる数値書式とUICultureによる名前解決、欠落したMode_Bのneutral fallbackを検証する。PresentationContextを変えるだけで再表示でき、比較のやり直しは不要。
+
+
 ## 比較と結果
 
 宣言型に基づく構造展開。入力は不変・非循環で Getter、Comparer、キーセレクターが安定し副作用がないこと。任意の実行時派生型や未知の比較ポリシーは推測しない。値の比較と表示は独立。
@@ -9,7 +170,10 @@
 - Change.Added / Removed / Modified / Reordered はパターンマッチで処理。基底 Change に Kind / Before / After はない。Added.After / Added.AfterIndex、Removed.Before / Removed.BeforeIndex、Modified.Before / Modified.After / Modified.PolicyChanges、Reordered.BeforeOrder / AfterOrder を使う。Reordered は残存キーの相対順序の変化であってパッチ操作ではない。等価キーの実表記は左右で異なり得る。Change.Path は比較用アドレス。GroupKind の Object / Map / Set は順序に依存しない（OrderedDictionary の順序付き Map では相対順序も比較される）。
 - 対応 BCL 辞書・集合の有効比較ポリシーは保持する。未知の辞書・集合のポリシーを仮定しない。シーケンスは宣言型の既定等価性、明示 Equality を使える。
 
-## 設定
+## 動的設定（宣言的属性の補完・上書き）
+
+固定のルールは属性を使用する。Options は属性が付けられない型・メンバー、複合キー、カスタムComparer、画面や実行時の条件に応じた上書きなどに利用する。UseDefaults(false) はProjection/Presentation各軸の宣言的既定値を意図的に無効にする場合だけ使用する。
+
 
 `InspectionOptions.CreateBuilder()` で比較の対象・展開・等価性・キーを設定し Build。For<T>() / Member(x=>x.Property) / Elements<T>()。Key は直接メンバー、KeyBy は型付き計算キー（タプル等）。キーは安定、非null、一意。Comparer の等価性・ハッシュは整合させる。メンバー設定 > 型設定 > メンバー属性 > 型属性 > 既定。要素キーはコレクションメンバーの Elements 設定 > 要素型設定 > InspectionKey > 位置。InspectionIgnore は元データから除外する。非表示だけなら ProjectionIgnore を選ぶ。設定済みBuilderを変更しても Build 済みの設定は変化しない。型・メンバーの選択式は直接の宣言メンバーに限る（ネスト・算術式は KeyBy の計算式とは区別）。同一スコープ・軸の矛盾は拒否される。
 
@@ -30,7 +194,7 @@ SI005: Formatter の型・Target・アクセス可能性・IPresentationFormatte
 
 Generator の実際のコンパイル、既定・設定付き・Reflection（対象環境のみ）の意味論、直接 Diff と取得済み snapshot の Diff を検証する。空コレクション・null・NaN・キー重複・並べ替え・非表示差分・複合キー・カルチャ・表示衝突・Any の短絡を必要に応じてカバー。Native AOT は生成経路で実際に publish/run する。本体は ValueCollections に依存しない。Private NuGet の取得権限は利用者の環境に従い、秘密情報をコードやログに含めない。
 
-## 実行例 A: 属性を持たない要素の複合キーと等価性
+## 動的設定の実行例 A: 属性を持たない要素の複合キーと等価性
 
 単独の Program.cs。InspectionOptions は比較時に渡す。文字列の大文字小文字を比較上無視する場合の設定と、表示のための書式変更は別物。複合キーには要素型の KeyBy を使う。
 
@@ -71,7 +235,7 @@ public sealed record Reading(int Channel, int Number, string Label, double Area)
 
 別のコレクションだけキーを変更する場合は `builder.For<Run>().Member(x => x.Readings).Elements<Reading>().KeyBy(x => (x.Channel,x.Number))`。位置比較へ戻すには同じ Elements スコープの Positional()。どちらも元の比較契約の変更なので同じ InspectionOptions で左右を Inspect/Diff/Compare する。
 
-## 実行例 B: 辞書の比較Identityとキー・値書式の独立
+## 動的設定の実行例 B: 辞書の比較Identityとキー・値書式の独立
 
 単独の Program.cs。Map の key の比較は対応 BCL 辞書の Comparer に基づく。表示に使うキー名と等価性を混同しない。AsEntries の合成行は元の Path を共有するため、表示名や Path だけで合成行を区別しない。
 
@@ -116,6 +280,8 @@ public sealed record Report(IReadOnlyDictionary<string,int> Values);
 ```
 
 ## 実装レビューのチェック
+
+- 固定のルールを属性で宣言できないか最初に確認したか。Builderで属性の内容を二重管理していないか。Source Generatorを優先し、属性なしのReflectionを安易に選択していないか。
 
 - 比較対象を隠したいだけなのに InspectionIgnore を使っていないか。変更なし判定に投影結果の行数を使用していないか。
 - キーの安定性・一意性・非null、Comparer の等価性とハッシュの整合、宣言型の一致を確認したか。
