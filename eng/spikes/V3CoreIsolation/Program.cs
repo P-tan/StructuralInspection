@@ -1,5 +1,4 @@
 using StructuralInspection;
-using StructuralInspection.V3;
 
 static InspectionNode.Scalar Item(string name, int value) =>
     InspectionNode.Scalar.Create(new PathSegment.Member(name), value);

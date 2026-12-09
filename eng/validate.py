@@ -56,13 +56,17 @@ def validate():
     require(type(approved) is int and approved >= 0, "Invalid approvedStableMajor")
     require(pre is not None or core[0] <= approved, "Stable major requires explicit readiness approval")
     baseline(current)
-    if core[0] >= 1 and pre is None:
+    if 1 <= core[0] < 3 and pre is None:
         project = ET.parse(ROOT/"src/StructuralInspection/StructuralInspection.csproj").getroot()
         dependency = next((node.attrib["Version"] for node in project.iter("PackageReference")
                            if node.attrib.get("Include") == "ValueCollections"), "")
         dep_core, dep_pre = parse(dependency)
         require(dep_core[0] >= 1 and dep_pre is None,
                 "Stable StructuralInspection requires stable ValueCollections 1.0.0 or later")
+    if core[0] >= 3:
+        project = ET.parse(ROOT/"src/StructuralInspection/StructuralInspection.csproj").getroot()
+        require(not any(n.attrib.get("Include", "").lower() == "valuecollections" for n in project.iter("PackageReference")),
+                "v3 core must not reference ValueCollections")
     require(re.search(r"^## " + re.escape(current) + r"\s*$", (ROOT / "CHANGELOG.md").read_text(), re.M), "Missing version heading in CHANGELOG.md")
     props = ET.parse(ROOT / "Directory.Build.props").getroot()
     require(props.findtext("./PropertyGroup/TreatWarningsAsErrors") == "true", "Warnings must be errors")
@@ -94,6 +98,10 @@ def package():
     require(package.is_file(), f"Missing {package}")
     frameworks = ("net10.0", "net11.0")
     with zipfile.ZipFile(package) as archive:
+        if parse(current)[0][0] >= 3:
+            nuspec = ET.fromstring(archive.read(ID+".nuspec"))
+            require(not any(n.attrib.get("id", "").lower() == "valuecollections" for n in nuspec.iter() if n.tag.split("}")[-1] == "dependency"),
+                    "v3 package must not depend on ValueCollections")
         for tfm in frameworks:
             require(f"lib/{tfm}/{ID}.dll" in archive.namelist(), f"Missing {tfm} assembly")
     prior = baseline(current)
