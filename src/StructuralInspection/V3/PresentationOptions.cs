@@ -19,6 +19,8 @@ internal sealed class PresentationOptionsBuilder
     private readonly Dictionary<Type,PresentationOverride> types=[];
     private readonly Dictionary<(Type,string),PresentationOverride> members=[];
     private readonly Dictionary<InspectionPath,PresentationOverride> paths=[];
+    private readonly Dictionary<(Type,string),PresentationOverride> elements=[];
+    private readonly Dictionary<(Type,string),PresentationOverride> keys=[];
     private bool useDefaults=true;
 
     internal PresentationOptionsBuilder UseDefaults(bool enabled)
@@ -35,12 +37,17 @@ internal sealed class PresentationOptionsBuilder
     }
 
     internal PresentationOptions Build()=>new(new(types.ToImmutableDictionary(),members.ToImmutableDictionary(),
-        paths.ToImmutableDictionary(),useDefaults));
+        paths.ToImmutableDictionary(),useDefaults,elements.ToImmutableDictionary(),keys.ToImmutableDictionary()));
 
     internal void UpdateType(Type type,Func<PresentationOverride,PresentationOverride> update)
         =>Update(types,type,update);
     internal void UpdateMember(Type type,string member,Func<PresentationOverride,PresentationOverride> update)
         =>Update(members,(type,member),update);
+
+    internal void UpdateElement(Type type,string member,Func<PresentationOverride,PresentationOverride> update)
+        =>Update(elements,(type,member),update);
+    internal void UpdateKey(Type type,string member,Func<PresentationOverride,PresentationOverride> update)
+        =>Update(keys,(type,member),update);
 
     private static void Update<TKey>(Dictionary<TKey,PresentationOverride> rules,TKey key,
         Func<PresentationOverride,PresentationOverride> update) where TKey:notnull
@@ -111,13 +118,49 @@ internal sealed class PresentationTypeOptions<T>(PresentationOptionsBuilder buil
     internal PresentationMemberOptions<TValue> Member<TValue>(Expression<Func<T,TValue>> selector)
     {
         var member=InspectionSelector.Resolve(selector);
-        return new(update=>builder.UpdateMember(member.DeclaringType!,member.Name,update));
+        return new(builder,member.DeclaringType!,member.Name);
     }
 }
 
-internal sealed class PresentationMemberOptions<TValue>(Action<Func<PresentationOverride,PresentationOverride>> update)
-    : PresentationScopeOptions(update)
+internal sealed class PresentationMemberOptions<TValue>(PresentationOptionsBuilder builder,Type owner,string member)
+    : PresentationScopeOptions(update=>builder.UpdateMember(owner,member,update))
 {
     internal PresentationScopeOptions Formatter(Func<TValue,CultureInfo,string?> formatter)
         =>base.Formatter(formatter);
+
+    internal PresentationCollectionScope<TElement> Elements<TElement>()
+    {
+        var declared=typeof(TValue);
+        bool map=declared.GetInterfaces().Append(declared).Any(t=>t.IsGenericType &&
+            t.GetGenericTypeDefinition()==typeof(IReadOnlyDictionary<,>) &&
+            t.GetGenericArguments()[1]==typeof(TElement));
+        if(!map && !typeof(IReadOnlyCollection<TElement>).IsAssignableFrom(declared))
+            throw new ArgumentException("The member must declare a compatible collection element type.");
+        return new(update=>builder.UpdateElement(owner,member,update));
+    }
+
+    // Computed sequence keys are established by InspectionOptions and may
+    // differ from the element type; validate the effective key type at display.
+    internal PresentationCollectionScope<TKey> Keys<TKey>()
+        =>new(update=>builder.UpdateKey(owner,member,update));
+}
+
+internal sealed class PresentationCollectionScope<T>(Action<Func<PresentationOverride,PresentationOverride>> update)
+{
+    internal PresentationCollectionScope<T> Formatter(Func<T,CultureInfo,string?> formatter)
+    {
+        ArgumentNullException.ThrowIfNull(formatter);
+        update(r=>r.Formatter is not null
+            ? throw new InvalidOperationException("Conflicting collection presentation formatters.")
+            : r with { Formatter=(v,c)=>formatter((T)v!,c),FormatterType=typeof(T) });
+        return this;
+    }
+
+    internal PresentationCollectionScope<T> UseDefaultFormatter(bool enabled)
+    {
+        update(r=>r.UseDefaultFormatter is bool old && old!=enabled
+            ? throw new InvalidOperationException("Conflicting collection default formatter rules.")
+            : r with {UseDefaultFormatter=enabled});
+        return this;
+    }
 }

@@ -1,0 +1,46 @@
+using System.Globalization;
+using Xunit;
+
+namespace StructuralInspection.Tests;
+
+[GenerateInspection]
+public sealed record V3PresentationCollections(
+    IReadOnlyDictionary<string,int> Map,
+    IReadOnlyList<int> Sequence,
+    IReadOnlyList<V3PresentationCollectionItem> Items);
+
+public sealed record V3PresentationCollectionItem([property:InspectionKey] string Id,int Value);
+
+public sealed class V3PresentationCollectionOptionsTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Collection_rules_apply_to_immediate_elements_and_keys_only(bool reflection)
+    {
+        var data=new V3PresentationCollections(new Dictionary<string,int>{{"A",7}},[8],[new("B",9)]);
+        var snapshot=reflection?ReflectionInspection.Inspect(data):data.Inspect();
+        var projection=ProjectionEngine.Project(snapshot,o=>o.Node.Segment is PathSegment.Member {Id:"Map"}
+            ?new(Shape:ProjectionShape.AsEntries):new())!;
+        var builder=PresentationOptions.CreateBuilder();
+        builder.For<int>().Formatter((v,c)=>v.ToString("D2",c));
+        builder.For<V3PresentationCollections>().Member(x=>x.Map).Elements<int>().Formatter((v,c)=>v.ToString("D4",c));
+        builder.For<V3PresentationCollections>().Member(x=>x.Map).Keys<string>().Formatter((v,_)=>"map:"+v);
+        builder.For<V3PresentationCollections>().Member(x=>x.Sequence).Elements<int>().Formatter((v,c)=>v.ToString("D3",c));
+        builder.For<V3PresentationCollections>().Member(x=>x.Items).Keys<string>().Formatter((v,_)=>"item:"+v);
+        var rules=builder.Build().Rules;
+        var context=PresentationContext.ForCulture(CultureInfo.InvariantCulture);
+        ProjectedNode Member(string id)=>projection.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member m && m.Id==id);
+        var mapEntry=Assert.Single(Member("Map").Children);
+        Assert.Equal("map:A",ProjectionPresentation.Value(mapEntry.Children[0],context,rules));
+        Assert.Equal("0007",ProjectionPresentation.Value(mapEntry.Children[1],context,rules));
+        var item=Assert.Single(Member("Items").Children);
+        Assert.Equal("item:B",ProjectionPresentation.DisplayKey(item,context,rules));
+        Assert.Equal("09",ProjectionPresentation.Value(item.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Value"}),context,rules));
+        var sequence=Assert.Single(Member("Sequence").Children);
+        Assert.Equal("008",ProjectionPresentation.Value(sequence,context,rules));
+        builder.At(sequence.Origin.Path).Formatter<int>((v,c)=>v.ToString("D5",c));
+        Assert.Equal("00008",ProjectionPresentation.Value(sequence,context,builder.Build().Rules));
+        Assert.Equal("008",ProjectionPresentation.Value(sequence,context,rules));
+    }
+}

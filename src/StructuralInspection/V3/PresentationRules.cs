@@ -37,7 +37,9 @@ internal sealed record PresentationRules(
     ImmutableDictionary<Type,PresentationOverride> Types,
     ImmutableDictionary<(Type Owner,string Member),PresentationOverride> Members,
     ImmutableDictionary<InspectionPath,PresentationOverride> Paths,
-    bool UseDefaults = true)
+    bool UseDefaults = true,
+    ImmutableDictionary<(Type Owner,string Member),PresentationOverride>? Elements = null,
+    ImmutableDictionary<(Type Owner,string Member),PresentationOverride>? Keys = null)
 {
     internal static readonly PresentationRules Empty = new(
         ImmutableDictionary<Type,PresentationOverride>.Empty,
@@ -57,6 +59,15 @@ internal sealed record PresentationRules(
         if (type is not null && Types.TryGetValue(type,out var typed)) rule=typed.Apply(rule);
         if (origin.Node.Segment is PathSegment.Member { DeclaringType: { } owner } member &&
             Members.TryGetValue((owner,member.OriginalName),out var declared)) rule=(key ? declared.ForKey() : declared).Apply(rule);
+        // The immediately enclosing collection declaration is encoded in the
+        // original path, independent of flattening, filtering and synthetic rows.
+        if (origin.Node.Segment is PathSegment.Key or PathSegment.Index &&
+            origin.Path.Parent?.LastSegment is PathSegment.Member { DeclaringType: { } collectionOwner } collection)
+        {
+            var scoped = key ? Keys : Elements;
+            if (scoped is not null && scoped.TryGetValue((collectionOwner,collection.OriginalName),out var item))
+                rule=item.Apply(rule);
+        }
         if (!Paths.IsEmpty && Paths.TryGetValue(origin.Path,out var exact)) rule=(key ? exact.ForKey() : exact).Apply(rule);
         if (rule.FormatterType is { } expected && type != expected)
             throw new InvalidOperationException($"Presentation formatter requires declared type {expected}; actual type is {type}.");
