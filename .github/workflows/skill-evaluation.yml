@@ -10,7 +10,7 @@ on:
       model:
         description: "Copilot CLI model ID available to this token, or default"
         type: string
-        default: default
+        default: gpt-6-luna
   pull_request:
     paths:
       - 'eng/skill-evaluation/**'
