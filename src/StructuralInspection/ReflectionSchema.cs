@@ -2,11 +2,10 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using ValueCollections;
 
 namespace StructuralInspection;
 
-internal enum SchemaShape { Scalar, Flags, Nullable, Sequence, Map, Set, MultiMap, PriorityQueue, Object }
+internal enum SchemaShape { Scalar, Flags, Nullable, Sequence, Map, Set, Object }
 
 internal sealed record SchemaMember(MemberInfo Member, Type ValueType)
 {
@@ -56,20 +55,14 @@ internal static class ReflectionSchema
             return matches.SingleOrDefault();
         }
 
-        var multi=Find(typeof(IValueMultiMap<,>));
-        var priority=Find(typeof(IValuePriorityQueue<,>));
         var map=Find(typeof(IReadOnlyDictionary<,>));
         var set=Find(typeof(IReadOnlySet<>));
-        if((multi is not null && map is null) ||
-           (priority is not null && (multi is not null || map is not null || set is not null)) ||
-           (map is not null && set is not null))
+        if (map is not null && set is not null)
             throw new NotSupportedException($"Ambiguous collection domain on {type}.");
-        var collection=multi ?? priority ?? map ?? set ?? Find(typeof(IReadOnlyCollection<>));
+        var collection=map ?? set ?? Find(typeof(IReadOnlyCollection<>));
         if(collection is not null)
         {
-            var shape=multi is not null?SchemaShape.MultiMap:
-                priority is not null?SchemaShape.PriorityQueue:
-                map is not null?SchemaShape.Map:
+            var shape=map is not null?SchemaShape.Map:
                 set is not null?SchemaShape.Set:SchemaShape.Sequence;
             return new(type,shape,collection.GetGenericArguments().ToImmutableArray(),[]);
         }

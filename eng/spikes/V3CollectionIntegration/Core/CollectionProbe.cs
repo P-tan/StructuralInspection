@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using StructuralInspection;
-using StructuralInspection.V3;
 
 namespace CollectionIntegrationSpike;
 
@@ -42,9 +41,9 @@ public static class CoreProbe
     {
         var comparer = SequencePolicy(source, policies);
         var children = source.Select((value, i) =>
-            (InspectionNode)InspectionNode.Scalar.Create(new StructuralInspection.V3.PathSegment.Index(i), value, comparer))
+            (InspectionNode)InspectionNode.Scalar.Create(new StructuralInspection.PathSegment.Index(i), value, comparer))
             .ToImmutableArray();
-        return new(StructuralInspection.V3.PathSegment.Root.Instance, GroupKind.Sequence, children,
+        return new(StructuralInspection.PathSegment.Root.Instance, GroupKind.Sequence, children,
             valuePolicy: InspectionIdentity.CreateTyped(comparer));
     }
 
@@ -67,9 +66,9 @@ public static class CoreProbe
     {
         var policy = ReadMap(source, policies);
         var children = source.Select(pair =>
-            (InspectionNode)InspectionNode.Scalar.Create(StructuralInspection.V3.PathSegment.Key.Create(pair.Key, policy.Key), pair.Value, policy.Value))
+            (InspectionNode)InspectionNode.Scalar.Create(StructuralInspection.PathSegment.Key.Create(pair.Key, policy.Key), pair.Value, policy.Value))
             .ToImmutableArray();
-        return new(StructuralInspection.V3.PathSegment.Root.Instance, policy.Ordered ? GroupKind.KeyedSequence : GroupKind.Map,
+        return new(StructuralInspection.PathSegment.Root.Instance, policy.Ordered ? GroupKind.KeyedSequence : GroupKind.Map,
             children, InspectionIdentity.CreateTyped(policy.Key), InspectionIdentity.CreateTyped(policy.Value));
     }
 
@@ -77,26 +76,26 @@ public static class CoreProbe
         where K : notnull
         => Map(before, policies).Diff(Map(after, policies)).Select(c => c.GetType().Name).ToArray();
 
-    private static InspectionNode.Group Set<T>(IReadOnlySet<T> source, StructuralInspection.V3.PathSegment segment, ICollectionPolicies? policies)
+    private static InspectionNode.Group Set<T>(IReadOnlySet<T> source, StructuralInspection.PathSegment segment, ICollectionPolicies? policies)
     {
         var comparer = policies?.Set(source) ?? (source is HashSet<T> set
             ? set.Comparer : throw new NotSupportedException("Unknown set equality policy."));
         // The native set comparer controls membership, not scalar value equality.
         var children = source.Select(value =>
-            (InspectionNode)InspectionNode.Scalar.Create(StructuralInspection.V3.PathSegment.Key.CreateSetElement(value, comparer), value))
+            (InspectionNode)InspectionNode.Scalar.Create(StructuralInspection.PathSegment.Key.CreateSetElement(value, comparer), value))
             .ToImmutableArray();
         return new(segment, GroupKind.Set, children, InspectionIdentity.CreateTyped(comparer));
     }
 
     public static string[] SetChanges<T>(IReadOnlySet<T> before, IReadOnlySet<T> after, ICollectionPolicies? policies)
-        => Set(before, StructuralInspection.V3.PathSegment.Root.Instance, policies)
-            .Diff(Set(after, StructuralInspection.V3.PathSegment.Root.Instance, policies)).Select(c => c.GetType().Name).ToArray();
+        => Set(before, StructuralInspection.PathSegment.Root.Instance, policies)
+            .Diff(Set(after, StructuralInspection.PathSegment.Root.Instance, policies)).Select(c => c.GetType().Name).ToArray();
 
     private static InspectionNode.Group MultiMap<K,V,TSet>(MultiMapView<K,V,TSet> view, ICollectionPolicies? policies)
         where K : notnull where TSet : IReadOnlySet<V>
-        => new(StructuralInspection.V3.PathSegment.Root.Instance, GroupKind.Map,
+        => new(StructuralInspection.PathSegment.Root.Instance, GroupKind.Map,
             view.Entries.Select(pair => (InspectionNode)Set(pair.Value,
-                StructuralInspection.V3.PathSegment.Key.Create(pair.Key, view.KeyComparer), policies)).ToImmutableArray(),
+                StructuralInspection.PathSegment.Key.Create(pair.Key, view.KeyComparer), policies)).ToImmutableArray(),
             InspectionIdentity.CreateTyped(view.KeyComparer), InspectionIdentity.CreateTyped(view.ValueComparer));
 
     public static string[] MultiMapChanges<K,V,TSet>(MultiMapView<K,V,TSet> before, MultiMapView<K,V,TSet> after, ICollectionPolicies? policies)
@@ -106,12 +105,12 @@ public static class CoreProbe
     private static InspectionNode.Group Priority<E,P>(PriorityView<E,P> view) where P : notnull
     {
         var children = view.Entries.Select((entry, i) => (InspectionNode)new InspectionNode.Group(
-            new StructuralInspection.V3.PathSegment.Index(i), GroupKind.Object,
+            new StructuralInspection.PathSegment.Index(i), GroupKind.Object,
             [
-                InspectionNode.Scalar.Create(new StructuralInspection.V3.PathSegment.Member("Element"), entry.Element, view.ElementComparer),
-                InspectionNode.Scalar.Create(new StructuralInspection.V3.PathSegment.Member("Priority"), entry.Priority, view.PriorityComparer)
+                InspectionNode.Scalar.Create(new StructuralInspection.PathSegment.Member("Element"), entry.Element, view.ElementComparer),
+                InspectionNode.Scalar.Create(new StructuralInspection.PathSegment.Member("Priority"), entry.Priority, view.PriorityComparer)
             ])).ToImmutableArray();
-        return new(StructuralInspection.V3.PathSegment.Root.Instance, GroupKind.Sequence, children,
+        return new(StructuralInspection.PathSegment.Root.Instance, GroupKind.Sequence, children,
             keyPolicy: InspectionIdentity.CreateTyped(view.PriorityComparer),
             valuePolicy: InspectionIdentity.CreateTyped(view.ElementComparer), orderingPolicy: view.OrderingComparer);
     }

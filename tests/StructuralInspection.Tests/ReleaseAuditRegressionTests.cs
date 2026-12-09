@@ -1,11 +1,16 @@
 using System.Globalization;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
 
 [GenerateInspection]
 public sealed record NestedScopeRoot(
-    [property:InspectionFormatter(typeof(KeyFormatter),Target=InspectionFormatTarget.Key)]
+    [property:PresentationFormatter(typeof(KeyFormatter),Target=PresentationFormatTarget.Key)]
     IReadOnlyDictionary<int,IReadOnlyDictionary<string,int>> Values);
 
 public class AuditBase
@@ -41,7 +46,7 @@ public sealed class ReleaseAuditRegressionTests
         foreach(var change in new[]{expected,Assert.Single(ReflectionInspection.Diff(a,b)),Assert.Single(before.Diff(after))})
         {
             Assert.Equal(expected,change);
-            Assert.Equal(new[]{"Values","#1","inner"},change.Path.RootFirst().Select(s=>s.GetDisplayName(culture)));
+            Assert.Equal(new[]{"Values","#1","inner"},change.Path.ToArray().Select(s=>s.RenderLabel(culture)));
         }
     }
 

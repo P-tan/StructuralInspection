@@ -1,17 +1,23 @@
 using System.Collections.Immutable;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
 // Snapshot Diff and full comparison share identity matching, policy boundaries
 // and change creation. Diff does not build an alignment tree.
-internal static class SnapshotComparison
+/// <summary>取得済みルートスナップショットの比較操作。</summary>
+public static class SnapshotComparison
 {
+    /// <summary>取得済みルート同士の差分を遅延列挙します。元のGetterは実行しません。</summary>
+    /// <param name="before">変更前のルート。</param>
+    /// <param name="after">変更後のルート。</param>
     public static IEnumerable<Change> Diff(this InspectionNode before, InspectionNode after)
     {
         ValidateRoots(before, after);
         return DiffCore(before, after, InspectionPath.Root);
     }
 
+    /// <summary>取得済みのルートスナップショットを比較します。</summary>
+    /// <remarks>元のスナップショットを再利用し、ドメインオブジェクトを再評価しません。</remarks>
     public static Comparison Compare(this InspectionNode before, InspectionNode after)
     {
         ValidateRoots(before, after);
@@ -110,7 +116,7 @@ internal static class SnapshotComparison
     }
 
     // Indices are semantic positions, not display row numbers.
-    // A reorder is emitted after child changes, as in the v2 comparison.
+    // Emit relative reorder after the child changes.
     private readonly record struct Match(InspectionNode? Before, InspectionNode? After,
         int? BeforeIndex = null, int? AfterIndex = null, Change.Reordered? Reorder = null);
 

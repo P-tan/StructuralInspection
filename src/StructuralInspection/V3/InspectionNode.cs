@@ -1,16 +1,16 @@
 using System.Collections.Immutable;
 using System.Globalization;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
-// Internal during the v3 migration. The final namespace/API replaces v2 rather
-// than shipping two competing result models.
-internal abstract record PathSegment
+/// <summary>元スナップショット内の比較用セグメントです。</summary>
+public abstract record PathSegment
 {
     private PathSegment() { }
 
     internal abstract bool IsRoot { get; }
 
+    /// <summary>検査ルート専用のセグメント。パスには含めません。</summary>
     public sealed record Root : PathSegment
     {
         internal static Root Instance { get; } = new();
@@ -18,31 +18,41 @@ internal abstract record PathSegment
         internal override bool IsRoot => true;
     }
 
+    /// <summary>宣言メンバーの比較用IDによるセグメント。</summary>
     public sealed record Member : PathSegment
     {
+        /// <summary>比較に用いるメンバーID。表示名とは独立。</summary>
         public string Id { get; }
         internal string OriginalName { get; }
         internal Type? DeclaringType { get; }
         internal Func<CultureInfo, string?>? Label { get; }
+        // Immutable declaration metadata; deliberately excluded from identity.
+        internal ProjectionOverride? ProjectionDefaults { get; }
 
         internal Member(string id, string? originalName = null, Type? declaringType = null,
-            Func<CultureInfo, string?>? label = null)
+            Func<CultureInfo, string?>? label = null, ProjectionOverride? projectionDefaults = null)
         {
             if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Member ID must be nonempty.", nameof(id));
             Id = id;
             OriginalName = originalName ?? id;
             DeclaringType = declaringType;
             Label = label;
+            ProjectionDefaults = projectionDefaults;
         }
 
         internal override bool IsRoot => false;
+        /// <inheritdoc/>
         public bool Equals(Member? other) => other is not null && StringComparer.Ordinal.Equals(Id, other.Id);
+        /// <inheritdoc/>
         public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Id);
     }
 
+    /// <summary>型付き比較ポリシーに従うキーセグメント。</summary>
     public sealed record Key : PathSegment
     {
+        /// <summary>元の値。</summary>
         public object? Value { get; }
+        /// <summary>キーの宣言型。キーを持たないグループではnull。</summary>
         public Type KeyType => Policy.ValueType;
         internal IInspectionEquality Policy { get; }
 
@@ -70,14 +80,18 @@ internal abstract record PathSegment
             => new(value, InspectionIdentity.CreateTyped(comparer, policyId));
 
         internal override bool IsRoot => false;
+        /// <inheritdoc/>
         public bool Equals(Key? other) => other is not null &&
             InspectionIdentity.SamePolicy(Policy, other.Policy) &&
             InspectionIdentity.KeyEqual(Policy, Value, other.Value);
+        /// <inheritdoc/>
         public override int GetHashCode() => InspectionIdentity.Hash(Policy, Value);
     }
 
+    /// <summary>位置照合するコレクションのセグメント。</summary>
     public sealed record Index : PathSegment
     {
+        /// <summary>0から始まる元の位置。</summary>
         public int Position { get; }
         internal Index(int position)
         {
@@ -88,8 +102,10 @@ internal abstract record PathSegment
     }
 }
 
-internal abstract record InspectionNode
+/// <summary>検査で取得した不変な元スナップショットのノード。</summary>
+public abstract record InspectionNode
 {
+    /// <summary>元ツリーでの比較用セグメント。</summary>
     public PathSegment Segment { get; private init; }
 
     // Reuse the payload for a matched key with a different actual spelling.
@@ -105,9 +121,12 @@ internal abstract record InspectionNode
     // identities. The full record equality includes the segment.
     internal abstract bool ContentEquals(InspectionNode other);
 
+    /// <summary>展開しない型付きの値。nullも存在する値として保持します。</summary>
     public sealed record Scalar : InspectionNode
     {
+        /// <summary>元の値。</summary>
         public object? Value { get; }
+        /// <summary>値の宣言型。</summary>
         public Type DeclaredType => Policy.ValueType;
         internal IInspectionEquality Policy { get; }
 
@@ -132,16 +151,22 @@ internal abstract record InspectionNode
             => other is Scalar scalar && InspectionIdentity.SamePolicy(Policy, scalar.Policy) &&
                 InspectionIdentity.Equal(Policy, Value, scalar.Value);
 
+        /// <inheritdoc/>
         public bool Equals(Scalar? other) => ReferenceEquals(this, other) ||
             other is not null && base.Equals(other) && ContentEquals(other);
 
+        /// <inheritdoc/>
         public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), InspectionIdentity.Hash(Policy, Value));
     }
 
+    /// <summary>比較意味論と子ノードを保持する構造ノード。</summary>
     public sealed record Group : InspectionNode
     {
+        /// <summary>比較に用いるグループ種別。</summary>
         public GroupKind Kind { get; }
+        /// <summary>キーの宣言型。キーを持たないグループではnull。</summary>
         public Type? KeyType => metadata?.Key?.ValueType;
+        /// <summary>元ツリーの読み取り専用子ノード列。</summary>
         public InspectionArray<InspectionNode> Children { get; }
         internal Type? DeclaredType { get; }
         private readonly GroupMetadata? metadata;
@@ -226,6 +251,7 @@ internal abstract record InspectionNode
             => other is Group group && GetPolicyChanges(group) == CollectionPolicyChange.None &&
                 (IsUnordered ? Unordered().SetEquals(group.Unordered()) : Children.Equals(group.Children));
 
+        /// <inheritdoc/>
         public bool Equals(Group? other) => ReferenceEquals(this, other) ||
             other is not null && base.Equals(other) && ContentEquals(other);
 
@@ -248,6 +274,7 @@ internal abstract record InspectionNode
             return ordered.ToHashCode();
         }
 
+        /// <inheritdoc/>
         public override int GetHashCode()
             => HashCode.Combine(base.GetHashCode(), Kind, ChildrenHash(),
                 InspectionIdentity.PolicyHash(metadata?.Key),

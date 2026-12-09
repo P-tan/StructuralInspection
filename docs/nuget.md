@@ -1,11 +1,9 @@
-# プライベートNuGet依存関係
+# 非公開NuGet配布
 
-StructuralInspectionはP-tan GitHub Packages Registryの安定版ValueCollectionsを、互換性のレビューを経た厳密なバージョンに固定して使用する。ソースのvendoring、git submodule、フローティングバージョンは使用しない。依存関係はStructuralInspectionのnupkgメタデータに含まれ、推移的に解決される。Source GeneratorはAnalyzerとして同梱する。
+StructuralInspectionのnupkgは非公開配布とする。公開ソースリポジトリのGitHub Release資産、公開Actions Artifact、NuGet.orgへの配布は禁止する。公開ソースから第三者が自らビルドすることまでは制限しない。
 
-ValueCollectionsの公開にはバージョン指定のリリース要求と検証済みの公開Workflowを使用する（同リポジトリのdocs/release.md参照）。非公開パッケージの可視性を確認し、パッケージ設定のManage Actions accessでP-tan/StructuralInspectionにReadを付与する。GitHub Actionsはpackages: read権限のGITHUB_TOKENとNuGetPackageSourceCredentials_githubを使用する。ローカルrestoreにはユーザー単位の認証情報、またはread:packages権限を持つclassic PATを含む環境変数が必要。認証情報をコミットしない。
+配布先はアクセスを限定したGitHub Packages NuGet Registryまたは管理者のみが利用できるローカルFeedとする。Registryの設定でvisibility=Privateを確認し、公開リポジトリからの権限継承を解除する。公開リポジトリ・forkへPrivate Packageのread/write権限を新規付与しない。管理者の信頼できる環境からのみ承認済みパッケージを配布する。
 
-下流プロジェクトでStructuralInspectionのローカルリリース資産を使用する場合、StructuralInspectionをローカルFeedへ、ValueCollectionsをGitHub Packagesへマッピングする。CI Smoke Testはこの構成を使用し、推移的依存関係を検証する。
+Registryへの認証は必要最小限の権限を持つユーザーの資格情報を使用し、資格情報はコミットしない。詳細は[GitHub PackagesのNuGet Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)。
 
-CIはリリース前にパッケージrestore、推移的依存関係、生成コード、Scalar表示衝突動作を検証する。プレリリースはCI Artifactのみであり、自動公開しない。v2.0.0の安定版はプライベートGitHub Releaseのnupkgとして配布する。
-
-公式手順：[GitHub PackagesのNuGet Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)
+過去のReleaseは撤去済み。互換性保証はv3から開始する。性能比較用の旧nupkgを保持している場合は非公開環境でのみ使用する。将来の同一major互換性検証には非公開保管した実nupkgをSTRUCTURALINSPECTION_BASELINE_DIRで指定する。基準欠損は成功扱いしない。

@@ -1,4 +1,4 @@
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
 // Only changed positions leave this kernel. Neither result nodes nor paths
 // are constructed for equal values. Keep the default array loop specialized

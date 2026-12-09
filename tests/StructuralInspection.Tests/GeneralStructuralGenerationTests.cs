@@ -1,3 +1,8 @@
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -86,7 +91,7 @@ public sealed class GeneralStructuralGenerationTests
         builder.For<V2OrdinaryDerived>().Member(x=>x.IgnoredField).Include();
         var options=builder.Build();
         var change=Assert.IsType<Modified>(Assert.Single(a.Diff(b,options)));
-        Assert.Equal("IgnoredField",Assert.IsType<Member>(change.Path.Peek()).Id);
+        Assert.Equal("IgnoredField",Assert.IsType<Member>(change.Path.LastSegment!).Id);
         Assert.Equal(change,Assert.Single(ReflectionInspection.Diff(a,b,options)));
     }
 }

@@ -1,10 +1,10 @@
-using StructuralInspection.V3;
+using StructuralInspection.Generated;
 using System.Collections.Immutable;
 using Xunit;
-using Node = StructuralInspection.V3.InspectionNode;
-using Segment = StructuralInspection.V3.PathSegment;
-using Path = StructuralInspection.V3.InspectionPath;
-using Delta = StructuralInspection.V3.Change;
+using Node = StructuralInspection.InspectionNode;
+using Segment = StructuralInspection.PathSegment;
+using Path = StructuralInspection.InspectionPath;
+using Delta = StructuralInspection.Change;
 
 namespace StructuralInspection.Tests;
 

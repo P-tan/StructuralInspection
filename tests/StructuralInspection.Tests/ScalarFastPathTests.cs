@@ -1,4 +1,9 @@
 using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -14,7 +19,7 @@ public sealed class ScalarFastPathTests
         var a=new ScalarFastPathRoot([double.NaN,-0.0,1],[null,"abc","removed"]);
         var b=new ScalarFastPathRoot([double.NaN,0.0,2,3],[null,"ABC"]);
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<ScalarFastPathRoot>().Member(x=>x.Numbers).DisplayName("Numbers label");
+        builder.For<ScalarFastPathRoot>().Member(x=>x.Numbers).Include();
         var options=builder.Build();
         var before=a.Inspect(options);
         var after=b.Inspect(options);
@@ -30,16 +35,16 @@ public sealed class ScalarFastPathTests
     }
 
     [Fact]
-    public void Native_scalar_comparer_is_not_bypassed_and_explicit_policy_overrides_it()
+    public void Erased_sequence_uses_default_and_explicit_policy_is_preserved()
     {
         var a=new ScalarFastPathRoot([],new ValueArray<string?>([null,"abc"],StringComparer.OrdinalIgnoreCase));
         var b=new ScalarFastPathRoot([],new ValueArray<string?>([null,"ABC"],StringComparer.OrdinalIgnoreCase));
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<ScalarFastPathRoot>().Member(x=>x.Text).DisplayName("Text label");
+        builder.For<ScalarFastPathRoot>().Member(x=>x.Text).Include();
         var options=builder.Build();
-        Assert.Empty(a.Diff(b,options));
-        Assert.Empty(ReflectionInspection.Diff(a,b,options));
-        Assert.Equal(a.Inspect(options),b.Inspect(options));
+        Assert.Single(a.Diff(b,options));
+        Assert.Single(ReflectionInspection.Diff(a,b,options));
+        Assert.NotEqual(a.Inspect(options),b.Inspect(options));
 
         builder.For<string?>().Equality(StringComparer.Ordinal,"ordinal-explicit");
         var explicitOptions=builder.Build();

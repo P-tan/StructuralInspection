@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <AssemblyName>StructuralInspection.Tests</AssemblyName>
+    <RootNamespace>StructuralInspection.Tests</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <TestSources>../../../tests/StructuralInspection.Tests</TestSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(TestSources)/V3*Tests.cs;$(TestSources)/SnapshotDiffTests.cs;$(TestSources)/Peak.cs;$(TestSources)/ResultInvariantTests.cs;$(TestSources)/InspectionTests.cs;$(TestSources)/FlagsTests.cs;$(TestSources)/LocalizationTests.cs;$(TestSources)/PresentationTestHelpers.cs;$(TestSources)/V2ConformanceAuditTests.cs;$(TestSources)/DafnyOracleTests.cs;$(TestSources)/CollectionDomainTests.cs;$(TestSources)/ConfiguredKeyPresentationTests.cs;$(TestSources)/PresentationContractTests.cs;$(TestSources)/PresentationScopeTests.cs;$(TestSources)/PriorityQueueTests.cs;$(TestSources)/ScalarFormattingTests.cs;$(TestSources)/CollectionPolicyTests.cs;$(TestSources)/ScalarFastPathTests.cs;$(TestSources)/ReflectionInspectionTests.cs;$(TestSources)/ScalarBoundaryTests.cs;$(TestSources)/ReflectionConfiguredKeyTests.cs;$(TestSources)/QualityProperties.cs;$(TestSources)/PolicyInvariantTests.cs;$(TestSources)/QualityFailureTests.cs;$(TestSources)/ValueEqualityTests.cs;$(TestSources)/MutationGapTests.cs;$(TestSources)/NullableSetTests.cs;$(TestSources)/V2TypedProducerTests.cs;$(TestSources)/V2TypedPolicyTests.cs;$(TestSources)/V2AccessorLifetimeSpikeTests.cs;$(TestSources)/ReleaseAuditRegressionTests.cs;$(TestSources)/V2MemberIdentityTests.cs;$(TestSources)/GeneratedCollectionOptionsTests.cs;$(TestSources)/GeneratedObjectOptionsTests.cs;$(TestSources)/OptionalSchemaTests.cs;$(TestSources)/ReflectionSchemaTests.cs;$(TestSources)/ReflectionCollectionTests.cs;$(TestSources)/FiniteDomainTests.cs;$(TestSources)/InspectionOptionsTests.cs;$(TestSources)/GeneratedGuardTests.cs;$(TestSources)/ComputedKeyTests.cs;$(TestSources)/DescriptorReuseTests.cs;$(TestSources)/DeferredCollectionDispatchTests.cs;$(TestSources)/LazyDiffTests.cs;$(TestSources)/LargeSnapshotTests.cs;$(TestSources)/DecompositionOptionsTests.cs;$(TestSources)/OperandSnapshotTests.cs;$(TestSources)/GeneralStructuralGenerationTests.cs" />
+    <EmbeddedResource Include="$(TestSources)/Labels*.resx" Link="%(Filename)%(Extension)" />
+    <AdditionalFiles Include="$(TestSources)/Labels*.resx" />
+    <ProjectReference Include="../../../src/StructuralInspection/StructuralInspection.csproj" />
+    <ProjectReference Include="../../../src/StructuralInspection.Generator/StructuralInspection.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <PackageReference Include="ValueCollections" Version="1.0.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="FsCheck.Xunit" Version="3.6.0" PrivateAssets="all" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.1" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

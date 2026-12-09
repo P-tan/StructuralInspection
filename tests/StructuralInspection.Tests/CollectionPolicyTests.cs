@@ -1,5 +1,10 @@
 using System.Collections.Immutable;
 using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -9,7 +14,7 @@ public sealed record PolicySample(IReadOnlyDictionary<string,string> Map,IReadOn
 [GenerateInspection]
 public sealed record OrderedSample(IReadOnlyDictionary<string,int> Map);
 [GenerateInspection]
-public sealed record MultiSample(IValueMultiMap<string,string> Map);
+public sealed record MultiSample(IReadOnlyDictionary<string,HashSet<string>> Map);
 [GenerateInspection]
 public sealed record KeyedPolicySample(IReadOnlyList<Peak> Items);
 [GenerateInspection]
@@ -19,30 +24,33 @@ public sealed class CollectionPolicyTests
 {
     private static readonly StringComparer P=StringComparer.OrdinalIgnoreCase;
     private static PolicySample Sample(string key,string value)=>new(
-        new ValueDictionary<string,string>([new(key,value)],P,P),
-        new ValueFrozenSet<string>([key],P),new ValueArray<string>([value],P));
+        ImmutableDictionary.Create<string,string>(P,P).Add(key,value),
+        new HashSet<string>(P){key},new ValueArray<string>([value],P));
 
     [Fact]
     public void Equivalent_representatives_share_tree_and_path_identity()
     {
         var a=Sample("a","x");var b=Sample("A","X") with { Set=a.Set };
-        Assert.Empty(a.Diff(b));Assert.Equal(a.Inspect(),b.Inspect());Assert.Equal(a.Inspect().GetHashCode(),b.Inspect().GetHashCode());
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<string>().Equality(P);
+        var options=builder.Build();
+        Assert.Empty(a.Diff(b,options));Assert.Equal(a.Inspect(options),b.Inspect(options));Assert.Equal(a.Inspect(options).GetHashCode(),b.Inspect(options).GetHashCode());
         var c=Sample("A","y") with { Set=a.Set };var d=Sample("a","Y") with { Set=a.Set };
-        var left=a.Diff(c).ToArray();var right=b.Diff(d).ToArray();
+        var left=a.Diff(c,options).ToArray();var right=b.Diff(d,options).ToArray();
         Assert.Equal(2,left.Length);Assert.Equal(left,right);
         Assert.Equal(left[0].GetHashCode(),right[0].GetHashCode());
-        var element=Assert.IsType<Element>(left.Single(x=>x.Path.Peek() is Element).Path.Peek());
-        Assert.Equal("A",element.Key);
+        var element=Assert.IsType<Element>(left.Single(x=>x.Path.LastSegment! is Element).Path.LastSegment!);
+        Assert.Equal("A",element.Value);
     }
 
     [Fact]
     public void Empty_policy_changes_are_not_silently_ignored()
     {
-        var a=new PolicySample(new ValueDictionary<string,string>([],P,P),new ValueSet<string>([],P),new ValueArray<string>([],P));
-        var b=new PolicySample(ValueDictionary<string,string>.Empty,ValueSet<string>.Empty,ValueArray<string>.Empty);
+        var a=new PolicySample(ImmutableDictionary.Create<string,string>(P,P),new HashSet<string>(P),new ValueArray<string>([],P));
+        var b=new PolicySample(ImmutableDictionary<string,string>.Empty,new HashSet<string>(),ValueArray<string>.Empty);
         Assert.NotEqual(a.Inspect(),b.Inspect());
-        var changes=a.Diff(b).ToArray();Assert.Equal(3,changes.Length);
-        Assert.All(changes,c=>{Assert.Equal(ChangeKind.Modified,c.Kind);Assert.IsType<Group>(c.Before);Assert.IsType<Group>(c.After);});
+        var changes=a.Diff(b).ToArray();Assert.Equal(2,changes.Length);
+        Assert.All(changes,c=>{var m=Assert.IsType<Modified>(c);Assert.IsType<Group>(m.Before);Assert.IsType<Group>(m.After);});
     }
 
     [Fact]
@@ -51,79 +59,75 @@ public sealed class CollectionPolicyTests
         var a=new PolicySample(new Dictionary<string,string>(P){{"a","x"}},new HashSet<string>(P){"a"},["x"]);
         var b=new PolicySample(new Dictionary<string,string>(P){{"A","x"}},new HashSet<string>(P){"A"},["x"]);
         var setChange=Assert.IsType<Modified>(Assert.Single(a.Diff(b)));
-        Assert.Equal("A",Assert.IsType<Element>(setChange.Path.Peek()).Key);
+        Assert.Equal("A",Assert.IsType<Element>(setChange.Path.LastSegment!).Value);
         Assert.Equal("a",Assert.IsType<Scalar>(setChange.Before).Value);
         Assert.Equal("A",Assert.IsType<Scalar>(setChange.After).Value);
         Assert.NotEqual(a.Inspect(),b.Inspect());
         Assert.Equal(setChange,Assert.Single(a.Inspect().Diff(b.Inspect())));
         var c=b with{Map=new Dictionary<string,string>(P){{"A","y"}}};
-        Assert.Equal(ChangeKind.Modified,Assert.Single(b.Diff(c)).Kind);
+        Assert.IsType<Modified>(Assert.Single(b.Diff(c)));
     }
 
     [Fact]
     public void Ordered_maps_have_order_sensitive_trees_and_reorder_changes()
     {
-        var a=new OrderedSample(new ValueOrderedDictionary<string,int>([new("a",1),new("b",2)],P));
-        var b=new OrderedSample(new ValueOrderedDictionary<string,int>([new("B",2),new("A",1)],P));
+        var a=new OrderedSample(new OrderedDictionary<string,int>(P){{"a",1},{"b",2}});
+        var b=new OrderedSample(new OrderedDictionary<string,int>(P){{"B",2},{"A",1}});
         Assert.NotEqual(a.Inspect(),b.Inspect());
-        var change=Assert.Single(a.Diff(b));Assert.Equal(ChangeKind.Reordered,change.Kind);
-        Assert.Equal(GroupKind.KeyedSequence,Assert.IsType<Group>(Assert.IsType<Group>(a.Inspect()).Children[0].Value).Kind);
-        var unordered=new OrderedSample(new ValueDictionary<string,int>([new("a",1),new("b",2)],P));
-        Assert.Equal(ChangeKind.Modified,Assert.Single(a.Diff(unordered)).Kind);
+        Assert.IsType<Reordered>(Assert.Single(a.Diff(b)));
+        Assert.Equal(GroupKind.KeyedSequence,Assert.IsType<Group>(Assert.IsType<Group>(a.Inspect()).Children[0]).Kind);
+        var unordered=new OrderedSample(new Dictionary<string,int>(P){{"a",1},{"b",2}});
+        Assert.IsType<Modified>(Assert.Single(a.Diff(unordered)));
     }
 
     [Fact]
-    public void Multimap_nested_sets_and_empty_policies_are_preserved()
+    public void Map_of_sets_preserves_nested_membership_and_outer_empty_policy()
     {
-        var a=new MultiSample(new ValueMultiMap<string,string>([new("a","x")],P,P));
-        var b=new MultiSample(new ValueMultiMap<string,string>([new("A","X")],P,P));
+        var a=new MultiSample(new Dictionary<string,HashSet<string>>(P){{"a",new HashSet<string>(P){"x"}}});
+        var b=new MultiSample(new Dictionary<string,HashSet<string>>(P){{"A",new HashSet<string>(P){"X"}}});
         Assert.IsType<Modified>(Assert.Single(a.Diff(b)));
         Assert.NotEqual(a.Inspect(),b.Inspect());
         Assert.Equal(a.Diff(b).ToArray(),a.Inspect().Diff(b.Inspect()).ToArray());
-        var c=new MultiSample(new ValueMultiMap<string,string>([new("A","z")],P,P));
+        var c=new MultiSample(new Dictionary<string,HashSet<string>>(P){{"A",new HashSet<string>(P){"z"}}});
         Assert.Equal(2,a.Diff(c).Count());
-        var empty=new MultiSample(new ValueMultiMap<string,string>([],P,P));
-        Assert.Equal(ChangeKind.Modified,Assert.Single(empty.Diff(new MultiSample(ValueMultiMap<string,string>.Empty))).Kind);
+        var empty=new MultiSample(new Dictionary<string,HashSet<string>>(P));
+        Assert.Equal(CollectionPolicyChange.KeyEquality,Assert.IsType<Modified>(Assert.Single(empty.Diff(new MultiSample(new Dictionary<string,HashSet<string>>())))).PolicyChanges);
     }
 
     [Fact]
-    public void Unknown_policies_and_keyed_sequence_conflicts_fail_explicitly()
+    public void Unknown_map_policies_fail_and_erased_sequence_uses_declared_identity()
     {
         var a=new OrderedSample(new System.Collections.ObjectModel.ReadOnlyDictionary<string,int>(new Dictionary<string,int>(P)));
         Assert.Throws<NotSupportedException>(()=>a.Inspect());
         var custom=new ValueArray<Peak>([new Peak(1,1)],new PeakComparer());
         var b=new KeyedPolicySample(custom);
-        Assert.Throws<NotSupportedException>(()=>b.Inspect());
-        Assert.Throws<NotSupportedException>(()=>b.Diff(new KeyedPolicySample([new Peak(1,2)])).ToArray());
+        Assert.Equal(b.Inspect(),new KeyedPolicySample([new Peak(1,1)]).Inspect());
+        Assert.IsType<Modified>(Assert.Single(b.Diff(new KeyedPolicySample([new Peak(1,2)]))));
     }
     [Fact]
     public void Native_structural_value_comparer_does_not_force_atomic_decomposition()
     {
         var comparer=new PeakComparer();
-        var a=new StructuralPolicySample(new ValueDictionary<int,Peak>([new(1,new Peak(1,10))],
-            EqualityComparer<int>.Default,comparer));
-        var b=new StructuralPolicySample(new ValueDictionary<int,Peak>([new(1,new Peak(1,20))],
-            EqualityComparer<int>.Default,comparer));
+        var a=new StructuralPolicySample(ImmutableDictionary.Create<int,Peak>(EqualityComparer<int>.Default,comparer).Add(1,new Peak(1,10)));
+        var b=new StructuralPolicySample(ImmutableDictionary.Create<int,Peak>(EqualityComparer<int>.Default,comparer).Add(1,new Peak(1,20)));
         var change=Assert.IsType<Modified>(Assert.Single(a.Diff(b)));
-        Assert.Equal("Area",Assert.IsType<Member>(change.Path.Peek()).Id);
+        Assert.Equal("Area",Assert.IsType<Member>(change.Path.LastSegment!).Id);
         Assert.Equal(change,Assert.Single(a.Inspect().Diff(b.Inspect())));
         Assert.NotEqual(a.Inspect(),b.Inspect());
-        var group=Assert.IsType<Group>(Assert.IsType<Group>(a.Inspect()).Children[0].Value);
-        Assert.IsType<Group>(group.Children[0].Value);
-        Assert.Null(group.CustomValueComparer);
+        var group=Assert.IsType<Group>(Assert.IsType<Group>(a.Inspect()).Children[0]);
+        Assert.IsType<Group>(group.Children[0]);
+        Assert.Equal(group,Assert.IsType<Group>(Assert.IsType<Group>(new StructuralPolicySample(new Dictionary<int,Peak>{{1,new Peak(1,10)}}).Inspect()).Children[0]));
     }
 
     [Fact]
     public void Empty_keyed_groups_retain_declared_key_domain()
     {
-        var ints=InspectionRuntime.InspectKeyed(Array.Empty<int>(),static x=>x,
-            static x=>Scalar.Create(x),GroupKind.Map);
-        var longs=InspectionRuntime.InspectKeyed(Array.Empty<long>(),static x=>x,
-            static x=>Scalar.Create(x),GroupKind.Map);
+        var ints=Assert.IsType<Group>(ReflectionInspection.Inspect(new Dictionary<int,int>()));
+        var longs=Assert.IsType<Group>(ReflectionInspection.Inspect(new Dictionary<long,long>()));
         Assert.Equal(typeof(int),ints.KeyType);
         Assert.Equal(typeof(long),longs.KeyType);
         Assert.NotEqual(ints,longs);
-        Assert.Equal(CollectionPolicyChange.KeyEquality,Assert.Single(ints.Diff(longs)).PolicyChanges);
+        Assert.Equal(CollectionPolicyChange.KeyEquality,Assert.IsType<Modified>(Assert.Single(ints.Diff(longs))).PolicyChanges);
     }
 
     private sealed class PeakComparer:IEqualityComparer<Peak>

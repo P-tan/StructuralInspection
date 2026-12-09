@@ -92,11 +92,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         public readonly bool Atomic;
         public readonly int Id;
         public string Name => Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        public string I => "Inspect_" + Id;
-        public string D => "Diff_" + Id;
         public string S => "Schema_" + Id;
         public string? SchemaExpression;
-        public readonly HashSet<Node> Dependencies = new();
     }
 
     private sealed class Emitter
@@ -105,7 +102,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private readonly List<Node> nodes = new();
         private readonly List<Node> roots = new();
         private readonly StringBuilder body = new();
-        private int memberCount;
+
         private Node? currentNode;
         private bool hasUnsupported;
         private bool optionalGeneration;
@@ -159,25 +156,43 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var display = DisplayExpressions(property);
             var declaring = property.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             var metadata = $"{Q(id)}, {Q(property.Name)}, typeof({declaring})";
-            var expression = display is null ? $"new Member({metadata})" :
-                $"new Member({metadata}, static () => {display.Value.Ambient}, static culture => {display.Value.Explicit})";
-            var field = "__member" + memberCount++;
-            body.AppendLine($"private static readonly Member {field} = {expression};");
-            return field;
+            return $"GeneratedShapes.Member({metadata}" +
+                (display is null ? "" : $", static culture => {display.Value.Explicit}") +
+                ProjectionArguments(property) + ")";
+        }
+
+        private static string ProjectionArguments(ISymbol member)
+        {
+            var args = new List<string>();
+            if (Attr(member,"ProjectionIgnore") != null) args.Add("projectionIgnore: true");
+            if (Attr(member,"ProjectionFlatten") is { } flatten)
+            {
+                args.Add("projectionFlatten: true");
+                if (flatten.NamedArguments.FirstOrDefault(x => x.Key == "ComposeName").Value.Value is true)
+                    args.Add("composeName: true");
+                if (flatten.NamedArguments.FirstOrDefault(x => x.Key == "Separator").Value.Value is string separator)
+                    args.Add("separator: " + Q(separator));
+            }
+            if (Attr(member,"ProjectionAsList") != null) args.Add("projectionAsList: true");
+            var display = member.GetAttributes().FirstOrDefault(a =>
+                a.AttributeClass?.ToDisplayString() == "System.ComponentModel.DataAnnotations.DisplayAttribute");
+            if (display?.NamedArguments.FirstOrDefault(x => x.Key == "Order").Value.Value is int order)
+                args.Add("projectionOrder: " + order.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return args.Count == 0 ? "" : ", " + string.Join(", ",args);
         }
 
         private AttributeData? ResourceDefault(ISymbol symbol, out string origin)
         {
-            const string attribute = Prefix + "InspectionResourceAttribute";
+            const string attribute = Prefix + "PresentationResourceAttribute";
             var defaults = symbol.ContainingType.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attribute);
             if (defaults != null)
             {
-                origin = "InspectionResource on type " + DiagnosticName(symbol.ContainingType);
+                origin = "PresentationResource on type " + DiagnosticName(symbol.ContainingType);
                 return defaults;
             }
             defaults = symbol.ContainingAssembly.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attribute);
-            origin = defaults == null ? "no InspectionResource default"
-                : "InspectionResource on assembly " + Q(symbol.ContainingAssembly.Identity.Name);
+            origin = defaults == null ? "no PresentationResource default"
+                : "PresentationResource on assembly " + Q(symbol.ContainingAssembly.Identity.Name);
             return defaults;
         }
 
@@ -193,12 +208,12 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var display = symbol.GetAttributes().FirstOrDefault(a =>
                 a.AttributeClass?.ToDisplayString() == "System.ComponentModel.DataAnnotations.DisplayAttribute");
             var explicitKey = symbol.GetAttributes().FirstOrDefault(a =>
-                a.AttributeClass?.ToDisplayString() == Prefix + "InspectionResourceKeyAttribute");
+                a.AttributeClass?.ToDisplayString() == Prefix + "PresentationResourceKeyAttribute");
             var name = display?.NamedArguments.FirstOrDefault(x => x.Key == "Name").Value.Value as string;
             var resource = display?.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value as INamedTypeSymbol;
             if (explicitKey != null && (name != null || resource != null))
             {
-                DisplayDiagnostic(InvalidDisplay, symbol, "Conflicting Display and InspectionResourceKey attributes. Fix: remove one explicit display-name configuration.");
+                DisplayDiagnostic(InvalidDisplay, symbol, "Conflicting Display and PresentationResourceKey attributes. Fix: remove one explicit display-name configuration.");
                 return null;
             }
             if (name != null && resource == null && explicitKey == null) return (Q(name), Q(name));
@@ -214,7 +229,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 {
                     name = explicitKey.ConstructorArguments.FirstOrDefault().Value as string;
                     origin = explicitKey.NamedArguments.FirstOrDefault(x => x.Key == "ResourceType").Value.Value is INamedTypeSymbol
-                        ? "InspectionResourceKey.ResourceType" : "InspectionResourceKey; resource type from " + origin;
+                        ? "PresentationResourceKey.ResourceType" : "PresentationResourceKey; resource type from " + origin;
                 }
                 else if (defaults != null)
                 {
@@ -249,7 +264,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 if (resource is null)
                 {
                     reason = "Display resource type is not configured.";
-                    fix = "Set InspectionResource on the declaring type or assembly, or specify ResourceType on InspectionResourceKey.";
+                    fix = "Set PresentationResource on the declaring type or assembly, or specify ResourceType on PresentationResourceKey.";
                 }
                 else if (!compilation.IsSymbolAccessibleWithin(resource, compilation.Assembly))
                 {
@@ -259,7 +274,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 else if (string.IsNullOrWhiteSpace(name))
                 {
                     reason = "Display resource key is missing or empty.";
-                    fix = "Specify a nonempty resource key in Display.Name or InspectionResourceKey, or correct KeyPattern.";
+                    fix = "Specify a nonempty resource key in Display.Name or PresentationResourceKey, or correct KeyPattern.";
                 }
                 else
                 {
@@ -290,7 +305,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 if (keys.TryGetValue(name!, out var previous))
                 {
                     if (!SymbolEqualityComparer.Default.Equals(previous, symbol.OriginalDefinition))
-                        DisplayDiagnostic(InvalidDisplay, symbol, $"Automatic resource key collision with {DiagnosticName(previous)}. {ResourceContext(resource, name, origin, keyPattern)} Fix: use a distinct KeyPattern or explicitly select a key with InspectionResourceKey.");
+                        DisplayDiagnostic(InvalidDisplay, symbol, $"Automatic resource key collision with {DiagnosticName(previous)}. {ResourceContext(resource, name, origin, keyPattern)} Fix: use a distinct KeyPattern or explicitly select a key with PresentationResourceKey.");
                 }
                 else
                 {
@@ -461,13 +476,12 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             atomic=!forceStructural&&(atomic||typeAtomic);
             if(forceStructural&&(KnownScalar(type)||IsFlags(type)||
                 type is INamedTypeSymbol nullable&&nullable.OriginalDefinition.SpecialType==SpecialType.System_Nullable_T||
-                Interface(type,"IReadOnlyCollection",1)!=null||Interface(type,"IReadOnlyDictionary",2)!=null||
-                Interface(type,"IValuePriorityQueue",2,"ValueCollections")!=null))
+                Interface(type,"IReadOnlyCollection",1)!=null||Interface(type,"IReadOnlyDictionary",2)!=null))
                 Error(type,"Explicit InspectionStructural decomposition of this shape is not supported. Fix: remove InspectionStructural and use the built-in shape policy.");
             var existing = nodes.FirstOrDefault(n => n.Atomic == atomic &&
                 n.ValueFormat == valueFormat && n.ElementFormat == elementFormat && n.KeyFormat == keyFormat &&
                 SymbolEqualityComparer.Default.Equals(n.Type, type));
-            if (existing != null) { currentNode?.Dependencies.Add(existing); return existing; }
+            if (existing != null) return existing;
             if (nodes.Count >= MaxGeneratedShapes)
             {
                 Error(type, "Inspection schema exceeds 4096 distinct generated shapes. Fix: simplify the declared model graph or use InspectionAtomic for appropriate subtrees.");
@@ -475,7 +489,6 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             }
             var node = new Node(type, atomic, nodes.Count, valueFormat, elementFormat, keyFormat);
             nodes.Add(node);
-            currentNode?.Dependencies.Add(node);
             return node;
         }
 
@@ -510,10 +523,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             var map = atomic ? null : Interface(MemberType(p), "IReadOnlyDictionary", 2);
             var set = atomic ? null : Interface(MemberType(p), "IReadOnlySet", 1);
             var collection = atomic ? null : Interface(MemberType(p), "IReadOnlyCollection", 1);
-            var priority = atomic ? null : Interface(MemberType(p),"IValuePriorityQueue",2,"ValueCollections");
-            var multi = atomic ? null : Interface(MemberType(p),"IValueMultiMap",2,"ValueCollections");
-            ITypeSymbol? elementType = priority?.TypeArguments[0] ?? multi?.TypeArguments[1] ?? map?.TypeArguments[1] ?? set?.TypeArguments[0] ?? collection?.TypeArguments[0];
-            ITypeSymbol? keyType = priority?.TypeArguments[1] ?? map?.TypeArguments[0] ?? set?.TypeArguments[0];
+            ITypeSymbol? elementType = map?.TypeArguments[1] ?? set?.TypeArguments[0] ?? collection?.TypeArguments[0];
+            ITypeSymbol? keyType = map?.TypeArguments[0] ?? set?.TypeArguments[0];
             if (keyType == null && elementType is INamedTypeSymbol item)
             {
                 var keys = Members(item).Where(x => Attr(x, "InspectionKey") != null).ToArray();
@@ -525,7 +536,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 "System.ComponentModel.DataAnnotations.DisplayFormatAttribute");
             if (display != null)
             {
-                if (!ScalarShape(MemberType(p), atomic)) FormatError(p, "DisplayFormat applies only to a Scalar member. Fix: remove DisplayFormat, select an Element or Key InspectionFormatter, or use InspectionAtomic when scalar comparison is appropriate.");
+                if (!ScalarShape(MemberType(p), atomic)) FormatError(p, "DisplayFormat applies only to a Scalar member. Fix: remove DisplayFormat, select an Element or Key PresentationFormatter, or use InspectionAtomic when scalar comparison is appropriate.");
                 else
                 {
                     var format = display.NamedArguments.FirstOrDefault(x => x.Key == "DataFormatString").Value.Value as string;
@@ -539,22 +550,22 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         formats[0] = $"static (value,culture) => value is null ? {(nullText == null ? "null" : Q(nullText))} : {(format == null ? "null" : "global::System.String.Format(culture," + Q(format) + ",value)")}";
                 }
             }
-            foreach (var attr in p.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == Prefix + "InspectionFormatterAttribute"))
+            foreach (var attr in p.GetAttributes().Where(a => a.AttributeClass?.ToDisplayString() == Prefix + "PresentationFormatterAttribute"))
             {
                 var target = attr.NamedArguments.FirstOrDefault(x => x.Key == "Target").Value.Value;
                 int slot = target is int i ? i : 0;
-                if (slot < 0 || slot > 2) { FormatError(p, $"Unknown InspectionFormatTarget: {slot}. Fix: specify Value, Element or Key."); continue; }
+                if (slot < 0 || slot > 2) { FormatError(p, $"Unknown PresentationFormatTarget: {slot}. Fix: specify Value, Element or Key."); continue; }
                 var type = slot == 0 ? MemberType(p) : slot == 1 ? elementType : keyType;
-                if (type == null || (slot != 2 || priority != null) && !ScalarShape(type, slot == 0 && atomic))
+                if (type == null || slot != 2 && !ScalarShape(type, slot == 0 && atomic))
                 { FormatError(p, $"Invalid formatter target {(InspectionTargetName(slot))}; target type: {(type is null ? "<not available>" : DiagnosticName(type))}. Expected: an existing scalar value or supported key. Fix: select a valid target, or use InspectionAtomic when scalar comparison is appropriate."); continue; }
                 if (formats[slot] != null)
-                { FormatError(p, $"Multiple formatters configured for target {InspectionTargetName(slot)}. Fix: retain only one DisplayFormat or InspectionFormatter for that target."); continue; }
+                { FormatError(p, $"Multiple formatters configured for target {InspectionTargetName(slot)}. Fix: retain only one DisplayFormat or PresentationFormatter for that target."); continue; }
                 var formatter = attr.ConstructorArguments.FirstOrDefault().Value as INamedTypeSymbol;
-                var contract = compilation.GetTypeByMetadataName(Prefix + "IInspectionFormatter`1");
+                var contract = compilation.GetTypeByMetadataName(Prefix + "IPresentationFormatter`1");
                 if (formatter == null || contract == null || formatter.IsUnboundGenericType || formatter.IsAbstract || formatter.IsStatic || formatter.TypeKind == TypeKind.Interface ||
                     !compilation.IsSymbolAccessibleWithin(formatter, compilation.Assembly) ||
                     !formatter.AllInterfaces.Any(x => SymbolEqualityComparer.Default.Equals(x, contract.Construct(type))))
-                { FormatError(p, $"Formatter: {(formatter is null ? "<unresolved>" : DiagnosticName(formatter))}; target: {InspectionTargetName(slot)}. Expected: accessible concrete IInspectionFormatter<{DiagnosticName(type)}>. Fix: implement the exact target-type interface or select the correct formatter."); continue; }
+                { FormatError(p, $"Formatter: {(formatter is null ? "<unresolved>" : DiagnosticName(formatter))}; target: {InspectionTargetName(slot)}. Expected: accessible concrete IPresentationFormatter<{DiagnosticName(type)}>. Fix: implement the exact target-type interface or select the correct formatter."); continue; }
                 string formatterName = formatter.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 string typeName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                 formats[slot] = $"static (value,culture) => InspectionRuntime.FormatValue<{formatterName},{typeName}>(value,culture)";
@@ -647,33 +658,6 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             return distinct.SingleOrDefault();
         }
 
-        // A finite acyclic schema bounds traversal depth independently of data.
-        // Only roots that can recurse (or have unusually deep static graphs)
-        // require the guarded default plan. Preserve direct fast paths elsewhere.
-        private static bool RequiresGuard(Node root)
-        {
-            var active=new HashSet<Node>();
-            var depths=new Dictionary<Node,int>();
-            int Depth(Node node,int stack)
-            {
-                if(stack>=256||!active.Add(node))return 256;
-                try
-                {
-                    if(depths.TryGetValue(node,out var cached))return cached;
-                    int result=1;
-                    foreach(var child in node.Dependencies)
-                    {
-                        result=Math.Max(result,1+Depth(child,stack+1));
-                        if(result>=256){result=256;break;}
-                    }
-                    depths[node]=result;
-                    return result;
-                }
-                finally{active.Remove(node);}
-            }
-            return Depth(root,0)>=256;
-        }
-
         // Optional ignored-member graphs are generated transactionally after
         // mandatory schemas. An unsupported optional graph cannot invalidate
         // default generation; Include will reject its unavailable descriptor.
@@ -683,7 +667,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var request=optionalMembers[i];
-                int nodeCount=nodes.Count,bodyLength=body.Length,oldMemberCount=memberCount,requestCount=optionalMembers.Count;
+                int nodeCount=nodes.Count,bodyLength=body.Length,requestCount=optionalMembers.Count;
                 var oldEnums=enumFormatters.ToArray();
                 var oldResources=resourceManagers.ToArray();
                 var oldKeyCount=addedAutomaticKeys.Count;
@@ -712,7 +696,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     {
                         nodes.RemoveRange(nodeCount,nodes.Count-nodeCount);
                         body.Length=bodyLength;
-                        memberCount=oldMemberCount;
+
                         optionalMembers.RemoveRange(requestCount,optionalMembers.Count-requestCount);
                         enumFormatters.Clear();foreach(var pair in oldEnums)enumFormatters.Add(pair.Key,pair.Value);
                         resourceManagers.Clear();foreach(var pair in oldResources)resourceManagers.Add(pair.Key,pair.Value);
@@ -750,20 +734,37 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             source.AppendLine("#nullable disable");
             source.AppendLine("using System;");
             source.AppendLine("using System.Collections.Generic;");
-            source.AppendLine("using System.Collections.Immutable;");
-            source.AppendLine("using ValueCollections;");
+            source.AppendLine("using StructuralInspection.Generated;");
             source.AppendLine("namespace StructuralInspection;");
             source.AppendLine("internal static class GeneratedInspectionExtensions {");
             foreach (var n in roots)
             {
-                var guarded=RequiresGuard(n);
-                var inspect=guarded?$"ConfiguredSchemas.{n.S}.InspectDefault(value)":$"{n.I}(value)";
-                var diff=guarded?$"ConfiguredSchemas.{n.S}.DiffDefault(before,after)":$"{n.D}(before, after, ValueStack<PathSegment>.Empty)";
-                source.AppendLine($"internal static GeneratedSchema<{n.Name}> GetSchemaForMigration({n.Name} value) => ConfiguredSchemas.{n.S};");
-                source.AppendLine($"public static ValueTree Inspect(this {n.Name} value) => {inspect};");
-                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after) => {diff};");
-                source.AppendLine($"public static ValueTree Inspect(this {n.Name} value, InspectionOptions options) => options is null || options == InspectionOptions.Empty ? {inspect} : ConfiguredSchemas.{n.S}.Inspect(value,options);");
-                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after, InspectionOptions options) => options is null || options == InspectionOptions.Empty ? {diff} : ConfiguredSchemas.{n.S}.Diff(before,after,options);");
+                var descriptor = $"ConfiguredSchemas.{n.S}";
+                source.AppendLine("/// <summary>宣言型の元スナップショットを取得します。</summary>");
+                source.AppendLine("/// <param name=\"value\">対象値。</param>");
+                source.AppendLine($"public static InspectionNode Inspect(this {n.Name} value) => {descriptor}.Inspect(value);");
+                source.AppendLine("/// <summary>宣言型の差分を遅延列挙します。Getterは列挙時に評価します。存在確認はAnyを使用してください。</summary>");
+                source.AppendLine("/// <param name=\"before\">変更前。</param>");
+                source.AppendLine("/// <param name=\"after\">変更後。</param>");
+                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after) => {descriptor}.Diff(before,after);");
+                source.AppendLine("/// <summary>宣言型の元スナップショットを取得します。</summary>");
+                source.AppendLine("/// <param name=\"value\">対象値。</param>");
+                source.AppendLine("/// <param name=\"options\">比較設定。nullは既定設定。</param>");
+                source.AppendLine($"public static InspectionNode Inspect(this {n.Name} value, InspectionOptions options) => {descriptor}.Inspect(value,options);");
+                source.AppendLine("/// <summary>宣言型の差分を遅延列挙します。Getterは列挙時に評価します。存在確認はAnyを使用してください。</summary>");
+                source.AppendLine("/// <param name=\"before\">変更前。</param>");
+                source.AppendLine("/// <param name=\"after\">変更後。</param>");
+                source.AppendLine("/// <param name=\"options\">比較設定。nullは既定設定。</param>");
+                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after, InspectionOptions options) => {descriptor}.Diff(before,after,options);");
+                source.AppendLine("/// <summary>左右の元スナップショットと差分を保持し、再投影・再表示に利用します。</summary>");
+                source.AppendLine("/// <param name=\"before\">変更前。</param>");
+                source.AppendLine("/// <param name=\"after\">変更後。</param>");
+                source.AppendLine($"public static Comparison Compare(this {n.Name} before, {n.Name} after) => {descriptor}.Compare(before,after);");
+                source.AppendLine("/// <summary>左右の元スナップショットと差分を保持し、再投影・再表示に利用します。</summary>");
+                source.AppendLine("/// <param name=\"before\">変更前。</param>");
+                source.AppendLine("/// <param name=\"after\">変更後。</param>");
+                source.AppendLine("/// <param name=\"options\">比較設定。nullは既定設定。</param>");
+                source.AppendLine($"public static Comparison Compare(this {n.Name} before, {n.Name} after, InspectionOptions options) => {descriptor}.Compare(before,after,options);");
             }
             source.AppendLine("private static class ConfiguredSchemas {");
             foreach(var n in nodes)
@@ -772,11 +773,6 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             source.Append(body).AppendLine("}");
             context.AddSource("StructuralInspection.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
         }
-
-        // Same classification as the scalar branch of Generate. Do not use
-        // record equality or collection equality as a structural diff pre-pass.
-        private static bool DirectScalar(Node n)
-            => n.ValueFormat != null || n.Atomic || KnownScalar(n.Type);
 
         private static string TypeName(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
@@ -802,45 +798,13 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 var inner = Get(nullable.TypeArguments[0]);
                 n.SchemaExpression=$"GeneratedShapes.Nullable<{inner.Name}>(static () => {inner.S})";
-                StartInspect(n);
-                body.AppendLine($"return v.HasValue ? {inner.I}(v.Value) : Scalar.Create(v); }}");
-                StartDiff(n);
-                body.AppendLine($"if (a.HasValue && b.HasValue) {{ foreach (var change in {inner.D}(a.Value, b.Value, p)) yield return change; }} else if (a.HasValue != b.HasValue) yield return new global::StructuralInspection.Modified(p, {n.I}(a), {n.I}(b)); }}");
                 return;
             }
 
             var mapShape=Interface(t,"IReadOnlyDictionary",2);
             var setShape=Interface(t,"IReadOnlySet",1);
-            var queueShape=Interface(t,"IValuePriorityQueue",2,"ValueCollections");
-            if((mapShape!=null&&setShape!=null)||(queueShape!=null&&(mapShape!=null||setShape!=null)))
+            if(mapShape!=null && setShape!=null)
             { Error(t,"Ambiguous collection domains."); return; }
-            var multi = Interface(t, "IValueMultiMap", 2, "ValueCollections");
-            if (multi != null)
-            {
-                var mapType=Interface(t,"IReadOnlyDictionary",2)!;
-                var value=Get(mapType.TypeArguments[1],elementFormat:n.ElementFormat);
-                var formatter=EnumFormatter(multi.TypeArguments[0]);
-                n.SchemaExpression=$"GeneratedShapes.MultiMap<{n.Name},{TypeName(multi.TypeArguments[0])},{TypeName(multi.TypeArguments[1])}>(static v => v,static () => {value.S},{formatter},{n.KeyFormat ?? "null"})";
-                StartInspect(n);
-                body.AppendLine($"return InspectionRuntime.InspectMultiMap(v,{value.I},{formatter},{n.KeyFormat ?? "null"}); }}");
-                StartDiff(n);
-                body.AppendLine($"foreach(var change in InspectionRuntime.DiffMultiMap(a,b,p,{value.I},{value.D},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
-                return;
-            }
-            var priority = Interface(t,"IValuePriorityQueue",2,"ValueCollections");
-            if (priority != null)
-            {
-                var element=Get(priority.TypeArguments[0],valueFormat:n.ElementFormat);
-                var rank=Get(priority.TypeArguments[1],valueFormat:n.KeyFormat);
-                var scalarElement=ScalarShape(element.Type,element.Atomic)||element.ValueFormat!=null?"true":"false";
-                var scalarRank=ScalarShape(rank.Type,rank.Atomic)||rank.ValueFormat!=null?"true":"false";
-                n.SchemaExpression=$"GeneratedShapes.PriorityQueue<{n.Name},{element.Name},{rank.Name}>(static v => v,static () => {element.S},static () => {rank.S})";
-                StartInspect(n);
-                body.AppendLine($"return InspectionRuntime.InspectPriorityQueue(v,{element.I},{rank.I},{scalarElement},{scalarRank}); }}");
-                StartDiff(n);
-                body.AppendLine($"foreach(var change in InspectionRuntime.DiffPriorityQueue(a,b,p,{element.I},{rank.I},{element.D},{rank.D},{scalarElement},{scalarRank})) yield return change; }}");
-                return;
-            }
 
             var map = Interface(t, "IReadOnlyDictionary", 2);
             if (map != null)
@@ -849,10 +813,6 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var formatter=EnumFormatter(map.TypeArguments[0]);
                 var scalar=ScalarShape(value.Type,value.Atomic) || value.ValueFormat != null ? "true" : "false";
                 n.SchemaExpression=$"GeneratedShapes.Map<{n.Name},{TypeName(map.TypeArguments[0])},{value.Name}>(static v => v,static () => {value.S},{formatter},{n.KeyFormat ?? "null"})";
-                StartInspect(n);
-                body.AppendLine($"return InspectionRuntime.InspectMap(v,{value.I},{scalar},{formatter},{n.KeyFormat ?? "null"}); }}");
-                StartDiff(n);
-                body.AppendLine($"foreach(var change in InspectionRuntime.DiffMap(a,b,p,{value.I},{value.D},{scalar},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
                 return;
             }
 
@@ -863,10 +823,6 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var formatter=EnumFormatter(set.TypeArguments[0]);
                 var scalar=ScalarShape(item.Type,item.Atomic) || item.ValueFormat != null ? "true" : "false";
                 n.SchemaExpression=$"GeneratedShapes.Set<{n.Name},{item.Name}>(static v => v,static () => {item.S},{formatter},{n.KeyFormat ?? "null"})";
-                StartInspect(n);
-                body.AppendLine($"return InspectionRuntime.InspectSet(v,{item.I},{scalar},{formatter},{n.KeyFormat ?? "null"}); }}");
-                StartDiff(n);
-                body.AppendLine($"foreach(var change in InspectionRuntime.DiffSet(a,b,p,{item.I},{item.D},{scalar},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
                 return;
             }
 
@@ -881,24 +837,10 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 if (keys.Length == 1)
                 {
                     n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(MemberType(keys[0]))}>(static v => v,static () => {item.S},static x => {ReadMember("x",item.Type,keys[0])},{EnumFormatter(MemberType(keys[0]))},{n.KeyFormat ?? "null"})";
-                    Keyed(n, "x => " + ReadMember("x",item.Type,keys[0]), item.I, item.D, MemberType(keys[0]));
                 }
                 else
                 {
                     n.SchemaExpression=$"GeneratedShapes.Sequence<{n.Name},{item.Name}>(static v => v,static () => {item.S})";
-                    StartInspect(n);
-                    var scalar=ScalarShape(item.Type,item.Atomic) || item.ValueFormat != null ? "true" : "false";
-                    var direct=DirectScalar(item) ? "true" : "false";
-                    body.AppendLine($"return InspectionRuntime.InspectCollection(v,{item.I},{scalar}); }}");
-                    // Return the deferred runtime iterator directly. Null and
-                    // reference checks do not inspect a snapshot or invoke getters.
-                    body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a,{n.Name} b,ValueStack<PathSegment> p) {{");
-                    if (n.Type.IsReferenceType)
-                    {
-                        body.AppendLine("if (ReferenceEquals(a,b)) return Array.Empty<Change>();");
-                        body.AppendLine($"if (a is null || b is null) return InspectionRuntime.DiffNullable(a,b,p,{n.I});");
-                    }
-                    body.AppendLine($"return InspectionRuntime.DiffCollection(a,b,p,{item.I},{item.D},{scalar},{direct}); }}");
                 }
                 return;
             }
@@ -913,7 +855,6 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 if(candidates.Count==0)
                     Error(record,"No eligible inspection members. Fix: expose a public readable instance property or field, or use InspectionAtomic when scalar comparison is appropriate.");
                 var ids = new HashSet<string>(StringComparer.Ordinal);
-                var members = new List<(ISymbol Property, string Id, string Expression, Node Node)>();
                 var descriptors=new List<string>();
                 foreach (var p in candidates)
                 {
@@ -933,7 +874,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     {
                         if(!IsRepresentable(type))continue;
                         var declaring=TypeName(p.ContainingType);
-                        var name=$"new Member({Q(id!)}, {Q(p.Name)}, typeof({declaring}))";
+                        var name=$"GeneratedShapes.Member({Q(id!)}, {Q(p.Name)}, typeof({declaring}){ProjectionArguments(p)})";
                         var fallback=$"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, static value => {ReadMember("value",n.Type,p)}, static () => GeneratedSchema<{valueType}>.Unavailable(), ignored:true, field:{isField})";
                         var token="/*optional-member-"+optionalMembers.Count+"*/";
                         optionalMembers.Add((token,n,p,fallback));
@@ -942,31 +883,9 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     }
                     var expression=MemberExpression(p,id!);
                     var node=PropertyNode(p);
-                    members.Add((p,id!,expression,node));
                     descriptors.Add($"GeneratedMember<{n.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",n.Type,p)}, static () => {node.S}, field:{isField}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))})");
                 }
                 n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Object({string.Join(",",descriptors)})";
-                StartInspect(n);
-                body.AppendLine($"var items = ImmutableArray.CreateBuilder<NamedValue>({members.Count});");
-                foreach (var m in members)
-                    body.AppendLine($"items.Add(new NamedValue({m.Expression}, {m.Node.I}({ReadMember("v",n.Type,m.Property)})));");
-                body.AppendLine("return new Group(GroupKind.Object, items.MoveToImmutable().ToValueArray()); }");
-                StartDiff(n);
-                foreach (var m in members.OrderBy(m => m.Id, StringComparer.Ordinal))
-                {
-                    var left = ReadMember("a",n.Type,m.Property);
-                    var right = ReadMember("b",n.Type,m.Property);
-                    if (DirectScalar(m.Node))
-                    {
-                        // Evaluate getters once, allocate a path and tree only on a difference.
-                        body.AppendLine($"{{ var x = {left}; var y = {right}; if (!EqualityComparer<{m.Node.Name}>.Default.Equals(x,y)) yield return new global::StructuralInspection.Modified(p.Push({m.Expression}),{m.Node.I}(x),{m.Node.I}(y)); }}");
-                    }
-                    else if (m.Node.Type.IsReferenceType)
-                        body.AppendLine($"{{ var x={left}; var y={right}; if (!ReferenceEquals(x,y)) foreach (var change in {m.Node.D}(x,y,p.Push({m.Expression}))) yield return change; }}");
-                    else
-                        body.AppendLine($"foreach (var change in {m.Node.D}({left}, {right}, p.Push({m.Expression}))) yield return change;");
-                }
-                body.AppendLine("yield break; }");
                 return;
             }
 
@@ -974,29 +893,11 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             Scalar(n);
         }
 
-        private void StartInspect(Node n)
-        {
-            body.AppendLine($"private static ValueTree {n.I}({n.Name} v) {{");
-            if (n.Type.IsReferenceType) body.AppendLine("if (v is null) return Scalar.Create(v);");
-        }
-
-        private void StartDiff(Node n)
-        {
-            body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{");
-            if (n.Type.IsReferenceType)
-            {
-                body.AppendLine("if (ReferenceEquals(a,b)) yield break;");
-                body.AppendLine($"if (a is null || b is null) {{ yield return new global::StructuralInspection.Modified(p,{n.I}(a),{n.I}(b)); yield break; }}");
-            }
-        }
-
         private void Flags(Node n, INamedTypeSymbol type)
         {
             var formatter = EnumFormatter(type);
             var fromBits = FlagFromBits(type);
-            n.SchemaExpression=$"GeneratedShapes.Flags<{n.Name}>({n.I},{n.D},static v => {FlagBits(type, "v")},{fromBits},{formatter})";
-            body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => InspectionRuntime.InspectFlags<{n.Name}>({FlagBits(type, "v")}, {fromBits}, {formatter});");
-            body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) => InspectionRuntime.DiffFlags<{n.Name}>({FlagBits(type, "a")}, {FlagBits(type, "b")}, p, {fromBits}, {formatter});");
+            n.SchemaExpression=$"GeneratedShapes.Flags<{n.Name}>(static v => {FlagBits(type, "v")},{fromBits},{formatter})";
         }
 
         private void Scalar(Node n)
@@ -1016,32 +917,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 ? nullable.TypeArguments[0] : n.Type;
             var standard = n.ValueFormat != null ? EnumFormatter(Unwrap(n.Type)) :
                 enumType.TypeKind == TypeKind.Enum ? EnumFormatter(enumType) : "null";
-            n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Scalar({n.I},{alternative},{(n.ValueFormat!=null?"true":"false")},{n.ValueFormat ?? "null"},{standard})";
-            if (n.ValueFormat != null)
-            {
-                body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => InspectionRuntime.InspectScalar(v,{n.ValueFormat},{standard});");
-                body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new global::StructuralInspection.Modified(p,{n.I}(a),{n.I}(b)); }}");
-                return;
-            }
-            if (enumType.TypeKind == TypeKind.Enum)
-            {
-                var formatter = standard;
-                body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => " +
-                    (formatter == "null" ? "Scalar.Create(v);" : $"InspectionRuntime.InspectScalar(v, null, {formatter});"));
-                body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) {{ if (!EqualityComparer<{n.Name}>.Default.Equals(a,b)) yield return new global::StructuralInspection.Modified(p,{n.I}(a),{n.I}(b)); }}");
-                return;
-            }
-            body.AppendLine($"private static ValueTree {n.I}({n.Name} v) => Scalar.Create(v);");
-            body.AppendLine($"private static IEnumerable<Change> {n.D}({n.Name} a, {n.Name} b, ValueStack<PathSegment> p) => InspectionRuntime.DiffScalar(a,b,p);");
-        }
-
-        private void Keyed(Node n, string key, string inspect, string diff, ITypeSymbol keyType)
-        {
-            var formatter = EnumFormatter(keyType);
-            StartInspect(n);
-            body.AppendLine($"return InspectionRuntime.InspectKeyedSequence(v,{key},{inspect},{formatter},{n.KeyFormat ?? "null"}); }}");
-            StartDiff(n);
-            body.AppendLine($"foreach (var change in InspectionRuntime.DiffKeyedSequence(a,b,{key},p,{inspect},{diff},{formatter},{n.KeyFormat ?? "null"})) yield return change; }}");
+            n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Scalar({alternative},{n.ValueFormat ?? "null"},{standard})";
         }
     }
 }

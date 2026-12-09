@@ -1,4 +1,9 @@
 using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -30,10 +35,9 @@ public sealed class LargeSnapshotTests
         Assert.Empty(a.Diff(b));
         var x=a.Inspect();var y=b.Inspect();
         Assert.Equal(x,y);Assert.Equal(x.GetHashCode(),y.GetHashCode());
-        var change=Assert.Single(a.Diff(c));
-        Assert.Equal(ChangeKind.Modified,change.Kind);
+        var change=Assert.IsType<Modified>(Assert.Single(a.Diff(c)));
         Assert.Equal(depth,change.Path.Count);
-        var root=change.Path.RootFirst();
+        var root=change.Path.ToArray();
         for(int i=0;i<depth-1;i++)Assert.Equal("Next",Assert.IsType<Member>(root[i]).Id);
         Assert.Equal("Value",Assert.IsType<Member>(root[^1]).Id);
         Assert.Equal(-1,Assert.IsType<Scalar>(change.Before).Value);
@@ -65,55 +69,55 @@ public sealed class LargeSnapshotTests
 
         // A reference model intentionally uses simple LINQ and dictionaries,
         // not the implementation's indexing/reordering helpers.
-        var expected=new Dictionary<(string Member,ChangeKind Kind,int Id), (object? Before,object? After)>();
+        var expected=new Dictionary<(string Member,Type Kind,int Id), (object? Before,object? After)>();
         for(int i=0;i<Math.Max(beforeValues.Length,afterValues.Length);i++)
         {
-            if(i>=beforeValues.Length)expected.Add(("Values",ChangeKind.Added,i),(null,afterValues[i]));
-            else if(i>=afterValues.Length)expected.Add(("Values",ChangeKind.Removed,i),(beforeValues[i],null));
-            else if(beforeValues[i]!=afterValues[i])expected.Add(("Values",ChangeKind.Modified,i),(beforeValues[i],afterValues[i]));
+            if(i>=beforeValues.Length)expected.Add(("Values",typeof(Added),i),(null,afterValues[i]));
+            else if(i>=afterValues.Length)expected.Add(("Values",typeof(Removed),i),(beforeValues[i],null));
+            else if(beforeValues[i]!=afterValues[i])expected.Add(("Values",typeof(Modified),i),(beforeValues[i],afterValues[i]));
         }
         var bp=beforePeaks.ToDictionary(p=>p.Id);
         var ap=afterPeaks.ToDictionary(p=>p.Id);
         foreach(var id in bp.Keys.Union(ap.Keys))
         {
-            if(!bp.TryGetValue(id,out var old))expected.Add(("Peaks",ChangeKind.Added,id),(null,ap[id].Area));
-            else if(!ap.TryGetValue(id,out var next))expected.Add(("Peaks",ChangeKind.Removed,id),(old.Area,null));
-            else if(old.Area!=next.Area)expected.Add(("Peaks",ChangeKind.Modified,id),(old.Area,next.Area));
+            if(!bp.TryGetValue(id,out var old))expected.Add(("Peaks",typeof(Added),id),(null,ap[id].Area));
+            else if(!ap.TryGetValue(id,out var next))expected.Add(("Peaks",typeof(Removed),id),(old.Area,null));
+            else if(old.Area!=next.Area)expected.Add(("Peaks",typeof(Modified),id),(old.Area,next.Area));
         }
         foreach(var id in bm.Keys.Union(am.Keys))
         {
-            if(!bm.TryGetValue(id,out var old))expected.Add(("Map",ChangeKind.Added,id),(null,am[id]));
-            else if(!am.TryGetValue(id,out var next))expected.Add(("Map",ChangeKind.Removed,id),(old,null));
-            else if(old!=next)expected.Add(("Map",ChangeKind.Modified,id),(old,next));
+            if(!bm.TryGetValue(id,out var old))expected.Add(("Map",typeof(Added),id),(null,am[id]));
+            else if(!am.TryGetValue(id,out var next))expected.Add(("Map",typeof(Removed),id),(old,null));
+            else if(old!=next)expected.Add(("Map",typeof(Modified),id),(old,next));
         }
-        foreach(var id in bs.Except(ass))expected.Add(("Set",ChangeKind.Removed,id),(id,null));
-        foreach(var id in ass.Except(bs))expected.Add(("Set",ChangeKind.Added,id),(null,id));
+        foreach(var id in bs.Except(ass))expected.Add(("Set",typeof(Removed),id),(id,null));
+        foreach(var id in ass.Except(bs))expected.Add(("Set",typeof(Added),id),(null,id));
 
         var changes=a.Diff(b).ToArray();
         Assert.Equal(expected.Count+1,changes.Length);
         Assert.True(a.Diff(b).Any());
-        var reorder=Assert.IsType<Reordered>(Assert.Single(changes, x=>x.Kind==ChangeKind.Reordered));
-        Assert.Equal("Peaks",Assert.IsType<Member>(reorder.Path.Peek()).Id);
-        int[] ReorderKeys(ValueArray<Element> order)=>order.Select(x=>Assert.IsType<int>(x.Key)).ToArray();
+        var reorder=Assert.Single(changes.OfType<Reordered>());
+        Assert.Equal("Peaks",Assert.IsType<Member>(reorder.Path.LastSegment!).Id);
+        int[] ReorderKeys(InspectionArray<Element> order)=>order.Select(x=>Assert.IsType<int>(x.Value)).ToArray();
         Assert.Equal(beforePeaks.Where(p=>ap.ContainsKey(p.Id)).Select(p=>p.Id),ReorderKeys(reorder.BeforeOrder));
         Assert.Equal(afterPeaks.Where(p=>bp.ContainsKey(p.Id)).Select(p=>p.Id),ReorderKeys(reorder.AfterOrder));
 
-        foreach(var c in changes.Where(x=>x.Kind!=ChangeKind.Reordered))
+        foreach(var c in changes.Where(x=>x is not Reordered))
         {
-            var path=c.Path.RootFirst();
+            var path=c.Path.ToArray();
             var name=Assert.IsType<Member>(path[0]).Id.Split('.').Last();
-            var id=path[1] switch {Element e=>Assert.IsType<int>(e.Key),StructuralInspection.Index i=>i.Position,_=>throw new InvalidOperationException()};
-            Assert.True(expected.Remove((name,c.Kind,id),out var pair));
-            object? Read(ValueTree? value)
+            var id=path[1] switch {Element e=>Assert.IsType<int>(e.Value),StructuralInspection.PathSegment.Index i=>i.Position,_=>throw new InvalidOperationException()};
+            Assert.True(expected.Remove((name,c.GetType(),id),out var pair));
+            object? Read(InspectionNode? value)
             {
                 if(value is null)return null;
                 if(value is Scalar scalar)return scalar.Value;
                 var group=Assert.IsType<Group>(value);
-                return Assert.IsType<Scalar>(group.Children.Single(x=>Assert.IsType<Member>(x.Name).Id == "Area").Value).Value;
+                return Assert.IsType<Scalar>(group.Children.Single(x=>Assert.IsType<Member>(x.Segment).Id == "Area")).Value;
             }
-            Assert.Equal(pair.Before,Read(c.Before));Assert.Equal(pair.After,Read(c.After));
-            if(c.Kind==ChangeKind.Added)Assert.Null(c.Before);
-            if(c.Kind==ChangeKind.Removed)Assert.Null(c.After);
+            var before=c switch { Modified m=>m.Before,Removed rm=>rm.Before,_=>null };
+            var after=c switch { Modified m=>m.After,Added ad=>ad.After,_=>null };
+            Assert.Equal(pair.Before,Read(before));Assert.Equal(pair.After,Read(after));
         }
         Assert.Empty(expected);
 

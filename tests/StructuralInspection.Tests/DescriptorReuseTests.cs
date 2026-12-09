@@ -1,3 +1,8 @@
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 namespace StructuralInspection.Tests;
 
@@ -13,10 +18,10 @@ public sealed class DescriptorReuseTests
         var b=new DescriptorRoot([new Peak(1,3),new Peak(2,4)],[1,2]);
         var changes=a.Diff(b).ToArray();
         Assert.Equal(2,changes.Length);
-        Assert.Same(changes[0].Path.Peek(),changes[1].Path.Peek());
-        Assert.Same(changes[0].Path.RootFirst()[0],changes[1].Path.RootFirst()[0]);
+        Assert.Same(changes[0].Path.LastSegment!,changes[1].Path.LastSegment!);
+        Assert.Same(changes[0].Path.ToArray()[0],changes[1].Path.ToArray()[0]);
         var tree=Assert.IsType<Group>(a.Inspect());
-        Assert.Same(tree.Children[0].Name,changes[0].Path.RootFirst()[0]);
+        Assert.Same(tree.Children[0].Segment,changes[0].Path.ToArray()[0]);
         Assert.Equal(changes,a.Diff(b).ToArray());
     }
 }

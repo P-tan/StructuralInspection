@@ -1,3 +1,8 @@
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 namespace StructuralInspection.Tests;
 
@@ -22,21 +27,21 @@ public sealed class FiniteDomainTests
             Assert.Equal(a.SequenceEqual(b),changes.Length==0);
             Assert.Equal(a.SequenceEqual(b),left.Inspect().Equals(right.Inspect()));
             if(changes.Length==0)Assert.Equal(left.Inspect().GetHashCode(),right.Inspect().GetHashCode());
-            var expected=new List<(int Index,ChangeKind Kind,int? Before,int? After)>();
+            var expected=new List<(int Index,Type Kind,int? Before,int? After)>();
             for(int i=0;i<Math.Max(a.Length,b.Length);i++)
             {
-                if(i>=a.Length)expected.Add((i,ChangeKind.Added,null,b[i]));
-                else if(i>=b.Length)expected.Add((i,ChangeKind.Removed,a[i],null));
-                else if(a[i]!=b[i])expected.Add((i,ChangeKind.Modified,a[i],b[i]));
+                if(i>=a.Length)expected.Add((i,typeof(Added),null,b[i]));
+                else if(i>=b.Length)expected.Add((i,typeof(Removed),a[i],null));
+                else if(a[i]!=b[i])expected.Add((i,typeof(Modified),a[i],b[i]));
             }
             Assert.Equal(expected.Count,changes.Length);
             for(int i=0;i<changes.Length;i++)
             {
                 var c=changes[i];var e=expected[i];
-                Assert.Equal(e.Index,Assert.IsType<Index>(c.Path.Peek()).Position);
-                Assert.Equal(e.Kind,c.Kind);
-                Assert.Equal(e.Before,c.Before is Scalar bs?(int?)bs.Value:null);
-                Assert.Equal(e.After,c.After is Scalar ass?(int?)ass.Value:null);
+                Assert.Equal(e.Index,Assert.IsType<Index>(c.Path.LastSegment!).Position);
+                Assert.Equal(e.Kind,c.GetType());
+                Assert.Equal(e.Before,c switch { Modified { Before: Scalar bs }=>(int?)bs.Value, Removed { Before: Scalar rs }=>(int?)rs.Value,_=>null });
+                Assert.Equal(e.After,c switch { Modified { After: Scalar ass }=>(int?)ass.Value, Added { After: Scalar ads }=>(int?)ads.Value,_=>null });
             }
             Assert.Equal(changes,left.Diff(right).ToArray());
         }

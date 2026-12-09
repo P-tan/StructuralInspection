@@ -1,21 +1,31 @@
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
-// Internal source view for projection, not a second comparison tree.
+/// <summary>元の左右の対応関係と差分を参照する読み取り専用情報です。</summary>
 // A side-only descendant of a structural change retains the original event
 // without inventing an Added/Removed event or an identity correspondence.
-internal sealed class ProjectionSource
+public sealed class ProjectionSource
 {
     private readonly AlignmentNode? alignment;
 
-    internal InspectionNode? Before { get; }
-    internal InspectionNode? After { get; }
-    internal InspectionPath? BeforePath { get; }
-    internal InspectionPath? AfterPath { get; }
-    internal int? BeforeIndex { get; }
-    internal int? AfterIndex { get; }
-    internal Change? DirectChange => alignment?.DirectChange;
-    internal Change? RelatedChange { get; }
-    internal bool IsBoundary => alignment?.IsBoundary ?? false;
+    /// <summary>変更前の対応元ノード。存在しない側はnull。</summary>
+    public InspectionNode? Before { get; }
+    /// <summary>変更後の対応元ノード。存在しない側はnull。</summary>
+    public InspectionNode? After { get; }
+    /// <summary>変更前の実際の元パス。存在しない側はnull。</summary>
+    public InspectionPath? BeforePath { get; }
+    /// <summary>変更後の実際の元パス。存在しない側はnull。</summary>
+    public InspectionPath? AfterPath { get; }
+    /// <summary>変更前の元位置。位置情報がなければnull。</summary>
+    public int? BeforeIndex { get; }
+    /// <summary>変更後の元位置。位置情報がなければnull。</summary>
+    public int? AfterIndex { get; }
+    /// <summary>この対応元に直接生じた差分。</summary>
+    public Change? DirectChange => alignment?.DirectChange;
+    /// <summary>この元を含む差分。祖先の追加・削除等を含みます。</summary>
+    public Change? RelatedChange { get; }
+    /// <summary>左右を再帰的に照合しない構造境界かどうか。</summary>
+    public bool IsBoundary => alignment?.IsBoundary ?? false;
+    // Internal filter for changes-only projection.
     internal bool HasChanges => alignment?.HasChanges ?? RelatedChange is not null;
 
     private ProjectionSource(AlignmentNode alignment)

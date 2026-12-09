@@ -55,7 +55,7 @@ internal sealed class InspectionEquality<T> : IInspectionEquality
 
 internal static class InspectionIdentity
 {
-    // Legacy runtime adapters omit default metadata until their migration to typed nodes.
+    // Optional collection-level policy metadata omits the declared default.
     internal static IInspectionEquality? Create<T>(IEqualityComparer<T> comparer)
         => ReferenceEquals(comparer, EqualityComparer<T>.Default) ? null : new InspectionEquality<T>(comparer);
 
@@ -96,9 +96,35 @@ internal static class InspectionIdentity
         policy is null ? value?.GetHashCode() ?? 0 : HashCode.Combine(PolicyHash(policy), policy.Hash(value));
 }
 
-public enum GroupKind { Object, Sequence, KeyedSequence, Map, Set }
+/// <summary>元グループの比較意味論。</summary>
+public enum GroupKind
+{
+    /// <summary>宣言メンバーIDによる照合。</summary>
+    Object,
+    /// <summary>位置による照合。</summary>
+    Sequence,
+    /// <summary>キーと残存キーの相対順による照合。</summary>
+    KeyedSequence,
+    /// <summary>辞書キーによる照合。対応する順序付き辞書では相対順も保持。</summary>
+    Map,
+    /// <summary>要素の等価性による照合。</summary>
+    Set
+}
 
+/// <summary>変更されたコレクション比較ポリシーの分類。</summary>
 [Flags]
-public enum CollectionPolicyChange { None=0, Domain=1, KeyEquality=2, ValueEquality=4, Ordering=8 }
+public enum CollectionPolicyChange
+{
+    /// <summary>変更なし。</summary>
+    None=0,
+    /// <summary>比較ドメインの変更。</summary>
+    Domain=1,
+    /// <summary>キー等価性の変更。</summary>
+    KeyEquality=2,
+    /// <summary>値等価性の変更。</summary>
+    ValueEquality=4,
+    /// <summary>順序ポリシーの変更。</summary>
+    Ordering=8
+}
 
 internal sealed record GroupMetadata(IInspectionEquality? Key,IInspectionEquality? Value,object? Ordering);

@@ -1,6 +1,11 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -35,8 +40,8 @@ public sealed class V2AccessorLifetimeSpikeTests
     private static (WeakReference Context, WeakReference Type) LoadAndUnload()
     {
         var context = new AssemblyLoadContext("v2-metadata-probe", isCollectible: true);
-        var assembly = context.LoadFromAssemblyPath(typeof(Scalar).Assembly.Location);
-        var type = assembly.GetType(typeof(Scalar).FullName!, throwOnError: true)!;
+        var assembly = context.LoadFromAssemblyPath(typeof(InspectionNode.Scalar).Assembly.Location);
+        var type = assembly.GetType(typeof(InspectionNode.Scalar).FullName!, throwOnError: true)!;
         var metadata = Cache.GetValue(type, t => new Metadata(t, t.GetProperties()));
         Assert.Same(type, metadata.Type);
         Assert.NotEmpty(metadata.Properties);

@@ -1,4 +1,4 @@
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
 // One typed identity index and matching algorithm for the direct and snapshot
 // paths. No InspectionNode, Path, Change, boxing of keys, or payload creation

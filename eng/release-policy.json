@@ -1,3 +1,4 @@
 {
-  "approvedStableMajor": 2
+  "approvedStableMajor": 2,
+  "firstCompatibilityMajor": 3
 }

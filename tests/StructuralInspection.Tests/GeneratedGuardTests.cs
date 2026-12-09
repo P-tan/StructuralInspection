@@ -1,5 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -50,7 +55,7 @@ public sealed class GeneratedGuardTests
     public async Task Options_owned_cache_publishes_one_plan_and_does_not_share_traversal_state()
     {
         var builder=InspectionOptions.CreateBuilder();
-        builder.For<V2RecursiveNode>().Member(x=>x.AValue).DisplayName("Value");
+        builder.For<V2RecursiveNode>().Member(x=>x.AValue).Include();
         var options=builder.Build();
         var key=new object();
         int calls=0;
@@ -76,7 +81,7 @@ public sealed class GeneratedGuardTests
         var schema=ReflectionSchema.Get(type);
         Assert.NotEmpty(schema.Members);
         var plan=InspectionOptions.Empty.GetPlan(type,()=>new ReflectionPlanBuilder(InspectionOptions.Empty).Build(type));
-        Assert.IsType<Group>(plan.Inspect(Activator.CreateInstance(type),new TraversalState()));
+        Assert.IsType<Group>(plan.InspectNode(Activator.CreateInstance(type),new TraversalState(),PathSegment.Root.Instance));
         var references=(new WeakReference(context),new WeakReference(type));
         context.Unload();
         return references;

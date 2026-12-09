@@ -6,13 +6,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageId>StructuralInspection</PackageId>
     <EnablePackageValidation>true</EnablePackageValidation>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>Compile-time inspection and structural diff for immutable snapshots.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ValueCollections" Version="1.0.0" />
     <ProjectReference Include="../StructuralInspection.Generator/StructuralInspection.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../skills/structuralinspection/SKILL.md" Pack="true" PackagePath="skills/structuralinspection/" />
+    <None Include="../../skills/structuralinspection/references/contracts.md" Pack="true" PackagePath="skills/structuralinspection/references/" />
     <None Include="../StructuralInspection.Generator/bin/$(Configuration)/netstandard2.0/StructuralInspection.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
 </Project>

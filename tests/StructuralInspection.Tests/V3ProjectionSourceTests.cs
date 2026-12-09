@@ -1,8 +1,8 @@
-using StructuralInspection.V3;
+using StructuralInspection.Generated;
 using Xunit;
-using Node = StructuralInspection.V3.InspectionNode;
-using Segment = StructuralInspection.V3.PathSegment;
-using Delta = StructuralInspection.V3.Change;
+using Node = StructuralInspection.InspectionNode;
+using Segment = StructuralInspection.PathSegment;
+using Delta = StructuralInspection.Change;
 
 namespace StructuralInspection.Tests;
 
@@ -101,5 +101,71 @@ public sealed class V3ProjectionSourceTests
             Assert.Same(original, row.RelatedChange);
         });
         Assert.Same(original, Assert.Single(comparison.Changes));
+    }
+
+    [Fact]
+    public void Deep_sparse_change_can_be_reprojected_concurrently()
+    {
+        const int depth=64;
+        Node.Group Chain(int value)
+        {
+            Node node=Value("Leaf",value);
+            for(int i=0;i<depth;i++)
+                node=new Node.Group(new Segment.Member("Nested"),GroupKind.Object,[Value("Stable",0),node]);
+            return Object(node);
+        }
+        var before=Chain(1);
+        var comparison=before.Compare(Chain(2));
+        var original=Assert.Single(comparison.Changes);
+        var unchanged=before.Compare(before);
+        Assert.False(unchanged.Root.HasChanges);
+        Assert.Empty(ProjectionSource.From(unchanged).EnumerateChildren(true));
+        var source=ProjectionSource.From(comparison);
+        for(int i=0;i<=depth;i++)
+        {
+            Assert.True(source.HasChanges);
+            source=Assert.Single(source.EnumerateChildren(true));
+        }
+        Assert.Same(original,source.DirectChange);
+        Parallel.For(0,8,_=>
+        {
+            var view=ProjectionEngine.Project(comparison,true);
+            var row=view.After!;
+            for(int i=0;i<=depth;i++)row=Assert.Single(row.Children);
+            Assert.Same(original,row.DirectChange);
+            Assert.Equal(2,row.Value);
+            Assert.Same(original,Assert.Single(view.Changes).Change);
+        });
+    }
+
+    [Fact]
+    public void Reprojection_does_not_repeat_scalar_comparison()
+    {
+        var comparer=new CountingComparer();
+        Node.Group Snapshot(int value) =>
+            Object(Node.Scalar.Create(new Segment.Member("Value"),value,comparer),Value("Stable",0));
+        var comparison=Snapshot(1).Compare(Snapshot(2));
+        var calls=comparer.Calls;
+        Assert.True(calls>0);
+        var original=Assert.Single(comparison.Changes);
+        for(int i=0;i<4;i++)
+        {
+            var view=ProjectionEngine.Project(comparison,i%2==0);
+            var row=view.After!.Children.Single(x=>x.Origin.Node.Segment is Segment.Member {Id:"Value"});
+            Assert.Equal("2",ProjectionPresentation.Value(row,PresentationContext.Current));
+            Assert.Same(original,row.DirectChange);
+        }
+        Assert.Equal(calls,comparer.Calls);
+    }
+
+    private sealed class CountingComparer : IEqualityComparer<int>
+    {
+        internal int Calls;
+        public bool Equals(int x,int y)
+        {
+            Calls++;
+            return x==y;
+        }
+        public int GetHashCode(int x)=>x;
     }
 }

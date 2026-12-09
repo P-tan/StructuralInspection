@@ -1,4 +1,9 @@
 using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -10,22 +15,22 @@ public sealed record NullableIntSetSample(IReadOnlySet<int?> Items);
 
 public sealed class NullableSetTests
 {
-    private static readonly ValueStack<PathSegment> Root = ValueStack<PathSegment>.Empty;
+    private static readonly InspectionPath Root = InspectionPath.Root;
 
     [Fact]
     public void Null_is_a_present_typed_set_identity_and_value()
     {
         var a = new NullableSetSample(new HashSet<string?> { null, "a" });
         var b = new NullableSetSample(new HashSet<string?> { "a" });
-        var group = Assert.IsType<Group>(Assert.Single(Assert.IsType<Group>(a.Inspect()).Children).Value);
-        var child = Assert.Single(group.Children, c => c.Name is Element { Key: null });
-        Assert.Equal(typeof(string), Assert.IsType<Element>(child.Name).KeyType);
-        Assert.Equal(Element.CreateSetElement<string?>(null),child.Name);
-        Assert.Equal(Scalar.Create<string?>(null),child.Value);
-        Assert.Equal("(null)",child.Name.GetDisplayName(System.Globalization.CultureInfo.InvariantCulture));
+        var group = Assert.IsType<Group>(Assert.Single(Assert.IsType<Group>(a.Inspect()).Children));
+        var child = Assert.Single(group.Children, c => c.Segment is Element { Value: null });
+        Assert.Equal(typeof(string), Assert.IsType<Element>(child.Segment).KeyType);
+        Assert.Equal(Element.CreateSetElement<string?>(null),child.Segment);
+        Assert.Equal(Scalar.Create<string?>(child.Segment,null),child);
+        Assert.Equal("(null)",child.Segment.RenderLabel(System.Globalization.CultureInfo.InvariantCulture));
         var removed = Assert.IsType<Removed>(Assert.Single(a.Diff(b)));
-        Assert.Equal(child.Name,removed.Path.Peek());
-        Assert.Equal(child.Value,removed.Before);
+        Assert.Equal(child.Segment,removed.Path.LastSegment!);
+        Assert.Equal(child,removed.Before);
         Assert.Null(removed.BeforeIndex);
         Assert.Equal(removed,Assert.Single(a.Inspect().Diff(b.Inspect())));
         var added=Assert.IsType<Added>(Assert.Single(b.Diff(a)));
@@ -44,9 +49,9 @@ public sealed class NullableSetTests
         var changes=a.Diff(b).ToArray();
         Assert.Equal(2,changes.Length);
         Assert.Equal(changes,a.Inspect().Diff(b.Inspect()).ToArray());
-        Assert.Equal(typeof(int?),Assert.IsType<Element>(changes[0].Path.Peek()).KeyType);
-        Assert.Null(Assert.IsType<Element>(changes[0].Path.Peek()).Key);
-        Assert.Equal(typeof(int?),Assert.IsType<Element>(changes[1].Path.Peek()).KeyType);
+        Assert.Equal(typeof(int?),Assert.IsType<Element>(changes[0].Path.LastSegment!).KeyType);
+        Assert.Null(Assert.IsType<Element>(changes[0].Path.LastSegment!).Value);
+        Assert.Equal(typeof(int?),Assert.IsType<Element>(changes[1].Path.LastSegment!).KeyType);
     }
 
     private sealed class NullAliasComparer : IEqualityComparer<string?>
@@ -66,9 +71,9 @@ public sealed class NullableSetTests
         Assert.Equal(nullKey,emptyKey);
         Assert.Equal(nullKey.GetHashCode(),emptyKey.GetHashCode());
         var change=Assert.IsType<Modified>(Assert.Single(a.Diff(b)));
-        Assert.Equal(emptyKey,change.Path.Peek());
-        Assert.Equal(Scalar.Create<string?>(null),change.Before);
-        Assert.Equal(Scalar.Create(""),change.After);
+        Assert.Equal(emptyKey,change.Path.LastSegment!);
+        Assert.Equal(Scalar.Create<string?>(nullKey,null),change.Before);
+        Assert.Equal(Scalar.Create(emptyKey,""),change.After);
         Assert.NotEqual(a.Inspect(),b.Inspect());
         Assert.Equal(change,Assert.Single(a.Inspect().Diff(b.Inspect())));
     }
@@ -76,16 +81,18 @@ public sealed class NullableSetTests
     [Fact]
     public void Nullable_set_identity_does_not_relax_explicit_key_invariants()
     {
-        Assert.Throws<ArgumentNullException>(()=>new Element(null!));
         Assert.Throws<ArgumentNullException>(()=>Element.Create<string>(null!));
         var key=Element.CreateSetElement<string?>(null);
-        var child=new NamedValue(key,Scalar.Create<string?>(null));
-        Assert.Equal(child,Assert.Single(new Group(GroupKind.Set,[child]).Children));
-        Assert.Throws<ArgumentException>(()=>new Group(GroupKind.Map,[child]));
-        Assert.Throws<ArgumentException>(()=>new Group(GroupKind.KeyedSequence,[child]));
+        var child=Scalar.Create<string?>(key,null);
+        var policy=InspectionEquality<string?>.Default;
+        var root=PathSegment.Root.Instance;
+        Assert.Equal(child,Assert.Single(new Group(root,GroupKind.Set,[child],policy).Children));
+        Assert.Throws<ArgumentException>(()=>new Group(root,GroupKind.Map,[child],policy));
+        Assert.Throws<ArgumentException>(()=>new Group(root,GroupKind.KeyedSequence,[child],policy));
         var other=Element.Create("other");
         Assert.Throws<ArgumentException>(()=>new Reordered(Root,[key,other],[other,key]));
-        Assert.Throws<ArgumentException>(()=>InspectionRuntime.InspectKeyed(
-            new string[]{null!},static x=>x,static x=>Scalar.Create(x),GroupKind.KeyedSequence));
+        var schema=StructuralInspection.Generated.GeneratedShapes.KeyedSequence<string[],string,string>(
+            x=>x,()=>StructuralInspection.Generated.GeneratedSchema<string>.Scalar(null,null,null),x=>x);
+        Assert.Throws<ArgumentException>(()=>schema.Inspect([null!]));
     }
 }

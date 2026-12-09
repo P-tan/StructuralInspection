@@ -59,8 +59,8 @@ var changed = comparison.ProjectChanges();
 3. InspectionNode/PathSegment/InspectionPath/Change、比較設定、Generator/Reflection/直接Diffの移行。Traversalを実装。既存テストを移行し差分同等性を検証。
 4. 比較結果と表示に必要な情報を分析し、Compare/Projection/Presentationの内部設計をR01–R12で検証。公開APIを導出・レビュー。要件の変更は承認が必要。重要な公開契約以外の内部最適化は実測に基づき実施。
 5. 比較表示、Projection、Presentation、用途別設定を実装し、S01–S17とR01–R12を統合検証。
-6. XML docを実装と同時に維持し最終全API検証（#91）、パッケージに対応するAgent Skill（#92）、README/使用例/移行ガイドを同期。
-7. 両TFM・CI・パッケージ・AOT・比較性能・形式検証・API監査を通過し、v3.0.0リリースの明示承認を得る。公開前はalpha/rc等のCI Artifactのみ。
+6. XML docを実装と同時に維持し最終全API検証（#91）、パッケージに対応するAgent Skill（#92）、README/現行利用ガイド/使用例を同期。
+7. 両TFM・CI・パッケージ・AOT・比較性能・形式検証・API監査を通過し、v3.0.0リリースの明示承認を得る。公開前のalpha/rc等は信頼できる環境でpackし、公開CI Artifactにはnupkgを配置しない。
 
 ## 3. 検証・完了判定
 

@@ -1,10 +1,14 @@
 using System.Collections.Immutable;
 using StructuralInspection;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Key = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
 
-public sealed record Peak([property: InspectionKey] int Id, double Area);
 [GenerateInspection]
 public sealed record Document(
     [property: InspectionId("threshold")] double Threshold,
@@ -27,10 +31,10 @@ public sealed class InspectionTests
         var group = Assert.IsType<Group>(Sample.Inspect());
         Assert.Equal(GroupKind.Object, group.Kind);
         Assert.Equal(6, group.Children.Count);
-        var threshold = group.Children.Single(x => x.Name == new Member("threshold"));
-        Assert.Equal(1d, Assert.IsType<Scalar>(threshold.Value).Value);
-        var peaks = Assert.IsType<Group>(group.Children.Single(x => x.Name is Member m && m.Id == "Peaks").Value);
-        Assert.Equal(Element.Create(2), peaks.Children[1].Name);
+        var threshold = group.Children.Single(x => x.Segment == new Member("threshold"));
+        Assert.Equal(1d, Assert.IsType<Scalar>(threshold).Value);
+        var peaks = Assert.IsType<Group>(group.Children.Single(x => x.Segment is Member m && m.Id == "Peaks"));
+        Assert.Equal(Key.Create(2), peaks.Children[1].Segment);
     }
 
     [Fact]
@@ -49,13 +53,13 @@ public sealed class InspectionTests
         var a = b with { Peaks = new[] { new Peak(1, 10), new Peak(2, 25), new Peak(4, 40) } };
         var c = b.Diff(a);
         Assert.Equal(3, c.Count());
-        var removed = Assert.Single(c, x => x.Kind == ChangeKind.Removed);
-        Assert.Equal(Element.Create(3), removed.Path.Peek());
+        var removed = Assert.Single(c.OfType<Removed>());
+        Assert.Equal(Key.Create(3), removed.Path.LastSegment);
         Assert.Equal(2, removed.BeforeIndex);
-        var added = Assert.Single(c, x => x.Kind == ChangeKind.Added);
-        Assert.Equal(Element.Create(4), added.Path.Peek());
-        var modified = Assert.Single(c, x => x.Kind == ChangeKind.Modified);
-        Assert.Equal(Element.Create(2), modified.Path.RootFirst()[1]);
+        var added = Assert.Single(c.OfType<Added>());
+        Assert.Equal(Key.Create(4), added.Path.LastSegment);
+        var modified = Assert.Single(c.OfType<Modified>());
+        Assert.Equal(Key.Create(2), modified.Path.ElementAt(1));
         Assert.Equal(20d, Assert.IsType<Scalar>(modified.Before).Value);
     }
 
@@ -64,9 +68,9 @@ public sealed class InspectionTests
     {
         var b = Sample;
         Assert.DoesNotContain(b.Diff(b with { Peaks = new[] { new Peak(9, 9) }.Concat(b.Peaks).ToArray() }),
-            x => x.Kind == ChangeKind.Reordered);
+            x => x is Reordered);
         var changes = b.Diff(b with { Peaks = new[] { b.Peaks[2], b.Peaks[0], b.Peaks[1] } });
-        Assert.Equal(ChangeKind.Reordered, Assert.Single(changes).Kind);
+        Assert.IsType<Reordered>(Assert.Single(changes));
     }
 
     [Fact]
@@ -77,9 +81,9 @@ public sealed class InspectionTests
             Points = new[] { 1, 7, 8 }, Optional = 5 };
         var changes = b.Diff(a);
         Assert.Equal(6, changes.Count());
-        Assert.Contains(changes, x => x.Path.Peek() == Element.Create("a") && x.Kind == ChangeKind.Modified);
-        Assert.Contains(changes, x => x.Path.Peek() == new Index(1) && x.Kind == ChangeKind.Modified);
-        var optional = changes.Single(x => x.Path.Peek() is Member m && m.Id == "Optional");
+        Assert.Contains(changes, x => x.Path.LastSegment == Key.Create("a") && x is Modified);
+        Assert.Contains(changes, x => x.Path.LastSegment == new Index(1) && x is Modified);
+        var optional = Assert.IsType<Modified>(changes.Single(x => x.Path.LastSegment is Member m && m.Id == "Optional"));
         Assert.Null(Assert.IsType<Scalar>(optional.Before).Value);
     }
 

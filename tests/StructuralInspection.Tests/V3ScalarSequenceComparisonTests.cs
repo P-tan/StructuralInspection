@@ -1,79 +1,108 @@
-using StructuralInspection.V3;
+using System.Collections;
 using Xunit;
-using Node = StructuralInspection.V3.InspectionNode;
-using Segment = StructuralInspection.V3.PathSegment;
-using Delta = StructuralInspection.V3.Change;
-using Path = StructuralInspection.V3.InspectionPath;
+using Node = StructuralInspection.InspectionNode;
+using Delta = StructuralInspection.Change;
 
 namespace StructuralInspection.Tests;
 
+[GenerateInspection]
+public sealed record V3SequenceSample(IReadOnlyCollection<int> Items);
+
+[GenerateInspection]
+public sealed record V3StringSequenceSample(IReadOnlyCollection<string?> Items);
+
 public sealed class V3ScalarSequenceComparisonTests
 {
+    private sealed class Collection<T>(T[] values):IReadOnlyCollection<T>
+    {
+        public int Count=>values.Length;
+        public IEnumerator<T> GetEnumerator()=>((IEnumerable<T>)values).GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator()=>GetEnumerator();
+    }
+
     [Fact]
     public void Direct_results_agree_with_snapshot_for_all_small_sequences()
     {
         var words = Enumerable.Range(0, 5).SelectMany(n => Enumerable.Range(0, 1 << n)
             .Select(bits => Enumerable.Range(0, n).Select(i => (bits >> i) & 1).ToArray())).ToArray();
-        var comparer = EqualityComparer<int>.Default;
         foreach (var b in words)
         foreach (var a in words)
         {
-            var before = ScalarSequenceComparison.Inspect(b, Segment.Root.Instance, comparer);
-            var after = ScalarSequenceComparison.Inspect(a, Segment.Root.Instance, comparer);
-            var expected = before.Diff(after).ToArray();
-            Assert.Equal(expected, ScalarSequenceComparison.Diff(b, a, Path.Root, comparer, comparer).ToArray());
-            Assert.Equal(expected, ScalarSequenceComparison.Diff(b.Select(x => x), a.Select(x => x),
-                Path.Root, comparer, comparer).ToArray());
+            var before=new V3SequenceSample(b);
+            var after=new V3SequenceSample(a);
+            var expected=before.Inspect().Diff(after.Inspect()).ToArray();
+            Assert.Equal(expected,before.Diff(after).ToArray());
+            Assert.Equal(expected,ReflectionInspection.Diff(before,after).ToArray());
+            var wrappedBefore=new V3SequenceSample(new Collection<int>(b));
+            var wrappedAfter=new V3SequenceSample(new Collection<int>(a));
+            Assert.Equal(expected,wrappedBefore.Diff(wrappedAfter).ToArray());
+            Assert.Equal(expected,ReflectionInspection.Diff(wrappedBefore,wrappedAfter).ToArray());
         }
     }
 
     [Fact]
     public void Custom_comparer_preserves_null_and_both_payloads()
     {
-        var comparer = StringComparer.OrdinalIgnoreCase;
-        string?[] b = ["a", null, "x"];
-        string?[] a = ["A", "", null, null];
-        var before = ScalarSequenceComparison.Inspect(b, Segment.Root.Instance, comparer);
-        var after = ScalarSequenceComparison.Inspect(a, Segment.Root.Instance, comparer);
-        var changes = ScalarSequenceComparison.Diff(b, a, Path.Root, comparer, comparer).ToArray();
-        Assert.Equal(before.Diff(after).ToArray(), changes);
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<string?>().Equality(StringComparer.OrdinalIgnoreCase);
+        var options=builder.Build();
+        var b=new V3StringSequenceSample(["a",null,"x"]);
+        var a=new V3StringSequenceSample(["A","",null,null]);
+        var before=b.Inspect(options);
+        var after=a.Inspect(options);
+        var changes=b.Diff(a,options).ToArray();
+        Assert.Equal(before.Diff(after).ToArray(),changes);
+        Assert.Equal(changes,ReflectionInspection.Diff(b,a,options).ToArray());
         Assert.Collection(changes,
-            change => { var m = Assert.IsType<Delta.Modified>(change); Assert.Null(Assert.IsType<Node.Scalar>(m.Before).Value); },
-            change => { var m = Assert.IsType<Delta.Modified>(change); Assert.Null(Assert.IsType<Node.Scalar>(m.After).Value); },
-            change => { var m = Assert.IsType<Delta.Added>(change); Assert.Equal(3, m.AfterIndex); });
+            change=>{var m=Assert.IsType<Delta.Modified>(change);Assert.Null(Assert.IsType<Node.Scalar>(m.Before).Value);},
+            change=>{var m=Assert.IsType<Delta.Modified>(change);Assert.Null(Assert.IsType<Node.Scalar>(m.After).Value);},
+            change=>{var m=Assert.IsType<Delta.Added>(change);Assert.Equal(3,m.AfterIndex);});
     }
 
     [Fact]
     public void Policy_boundary_is_retained_even_for_the_same_empty_input()
     {
-        string[] empty = [];
-        var b = ScalarSequenceComparison.Inspect(empty, Segment.Root.Instance, StringComparer.Ordinal);
-        var a = ScalarSequenceComparison.Inspect(empty, Segment.Root.Instance, StringComparer.OrdinalIgnoreCase);
-        var change = Assert.IsType<Delta.Modified>(Assert.Single(ScalarSequenceComparison.Diff(empty, empty,
-            Path.Root, StringComparer.Ordinal, StringComparer.OrdinalIgnoreCase)));
-        Assert.Equal(CollectionPolicyChange.ValueEquality, change.PolicyChanges);
-        Assert.Equal(Assert.Single(b.Diff(a)), change);
+        var empty=new V3StringSequenceSample([]);
+        var b=InspectionOptions.CreateBuilder();
+        b.For<string?>().Equality(StringComparer.Ordinal);
+        var a=InspectionOptions.CreateBuilder();
+        a.For<string?>().Equality(StringComparer.OrdinalIgnoreCase);
+        var before=empty.Inspect(b.Build());
+        var after=empty.Inspect(a.Build());
+        var change=Assert.IsType<Delta.Modified>(Assert.Single(before.Diff(after)));
+        Assert.Equal(CollectionPolicyChange.ValueEquality,change.PolicyChanges);
+        Assert.Equal(change,Assert.Single(before.Compare(after).Changes));
+        Assert.Equal(change,Assert.Single(ReflectionInspection.Inspect(empty,b.Build()).Diff(ReflectionInspection.Inspect(empty,a.Build()))));
     }
 
-    [Fact]
-    public void Direct_diff_is_lazy_and_disposes_both_enumerators_on_short_circuit()
+    private sealed class Tracked(int first,Action read,Action disposed):IReadOnlyCollection<int>
     {
-        int reads = 0, disposed = 0;
-        IEnumerable<int> Values(int first)
+        public int Count=>2;
+        public IEnumerator<int> GetEnumerator()
         {
             try
             {
-                reads++;
+                read();
                 yield return first;
                 throw new InvalidOperationException("The suffix must not be read.");
             }
-            finally { disposed++; }
+            finally { disposed(); }
         }
-        var comparer = EqualityComparer<int>.Default;
-        var changes = ScalarSequenceComparison.Diff(Values(1), Values(2), Path.Root, comparer, comparer);
-        Assert.Equal(0, reads);
+        IEnumerator IEnumerable.GetEnumerator()=>GetEnumerator();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Direct_diff_is_lazy_and_disposes_both_enumerators_on_short_circuit(bool reflection)
+    {
+        int reads=0,disposed=0;
+        var before=new V3SequenceSample(new Tracked(1,()=>reads++,()=>disposed++));
+        var after=new V3SequenceSample(new Tracked(2,()=>reads++,()=>disposed++));
+        var changes=reflection?ReflectionInspection.Diff(before,after):before.Diff(after);
+        Assert.Equal(0,reads);
         Assert.True(changes.Any());
-        Assert.Equal(2, reads);
-        Assert.Equal(2, disposed);
+        Assert.Equal(2,reads);
+        Assert.Equal(2,disposed);
     }
 }

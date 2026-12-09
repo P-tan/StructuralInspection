@@ -1,4 +1,10 @@
-using ValueCollections;
+using System.Collections.Immutable;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Key = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
+
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -8,13 +14,13 @@ public sealed record ConformanceRoot(IReadOnlyList<ConformanceItem> Items);
 public sealed record ConformanceItem([property:InspectionKey] int Id,int Value);
 
 [GenerateInspection]
-public sealed record ConformanceMultiInt(IValueMultiMap<string,int> Items);
+public sealed record ConformanceMultiInt(IReadOnlyDictionary<string,HashSet<int>> Items);
 [GenerateInspection]
-public sealed record ConformanceMultiDouble(IValueMultiMap<string,double> Items);
+public sealed record ConformanceMultiDouble(IReadOnlyDictionary<string,HashSet<double>> Items);
 
 public sealed class V2ConformanceAuditTests
 {
-    private static readonly ValueStack<PathSegment> ItemsPath=ValueStack<PathSegment>.Empty.Push(new Member("Items"));
+    private static readonly InspectionPath ItemsPath=InspectionPath.Root.Append(new Member("Items"));
     private static IEnumerable<ConformanceItem[]> Inputs(int[] keys)
     {
         yield return [];
@@ -24,9 +30,9 @@ public sealed class V2ConformanceAuditTests
             yield return [new(key,value),..rest];
     }
 
-    private static Group Project(ConformanceItem item)=>new(GroupKind.Object,[
-        new NamedValue(new Member("Id"),Scalar.Create(item.Id)),
-        new NamedValue(new Member("Value"),Scalar.Create(item.Value))]);
+    private static Group Project(ConformanceItem item)=>new(Key.Create(item.Id),GroupKind.Object,[
+        Scalar.Create(new Member("Id"),item.Id),
+        Scalar.Create(new Member("Value"),item.Value)]);
 
     // Independent quadratic reference over domain records. No production
     // matching, generated projection, or tree comparison is used.
@@ -37,22 +43,22 @@ public sealed class V2ConformanceAuditTests
         {
             var item=before[i];
             if(!after.Any(x=>x.Id==item.Id))
-                expected.Add(new Removed(ItemsPath.Push(Element.Create(item.Id)),Project(item),i));
+                expected.Add(new Removed(ItemsPath.Append(Key.Create(item.Id)),Project(item),i));
         }
         for(int i=0;i<after.Length;i++)
         {
             var item=after[i];
             int previous=Array.FindIndex(before,x=>x.Id==item.Id);
-            var path=ItemsPath.Push(Element.Create(item.Id));
+            var path=ItemsPath.Append(Key.Create(item.Id));
             if(previous<0)expected.Add(new Added(path,Project(item),i));
             else if(before[previous].Value!=item.Value)
-                expected.Add(new Modified(path.Push(new Member("Value")),Scalar.Create(before[previous].Value),Scalar.Create(item.Value)));
+                expected.Add(new Modified(path.Append(new Member("Value")),Scalar.Create(new Member("Value"),before[previous].Value),Scalar.Create(new Member("Value"),item.Value)));
         }
         var oldOrder=before.Where(x=>after.Any(y=>y.Id==x.Id)).Select(x=>x.Id).ToArray();
         var newOrder=after.Where(x=>before.Any(y=>y.Id==x.Id)).Select(x=>x.Id).ToArray();
         if(!oldOrder.SequenceEqual(newOrder))
-            expected.Add(new Reordered(ItemsPath,oldOrder.Select(x=>Element.Create(x)).ToValueArray(),
-                newOrder.Select(x=>Element.Create(x)).ToValueArray()));
+            expected.Add(new Reordered(ItemsPath,oldOrder.Select(x=>Key.Create(x)).ToImmutableArray(),
+                newOrder.Select(x=>Key.Create(x)).ToImmutableArray()));
         return expected.ToArray();
     }
 
@@ -84,10 +90,10 @@ public sealed class V2ConformanceAuditTests
     }
 
     [Fact]
-    public void Empty_multimap_does_not_preserve_unobserved_default_inner_type()
+    public void Empty_map_of_sets_does_not_preserve_unobserved_inner_type()
     {
-        var a=new ConformanceMultiInt(new ValueMultiMap<string,int>([]));
-        var b=new ConformanceMultiDouble(new ValueMultiMap<string,double>([]));
+        var a=new ConformanceMultiInt(new Dictionary<string,HashSet<int>>());
+        var b=new ConformanceMultiDouble(new Dictionary<string,HashSet<double>>());
         var at=a.Inspect();
         var bt=b.Inspect();
         Assert.Equal(at,bt);
@@ -95,8 +101,8 @@ public sealed class V2ConformanceAuditTests
         Assert.Empty(at.Diff(bt));
         Assert.Equal(at,ReflectionInspection.Inspect(a));
         Assert.Equal(bt,ReflectionInspection.Inspect(b));
-        Assert.Empty(a.Diff(new ConformanceMultiInt(new ValueMultiMap<string,int>([]))));
-        var custom=new ConformanceMultiInt(new ValueMultiMap<string,int>([],StringComparer.OrdinalIgnoreCase));
+        Assert.Empty(a.Diff(new ConformanceMultiInt(new Dictionary<string,HashSet<int>>())));
+        var custom=new ConformanceMultiInt(new Dictionary<string,HashSet<int>>(StringComparer.OrdinalIgnoreCase));
         var change=Assert.IsType<Modified>(Assert.Single(a.Diff(custom)));
         Assert.Equal(CollectionPolicyChange.KeyEquality,change.PolicyChanges);
         Assert.Equal(change,Assert.Single(at.Diff(custom.Inspect())));

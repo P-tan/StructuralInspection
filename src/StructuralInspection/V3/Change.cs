@@ -1,9 +1,11 @@
 using System.Collections.Immutable;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
-internal abstract record Change
+/// <summary>元の比較で検出された差分。表示・投影の変更は差分に含めません。</summary>
+public abstract record Change
 {
+    /// <summary>差分の論理アドレス。</summary>
     public InspectionPath Path { get; }
     private Change(InspectionPath path) => Path = path ?? throw new ArgumentNullException(nameof(path));
     internal abstract bool IsStructural { get; }
@@ -30,10 +32,13 @@ internal abstract record Change
         return index;
     }
 
+    /// <summary>変更後に存在し変更前には存在しない部分木。</summary>
     public sealed record Added : Change
     {
+        /// <summary>変更後の元ノード。</summary>
         public InspectionNode After { get; }
         private readonly int? position;
+        /// <summary>順序付きコレクションでの変更後の元位置。それ以外はnull。</summary>
         public int? AfterIndex => Path.LastSegment is PathSegment.Index index ? index.Position : position;
         internal Added(InspectionPath path, InspectionNode after, int? afterIndex = null) : base(path)
         {
@@ -45,10 +50,13 @@ internal abstract record Change
         internal override bool IsStructural => true;
     }
 
+    /// <summary>変更前に存在し変更後には存在しない部分木。</summary>
     public sealed record Removed : Change
     {
+        /// <summary>変更前の元ノード。</summary>
         public InspectionNode Before { get; }
         private readonly int? position;
+        /// <summary>順序付きコレクションでの変更前の元位置。それ以外はnull。</summary>
         public int? BeforeIndex => Path.LastSegment is PathSegment.Index index ? index.Position : position;
         internal Removed(InspectionPath path, InspectionNode before, int? beforeIndex = null) : base(path)
         {
@@ -60,10 +68,14 @@ internal abstract record Change
         internal override bool IsStructural => true;
     }
 
+    /// <summary>対応する元ノードの値・構造境界・比較ポリシーの変更。</summary>
     public sealed record Modified : Change
     {
+        /// <summary>変更前の元ノード。</summary>
         public InspectionNode Before { get; }
+        /// <summary>変更後の元ノード。</summary>
         public InspectionNode After { get; }
+        /// <summary>比較ポリシーの変更種別。</summary>
         public CollectionPolicyChange PolicyChanges =>
             Before is InspectionNode.Group b && After is InspectionNode.Group a
                 ? b.GetPolicyChanges(a) : CollectionPolicyChange.None;
@@ -78,9 +90,12 @@ internal abstract record Change
         internal override bool IsStructural => Before is InspectionNode.Group || After is InspectionNode.Group;
     }
 
+    /// <summary>残存するキーの相対順序の変更。挿入・削除や移動パッチを表しません。</summary>
     public sealed record Reordered : Change
     {
+        /// <summary>変更前の残存キー順序。</summary>
         public InspectionArray<PathSegment.Key> BeforeOrder { get; }
+        /// <summary>変更後の残存キー順序。</summary>
         public InspectionArray<PathSegment.Key> AfterOrder { get; }
         internal Reordered(InspectionPath path, ImmutableArray<PathSegment.Key> beforeOrder,
             ImmutableArray<PathSegment.Key> afterOrder) : base(path)
@@ -107,11 +122,13 @@ internal abstract record Change
             AfterOrder = new(afterOrder);
         }
 
+        /// <inheritdoc/>
         public bool Equals(Reordered? other) => ReferenceEquals(this, other) ||
             other is not null && base.Equals(other) &&
             BeforeOrder.Equals(other.BeforeOrder) &&
             AfterOrder.Equals(other.AfterOrder);
 
+        /// <inheritdoc/>
         public override int GetHashCode()
         {
             var hash = new HashCode();

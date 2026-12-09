@@ -13,13 +13,13 @@ internal static class ReflectionPresentation
     internal static void ValidateTargets(MemberInfo? member,bool elements,bool keys)
     {
         if(member is null)return;
-        foreach(var attribute in member.GetCustomAttributes<InspectionFormatterAttribute>())
+        foreach(var attribute in member.GetCustomAttributes<PresentationFormatterAttribute>())
         {
             bool supported=attribute.Target switch
             {
-                InspectionFormatTarget.Value=>true,
-                InspectionFormatTarget.Element=>elements,
-                InspectionFormatTarget.Key=>keys,
+                PresentationFormatTarget.Value=>true,
+                PresentationFormatTarget.Element=>elements,
+                PresentationFormatTarget.Key=>keys,
                 _=>false
             };
             if(!supported)
@@ -27,18 +27,18 @@ internal static class ReflectionPresentation
         }
     }
 
-    internal static Func<object?,CultureInfo,string?>? Formatter(MemberInfo? member,InspectionFormatTarget target,Type valueType)
+    internal static Func<object?,CultureInfo,string?>? Formatter(MemberInfo? member,PresentationFormatTarget target,Type valueType)
     {
         if(member is null)return null;
-        var formatters=member.GetCustomAttributes<InspectionFormatterAttribute>().Where(a=>a.Target==target).ToArray();
-        var display=target==InspectionFormatTarget.Value?member.GetCustomAttribute<DisplayFormatAttribute>():null;
+        var formatters=member.GetCustomAttributes<PresentationFormatterAttribute>().Where(a=>a.Target==target).ToArray();
+        var display=target==PresentationFormatTarget.Value?member.GetCustomAttribute<DisplayFormatAttribute>():null;
         if(formatters.Length>1||formatters.Length==1&&display is not null)
             throw new InvalidOperationException($"Conflicting presentation rules on {member.Name}.");
         if(formatters.Length==1)
         {
             var type=formatters[0].FormatterType;
             if(type.IsAbstract||type.ContainsGenericParameters||
-               !typeof(IInspectionFormatter<>).MakeGenericType(valueType).IsAssignableFrom(type))
+               !typeof(IPresentationFormatter<>).MakeGenericType(valueType).IsAssignableFrom(type))
                 throw new InvalidOperationException($"Invalid formatter for {member.Name}.");
             return typeof(InspectionRuntime).GetMethod(nameof(InspectionRuntime.FormatValue))!
                 .MakeGenericMethod(type,valueType).CreateDelegate<Func<object?,CultureInfo,string?>>();
@@ -67,17 +67,17 @@ internal static class ReflectionPresentation
     internal static Func<CultureInfo,string?>? Label(MemberInfo member)
     {
         var display=member.GetCustomAttribute<DisplayAttribute>(false);
-        var explicitKey=member.GetCustomAttribute<InspectionResourceKeyAttribute>(false);
+        var explicitKey=member.GetCustomAttribute<PresentationResourceKeyAttribute>(false);
         var name=display?.Name;
         var resource=display?.ResourceType;
         if(explicitKey is not null&&(name is not null||resource is not null))
-            throw new InvalidOperationException($"Conflicting Display and InspectionResourceKey on {member.Name}.");
+            throw new InvalidOperationException($"Conflicting Display and PresentationResourceKey on {member.Name}.");
         if(name is not null&&resource is null&&explicitKey is null)return _=>name;
         if(resource is null)
         {
             var declaring=member.DeclaringType!;
-            var defaults=declaring.GetCustomAttribute<InspectionResourceAttribute>(false)
-                ?? declaring.Assembly.GetCustomAttribute<InspectionResourceAttribute>();
+            var defaults=declaring.GetCustomAttribute<PresentationResourceAttribute>(false)
+                ?? declaring.Assembly.GetCustomAttribute<PresentationResourceAttribute>();
             resource=explicitKey?.ResourceType??defaults?.ResourceType;
             if(explicitKey is not null)name=explicitKey.Key;
             else if(defaults is not null)
