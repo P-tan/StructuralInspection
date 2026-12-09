@@ -1,0 +1,19 @@
+# 元ツリー・差分・パス・走査
+
+宣言型に基づく構造展開。入力は不変・非循環で Getter、Comparer、キーセレクターが安定し副作用がないこと。任意の実行時派生型や未知の比較ポリシーは推測しない。値の比較と表示は独立。
+
+- `InspectionNode.Scalar` は Value / DeclaredType、`InspectionNode.Group` は Kind / KeyType / Children。InspectionArray<T> は読み取り専用・順序付き値等価、default は空。Count・インデクサ・foreach を使える。外部からの構築・変更は不可。
+- PathSegment.Root / Member(Id) / Key(Value, KeyType) / Index(Position) は比較用の同一性。InspectionPath.Root は空。パスの通常列挙は root-first。Count / IsRoot / Parent / LastSegment / Append / Concat / StartsWith / RelativeTo / Create / LeafFirst を使用できる。Root segment を Append してはいけない。GetChildren / EnumerateNodes / EnumerateScalars / TryGetNode は元スナップショット用。GetChildren() は InspectionArray<InspectionNode>、EnumerateNodes() は IEnumerable<(InspectionPath Path, InspectionNode Node)>、EnumerateScalars() は IEnumerable<(InspectionPath Path, InspectionNode.Scalar Scalar)>。TryGetNode(InspectionPath path, out InspectionNode? result) は存在確認を返す。部分木を起点とした列挙・検索の Path は相対パス。null Scalar と欠損を区別する。
+- Change.Added / Removed / Modified / Reordered はパターンマッチで処理。基底 Change に Kind / Before / After はない。Added.After / Added.AfterIndex、Removed.Before / Removed.BeforeIndex、Modified.Before / Modified.After / Modified.PolicyChanges、Reordered.BeforeOrder / AfterOrder を使う。Reordered は残存キーの相対順序の変化であってパッチ操作ではない。等価キーの実表記は左右で異なり得る。Change.Path は比較用アドレス。GroupKind の Object / Map / Set は順序に依存しない（OrderedDictionary の順序付き Map では相対順序も比較される）。
+- 対応 BCL 辞書・集合の有効比較ポリシーは保持する。未知の辞書・集合のポリシーを仮定しない。シーケンスは宣言型の既定等価性、明示 Equality を使える。
+
+
+## 結果を選ぶ
+
+Inspect はルートの InspectionNode、Diff は IEnumerable<Change>、Compare は Before / After / Changes を保持する Comparison。変更有無は Diff.Any()。取得済みルートを再利用した Diff / Compare は元 Getter を実行しない。Node の Equals / GetHashCode は比較用 Segment と内容・有効ポリシーに従い、表示メタデータを無視する。InspectionArray<T> は IReadOnlyList<T>、順序付き値等価、Count・インデクサ・foreach を提供する。
+
+CollectionPolicyChange は Flags: None / Domain / KeyEquality / ValueEquality / Ordering。形状やポリシーの境界では Modified の左右ノード全体を参照する。Added / Removed は部分木全体を保持することがある。PathSegment は元の結果から取得し、表示名や文字列をパスの代用にしない。Path.Parent と LastSegment は root で null、RelativeTo は祖先以外を拒否する。
+
+GetChildren は Scalar では空。EnumerateNodes / EnumerateScalars は起点を含む深さ優先先行順（Scalarのみ抽出する場合は Scalars）、任意の部分木からの相対 Path。元の比較用パスで TryGetNode し、戻り値 false と Scalar(null) を区別する。元ノードの Segment.GetDisplayName(context) や Scalar.GetDisplayValue(context) は [presentation.md](presentation.md) を参照。
+
+詳細な比較と表示の例は [projection.md](projection.md)、キー付き比較の例は [inspection.md](inspection.md)。
