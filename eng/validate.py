@@ -110,6 +110,21 @@ def validate():
 def run(*args):
     subprocess.run(args, cwd=ROOT, check=True)
 
+def validate_skill(archive):
+    root = "skills/structuralinspection/"
+    expected = {root+"SKILL.md", root+"references/contracts.md"}
+    require({n for n in archive.namelist() if n.startswith("skills/") and not n.endswith("/")} == expected,
+            "Unexpected or missing packaged skill files")
+    for name in expected:
+        require(archive.read(name) == (ROOT / name).read_bytes(), f"Packaged skill differs: {name}")
+    skill = archive.read(root+"SKILL.md").decode("utf-8")
+    require(skill.startswith("---\nname: structuralinspection\ndescription: ") and "\n---\n" in skill,
+            "Invalid skill frontmatter")
+    require("[API利用契約](references/contracts.md)" in skill, "Missing skill reference")
+    require(not any(n.lower().startswith(("build/", "buildtransitive/", "buildmultitargeting/", "tools/"))
+                    and not n.endswith("/") for n in archive.namelist()),
+            "Package must not install build or script hooks")
+
 def package():
     current = version()
     package = ROOT/"artifacts"/f"{ID}.{current}.nupkg"
@@ -120,6 +135,7 @@ def package():
             nuspec = ET.fromstring(archive.read(ID+".nuspec"))
             require(not any(n.attrib.get("id", "").lower() == "valuecollections" for n in nuspec.iter() if n.tag.split("}")[-1] == "dependency"),
                     "v3 package must not depend on ValueCollections")
+            validate_skill(archive)
         for tfm in frameworks:
             require(f"lib/{tfm}/{ID}.dll" in archive.namelist(), f"Missing {tfm} assembly")
     prior = compatibility_baseline(current)

@@ -48,6 +48,7 @@ InspectはInspectionNode、Diffは遅延評価のIEnumerable<Change>を返しま
 - [承認済み要件仕様](docs/v3-requirements.md)、[設計検証・実装計画](docs/v3-design-plan.md)。
 
 - [利用ガイド](docs/usage.md)：比較・投影・書式・設定。
+- [Agent Skill](skills/structuralinspection/SKILL.md)：NuGet同梱の利用側エージェント向け契約・実装ガイド。
 - [品質検証マトリクス](docs/test-quality.md)。
 - [NuGet設定](docs/nuget.md)、[リリース手順](docs/release.md)。
 - [開発Harness](AGENTS.md)、[品質ゲート](docs/build-quality.md)、[stable major判定](docs/v1-readiness.md)。
