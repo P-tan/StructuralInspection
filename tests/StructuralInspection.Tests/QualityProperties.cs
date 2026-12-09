@@ -2,6 +2,11 @@ using FsCheck;
 using FsCheck.Fluent;
 using FsCheck.Xunit;
 using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -57,14 +62,14 @@ public sealed class QualityProperties
         Added a=>new Removed(a.Path,a.After,a.AfterIndex),
         Removed r=>new Added(r.Path,r.Before,r.BeforeIndex),
         Modified m=>new Modified(m.Path,m.After,m.Before),
-        Reordered r=>new Reordered(r.Path,r.AfterOrder,r.BeforeOrder),
+        Reordered r=>new Reordered(r.Path,r.AfterOrder.Storage,r.BeforeOrder.Storage),
         _=>throw new InvalidOperationException()
     };
 
     private static InspectionOptions[] Configurations()
     {
         var composite=InspectionOptions.CreateBuilder();
-        composite.For<QualityRow>().Key(x=>x.Id,x=>x.Tag,new PairComparer(),"case-insensitive-pair");
+        composite.For<QualityRow>().KeyBy(x=>(x.Id,x.Tag),new PairComparer(),"case-insensitive-pair");
         composite.For<QualityRow>().Member(x=>x.Tag).Ignore();
         composite.For<double>().Formatter((_,_)=>"constant");
         var positional=InspectionOptions.CreateBuilder();

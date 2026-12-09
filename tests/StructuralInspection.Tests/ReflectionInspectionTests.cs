@@ -1,3 +1,8 @@
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -67,12 +72,12 @@ public sealed class ReflectionInspectionTests
         Base a=new Derived(1){BaseValue=3,Extra=4};
         Base b=new Derived(2){BaseValue=3,Extra=5};
         var baseTree=Assert.IsType<Group>(ReflectionInspection.Inspect(a));
-        Assert.Equal("BaseValue",Assert.IsType<Member>(Assert.Single(baseTree.Children).Name).Id);
+        Assert.Equal("BaseValue",Assert.IsType<Member>(Assert.Single(baseTree.Children).Segment).Id);
         Assert.Empty(ReflectionInspection.Diff(a,b));
         Assert.Equal(2,ReflectionInspection.Diff((Derived)a,(Derived)b).Count());
         var s=new SampleStruct(7);
         var group=Assert.IsType<Group>(ReflectionInspection.Inspect(s));
-        Assert.Equal(new[]{"Field","Property"},group.Children.Select(x=>Assert.IsType<Member>(x.Name).Id));
+        Assert.Equal(new[]{"Field","Property"},group.Children.Select(x=>Assert.IsType<Member>(x.Segment).Id));
         Assert.Equal(2,ReflectionInspection.Diff(s,new SampleStruct(9)).Count());
     }
 
@@ -89,15 +94,15 @@ public sealed class ReflectionInspectionTests
         var a=new Configured{Text="a",Hidden=1};
         var b=new Configured{Text="A",Hidden=2};
         var change=Assert.IsType<Modified>(Assert.Single(ReflectionInspection.Diff(a,b,options)));
-        Assert.Equal("Hidden",Assert.IsType<Member>(change.Path.Peek()).Id);
+        Assert.Equal("Hidden",Assert.IsType<Member>(change.Path.LastSegment!).Id);
         var before=ReflectionInspection.Inspect(a,options);
         var after=ReflectionInspection.Inspect(b,options);
         Assert.Equal(change,Assert.Single(before.Diff(after)));
         var group=Assert.IsType<Group>(before);
-        var text=Assert.Single(group.Children,c=>c.Name is Member m&&m.Id=="Text");
-        Assert.Equal("Label",text.Name.GetDisplayName());
-        Assert.Equal("A",Assert.IsType<Scalar>(text.Value).GetDisplayValue());
-        Assert.Equal("text-v1",Assert.IsType<Scalar>(text.Value).ExplicitEqualityPolicyId);
+        var text=Assert.Single(group.Children,c=>c.Segment is Member m&&m.Id=="Text");
+        Assert.Equal("Label",text.Segment.RenderLabel());
+        Assert.Equal("A",Assert.IsType<Scalar>(text).RenderValue(PresentationContext.Current));
+        Assert.Equal("text-v1",Assert.IsType<Scalar>(text).Policy.ExplicitId);
     }
 
     [Fact]
@@ -156,7 +161,7 @@ public sealed class ReflectionInspectionTests
         var options=builder.Build();
         var a=new SampleStruct(1);
         var b=new SampleStruct(2);
-        Assert.Equal(Scalar.Create(a),ReflectionInspection.Inspect(a,options));
-        Assert.Equal(Scalar.Create(b),Assert.IsType<Modified>(Assert.Single(ReflectionInspection.Diff(a,b,options))).After);
+        Assert.Equal(Scalar.Create(PathSegment.Root.Instance,a),ReflectionInspection.Inspect(a,options));
+        Assert.Equal(Scalar.Create(PathSegment.Root.Instance,b),Assert.IsType<Modified>(Assert.Single(ReflectionInspection.Diff(a,b,options))).After);
     }
 }
