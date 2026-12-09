@@ -260,6 +260,19 @@ jobs:
           set -o pipefail
           bash benchmarks/PackageComparison/run.sh "$VERSION" | tee package-benchmark.md
           cat package-benchmark.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Measure v3 projection and presentation
+        if: github.event_name == 'pull_request' && (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet run --project benchmarks/V3ProjectionBenchmarks/V3ProjectionBenchmarks.csproj -c Release -warnaserror | tee v3-projection-benchmark.md
+          cat v3-projection-benchmark.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name == 'pull_request' && (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
+        with:
+          name: v3-projection-benchmark
+          path: v3-projection-benchmark.md
+          if-no-files-found: error
       - name: Compare released v2 and current v3 packages
         if: github.event_name == 'pull_request' && (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
         env:
