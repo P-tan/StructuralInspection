@@ -31,9 +31,6 @@ public readonly record struct PriorityView<E,P>(
 // not proposals to expose scalar-only inspection APIs.
 public static class CoreProbe
 {
-    public static bool CoreHasValueCollectionsReference() =>
-        typeof(CoreProbe).Assembly.GetReferencedAssemblies().Any(a => a.Name == "ValueCollections");
-
     private static IEqualityComparer<T> SequencePolicy<T>(IReadOnlyCollection<T> source, ICollectionPolicies? policies)
     {
         if (source is IReadOnlySet<T> || source is System.Collections.IDictionary)

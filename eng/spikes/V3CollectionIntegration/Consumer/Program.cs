@@ -16,7 +16,13 @@ static void Reject(Action action, string message)
 
 var policies = Policies.Instance;
 var comparer = StringComparer.OrdinalIgnoreCase;
-Check(!CoreProbe.CoreHasValueCollectionsReference(), "Core assembly has a ValueCollections reference.");
+#if !NATIVE_AOT_PROBE
+// Check the original managed Core assembly before trimming. Native AOT
+// validates the same behavioral cases, not the post-trimming reference list.
+Check(!typeof(CoreProbe).Assembly.GetReferencedAssemblies().Any(a => a.Name == "ValueCollections"),
+    "Core assembly has a ValueCollections reference.");
+Console.WriteLine("Managed Core assembly reference audit passed.");
+#endif
 IReadOnlyCollection<string> before = new ValueArray<string>(["a"], comparer);
 IReadOnlyCollection<string> after = new ValueList<string>(["A"], comparer);
 Check(CoreProbe.SequenceEqual(before, after, policies), "Erased sequence comparer was lost.");
@@ -57,5 +63,5 @@ var reverse = Comparer<string>.Create((a,b) => comparer.Compare(b,a));
 Check(CoreProbe.PriorityChanges(Policies.Priority(new ValuePriorityQueue<string,string>([],comparer,comparer,comparer)),
     Policies.Priority(new ValuePriorityQueue<string,string>([],reverse,comparer,comparer))).SequenceEqual(["Modified"]),
     "Empty priority ordering change lost.");
-Console.WriteLine("Typed cross-assembly collection integration passed. No ValueCollections reference in core.");
+Console.WriteLine("Typed cross-assembly collection integration passed.");
 Console.WriteLine("Boundary: erased arbitrary sequences without a provider use default equality; production contract remains unresolved.");
