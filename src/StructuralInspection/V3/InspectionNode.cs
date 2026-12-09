@@ -129,8 +129,11 @@ internal abstract record InspectionNode
             if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
             if (children.IsDefault) throw new ArgumentException("Children must be initialized.", nameof(children));
             bool keyed = kind is GroupKind.Map or GroupKind.Set or GroupKind.KeyedSequence;
-            if (keyed != (keyPolicy is not null))
-                throw new ArgumentException("Keyed groups require an explicit identity policy.", nameof(keyPolicy));
+            // Priority queues are positional sequences, but retain priority
+            // equality and ordering policies even when they are empty.
+            bool prioritySequence = kind == GroupKind.Sequence && orderingPolicy is not null;
+            if ((keyed || prioritySequence) != (keyPolicy is not null))
+                throw new ArgumentException("Keyed groups and priority sequences require their declared key/priority policy.", nameof(keyPolicy));
 
             // Contiguous Sequence indices need no duplicate set. Small groups
             // avoid the allocation too; the final producer integration may

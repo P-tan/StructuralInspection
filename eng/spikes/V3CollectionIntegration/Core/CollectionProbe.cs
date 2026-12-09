@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using StructuralInspection;
 using StructuralInspection.V3;
 
 namespace CollectionIntegrationSpike;

@@ -56,6 +56,13 @@ jobs:
       - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts -warnaserror
       - name: Verify dependency-free v3 result model
         run: dotnet run --project eng/spikes/V3CoreIsolation/V3CoreIsolation.csproj -c Release -warnaserror
+      - name: Verify typed optional collection integration
+        run: dotnet run --project eng/spikes/V3CollectionIntegration/Consumer/Consumer.csproj -c Release -warnaserror
+      - name: Verify optional collection integration Native AOT
+        shell: bash
+        run: |
+          dotnet publish eng/spikes/V3CollectionIntegration/Consumer/Consumer.csproj -c Release -r linux-x64 -p:PublishAot=true -warnaserror -o /tmp/v3-collection-aot
+          /tmp/v3-collection-aot/Consumer
       - name: Validate package and executable documentation
         env:
           GH_TOKEN: ${{ github.token }}
