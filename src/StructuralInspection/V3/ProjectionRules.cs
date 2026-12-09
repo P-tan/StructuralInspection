@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
 // Sparse per-axis overrides let a path re-include a member without resetting
 // its order or its collection display. This is an internal binding experiment.

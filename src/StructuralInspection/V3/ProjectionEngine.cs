@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
 // Internal normalized rules. Rule binding (attributes and typed/path options)
 // is separate from the tree transformation. No comparison or presentation

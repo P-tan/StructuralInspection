@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
 // Internal candidate; public shape will be determined by Projection and
 // Presentation requirements, not by this eager alignment representation.

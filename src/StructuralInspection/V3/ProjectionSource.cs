@@ -1,4 +1,4 @@
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
 // Internal source view for projection, not a second comparison tree.
 // A side-only descendant of a structural change retains the original event

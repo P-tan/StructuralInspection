@@ -2,28 +2,26 @@ using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
-using ValueCollections;
 
-namespace StructuralInspection;
+namespace StructuralInspection.Generated;
 
 // These types are the runtime contract used by generated code, not reflection
 // discovery APIs. All domain getters and closed generic types are emitted.
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class GeneratedSchema<T>
 {
-    private readonly Func<T,ValueTree>? scalar;
+    private readonly bool scalar;
     private readonly GeneratedMember<T>[]? members;
     private readonly Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder;
     private readonly Lazy<GeneratedPlan<T>> defaultPlan;
     private readonly Func<GeneratedSchema<T>>? structural;
     private readonly bool hasScalarFormatter;
-    private readonly bool hasTypedScalarMetadata;
     private readonly Func<object?,CultureInfo,string?>? scalarFormatter;
     private readonly Func<object?,CultureInfo,string?>? scalarStandardFormatter;
-    private GeneratedSchema(Func<T,ValueTree>? scalar,GeneratedMember<T>[]? members,
+    private GeneratedSchema(bool scalar,GeneratedMember<T>[]? members,
         Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder=null,
         Func<GeneratedSchema<T>>? structural=null,bool hasScalarFormatter=false,
-        bool hasTypedScalarMetadata=false,Func<object?,CultureInfo,string?>? scalarFormatter=null,
+        Func<object?,CultureInfo,string?>? scalarFormatter=null,
         Func<object?,CultureInfo,string?>? scalarStandardFormatter=null)
     {
         this.scalar=scalar;
@@ -31,59 +29,35 @@ public sealed class GeneratedSchema<T>
         this.binder=binder;
         this.structural=structural;
         this.hasScalarFormatter=hasScalarFormatter;
-        this.hasTypedScalarMetadata=hasTypedScalarMetadata;
         this.scalarFormatter=scalarFormatter;
         this.scalarStandardFormatter=scalarStandardFormatter;
         defaultPlan=new(()=>Bind(new GeneratedPlanContext(InspectionOptions.Empty),default));
     }
 
-    public static GeneratedSchema<T> Scalar(Func<T,ValueTree> inspect)
-        => new(inspect??throw new ArgumentNullException(nameof(inspect)),null);
-    public static GeneratedSchema<T> Scalar(Func<T,ValueTree> inspect,
-        Func<GeneratedSchema<T>>? structural,bool hasScalarFormatter)
-        => new(inspect??throw new ArgumentNullException(nameof(inspect)),null,
-            structural:structural,hasScalarFormatter:hasScalarFormatter);
-    // Generated descriptors supply formatter metadata independently of the
-    // legacy scalar factory. V3 no longer allocates a legacy scalar payload.
-    public static GeneratedSchema<T> Scalar(Func<T,ValueTree> inspect,
-        Func<GeneratedSchema<T>>? structural,bool hasScalarFormatter,
-        Func<object?,CultureInfo,string?>? formatter,Func<object?,CultureInfo,string?>? standardFormatter)
-        => new(inspect??throw new ArgumentNullException(nameof(inspect)),null,
-            structural:structural,hasScalarFormatter:hasScalarFormatter,hasTypedScalarMetadata:true,
+    public static GeneratedSchema<T> Scalar(Func<GeneratedSchema<T>>? structural,
+        Func<object?,CultureInfo,string?>? formatter, Func<object?,CultureInfo,string?>? standardFormatter)
+        => new(true,null,structural:structural,hasScalarFormatter:formatter is not null,
             scalarFormatter:formatter,scalarStandardFormatter:standardFormatter);
 
     public static GeneratedSchema<T> Object(params GeneratedMember<T>[] members)
-        => new(null,(GeneratedMember<T>[])members.Clone());
-    public static GeneratedSchema<T> Unavailable() => new(null,null);
+        => new(false,(GeneratedMember<T>[])members.Clone());
+    public static GeneratedSchema<T> Unavailable() => new(false,null);
     internal static GeneratedSchema<T> FromBinder(Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>> binder)
-        => new(null,null,binder);
+        => new(false,null,binder);
     internal IKeyAccessorSource<T> KeyAccessors()=>members is not null?new GeneratedKeyAccessors<T>(members):
         structural?.Invoke().KeyAccessors()??new GeneratedKeyAccessors<T>([]);
 
-    public ValueTree InspectDefault(T value)=>defaultPlan.Value.Inspect(value,new TraversalState());
-
-    public IEnumerable<Change> DiffDefault(T before,T after)
-        => Enumerate(defaultPlan.Value,before,after);
-
-    public ValueTree Inspect(T value,InspectionOptions options)
-        => GetPlan(options).Inspect(value,new TraversalState());
-
-    public IEnumerable<Change> Diff(T before,T after,InspectionOptions options)
-        => Enumerate(GetPlan(options),before,after);
-
-    // Internal migration entry points. The existing public generated API
-    // remains unchanged until all shapes have been migrated.
-    internal V3.InspectionNode InspectV3(T value, InspectionOptions? options = null)
+    public InspectionNode Inspect(T value, InspectionOptions? options = null)
         => (options is null ? defaultPlan.Value : GetPlan(options))
-            .InspectNode(value, new TraversalState(), V3.PathSegment.Root.Instance);
+            .InspectNode(value, new TraversalState(), PathSegment.Root.Instance);
 
-    internal IEnumerable<V3.Change> DiffV3(T before, T after, InspectionOptions? options = null)
+    public IEnumerable<Change> Diff(T before, T after, InspectionOptions? options = null)
     {
         var plan = options is null ? defaultPlan.Value : GetPlan(options);
         return EnumerateV3();
-        IEnumerable<V3.Change> EnumerateV3()
+        IEnumerable<Change> EnumerateV3()
         {
-            foreach (var change in plan.DiffNodes(before, after, V3.InspectionPath.Root, new(), new()))
+            foreach (var change in plan.DiffNodes(before, after, InspectionPath.Root, new(), new()))
                 yield return change;
         }
     }
@@ -94,12 +68,6 @@ public sealed class GeneratedSchema<T>
         return options.GetPlan(this,()=>Bind(new GeneratedPlanContext(options),default));
     }
 
-    private static IEnumerable<Change> Enumerate(GeneratedPlan<T> plan,T before,T after)
-    {
-        foreach(var change in plan.Diff(before,after,ValueStack<PathSegment>.Empty,new(),new()))
-            yield return change;
-    }
-
     internal GeneratedPlan<T> Bind(GeneratedPlanContext context,GeneratedAddress address)
     {
         return context.Bind(this,address,()=>
@@ -107,7 +75,7 @@ public sealed class GeneratedSchema<T>
             var decomposition=context.Rule(typeof(T),address,OptionAxis.Decomposition);
             var equality=(EqualityRule<T>?)context.Rule(typeof(T),address,OptionAxis.Equality);
             var formatter=(FormatterRule<T>?)context.Rule(typeof(T),address,OptionAxis.Formatter);
-            if(decomposition is Decomposition.Atomic||scalar is not null&&decomposition is not Decomposition.Structural)
+            if(decomposition is Decomposition.Atomic||scalar&&decomposition is not Decomposition.Structural)
             {
                 if(context.HasMemberRule(address,OptionAxis.Identity))
                     throw new InvalidOperationException("Sequence identity override cannot be applied to an atomic collection.");
@@ -115,37 +83,21 @@ public sealed class GeneratedSchema<T>
                 var policy=equality?.Policy;
                 Func<object?,CultureInfo,string?>? format=formatter is null?null:
                     (value,culture)=>formatter.Format((T)value!,culture);
-                ValueTree Inspect(T value,TraversalState state)
-                {
-                    var node=scalar is null?StructuralInspection.Scalar.Create(value):
-                        (StructuralInspection.Scalar)scalar(value);
-                    if(format is not null)node=node.WithFormatter(format);
-                    return policy is null?node:node.WithEquality(policy);
-                }
-                IEnumerable<Change> Diff(T a,T b,ValueStack<PathSegment> path,TraversalState bs,TraversalState as_)
-                {
-                    bool same=a is null||b is null?a is null&&b is null:comparer.Equals(a,b);
-                    return same?Array.Empty<Change>():[new Modified(path,Inspect(a,bs),Inspect(b,as_))];
-                }
-                V3.InspectionNode InspectScalarNode(T value, TraversalState state, V3.PathSegment segment)
-                    => scalar is null || hasTypedScalarMetadata
-                        ? new V3.InspectionNode.Scalar(segment, value, policy ?? InspectionEquality<T>.Default,
-                            format ?? scalarFormatter, scalarStandardFormatter)
-                        : ((StructuralInspection.Scalar)scalar(value)).ToV3Node(segment,
-                            InspectionEquality<T>.Default, policy, format);
-                IEnumerable<V3.Change> DiffScalarNodes(T a, T b, V3.InspectionPath path, TraversalState bs, TraversalState as_)
+                InspectionNode InspectScalarNode(T value, TraversalState state, PathSegment segment)
+                    => new InspectionNode.Scalar(segment,value,policy ?? InspectionEquality<T>.Default,
+                        format ?? scalarFormatter,scalarStandardFormatter);
+                IEnumerable<Change> DiffScalarNodes(T a, T b, InspectionPath path, TraversalState bs, TraversalState as_)
                 {
                     bool same = a is null || b is null ? a is null && b is null : comparer.Equals(a, b);
                     if (!same)
                     {
-                        var segment = path.LastSegment ?? V3.PathSegment.Root.Instance;
-                        yield return new V3.Change.Modified(path, InspectScalarNode(a, bs, segment), InspectScalarNode(b, as_, segment));
+                        var segment = path.LastSegment ?? PathSegment.Root.Instance;
+                        yield return new Change.Modified(path, InspectScalarNode(a, bs, segment), InspectScalarNode(b, as_, segment));
                     }
                 }
-                return new GeneratedPlan<T>(Inspect,Diff,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null,
-                    InspectScalarNode, DiffScalarNodes);
+                return new GeneratedPlan<T>(InspectScalarNode,DiffScalarNodes,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null);
             }
-            if(scalar is not null&&decomposition is Decomposition.Structural)
+            if(scalar&&decomposition is Decomposition.Structural)
             {
                 if(equality is not null||formatter is not null||hasScalarFormatter)
                     throw new InvalidOperationException("Scalar equality or formatting requires scalar decomposition.");
@@ -170,64 +122,29 @@ public sealed class GeneratedSchema<T>
             var bound=members.Select(m=>m.Bind(context)).OfType<BoundGeneratedMember<T>>().ToArray();
             if(bound.Select(m=>m.Name.Id).Distinct(StringComparer.Ordinal).Count()!=bound.Length)
                 throw new InvalidOperationException("Duplicate inspection member ID.");
-            var ordered=bound.OrderBy(m=>m.Name.Id,StringComparer.Ordinal).ToArray();
             bool trackReference=!typeof(T).IsValueType;
-            ValueTree InspectObject(T value,TraversalState state)
-            {
-                if(value is null)return StructuralInspection.Scalar.Create(value);
-                state.Enter(value,trackReference);
-                try
-                {
-                    var children=ImmutableArray.CreateBuilder<NamedValue>(bound.Length);
-                    foreach(var member in bound)children.Add(new(member.Name,member.Inspect(value,state)));
-                    return new Group(GroupKind.Object,children.MoveToImmutable().ToValueArray());
-                }
-                finally{state.Exit(value,trackReference);}
-            }
-            IEnumerable<Change> DiffObject(T a,T b,ValueStack<PathSegment> path,TraversalState bs,TraversalState as_)
-            {
-                if(trackReference&&ReferenceEquals(a,b))yield break;
-                if(a is null||b is null)
-                {
-                    yield return new Modified(path,InspectObject(a,bs),InspectObject(b,as_));
-                    yield break;
-                }
-                bs.Enter(a,trackReference);
-                try
-                {
-                    as_.Enter(b,trackReference);
-                    try
-                    {
-                        foreach(var member in ordered)
-                            foreach(var change in member.Diff(a,b,path.Push(member.Name),bs,as_))
-                                yield return change;
-                    }
-                    finally{as_.Exit(b,trackReference);}
-                }
-                finally{bs.Exit(a,trackReference);}
-            }
-            var v3Bound = bound.Select(member => (Member: member, Segment: member.Name.ToV3Segment())).ToArray();
+            var v3Bound = bound.Select(member => (Member: member, Segment: member.Name)).ToArray();
             var v3Ordered = v3Bound.OrderBy(entry => entry.Segment.Id, StringComparer.Ordinal).ToArray();
-            V3.InspectionNode InspectNode(T value, TraversalState state, V3.PathSegment segment)
+            InspectionNode InspectNode(T value, TraversalState state, PathSegment segment)
             {
-                if (value is null) return V3.InspectionNode.Scalar.Create(segment, value);
+                if (value is null) return InspectionNode.Scalar.Create(segment, value);
                 state.Enter(value, trackReference);
                 try
                 {
-                    var children = ImmutableArray.CreateBuilder<V3.InspectionNode>(v3Bound.Length);
+                    var children = ImmutableArray.CreateBuilder<InspectionNode>(v3Bound.Length);
                     foreach (var entry in v3Bound)
                         children.Add(entry.Member.InspectNode(value, state, entry.Segment));
-                    return new V3.InspectionNode.Group(segment, GroupKind.Object, children.MoveToImmutable(), declaredType: typeof(T));
+                    return new InspectionNode.Group(segment, GroupKind.Object, children.MoveToImmutable(), declaredType: typeof(T));
                 }
                 finally { state.Exit(value, trackReference); }
             }
-            IEnumerable<V3.Change> DiffNodes(T a, T b, V3.InspectionPath path, TraversalState bs, TraversalState as_)
+            IEnumerable<Change> DiffNodes(T a, T b, InspectionPath path, TraversalState bs, TraversalState as_)
             {
                 if (trackReference && ReferenceEquals(a, b)) yield break;
                 if (a is null || b is null)
                 {
-                    var segment = path.LastSegment ?? V3.PathSegment.Root.Instance;
-                    yield return new V3.Change.Modified(path, InspectNode(a, bs, segment), InspectNode(b, as_, segment));
+                    var segment = path.LastSegment ?? PathSegment.Root.Instance;
+                    yield return new Change.Modified(path, InspectNode(a, bs, segment), InspectNode(b, as_, segment));
                     yield break;
                 }
                 bs.Enter(a, trackReference);
@@ -244,7 +161,7 @@ public sealed class GeneratedSchema<T>
                 }
                 finally { bs.Exit(a, trackReference); }
             }
-            return new GeneratedPlan<T>(InspectObject,DiffObject,V3Inspect: InspectNode,V3Diff: DiffNodes);
+            return new GeneratedPlan<T>(InspectNode,DiffNodes);
         });
     }
 }
@@ -258,13 +175,13 @@ public abstract class GeneratedMember<T>
     internal abstract Func<object?,CultureInfo,string?>? KeyFormatter { get; }
     internal abstract BoundGeneratedMember<T>? Bind(GeneratedPlanContext context);
 
-    public static GeneratedMember<T> Create<TValue>(Member name,Func<T,TValue> getter,
+    public static GeneratedMember<T> Create<TValue>(PathSegment.Member name,Func<T,TValue> getter,
         Func<GeneratedSchema<TValue>> schema,bool ignored=false,bool field=false,
         Func<object?,CultureInfo,string?>? keyFormatter=null)
         => new TypedGeneratedMember<T,TValue>(name,getter,schema,ignored,field,keyFormatter);
 }
 
-internal sealed class TypedGeneratedMember<T,TValue>(Member name,Func<T,TValue> getter,
+internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Func<T,TValue> getter,
     Func<GeneratedSchema<TValue>> schema,bool ignored,bool isField,
     Func<object?,CultureInfo,string?>? keyFormatter):GeneratedMember<T>
 {
@@ -280,30 +197,20 @@ internal sealed class TypedGeneratedMember<T,TValue>(Member name,Func<T,TValue> 
             return null;
         var plan=schema().Bind(context,address);
         var label=context.Rule(typeof(TValue),address,OptionAxis.DisplayName) as string;
-        var resolved=label is null?name:new Member(name.Id,name.OriginalName,name.DeclaringType!,()=>label,_=>label);
-        return new(resolved,(value,state)=>plan.Inspect(getter(value),state),
-            (a,b,path,bs,as_)=>plan.Diff(getter(a),getter(b),path,bs,as_),
-            (value,state,segment)=>plan.InspectNode(getter(value),state,segment),
+        var resolved=label is null?name:new PathSegment.Member(name.Id,name.OriginalName,name.DeclaringType,_=>label);
+        return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),
             (a,b,path,bs,as_)=>plan.DiffNodes(getter(a),getter(b),path,bs,as_));
     }
 }
 
-internal sealed record BoundGeneratedMember<T>(Member Name,Func<T,TraversalState,ValueTree> Inspect,
-    Func<T,T,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> Diff,
-    Func<T,TraversalState,V3.PathSegment,V3.InspectionNode> InspectNode,
-    Func<T,T,V3.InspectionPath,TraversalState,TraversalState,IEnumerable<V3.Change>> DiffNodes);
+internal sealed record BoundGeneratedMember<T>(PathSegment.Member Name,
+    Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
+    Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes);
 
-internal sealed record GeneratedPlan<T>(Func<T,TraversalState,ValueTree> Inspect,
-    Func<T,T,ValueStack<PathSegment>,TraversalState,TraversalState,IEnumerable<Change>> Diff,
-    Func<bool>? NativeScalar = null, Func<IInspectionEquality?>? ScalarPolicy = null,
-    Func<T,TraversalState,V3.PathSegment,V3.InspectionNode>? V3Inspect = null,
-    Func<T,T,V3.InspectionPath,TraversalState,TraversalState,IEnumerable<V3.Change>>? V3Diff = null)
+internal sealed record GeneratedPlan<T>(Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
+    Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,
+    Func<bool>? NativeScalar = null, Func<IInspectionEquality?>? ScalarPolicy = null)
 {
-    internal V3.InspectionNode InspectNode(T value, TraversalState state, V3.PathSegment segment)
-        => (V3Inspect ?? throw new NotSupportedException("This generated shape has not been migrated to v3."))(value, state, segment);
-    internal IEnumerable<V3.Change> DiffNodes(T before, T after, V3.InspectionPath path, TraversalState bs, TraversalState as_)
-        => (V3Diff ?? throw new NotSupportedException("This generated shape has not been migrated to v3."))(before, after, path, bs, as_);
-
     internal bool UsesNativeScalarEquality => NativeScalar?.Invoke() ?? false;
     internal IInspectionEquality? ExplicitScalarPolicy => ScalarPolicy?.Invoke();
 }
@@ -371,8 +278,7 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
         if(plans.TryGetValue(key,out var existing))return (GeneratedPlan<T>)existing;
         if(plans.Count>=4096||depth>=512)throw new NotSupportedException("Generated plan complexity limit exceeded.");
         GeneratedPlan<T>? target=null;
-        var slot=new GeneratedPlan<T>((v,s)=>target!.Inspect(v,s),(a,b,p,bs,as_)=>target!.Diff(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy,
-            (v,s,segment)=>target!.InspectNode(v,s,segment),(a,b,p,bs,as_)=>target!.DiffNodes(a,b,p,bs,as_));
+        var slot=new GeneratedPlan<T>((v,s,segment)=>target!.InspectNode(v,s,segment),(a,b,p,bs,as_)=>target!.DiffNodes(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy);
         plans.Add(key,slot);
         depth++;
         try { target=build();return slot; }

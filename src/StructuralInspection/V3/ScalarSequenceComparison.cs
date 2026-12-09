@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
 // Typed v3 result construction for positional scalar sequences. The
 // collection-policy resolver will select the effective comparer before

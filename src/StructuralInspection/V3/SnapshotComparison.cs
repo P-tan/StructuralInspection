@@ -1,10 +1,10 @@
 using System.Collections.Immutable;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
 // Snapshot Diff and full comparison share identity matching, policy boundaries
 // and change creation. Diff does not build an alignment tree.
-internal static class SnapshotComparison
+public static class SnapshotComparison
 {
     public static IEnumerable<Change> Diff(this InspectionNode before, InspectionNode after)
     {
@@ -12,7 +12,7 @@ internal static class SnapshotComparison
         return DiffCore(before, after, InspectionPath.Root);
     }
 
-    public static Comparison Compare(this InspectionNode before, InspectionNode after)
+    internal static Comparison Compare(this InspectionNode before, InspectionNode after)
     {
         ValidateRoots(before, after);
         var changes = ImmutableArray.CreateBuilder<Change>();

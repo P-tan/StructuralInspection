@@ -1,5 +1,3 @@
-using ValueCollections;
-using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Globalization;
 
@@ -8,46 +6,10 @@ namespace StructuralInspection;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static partial class InspectionRuntime
 {
-    public static IEnumerable<Change> DiffScalar<T>(T a, T b, ValueStack<PathSegment> path)
-    {
-        if (!EqualityComparer<T>.Default.Equals(a, b))
-            yield return new Modified(path, Scalar.Create(a), Scalar.Create(b));
-    }
-
     public static string? FormatValue<TFormatter, T>(object? value, CultureInfo culture)
         where TFormatter : IInspectionFormatter<T>
         => value is null ? default(T) is null ? TFormatter.Format(default!, culture) : null
                          : TFormatter.Format((T)value, culture);
-
-    public static Group InspectFlags<T>(ulong bits, Func<ulong, T> fromBits,
-        Func<object?, CultureInfo, string?>? formatter) where T : struct, Enum
-    {
-        var items = ImmutableArray.CreateBuilder<NamedValue>();
-        while (bits != 0)
-        {
-            var flag = fromBits(TakeLowestBit(ref bits));
-            items.Add(new(MakeElement(flag, formatter), MakeScalar(flag, formatter)));
-        }
-        return new(GroupKind.Set, items.ToImmutable().ToValueArray(), InspectionEquality<T>.Default, null);
-    }
-
-    public static IEnumerable<Change> DiffFlags<T>(ulong before, ulong after, ValueStack<PathSegment> path,
-        Func<ulong, T> fromBits,
-        Func<object?, CultureInfo, string?>? formatter) where T : struct, Enum
-    {
-        var removed = before & ~after;
-        var added = after & ~before;
-        while (removed != 0)
-        {
-            var flag = fromBits(TakeLowestBit(ref removed));
-            yield return new Removed(path.Push(MakeElement(flag, formatter)), MakeScalar(flag, formatter));
-        }
-        while (added != 0)
-        {
-            var flag = fromBits(TakeLowestBit(ref added));
-            yield return new Added(path.Push(MakeElement(flag, formatter)), MakeScalar(flag, formatter));
-        }
-    }
 
     // Scalar and key rendering uses the same per-bit labels as the set tree.
     // Zero is the only non-bit value for which an exact label is used.
@@ -65,147 +27,5 @@ public static partial class InspectionRuntime
         }
         return string.Join(culture.TextInfo.ListSeparator + " ", labels);
     }
-
-    public static Scalar InspectScalar<T>(T value, Func<object?, CultureInfo, string?>? formatter,
-        Func<object?, CultureInfo, string?>? standardFormatter)
-        => Scalar.CreateFormatted(value, formatter, standardFormatter);
-
-    private static Scalar MakeScalar<T>(T value, Func<object?, CultureInfo, string?>? formatter)
-        => Scalar.CreateFormatted(value, null, formatter);
-
-    public static Group InspectSequence<T>(IEnumerable<T> values, Func<T, ValueTree> inspect)
-        => InspectSequenceCore(values,inspect,null);
-    private static Group InspectSequenceCore<T>(IEnumerable<T> values,Func<T,ValueTree> inspect,IInspectionEquality? valuePolicy,GroupKind kind=GroupKind.Sequence)
-    {
-        var capacity=values is IReadOnlyCollection<T> c ? c.Count : 0;
-        var items = ImmutableArray.CreateBuilder<NamedValue>(capacity);
-        var i = 0;
-        foreach (var value in values)
-            items.Add(new(new Index(i++), inspect(value)));
-        return new(kind, (items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),null,valuePolicy);
-    }
-
-    public static Group InspectKeyed<T, TKey>(IEnumerable<T> values, Func<T, TKey> key,
-        Func<T, ValueTree> inspect, GroupKind kind) where TKey : notnull
-        => InspectKeyed(values, key, inspect, kind, null);
-
-    public static Group InspectKeyed<T, TKey>(IEnumerable<T> values, Func<T, TKey> key,
-        Func<T, ValueTree> inspect, GroupKind kind, Func<object?, CultureInfo, string?>? keyFormatter, Func<object?, CultureInfo, string?>? customKeyFormatter = null) where TKey : notnull
-        => InspectKeyedCore(values,key,inspect,kind,keyFormatter,customKeyFormatter,EqualityComparer<TKey>.Default,null,null);
-    private static Group InspectKeyedCore<T,TKey>(IEnumerable<T> values,Func<T,TKey> key,
-        Func<T,ValueTree> inspect,GroupKind kind,Func<object?,CultureInfo,string?>? keyFormatter,
-        Func<object?,CultureInfo,string?>? customKeyFormatter,IEqualityComparer<TKey> comparer,
-        IInspectionEquality? keyPolicy,IInspectionEquality? valuePolicy, Func<TKey,Element>? identity = null) where TKey:notnull
-    {
-        if(kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set))
-            throw new ArgumentException("A keyed group kind is required.",nameof(kind));
-        var capacity=values is IReadOnlyCollection<T> c ? c.Count : 0;
-        var items = ImmutableArray.CreateBuilder<NamedValue>(capacity);
-        var keys = new HashSet<TKey>(capacity,comparer);
-        foreach (var value in values)
-        {
-            var k = key(value);
-            if (k is null || !keys.Add(k))
-                throw new ArgumentException("Inspection keys must be non-null and unique.");
-            items.Add(new(identity is null ? MakeElement(k, keyFormatter, customKeyFormatter,keyPolicy) : identity(k), inspect(value)));
-        }
-        return new(kind,(items.Count==items.Capacity?items.MoveToImmutable():items.ToImmutable()).ToValueArray(),keyPolicy ?? InspectionEquality<TKey>.Default,valuePolicy);
-    }
-
-    // Called by generated non-iterator dispatch methods for nullable collection
-    // references. Snapshot construction remains deferred until enumeration.
-    public static IEnumerable<Change> DiffNullable<T>(T before,T after,ValueStack<PathSegment> path,Func<T,ValueTree> inspect)
-    {
-        yield return new Modified(path,inspect(before),inspect(after));
-    }
-
-    public static IEnumerable<Change> DiffScalarSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
-        ValueStack<PathSegment> path, Func<T, ValueTree> inspect, Func<T,ValueTree>? inspectAfter=null)
-        => DiffScalarSequenceCore(before,after,path,inspect,EqualityComparer<T>.Default,inspectAfter);
-
-    private static IEnumerable<Change> DiffScalarSequenceCore<T>(IEnumerable<T> before,IEnumerable<T> after,
-        ValueStack<PathSegment> path,Func<T,ValueTree> inspect,IEqualityComparer<T> comparer,Func<T,ValueTree>? inspectAfter=null)
-    {
-        inspectAfter??=inspect;
-        foreach(var row in V3.ScalarSequenceKernel.Compare(before,after,comparer))
-        {
-            var childPath=path.Push(new Index(row.Index));
-            if(!row.HasBefore) yield return new Added(childPath,inspectAfter(row.After),row.Index);
-            else if(!row.HasAfter) yield return new Removed(childPath,inspect(row.Before),row.Index);
-            else yield return new Modified(childPath,inspect(row.Before),inspectAfter(row.After));
-        }
-    }
-
-    public static IEnumerable<Change> DiffSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
-        ValueStack<PathSegment> path,
-        Func<T, ValueTree> inspect,
-        Func<T, T, ValueStack<PathSegment>, IEnumerable<Change>> diff, Func<T,ValueTree>? inspectAfter=null)
-    {
-        inspectAfter??=inspect;
-        if (ReferenceEquals(before, after)) yield break;
-        // Enumerate rather than index: persistent lists may have nonconstant index access.
-        using var b = before.GetEnumerator();
-        using var a = after.GetEnumerator();
-        var i = 0;
-        while (true)
-        {
-            var hasB = b.MoveNext();
-            var hasA = a.MoveNext();
-            if (!hasB && !hasA) break;
-            if (hasB && hasA)
-            {
-                var x=b.Current;var y=a.Current;
-                // Only reference identity can bypass structural comparison: never
-                // use whole-value Equals, which may hide ignored/expanded members.
-                if (typeof(T).IsValueType || !ReferenceEquals(x,y))
-                    foreach (var change in diff(x,y,path.Push(new Index(i)))) yield return change;
-            }
-            else if (hasB) yield return new Removed(path.Push(new Index(i)), inspect(b.Current), i);
-            else yield return new Added(path.Push(new Index(i)), inspectAfter(a.Current), i);
-            i++;
-        }
-    }
-
-    public static IEnumerable<Change> DiffKeyed<T, TKey>(IEnumerable<T> before, IEnumerable<T> after,
-        Func<T, TKey> key, ValueStack<PathSegment> path,
-        Func<T, ValueTree> inspect,
-        Func<T, T, ValueStack<PathSegment>, IEnumerable<Change>> diff,
-        bool ordered, Func<object?, CultureInfo, string?>? keyFormatter, Func<object?, CultureInfo, string?>? customKeyFormatter = null) where TKey : notnull
-        => DiffKeyedCore(before,after,key,path,inspect,diff,ordered,keyFormatter,customKeyFormatter,EqualityComparer<TKey>.Default,null);
-    private static IEnumerable<Change> DiffKeyedCore<T,TKey>(IEnumerable<T> before,IEnumerable<T> after,
-        Func<T,TKey> key,ValueStack<PathSegment> path,Func<T,ValueTree> inspect,
-        Func<T,T,ValueStack<PathSegment>,IEnumerable<Change>> diff,bool ordered,
-        Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,
-        IEqualityComparer<TKey> comparer,IInspectionEquality? keyPolicy, Func<TKey,Element>? identity = null, Func<T,ValueTree>? inspectAfter=null) where TKey:notnull
-    {
-        inspectAfter??=inspect;
-        if (ReferenceEquals(before, after)) yield break;
-        Element MakeIdentity(TKey k) => identity is null ? MakeElement(k,keyFormatter,customKeyFormatter,keyPolicy) : identity(k);
-        var b = V3.KeyedIndex<TKey,T>.Create(before,key,comparer);
-        var a = V3.KeyedIndex<TKey,T>.Create(after,key,comparer);
-        foreach (var match in b.MatchWith(a))
-        {
-            if (match.After is not { } current)
-            {
-                var old = match.Before!.Value;
-                yield return new Removed(path.Push(MakeIdentity(old.Key)), inspect(old.Value), ordered ? old.Position : null);
-            }
-            else if (match.Before is { } old)
-            {
-                if (typeof(T).IsValueType || !ReferenceEquals(old.Value,current.Value))
-                    foreach (var change in diff(old.Value,current.Value,path.Push(MakeIdentity(current.Key)))) yield return change;
-            }
-            else
-                yield return new Added(path.Push(MakeIdentity(current.Key)), inspectAfter(current.Value), ordered ? current.Position : null);
-        }
-        if (ordered && b.HasRelativeReorder(a))
-            yield return new Reordered(path,
-                b.SurvivingKeys(a).Select(MakeIdentity).ToValueArray(),
-                a.SurvivingKeys(b).Select(MakeIdentity).ToValueArray());
-    }
-
-    private static Element MakeElement<TKey>(TKey key, Func<object?, CultureInfo, string?>? formatter,
-        Func<object?, CultureInfo, string?>? customFormatter = null,IInspectionEquality? equality=null) where TKey : notnull
-        => Element.CreateFormatted(key, customFormatter, formatter, equality);
 
 }

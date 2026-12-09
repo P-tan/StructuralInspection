@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
 using System.Globalization;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
 // Internal during the v3 migration. The final namespace/API replaces v2 rather
 // than shipping two competing result models.
-internal abstract record PathSegment
+public abstract record PathSegment
 {
     private PathSegment() { }
 
@@ -88,7 +88,7 @@ internal abstract record PathSegment
     }
 }
 
-internal abstract record InspectionNode
+public abstract record InspectionNode
 {
     public PathSegment Segment { get; private init; }
 

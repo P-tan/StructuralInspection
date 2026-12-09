@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
-internal abstract record Change
+public abstract record Change
 {
     public InspectionPath Path { get; }
     private Change(InspectionPath path) => Path = path ?? throw new ArgumentNullException(nameof(path));

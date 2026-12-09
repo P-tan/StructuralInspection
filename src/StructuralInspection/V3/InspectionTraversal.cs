@@ -1,8 +1,8 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
-internal static class InspectionTraversal
+public static class InspectionTraversal
 {
     public static InspectionArray<InspectionNode> GetChildren(this InspectionNode node)
     {

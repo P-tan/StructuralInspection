@@ -17,7 +17,7 @@ internal class BclCollectionPolicies
                 return (IEqualityComparer<T>)ordering;
         }
         else if (ReferenceEquals(ordering,Comparer<T>.Default)) return EqualityComparer<T>.Default;
-        throw new NotSupportedException("Sorted collection ordering has no known compatible hash equality policy. Use ValueCollections or InspectionAtomic.");
+        throw new NotSupportedException("Sorted collection ordering has no known compatible hash equality policy. Use a supported ordering or InspectionAtomic.");
     }
 
     internal virtual (IEqualityComparer<K> Key,IEqualityComparer<V> Value,bool Ordered) MapPolicy<K,V>(IReadOnlyDictionary<K,V> map) where K:notnull

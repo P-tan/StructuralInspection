@@ -1,11 +1,11 @@
 using System.Collections;
 
-namespace StructuralInspection.V3;
+namespace StructuralInspection;
 
-// Transitional internal namespace until the v3 runtime and generator migration.
-internal sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollection<PathSegment>
+/// <summary>検査ツリーのルートからの不変な相対パスです。</summary>
+public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollection<PathSegment>
 {
-    internal static InspectionPath Root { get; } = new();
+    public static InspectionPath Root { get; } = new();
 
     // Zero is the uncached sentinel; a genuine zero hash may be recomputed.
     private int cachedHash;
