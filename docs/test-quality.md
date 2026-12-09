@@ -28,7 +28,7 @@ v3の品質検証と過去のv2監査履歴。既存のテストを維持し、�
 | R09 / R11 | V3PresentationTests、V3PresentationOptionsTests、V3PresentationCollectionOptionsTests、V3ProjectionOptionsTests、LocalizationTests | 再書式化、カルチャ・衝突、Path/型/メンバー/要素/キー、軸別上書き |
 | R12 | V3ScalarMemberFastPathTests、V3ScalarSequenceComparisonTests、LazyDiffTests、V3ProjectionSourceTests、V3ComparisonTests | 遅延、短絡、Dispose、並行再投影、比較非再実行、AOT/実測 |
 
-S01/S07/S13: V3ProjectionEngineTests、S02/S03/S14: V3ProjectionAttributeTests/V3DisplayKeyTests/V3ProjectionCollectionTests、S04/S17: V3ProjectionCollectionTests/V3ProjectionOperationsTests、S06/S10/S11/S12: V3ProjectionOptionsTests/V3ProjectionRuleBindingTests/V3PresentationOptionsTests、S08: V3PresentationTestsおよびPresentationScopeTests、S09: V3ComparisonTests/V3ProjectionCollectionTests、S15/S16: V3ProjectionEngineTests/V3ProjectionSourceTests。S05（利用側LINQでの任意抽出/整列との合成）は専用受入テストを追加する。外部抽出後の自動可視性追跡は対象外。
+S01/S07/S13: V3ProjectionEngineTests、S02/S03/S14: V3ProjectionAttributeTests/V3DisplayKeyTests/V3ProjectionCollectionTests、S04/S17: V3ProjectionCollectionTests/V3ProjectionOperationsTests、S06/S10/S11/S12: V3ProjectionOptionsTests/V3ProjectionRuleBindingTests/V3PresentationOptionsTests、S08: V3PresentationTestsおよびPresentationScopeTests、S09: V3ComparisonTests/V3ProjectionCollectionTests、S15/S16: V3ProjectionEngineTests/V3ProjectionSourceTests。S05（利用側LINQでの任意抽出/整列との合成）: V3ProjectionOperationsTests.Caller_linq_filter_and_sort_preserve_original_row_identity_and_comparison（追加後のCI確認待ち）。外部抽出後の自動可視性追跡は対象外。
 
 [性能監査](v3-performance-audit.md)に保持メモリ、幅/深さ、生成C#ソース、直接Diffの制約を記録。任意Stryker監査はv3のSnapshotComparisonのRoot検証・直接Diff、KeyedIndex.HasRelativeReorder、InspectionRuntime.V3.DiffKeyedV3に対象を修正。旧対象のMutation Scoreをv3へ転用しない。新規監査の実行結果は未取得。通常CIでStryker全変異を要求しない。
 

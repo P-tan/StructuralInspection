@@ -43,6 +43,32 @@ public sealed class V3ProjectionOperationsTests
     }
 
     [Fact]
+    public void Caller_linq_filter_and_sort_preserve_original_row_identity_and_comparison()
+    {
+        var before=new V3PresentationCollections(new Dictionary<string,int>{{"A",7},{"B",8},{"C",9}},[],[]);
+        var after=new V3PresentationCollections(new Dictionary<string,int>{{"A",70},{"B",8},{"C",90}},[],[]);
+        var comparison=before.Compare(after);
+        var projection=comparison.Project(changesOnly:false);
+        var left=projection.Before!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Map"});
+        var right=projection.After!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Map"});
+        var context=PresentationContext.ForCulture(CultureInfo.InvariantCulture);
+        var selected=right.Children.Where(x=>x.DirectChange is Change.Modified)
+            .OrderByDescending(x=>x.GetDisplayKey(context),StringComparer.Ordinal).ToArray();
+        Assert.Equal(new[]{"C","A"},selected.Select(x=>x.GetDisplayKey(context)));
+        Assert.All(selected,row=>
+        {
+            var opposite=left.Children.Single(x=>ReferenceEquals(x.Source,row.Source));
+            Assert.Same(opposite.DirectChange,row.DirectChange);
+            Assert.Contains(comparison.Changes,c=>ReferenceEquals(c,row.DirectChange));
+            Assert.True(comparison.After.TryGetNode(row.Origin.Path,out var original));
+            Assert.Same(original,row.Origin.Node);
+        });
+        Assert.Equal(3,right.Children.Count());
+        Assert.Equal(2,comparison.Changes.Count);
+        Assert.All(projection.Changes,c=>Assert.Equal(ProjectionVisibility.Visible,c.Visibility));
+    }
+
+    [Fact]
     public void Synthetic_map_key_row_has_no_independent_scalar_change_display()
     {
         var before=new V3PresentationCollections(new Dictionary<string,int>{{"A",7}},[],[]);
