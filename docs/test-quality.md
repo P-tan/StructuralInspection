@@ -204,3 +204,5 @@ Generatorのビルド時実行は通常のテストプロセスのカバレッ�
 
 未実行箇所の追加レビューはReflection/生成設定の実際に到達する契約、直接Diffの実行可能変異に集中する。数値だけのためのテストは追加しない。直接Diffの76 CompileErrorについてはStrykerの具体的コンパイル診断が未取得。既存の回帰・有限照合・形式モデルとの接続は維持する。
 
+追加の契約レビュー: ReflectionInspection/GeneratedSchemaのルートnull境界を、両方向・既定/設定付きの4ケースでInspect/Diff/Compareとsnapshot比較の一致として検証する。ScalarSequenceKernelの短絡に加えて、構造要素を持つ非配列Sequenceについて、生成/Reflectionの2ケースで列挙開始前の未評価・Any短絡・両列挙子破棄・再列挙時の独立性を検証する（cef8d46, 3853fef）。テスト結果は最新CI確認後に確定する。型システムやBCL providerの不変条件上到達不能な防御分岐を埋めるための人工的なテストは追加しない。
+
