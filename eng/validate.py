@@ -111,7 +111,7 @@ def run(*args):
     subprocess.run(args, cwd=ROOT, check=True)
 
 SKILL_ROOT = "skills/structuralinspection/"
-SKILL_REFERENCES = ("contracts.md", "entrypoints.md", "inspection.md", "results.md",
+SKILL_REFERENCES = ("contracts.md", "entrypoints.md", "source-generator.md", "reflection.md", "inspection.md", "results.md",
                     "projection.md", "presentation.md", "localization.md", "diagnostics.md")
 SKILL_FILES = {SKILL_ROOT+"SKILL.md", *(SKILL_ROOT+"references/"+name for name in SKILL_REFERENCES)}
 
@@ -140,7 +140,7 @@ def validate_skill(archive):
             require(posixpath.normpath(posixpath.join(posixpath.dirname(name), target)) in docs,
                     f"Broken packaged Skill link: {name} -> {link}")
     examples = []
-    expected_counts = {"entrypoints.md": 2, "inspection.md": 1, "projection.md": 1,
+    expected_counts = {"source-generator.md": 1, "reflection.md": 1, "inspection.md": 1, "projection.md": 1,
                        "presentation.md": 2, "localization.md": 1}
     require(not re.findall(r"^\x60\x60\x60csharp\n(.*?)^\x60\x60\x60\s*$", skill, re.M | re.S),
             "Entry-point Skill must defer full examples to capability references")
