@@ -8,9 +8,9 @@ on:
         options: [reference, pilot, release]
         default: reference
       model:
-        description: "Copilot CLI model ID (same for both groups)"
+        description: "Copilot CLI model ID available to this token, or default"
         type: string
-        default: gpt-5.3-codex
+        default: default
   pull_request:
     paths:
       - 'eng/skill-evaluation/**'
@@ -104,10 +104,13 @@ jobs:
           cp "$RUNNER_TEMP/material/metadata.json" "$RUNNER_TEMP/candidate/"
           copilot --version > "$RUNNER_TEMP/candidate/cli-version.txt"
           printf '%s\n' "$MODEL" > "$RUNNER_TEMP/candidate/model.txt"
+          model_args=()
+          if [[ "$MODEL" != default ]]; then model_args+=(--model "$MODEL"); fi
+          unset COPILOT_MODEL
           cd "$RUNNER_TEMP/empty"
           start=$SECONDS
           set +e
-          timeout 180s copilot -p "$(cat "$RUNNER_TEMP/prompt.txt")" -s --model "$MODEL" --no-ask-user --no-custom-instructions --disable-builtin-mcps --available-tools=ask_user --sync-session=off > "$RUNNER_TEMP/candidate/response.txt" 2> "$RUNNER_TEMP/candidate/cli-errors.txt"
+          timeout 180s copilot -p "$(cat "$RUNNER_TEMP/prompt.txt")" -s "${model_args[@]}" --no-ask-user --no-custom-instructions --disable-builtin-mcps --available-tools=ask_user --sync-session=off > "$RUNNER_TEMP/candidate/response.txt" 2> "$RUNNER_TEMP/candidate/cli-errors.txt"
           rc=$?
           set -e
           printf 'exit=%s\nseconds=%s\n' "$rc" "$((SECONDS-start))" > "$RUNNER_TEMP/candidate/generation.txt"
