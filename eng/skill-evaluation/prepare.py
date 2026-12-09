@@ -13,12 +13,17 @@ parser.add_argument("repetitions", type=int, choices=(1, 3))
 parser.add_argument('--task', choices=('basic', 'advanced'), default='basic')
 args = parser.parse_args()
 args.destination.mkdir(parents=True, exist_ok=True)
+# Non-interactive blind trials do not simulate navigation or file tools.
+# Select only references relevant to the fixed scenario, in stable order.
+references = ["entrypoints.md", "source-generator.md", "inspection.md", "results.md", "projection.md", "presentation.md"]
+if args.task == "advanced":
+    references.append("localization.md")
 with zipfile.ZipFile(args.package) as archive:
-    for source, target in (
-        ("skills/structuralinspection/SKILL.md", "SKILL.md"),
-        ("skills/structuralinspection/references/contracts.md", "contracts.md"),
-    ):
-        (args.destination / target).write_bytes(archive.read(source))
+    (args.destination / "SKILL.md").write_bytes(archive.read("skills/structuralinspection/SKILL.md"))
+    reference_dir = args.destination / "references"
+    reference_dir.mkdir(exist_ok=True)
+    for name in references:
+        (reference_dir / name).write_bytes(archive.read("skills/structuralinspection/references/" + name))
 root = Path(__file__).parent
 if args.task == "advanced":
     root = root / "advanced"
@@ -26,7 +31,7 @@ if args.task == "advanced":
 metadata = {
     "task": args.task,
     "package_sha256": hashlib.sha256(args.package.read_bytes()).hexdigest(),
-    "documents": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(args.destination.iterdir())},
+    "documents": {p.relative_to(args.destination).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(args.destination.rglob("*")) if p.is_file()},
 }
 (args.destination / "metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 matrix = {"include": [{"condition": condition, "trial": trial}

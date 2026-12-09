@@ -110,24 +110,47 @@ def validate():
 def run(*args):
     subprocess.run(args, cwd=ROOT, check=True)
 
+SKILL_ROOT = "skills/structuralinspection/"
+SKILL_REFERENCES = ("contracts.md", "entrypoints.md", "source-generator.md", "reflection.md", "inspection.md", "results.md",
+                    "projection.md", "presentation.md", "localization.md", "diagnostics.md")
+SKILL_FILES = {SKILL_ROOT+"SKILL.md", *(SKILL_ROOT+"references/"+name for name in SKILL_REFERENCES)}
+
 def validate_skill(archive):
-    root = "skills/structuralinspection/"
-    expected = {root+"SKILL.md", root+"references/contracts.md"}
-    require({n for n in archive.namelist() if n.startswith("skills/") and not n.endswith("/")} == expected,
+    require({n for n in archive.namelist() if n.startswith("skills/") and not n.endswith("/")} == SKILL_FILES,
             "Unexpected or missing packaged skill files")
-    for name in expected:
+    source_files = {p.relative_to(ROOT).as_posix() for p in (ROOT / SKILL_ROOT).rglob("*") if p.is_file()}
+    require(source_files == SKILL_FILES, "Unexpected or missing source Skill files")
+    docs = {}
+    for name in sorted(SKILL_FILES):
         require(archive.read(name) == (ROOT / name).read_bytes(), f"Packaged skill differs: {name}")
-    skill = archive.read(root+"SKILL.md").decode("utf-8").replace("\r\n", "\n")
+        docs[name] = archive.read(name).decode("utf-8").replace("\r\n", "\n")
+    skill = docs[SKILL_ROOT+"SKILL.md"]
     require(skill.startswith("---\nname: structuralinspection\ndescription: ") and "\n---\n" in skill,
             "Invalid skill frontmatter")
-    require("[API利用契約](references/contracts.md)" in skill, "Missing skill reference")
-    examples = re.findall(r"^```csharp\n(.*?)^```\s*$", skill, re.M | re.S)
-    require(len(examples) == 1, "Expected one executable entry-point Skill example")
-    reference = archive.read(root+"references/contracts.md").decode("utf-8").replace("\r\n", "\n")
-    additional = re.findall(r"^```csharp\n(.*?)^```\s*$", reference, re.M | re.S)
-    require(len(additional) == 4, "Expected attribute, localization, composite-key and map Skill examples")
-    examples.extend(additional)
-    resources = dict(re.findall(r"^### (Labels(?:\.ja)?\.resx)\n\n```xml\n(.*?)^```\s*$", reference, re.M | re.S))
+    for name in SKILL_REFERENCES:
+        if name != "contracts.md":
+            require("](references/"+name+")" in skill, f"Missing capability link: {name}")
+    # Resolve local links from every packaged document. Do not depend on repo-only files.
+    import posixpath
+    for name, content in docs.items():
+        for link in re.findall(r"\]\(([^)\s]+)\)", content):
+            target = link.split("#", 1)[0]
+            if not target or ":" in target:
+                continue
+            require(posixpath.normpath(posixpath.join(posixpath.dirname(name), target)) in docs,
+                    f"Broken packaged Skill link: {name} -> {link}")
+    examples = []
+    expected_counts = {"source-generator.md": 1, "reflection.md": 1, "inspection.md": 1, "projection.md": 1,
+                       "presentation.md": 2, "localization.md": 1}
+    require(not re.findall(r"^\x60\x60\x60csharp\n(.*?)^\x60\x60\x60\s*$", skill, re.M | re.S),
+            "Entry-point Skill must defer full examples to capability references")
+    for name in SKILL_REFERENCES:
+        content = docs[SKILL_ROOT+"references/"+name]
+        found = re.findall(r"^\x60\x60\x60csharp\n(.*?)^\x60\x60\x60\s*$", content, re.M | re.S)
+        require(len(found) == expected_counts.get(name, 0), f"Unexpected example count: {name}")
+        examples.extend(found)
+    localization = docs[SKILL_ROOT+"references/localization.md"]
+    resources = dict(re.findall(r"^### (Labels(?:\.ja)?\.resx)\n\n\x60\x60\x60xml\n(.*?)^\x60\x60\x60\s*$", localization, re.M | re.S))
     require(set(resources) == {"Labels.resx", "Labels.ja.resx"}, "Missing packaged Skill resource example files")
     for xml in resources.values():
         ET.fromstring(xml)
@@ -204,7 +227,7 @@ def package():
             # into an isolated directory, never into the real user's project.
             import shutil
             restored = work/"packages"/ID.lower()/current.lower()/"skills"/"structuralinspection"
-            expected = {"SKILL.md", "references/contracts.md"}
+            expected = {name.removeprefix(SKILL_ROOT) for name in SKILL_FILES}
             require({p.relative_to(restored).as_posix() for p in restored.rglob("*") if p.is_file()} == expected,
                     "Restored Skill files missing or unexpected")
             with tempfile.TemporaryDirectory() as staging:
@@ -214,7 +237,7 @@ def package():
                     original = ROOT/"skills"/"structuralinspection"/relative
                     require((installed/relative).read_bytes() == original.read_bytes(),
                             f"Restored/installed Skill differs: {relative}")
-                require("[API利用契約](references/contracts.md)" in (installed/"SKILL.md").read_text(encoding="utf-8"),
+                require("](references/entrypoints.md)" in (installed/"SKILL.md").read_text(encoding="utf-8"),
                         "Installed Skill reference missing")
             print("Verified Skill discovery in custom restore cache and explicit isolated installation.", flush=True)
             for filename, xml in skill_resources.items():

@@ -2,7 +2,7 @@ import unittest
 import io
 import zipfile
 from pathlib import Path
-from validate import parse, precedence, baseline_for, compatibility_baseline_for, validate_skill
+from validate import parse, precedence, baseline_for, compatibility_baseline_for, validate_skill, SKILL_FILES
 
 class VersionTests(unittest.TestCase):
     def test_canonical_versions(self):
@@ -42,13 +42,15 @@ class VersionTests(unittest.TestCase):
 class SkillTests(unittest.TestCase):
     def test_packaged_skill_must_match_source_and_have_no_hooks(self):
         root = Path(__file__).resolve().parents[1]
-        files = ["skills/structuralinspection/SKILL.md", "skills/structuralinspection/references/contracts.md"]
-        for mode in ("valid", "missing", "changed", "hook"):
+        files = sorted(SKILL_FILES)
+        for mode in ("valid", "missing", "changed", "extra", "hook"):
             with zipfile.ZipFile(io.BytesIO(), "w") as archive:
                 for name in files:
-                    if mode == "missing" and name.endswith("contracts.md"):
+                    if mode == "missing" and name.endswith("entrypoints.md"):
                         continue
                     archive.writestr(name, b"wrong" if mode == "changed" else (root/name).read_bytes())
+                if mode == "extra":
+                    archive.writestr("skills/structuralinspection/references/unexpected.md", "unexpected")
                 if mode == "hook":
                     archive.writestr("buildTransitive/Unexpected.targets", "<Project/>")
                 if mode == "valid":
@@ -56,6 +58,39 @@ class SkillTests(unittest.TestCase):
                 else:
                     with self.assertRaises(SystemExit):
                         validate_skill(archive)
+
+class SkillEvaluationMaterialTests(unittest.TestCase):
+    def test_extracts_only_task_relevant_packaged_references(self):
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        import tempfile
+
+        root = Path(__file__).resolve().parents[1]
+        common = {"entrypoints.md", "source-generator.md", "inspection.md",
+                  "results.md", "projection.md", "presentation.md"}
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            package = work / "sample.nupkg"
+            with zipfile.ZipFile(package, "w") as archive:
+                for name in sorted(SKILL_FILES):
+                    archive.write(root / name, name)
+            for task in ("basic", "advanced"):
+                output = work / task
+                run = subprocess.run(
+                    [sys.executable, str(root / "eng/skill-evaluation/prepare.py"),
+                     str(package), str(output), "1", "--task", task],
+                    check=True, capture_output=True, text=True)
+                self.assertEqual(len(json.loads(run.stdout)["include"]), 2)
+                expected = common | ({"localization.md"} if task == "advanced" else set())
+                self.assertEqual({p.name for p in (output / "references").iterdir()}, expected)
+                metadata = json.loads((output / "metadata.json").read_text(encoding="utf-8"))
+                self.assertEqual(metadata["task"], task)
+                self.assertEqual(set(metadata["documents"]), {"SKILL.md", "task.txt"} |
+                                 {"references/" + name for name in expected})
+                for name, digest in metadata["documents"].items():
+                    self.assertEqual(hashlib.sha256((output / name).read_bytes()).hexdigest(), digest)
 
 if __name__ == "__main__":
     unittest.main()

@@ -61,7 +61,7 @@ Change.Reordered は残存キーの相対順序の変化であり、挿入・削
 
 ## 2. 比較・投影・表示設定の分離
 
-固定の契約はモデル上の属性（InspectionKey / InspectionIgnore / InspectionAtomic / InspectionStructural / InspectionId、ProjectionIgnore / ProjectionFlatten / ProjectionAsList、Display / DisplayFormat / PresentationFormatter / PresentationResource / PresentationResourceKey）を第一選択とします。モデルを編集できる場合は原則として属性ベースの Source Generator 経路を使用し、同じ契約を Builder に重複記述しません。以下の Options は、属性で表現できない条件、実行時の選択、画面別の上書き、変更できないモデルのために使用します。属性の適用条件と宣言的な実行例は [Agent Skill の属性リファレンス](../skills/structuralinspection/references/contracts.md#宣言的属性リファレンス) を参照してください。
+固定の契約はモデル上の属性（InspectionKey / InspectionIgnore / InspectionAtomic / InspectionStructural / InspectionId、ProjectionIgnore / ProjectionFlatten / ProjectionAsList、Display / DisplayFormat / PresentationFormatter / PresentationResource / PresentationResourceKey）を第一選択とします。モデルを編集できる場合は原則として属性ベースの Source Generator 経路を使用し、同じ契約を Builder に重複記述しません。以下の Options は、属性で表現できない条件、実行時の選択、画面別の上書き、変更できないモデルのために使用します。属性の適用条件と宣言的な実行例は [Agent Skill の機能別リファレンス](../skills/structuralinspection/SKILL.md) を参照してください。
 
 | 設定型 | 対象 | 再利用 |
 | --- | --- | --- |
@@ -150,4 +150,4 @@ ValueCollections 専用の MultiMap / PriorityQueue 入力サポートは本体�
 
 ## 6. Agent Skill
 
-NuGet に `skills/structuralinspection/SKILL.md` と `references/contracts.md` を同梱します。restore 済みの実バージョンのフォルダーをエージェントへ明示指定してください。グローバルキャッシュは `dotnet nuget locals global-packages --list` で確認できます。利用者が承認した場合のみ Skill フォルダーを対応するエージェント用ディレクトリへ配置し、バージョン変更時に同期してください。自動発見や自動インストールを保証しません。restore/build による利用プロジェクトの改変はありません。
+NuGet に `skills/structuralinspection/SKILL.md` と機能別の `references/` を同梱します。restore 済みの実バージョンのフォルダーをエージェントへ明示指定してください。SKILL.md の目的別リンクから、必要な機能の詳細だけを参照します。生成経路と属性不要の Reflection 経路の選択、比較設定、結果・走査、投影、表示、多言語化、診断を独立したファイルで説明します。グローバルキャッシュは `dotnet nuget locals global-packages --list` で確認できます。利用者が承認した場合のみ Skill フォルダーを対応するエージェント用ディレクトリへ配置し、バージョン変更時に同期してください。自動発見や自動インストールを保証しません。restore/build による利用プロジェクトの改変はありません。
