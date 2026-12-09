@@ -1,0 +1,28 @@
+# Agent Skill の独立利用評価（試験運用）
+
+## 運用
+
+通常CIで有料のAI呼び出しを行わない。評価Harness変更PRでは正解実装の決定的検証のみ。mainに統合後、Actions > Skill evaluation (manual AI, deterministic scoring) > Run workflow で明示実行する。
+
+| mode | AI呼び出し数 | 用途 |
+| --- | ---: | --- |
+| reference | 0 | 採点器・パッケージ・Native AOTの正の対照（既定） |
+| pilot | 2 | Skillなし/あり各1回、認証・生成・採点の初回確認 |
+| release | 6 | Skillなし/あり各3回、リリース候補の小規模比較 |
+
+同一モデルを指定し、CLI版・課題と実nupkg内のSkillのハッシュを記録。課金単位や実際の利用量はCopilotの使用量画面で確認する。モデルの利用可能性と認証を先に確認し、失敗時に自動再試行・PAT追加・別モデルへの自動切替はしない。
+
+## 評価設計
+
+task.txt の合成データと固定facadeを用い、推奨方式を指定せずコードを一回だけ生成。候補に型名と利用目的は提示するが、属性名・実装・採点コードは提示しない。対照群は課題のみ、実験群は課題＋実nupkgから抽出したSKILL.mdとcontracts.mdを同じプロンプトへ追加。両群ともパッケージの実コード・XML IntelliSense・Web・開発履歴・採点器は参照できない。これはSkillの説明内容の効果を比較する試験であり、エージェントによる自動Skill発見やパッケージDLLの対話的調査の評価ではない。将来は共通の公開APIメタデータを両群に与える別条件も比較可能。
+
+生成した初稿をそのまま保存し、別ジョブで正の対照Reference.csが全チェックを通過した後にScore.csで採点する。初回コンパイル、機能7項目、宣言的属性1項目、Linux x64 Native AOTのpublish/runを区別。属性チェックは指定属性の存在を調べるもので、不要BuilderやAPI呼び出しの完全な意味解析ではない。この初回課題には多言語リソースや複合キーの独立生成は含めない（同梱例の決定的CIは別途実施）。独立性・信頼性の改善後に追加課題とRoslyn意味解析を検討する。
+
+失敗・欠損は予定した試行数の分母から除外しない。集計は小規模試験であり統計的優位性の証明ではない。生成秒数はCLI wall time、トークン消費や課金額ではない。
+
+## 安全性と制約
+
+- 生成ジョブはリポジトリをcheckoutせず、GitHub標準tokenのCopilot requests権限に限定し、MCP・shell・ファイル操作なし。新規CLIホーム、非対話、session同期なし。
+- 採点ジョブにはCopilot tokenを渡さない。固定の信頼済みcsprojで先に依存をrestoreし、モデル生成コードのbuildと実行はDocker内のno-network、read-only root、cap-drop、no-new-privileges、資源・時間制限下。入力と採点器はread-only。モデル出力のcsproj/scriptは採用しない。完全な悪意あるコードに対する防御や不正な採点出力の証明ではない。
+- nupkgをArtifactへアップロードしない。既に公開されているSkill文書、合成課題、合成コード、評価結果のみ短期Artifact。実機データ・秘密情報は投入しない。
+- CLI版とSDK環境を記録し、認証実験の成功版に固定してから比較を開始する。初期実装の実動作はCIで確認する。通常の決定的品質ゲート・安定版リリース承認は維持。
