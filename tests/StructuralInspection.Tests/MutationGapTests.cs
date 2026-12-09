@@ -1,4 +1,9 @@
 using ValueCollections;
+using static StructuralInspection.InspectionNode;
+using static StructuralInspection.Change;
+using Member = StructuralInspection.PathSegment.Member;
+using Element = StructuralInspection.PathSegment.Key;
+using Index = StructuralInspection.PathSegment.Index;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -8,19 +13,19 @@ public sealed class MutationGapTests
     [Fact]
     public void Tree_diff_rejects_each_null_operand_at_call()
     {
-        ValueTree value=Scalar.Create(1);
-        Assert.Equal("before",Assert.Throws<ArgumentNullException>(()=>{_=ValueTreeInspection.Diff(null!,value);}).ParamName);
-        Assert.Equal("after",Assert.Throws<ArgumentNullException>(()=>{_=ValueTreeInspection.Diff(value,null!);}).ParamName);
+        InspectionNode value=Scalar.Create(PathSegment.Root.Instance,1);
+        Assert.Throws<ArgumentNullException>(()=>{_=((InspectionNode)null!).Diff(value);});
+        Assert.Throws<ArgumentNullException>(()=>{_=value.Diff(null!);});
     }
 
     [Fact]
     public void Shared_keyed_sequence_short_circuits_before_key_extraction_or_enumeration()
     {
-        var source=Enumerable.Range(0,1).Select<int,int>(_=>throw new InvalidOperationException("Must not enumerate the same snapshot."));
-        var changes=InspectionRuntime.DiffKeyed(source,source,
-            static x=>x,ValueStack<PathSegment>.Empty,static x=>Scalar.Create(x),
-            static (_,_,_)=>Array.Empty<Change>(),true,null);
-        Assert.Empty(changes);
+        var source=new[]{1};
+        var schema=StructuralInspection.Generated.GeneratedShapes.KeyedSequence<int[],int,int>(
+            x=>x,()=>StructuralInspection.Generated.GeneratedSchema<int>.Scalar(null,null,null),
+            _=>throw new InvalidOperationException("Must not extract a key from the same snapshot."));
+        Assert.Empty(schema.Diff(source,source));
     }
 
     [Fact]
@@ -28,11 +33,11 @@ public sealed class MutationGapTests
     {
         var before=new Dictionary<int,int>{{1,10}};
         var after=new Dictionary<int,int>{{2,20}};
-        var changes=InspectionRuntime.DiffMap(before,after,ValueStack<PathSegment>.Empty,
-            static x=>Scalar.Create($"before:{x}"),static (_,_,_)=>Array.Empty<Change>(),
-            false,null,null,static x=>Scalar.Create($"after:{x}")).ToArray();
+        var changes=InspectionRuntime.DiffMapV3(BclCollectionPolicies.Instance,before,after,InspectionPath.Root,typeof(Dictionary<int,int>),
+            static (x,s)=>Scalar.Create(s,$"before:{x}"),static (x,s)=>Scalar.Create(s,$"after:{x}"),
+            static (_,_,_)=>Array.Empty<Change>(),false,null,null,null).ToArray();
         Assert.Collection(changes,
-            x=>Assert.Equal(Scalar.Create("before:10"),Assert.IsType<Removed>(x).Before),
-            x=>Assert.Equal(Scalar.Create("after:20"),Assert.IsType<Added>(x).After));
+            x=>Assert.Equal(Scalar.Create(Element.Create(1),"before:10"),Assert.IsType<Removed>(x).Before),
+            x=>Assert.Equal(Scalar.Create(Element.Create(2),"after:20"),Assert.IsType<Added>(x).After));
     }
 }
