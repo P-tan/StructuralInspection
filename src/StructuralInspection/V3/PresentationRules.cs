@@ -12,20 +12,25 @@ internal sealed record PresentationOverride(
     bool? UseDefaultLabel = null,
     bool? UseDefaultFormatter = null,
     Func<object?,CultureInfo,string?>? KeyFormatter = null,
-    bool? UseDefaultKeyFormatter = null)
+    bool? UseDefaultKeyFormatter = null,
+    Type? FormatterType = null,
+    Type? KeyFormatterType = null)
 {
     internal PresentationOverride Apply(PresentationOverride previous) => new(
         Label ?? previous.Label, Formatter ?? previous.Formatter,
         UseDefaultLabel ?? previous.UseDefaultLabel,
         UseDefaultFormatter ?? previous.UseDefaultFormatter,
         KeyFormatter ?? previous.KeyFormatter,
-        UseDefaultKeyFormatter ?? previous.UseDefaultKeyFormatter);
+        UseDefaultKeyFormatter ?? previous.UseDefaultKeyFormatter,
+        Formatter is not null ? FormatterType : previous.FormatterType,
+        KeyFormatter is not null ? KeyFormatterType : previous.KeyFormatterType);
 
     // Key and value cells may originate at the same comparison path.
     // A scoped value formatter must never receive a key of another type.
     internal PresentationOverride ForKey() => new(
         Label: Label, Formatter: KeyFormatter,
-        UseDefaultLabel: UseDefaultLabel, UseDefaultFormatter: UseDefaultKeyFormatter);
+        UseDefaultLabel: UseDefaultLabel, UseDefaultFormatter: UseDefaultKeyFormatter,
+        FormatterType: KeyFormatterType);
 }
 
 internal sealed record PresentationRules(
@@ -53,6 +58,8 @@ internal sealed record PresentationRules(
         if (origin.Node.Segment is PathSegment.Member { DeclaringType: { } owner } member &&
             Members.TryGetValue((owner,member.OriginalName),out var declared)) rule=(key ? declared.ForKey() : declared).Apply(rule);
         if (!Paths.IsEmpty && Paths.TryGetValue(origin.Path,out var exact)) rule=(key ? exact.ForKey() : exact).Apply(rule);
+        if (rule.FormatterType is { } expected && type != expected)
+            throw new InvalidOperationException($"Presentation formatter requires declared type {expected}; actual type is {type}.");
         return rule;
     }
 }

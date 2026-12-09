@@ -25,8 +25,8 @@ public sealed class V3ProjectionOptionsTests
         Assert.Empty(detectorRow.Children);
         Assert.Contains(root.Children,x=>x.Origin.Node.Segment is PathSegment.Member {Id:"InternalId"});
         Assert.Contains(root.Children,x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Priority"});
-        Assert.Equal(true,first.Rules.Resolve(new(detector,path,null)).Flatten);
-        Assert.Equal(false,second.Rules.Resolve(new(detector,path,null)).Flatten);
+        Assert.True(first.Rules.Resolve(new(detector,path,null)).Flatten);
+        Assert.False(second.Rules.Resolve(new(detector,path,null)).Flatten);
         builder.UseDefaults(false);
         Assert.True(first.Rules.UseDefaults);
         Assert.False(builder.Build().Rules.UseDefaults);
