@@ -71,21 +71,23 @@ internal static class V2AotProbe
 
     public static void Run()
     {
-        // Exercise the actual v2 typed result-node factory in the packed native binary.
-        var left = StructuralInspection.Scalar.Create<string>("abc", StringComparer.OrdinalIgnoreCase);
-        var right = StructuralInspection.Scalar.Create<string>("ABC", StringComparer.OrdinalIgnoreCase);
+        // Exercise the actual internal typed result-node factories from the
+        // packed assembly in the existing test-only friend consumer.
+        var root = StructuralInspection.PathSegment.Root.Instance;
+        var left = StructuralInspection.InspectionNode.Scalar.Create<string>(root,"abc", StringComparer.OrdinalIgnoreCase);
+        var right = StructuralInspection.InspectionNode.Scalar.Create<string>(root,"ABC", StringComparer.OrdinalIgnoreCase);
         Require(left.Equals(right) && left.GetHashCode() == right.GetHashCode(), "Typed scalar policy");
-        Require(!StructuralInspection.Scalar.Create<int?>(7).Equals(StructuralInspection.Scalar.Create(7)),
+        Require(!StructuralInspection.InspectionNode.Scalar.Create<int?>(root,7).Equals(StructuralInspection.InspectionNode.Scalar.Create(root,7)),
             "Distinct declared domains");
-        var k1 = StructuralInspection.Element.Create(("abc", 10), new KeyComparer(), "tuple-v1");
-        var k2 = StructuralInspection.Element.Create(("ABC", 10), new KeyComparer(), "tuple-v1");
+        var k1 = StructuralInspection.PathSegment.Key.Create(("abc", 10), new KeyComparer(), "tuple-v1");
+        var k2 = StructuralInspection.PathSegment.Key.Create(("ABC", 10), new KeyComparer(), "tuple-v1");
         Require(k1.Equals(k2) && k1.GetHashCode() == k2.GetHashCode(), "Typed key semantic policy");
 
         // Actual options API: metadata-only selector registration and snapshot creation.
         var builder = StructuralInspection.InspectionOptions.CreateBuilder();
         builder.For<Sample>().Member(x => x.Id).Ignore();
         var firstOptions = builder.Build();
-        builder.For<Sample>().Key(x => x.Name, x => x.Id, new KeyComparer(), "tuple-v1");
+        builder.For<Sample>().KeyBy(x => (x.Name, x.Id), new KeyComparer(), "tuple-v1");
         var secondOptions = builder.Build();
         Require(!ReferenceEquals(firstOptions, secondOptions), "Independent options snapshots");
         try

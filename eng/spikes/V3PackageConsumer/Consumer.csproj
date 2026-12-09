@@ -5,6 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <DefineConstants>$(DefineConstants);NATIVE_AOT_PROBE</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="StructuralInspection" Version="[$(Version)]" />
   </ItemGroup>

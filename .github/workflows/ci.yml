@@ -77,12 +77,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 eng/validate.py --package
-      - name: Verify packaged generator
+      - name: Verify packaged generator and internal presentation metadata
         env:
           VERSION: ${{ steps.version.outputs.version }}
         shell: bash
         run: |
           dotnet new console -f net10.0 -o /tmp/inspection-smoke
+          # Existing test-only friend assembly: verify presentation metadata in
+          # the actual package before its public Projection/Presentation API
+          # is finalized. An independent non-friend consumer is tested below.
+          sed -i '/<PropertyGroup>/a\    <AssemblyName>StructuralInspection.Tests</AssemblyName>' /tmp/inspection-smoke/inspection-smoke.csproj
           dotnet add /tmp/inspection-smoke package StructuralInspection --version "$VERSION" --no-restore
           cat > /tmp/inspection-smoke/nuget.config <<XML
           <configuration>
@@ -140,13 +144,16 @@ jobs:
           dotnet restore /tmp/inspection-smoke --configfile /tmp/inspection-smoke/nuget.config -warnaserror
           cat > /tmp/inspection-smoke/Program.cs <<'CS'
           using StructuralInspection;
+          using static StructuralInspection.InspectionNode;
+          using static StructuralInspection.Change;
+          using Member = StructuralInspection.PathSegment.Member;
           var x = new Sample(1);
           if (x.Diff(new Sample(2)).Count() != 1) throw new Exception("diff");
-          if (x.Inspect() is not Group g || ((Member)g.Children[0].Name).GetDisplayName() != "Value label") throw new Exception("inspect/localization");
+          if (x.Inspect() is not Group g || ProjectionPresentation.Name(g.Children[0].Segment,PresentationContext.Current) != "Value label") throw new Exception("inspect/localization");
           var b = new Measurement(1.234567);
           var a = new Measurement(1.234568);
           var change = b.Diff(a).Single();
-          var display = change.GetScalarDisplay(System.Globalization.CultureInfo.InvariantCulture)!;
+          var display = ProjectionPresentation.ChangeDisplay(change,PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture))!;
           if (!display.HasDisplayCollision || display.Before != display.After || display.Before != "1.235") throw new Exception("format collision");
           var builder = InspectionOptions.CreateBuilder();
           builder.For<Sample>().Member(v => v.Value).Ignore();
@@ -155,9 +162,9 @@ jobs:
           var comparerBuilder = InspectionOptions.CreateBuilder();
           comparerBuilder.For<Sample>().Member(v => v.Value).Formatter((v,c) => v.ToString("D3",c));
           var formatted = (Group)x.Inspect(comparerBuilder.Build());
-          if (((Scalar)formatted.Children[0].Value).GetDisplayValue() != "001") throw new Exception("configured generated formatting");
+          if (ProjectionPresentation.Value((Scalar)formatted.Children[0],PresentationContext.Current) != "001") throw new Exception("configured generated formatting");
           var keyBuilder = InspectionOptions.CreateBuilder();
-          keyBuilder.For<KeyedItem>().Key(v => v.Channel,v => v.Id,policyId:"pair-v1");
+          keyBuilder.For<KeyedItem>().KeyBy(v => (v.Channel,v.Id),policyId:"pair-v1");
           var keyOptions=keyBuilder.Build();
           var ka=new KeyedRoot([new(1,2,3),new(2,3,4)]);
           var kb=new KeyedRoot([new(2,3,5),new(1,2,3)]);
@@ -184,11 +191,13 @@ jobs:
           var localized = new ExternalRoot(new ExternalResources.LocalModel(1, ExternalResources.Mode.B));
           var ja = System.Globalization.CultureInfo.GetCultureInfo("ja-JP");
           var en = System.Globalization.CultureInfo.GetCultureInfo("en-US");
-          var localizedTree = (Group)((Group)localized.Inspect()).Children[0].Value;
-          if (localizedTree.Children[0].Name.GetDisplayName(ja) != "値" ||
-              localizedTree.Children[0].Name.GetDisplayName(en) != "Value label" ||
-              localizedTree.Children[1].Name.GetDisplayName(ja) != "Mode label" ||
-              ((Scalar)localizedTree.Children[1].Value).GetDisplayValue(ja) != "Mode B")
+          var localizedTree = (Group)((Group)localized.Inspect()).Children[0];
+          var jaContext = PresentationContext.ForCulture(ja);
+          var enContext = PresentationContext.ForCulture(en);
+          if (ProjectionPresentation.Name(localizedTree.Children[0].Segment,jaContext) != "値" ||
+              ProjectionPresentation.Name(localizedTree.Children[0].Segment,enContext) != "Value label" ||
+              ProjectionPresentation.Name(localizedTree.Children[1].Segment,jaContext) != "Mode label" ||
+              ProjectionPresentation.Value((Scalar)localizedTree.Children[1],jaContext) != "Mode B")
               throw new Exception("external assembly resource defaults and culture fallback");
           V2AotProbe.Run();
           [GenerateInspection]
@@ -217,7 +226,22 @@ jobs:
           set -euo pipefail
           dotnet restore /tmp/inspection-smoke -r linux-x64 -p:PublishAot=true --configfile /tmp/inspection-smoke/nuget.config -warnaserror
           dotnet publish /tmp/inspection-smoke -c Release -r linux-x64 --no-restore -p:PublishAot=true -p:TreatWarningsAsErrors=true -warnaserror -o /tmp/inspection-aot
-          /tmp/inspection-aot/inspection-smoke
+          /tmp/inspection-aot/StructuralInspection.Tests
+      - name: Verify independent public package consumer on both target frameworks
+        shell: bash
+        run: |
+          set -euo pipefail
+          project=eng/spikes/V3PackageConsumer/Consumer.csproj
+          dotnet restore "$project" --configfile /tmp/inspection-smoke/nuget.config -warnaserror
+          dotnet build "$project" -c Release --no-restore -warnaserror
+          for tfm in net10.0 net11.0; do
+            dotnet run --project "$project" -f "$tfm" -c Release --no-build
+          done
+          dotnet restore "$project" -r linux-x64 -p:PublishAot=true --configfile /tmp/inspection-smoke/nuget.config -warnaserror
+          for tfm in net10.0 net11.0; do
+            dotnet publish "$project" -f "$tfm" -c Release -r linux-x64 --no-restore -p:PublishAot=true -warnaserror -o "/tmp/public-consumer-$tfm"
+            "/tmp/public-consumer-$tfm/Consumer"
+          done
       - name: Measure lazy and eager Diff
         if: github.event_name == 'pull_request'
         shell: bash
