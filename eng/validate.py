@@ -122,24 +122,28 @@ def validate_skill(archive):
             "Invalid skill frontmatter")
     require("[API利用契約](references/contracts.md)" in skill, "Missing skill reference")
     examples = re.findall(r"^```csharp\n(.*?)^```\s*$", skill, re.M | re.S)
-    require(len(examples) == 1, "Expected one executable skill example")
+    require(len(examples) == 1, "Expected one executable entry-point Skill example")
+    reference = archive.read(root+"references/contracts.md").decode("utf-8").replace("\r\n", "\n")
+    additional = re.findall(r"^```csharp\n(.*?)^```\s*$", reference, re.M | re.S)
+    require(len(additional) >= 2, "Expected standalone composite-key and map Skill examples")
+    examples.extend(additional)
     require(not any(n.lower().startswith(("build/", "buildtransitive/", "buildmultitargeting/", "tools/"))
                     and not n.endswith("/") for n in archive.namelist()),
             "Package must not install build or script hooks")
-    return examples[0]
+    return examples
 
 def package():
     current = version()
     package = ROOT/"artifacts"/f"{ID}.{current}.nupkg"
     require(package.is_file(), f"Missing {package}")
     frameworks = ("net10.0", "net11.0")
-    skill_example = None
+    skill_examples = None
     with zipfile.ZipFile(package) as archive:
         if parse(current)[0][0] >= 3:
             nuspec = ET.fromstring(archive.read(ID+".nuspec"))
             require(not any(n.attrib.get("id", "").lower() == "valuecollections" for n in nuspec.iter() if n.tag.split("}")[-1] == "dependency"),
                     "v3 package must not depend on ValueCollections")
-            skill_example = validate_skill(archive)
+            skill_examples = validate_skill(archive)
         for tfm in frameworks:
             require(f"lib/{tfm}/{ID}.dll" in archive.namelist(), f"Missing {tfm} assembly")
             if parse(current)[0][0] >= 3:
@@ -173,7 +177,7 @@ def package():
         run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
         for tfm in frameworks:
             run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
-        if skill_example is not None:
+        if skill_examples is not None:
             # Discover the actual restored version in the explicitly selected
             # custom NuGet cache. Simulate only user-initiated installation
             # into an isolated directory, never into the real user's project.
@@ -192,10 +196,12 @@ def package():
                 require("[API利用契約](references/contracts.md)" in (installed/"SKILL.md").read_text(encoding="utf-8"),
                         "Installed Skill reference missing")
             print("Verified Skill discovery in custom restore cache and explicit isolated installation.", flush=True)
-            (work/"Program.cs").write_text(skill_example, encoding="utf-8")
-            run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
-            for tfm in frameworks:
-                run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
+            for i, example in enumerate(skill_examples, 1):
+                print(f"Compile/run packaged Skill example {i}/{len(skill_examples)}", flush=True)
+                (work/"Program.cs").write_text(example, encoding="utf-8")
+                run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
+                for tfm in frameworks:
+                    run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
 
 if __name__ == "__main__":
     require(sys.argv[1:] in ([], ["--package"]), "Unknown arguments")
