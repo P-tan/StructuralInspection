@@ -130,62 +130,18 @@ public static partial class InspectionRuntime
 
     public static IEnumerable<Change> DiffScalarSequence<T>(IEnumerable<T> before, IEnumerable<T> after,
         ValueStack<PathSegment> path, Func<T, ValueTree> inspect, Func<T,ValueTree>? inspectAfter=null)
-    {
-        if(ReferenceEquals(before,after))return Array.Empty<Change>();
-        // Keep the default comparer in a separate array-specialized iterator
-        // to permit JIT devirtualization for primitive value types.
-        if(before is T[] b && after is T[] a)return DiffDefaultArray(b,a,path,inspect,inspectAfter??inspect);
-        return DiffScalarSequenceCore(before,after,path,inspect,EqualityComparer<T>.Default,inspectAfter);
-    }
-    private static IEnumerable<Change> DiffDefaultArray<T>(T[] before,T[] after,ValueStack<PathSegment> path,Func<T,ValueTree> inspect,Func<T,ValueTree> inspectAfter)
-    {
-        int common=Math.Min(before.Length,after.Length);
-        for(int i=0;i<common;i++)
-            if(!EqualityComparer<T>.Default.Equals(before[i],after[i]))
-                yield return new Modified(path.Push(new Index(i)),inspect(before[i]),inspectAfter(after[i]));
-        for(int i=common;i<before.Length;i++)
-            yield return new Removed(path.Push(new Index(i)), inspect(before[i]), i);
-        for(int i=common;i<after.Length;i++)
-            yield return new Added(path.Push(new Index(i)), inspectAfter(after[i]), i);
-    }
+        => DiffScalarSequenceCore(before,after,path,inspect,EqualityComparer<T>.Default,inspectAfter);
+
     private static IEnumerable<Change> DiffScalarSequenceCore<T>(IEnumerable<T> before,IEnumerable<T> after,
         ValueStack<PathSegment> path,Func<T,ValueTree> inspect,IEqualityComparer<T> comparer,Func<T,ValueTree>? inspectAfter=null)
     {
         inspectAfter??=inspect;
-        if (ReferenceEquals(before, after)) yield break;
-        // Arrays have guaranteed O(1) indexing; do not assume that for IReadOnlyList.
-        if (before is T[] ba && after is T[] aa)
+        foreach(var row in V3.ScalarSequenceKernel.Compare(before,after,comparer))
         {
-            int common = Math.Min(ba.Length, aa.Length);
-            for (int j = 0; j < common; j++)
-                if (!PolicyEquals(ba[j], aa[j], comparer))
-                    yield return new Modified(path.Push(new Index(j)), inspect(ba[j]), inspectAfter(aa[j]));
-            for (int j = common; j < ba.Length; j++)
-                yield return new Removed(path.Push(new Index(j)), inspect(ba[j]), j);
-            for (int j = common; j < aa.Length; j++)
-                yield return new Added(path.Push(new Index(j)), inspectAfter(aa[j]), j);
-            yield break;
-        }
-        using var b = before.GetEnumerator();
-        using var a = after.GetEnumerator();
-        int i = 0;
-        while (true)
-        {
-            var hasB = b.MoveNext();
-            var hasA = a.MoveNext();
-            if (!hasB && !hasA) yield break;
-            if (hasB && hasA)
-            {
-                var x = b.Current;
-                var y = a.Current;
-                if (!PolicyEquals(x, y, comparer))
-                    yield return new Modified(path.Push(new Index(i)), inspect(x), inspectAfter(y));
-            }
-            else if (hasB)
-                yield return new Removed(path.Push(new Index(i)), inspect(b.Current), i);
-            else
-                yield return new Added(path.Push(new Index(i)), inspectAfter(a.Current), i);
-            i++;
+            var childPath=path.Push(new Index(row.Index));
+            if(!row.HasBefore) yield return new Added(childPath,inspectAfter(row.After),row.Index);
+            else if(!row.HasAfter) yield return new Removed(childPath,inspect(row.Before),row.Index);
+            else yield return new Modified(childPath,inspect(row.Before),inspectAfter(row.After));
         }
     }
 
