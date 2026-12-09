@@ -48,6 +48,7 @@ var entry = limits.Children.Single();
 if (atomic.Origin.Node is not InspectionNode.Scalar ||
     slope.Origin.Node is not InspectionNode.Scalar { Value: 3d } ||
     slope.Origin.Path.Count != 2 ||
+    !ReferenceEquals(rows[0], mode) ||
     mode.GetDisplayValue(context) != "有効" ||
     entry.GetDisplayKey(context) != "#7" ||
     entry.GetDisplayValue(context) != "1.250 mg/L" ||
@@ -63,7 +64,7 @@ public sealed record Configuration(
     [property: PresentationFormatter(typeof(UnitFormatter), Target = PresentationFormatTarget.Element)]
     [property: PresentationFormatter(typeof(KeyFormatter), Target = PresentationFormatTarget.Key)]
     IReadOnlyDictionary<int,double> Limits,
-    [property: InspectionId("stable.mode"), Display(Name = "モード")] Mode Mode);
+    [property: InspectionId("stable.mode"), Display(Name = "モード", Order = -1)] Mode Mode);
 
 [InspectionAtomic]
 public sealed record Calibration(double Slope);
