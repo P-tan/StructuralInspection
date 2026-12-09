@@ -43,4 +43,27 @@ public sealed class V3PresentationCollectionOptionsTests
         Assert.Equal("00008",ProjectionPresentation.Value(sequence,context,builder.Build().Rules));
         Assert.Equal("008",ProjectionPresentation.Value(sequence,context,rules));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Wrong_collection_formatter_type_is_rejected_before_invocation(bool key)
+    {
+        var data=new V3PresentationCollections(new Dictionary<string,int>{{"A",7}},[8],[new("B",9)]);
+        var snapshot=data.Inspect();
+        var projection=ProjectionEngine.Project(snapshot,o=>o.Node.Segment is PathSegment.Member {Id:"Map"}
+            ?new(Shape:ProjectionShape.AsEntries):new())!;
+        var entry=Assert.Single(projection.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Map"}).Children);
+        var builder=PresentationOptions.CreateBuilder();
+        var member=builder.For<V3PresentationCollections>().Member(x=>x.Map);
+        int calls=0;
+        if(key)
+            member.Keys<int>().Formatter((v,c)=>{calls++;return v.ToString(c);});
+        else
+            member.Elements<string>().Formatter((v,_)=>{calls++;return v;});
+        var rules=builder.Build().Rules;
+        Assert.Throws<InvalidOperationException>(()=>ProjectionPresentation.Value(entry.Children[key?0:1],PresentationContext.Current,rules));
+        Assert.Equal(0,calls);
+        Assert.NotNull(ProjectionPresentation.Value(entry.Children[key?1:0],PresentationContext.Current,rules));
+    }
 }

@@ -128,16 +128,11 @@ internal sealed class PresentationMemberOptions<TValue>(PresentationOptionsBuild
     internal PresentationScopeOptions Formatter(Func<TValue,CultureInfo,string?> formatter)
         =>base.Formatter(formatter);
 
+    // Validate the effective declared element/key type when the matching
+    // original child is rendered. This avoids interface discovery and is
+    // compatible with Native AOT, custom collection descriptors and computed keys.
     internal PresentationCollectionScope<TElement> Elements<TElement>()
-    {
-        var declared=typeof(TValue);
-        bool map=declared.GetInterfaces().Append(declared).Any(t=>t.IsGenericType &&
-            t.GetGenericTypeDefinition()==typeof(IReadOnlyDictionary<,>) &&
-            t.GetGenericArguments()[1]==typeof(TElement));
-        if(!map && !typeof(IReadOnlyCollection<TElement>).IsAssignableFrom(declared))
-            throw new ArgumentException("The member must declare a compatible collection element type.");
-        return new(update=>builder.UpdateElement(owner,member,update));
-    }
+        =>new(update=>builder.UpdateElement(owner,member,update));
 
     // Computed sequence keys are established by InspectionOptions and may
     // differ from the element type; validate the effective key type at display.

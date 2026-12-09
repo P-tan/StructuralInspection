@@ -49,7 +49,7 @@ var presentation = sb.Build();
 ```
 
 - Projection は Ignore/Include, Flatten/解除, Order/解除, AsList/AsEntries/Original, 表示キーの取得元選択（Identity, 元位置, 投影位置, 直接 Scalar member）を担当。Presentation は取得済みの値と名前を文字列へ変換する。
-- 型付き Formatter は値型、要素型、キー型を分離。型スコープの Formatter は宣言型で一致。メンバースコープの Elements/Keys はそのコレクション直下に限定し、祖先から無制限に伝播させない。At(path) の Formatter<T> は対象の宣言型の一致を検証、同じ元 Path の合成 MapKey と値は別軸。型不一致を暗黙キャストしない。表示設定だけ変更しても再 Inspection 不要。
+- 型付き Formatter は値型、要素型、キー型を分離。型スコープの Formatter は宣言型で一致。メンバースコープの Elements/Keys はそのコレクション直下に限定し、祖先から無制限に伝播させない。型検証は該当する元ノードの宣言型で行う候補とし、登録時のコレクションインターフェース探索を要求しない。空コレクションや未使用設定はその時点では検証されない（Native AOT・計算キー対応を優先した内部候補）。At(path) の Formatter<T> は対象の宣言型の一致を検証、同じ元 Path の合成 MapKey と値は別軸。型不一致を暗黙キャストしない。表示設定だけ変更しても再 Inspection 不要。
 - 表示名の名前合成は Presentation 時に各元 Path の設定と UICulture で評価。Culture は値・数値/日時、UICulture はリソース。異なる元値の同一表示文字列は通知し自動的に書式変更しない。
 
 ## D. Presentation の操作候補
