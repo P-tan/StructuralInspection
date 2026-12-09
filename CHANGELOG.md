@@ -22,7 +22,7 @@
 - Ignoreメンバーの追加Descriptor生成、Structural属性の優先順位、無効なIdentity設定の拒否を改善。日本語ドキュメントを正本とする規約を追加。
 - 独立参照モデルによる4経路の適合性、実配布パッケージのNative AOT、v1/v2性能比較を検証。設定付きScalar比較の不要な割り当てを削減。
 - 継承メンバーの設定Identityとネストしたコレクションの書式スコープを修正。
-- v2の対応範囲は[現行設計仕様](docs/design.md)、破壊的変更は[移行ガイド](docs/v2-migration.md)、公開前の確認事項は[リリース監査](docs/v2-release-review.md)を参照。
+- v2の対応範囲は[当時の設計仕様](docs/design.md)、公開前の確認事項は[リリース監査](docs/v2-release-review.md)を参照。
 
 ## 1.0.0
 

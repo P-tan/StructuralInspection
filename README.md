@@ -1,6 +1,6 @@
 # StructuralInspection
 
-.NET 10 / .NET 11向けの構造展開・差分検出ライブラリです。不変スナップショットから、型付きの値ツリーと変更前後の詳細差分を生成します。Source Generatorによる経路と明示的なReflection経路を備え、モデルの共通インターフェースは不要です。この開発ブランチはv3.0.0のプレリリース候補です。安定版v2.0.0とは公開契約が異なります。
+.NET 10 / .NET 11向けの構造展開・差分検出ライブラリです。不変スナップショットから、型付きの値ツリーと変更前後の詳細差分を生成します。Source Generatorによる経路と明示的なReflection経路を備え、モデルの共通インターフェースは不要です。この開発ブランチはv3.0.0のプレリリース候補です。過去バージョンとの互換性は初期契約に含めません。
 
 ## クイックスタート
 
@@ -45,13 +45,10 @@ InspectはInspectionNode、Diffは遅延評価のIEnumerable<Change>を返しま
 
 ## ドキュメント
 
-- 次期v3.0.0開発：[承認済み要件仕様](docs/v3-requirements.md)、[設計検証・実装計画](docs/v3-design-plan.md)（現行v2の利用契約ではありません）。
+- [承認済み要件仕様](docs/v3-requirements.md)、[設計検証・実装計画](docs/v3-design-plan.md)。
 
-- [v3 利用ガイド](docs/v3-usage.md)：比較・投影・書式・設定・移行。
-- [v2 利用ガイド（履歴）](docs/usage.md)：安定版v2の導入・属性・表示・差分・コレクション。
-- [v2 設計仕様（履歴）](docs/design.md)：v2の比較契約・入力制約・出力モデル・性能。
-- [v2統合設計仕様](docs/v2-design.md)：承認済みの目標契約と技術検証事項。
-- [v1→v2移行ガイド](docs/v2-migration.md)、[v2リリース監査](docs/v2-release-review.md)、[品質検証マトリクス](docs/test-quality.md)。
+- [利用ガイド](docs/usage.md)：比較・投影・書式・設定。
+- [品質検証マトリクス](docs/test-quality.md)。
 - [NuGet設定](docs/nuget.md)、[リリース手順](docs/release.md)。
 - [開発Harness](AGENTS.md)、[品質ゲート](docs/build-quality.md)、[stable major判定](docs/v1-readiness.md)。
 - [変更履歴](CHANGELOG.md)、[リリース](https://github.com/P-tan/StructuralInspection/releases)、[ベンチマーク](benchmarks/DiffBenchmarks/README.md)、[v2/v3パッケージ性能比較](benchmarks/V3PackageComparison/README.md)、[v3表示性能](benchmarks/V3ProjectionBenchmarks/README.md)、[v1/v2パッケージ性能比較（履歴）](benchmarks/PackageComparison/README.md)。

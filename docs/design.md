@@ -1,5 +1,7 @@
 # StructuralInspection 現行設計仕様
 
+> 履歴資料：v2開発時の判断・検証記録。v3の現行利用契約ではありません。現行の利用方法は [利用ガイド](usage.md) を参照してください。
+
 ## 対象範囲
 
 .NET 10ランタイムとnetstandard2.0 Roslyn Incremental Generatorを提供する。ランタイムはValueCollectionsに依存する。生成経路では実行時Reflection探索を行わず、モデルに共通インターフェースを要求しない。汎用永続化形式は提供しない。宣言されたclass、struct、interfaceのpublic読み取り可能インスタンスプロパティ・フィールド、既知Scalar、対応する読み取り専用コレクションを走査する。GenerateInspectionはルートを宣言し、InspectionIgnoreはメンバーを除外、InspectionAtomicは走査せず値を保持、InspectionIdは安定メンバーIDを指定、InspectionKeyはキーによる要素照合を指定する。明示的なReflectionInspection経路も提供する。[v2統合設計仕様](v2-design.md)は目標契約であり、本書は現在の実装範囲と制限を示す。

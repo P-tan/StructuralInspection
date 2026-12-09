@@ -159,10 +159,10 @@ jobs:
           builder.For<Sample>().Member(v => v.Value).Ignore();
           var options = builder.Build();
           if (x.Diff(new Sample(2),options).Any() || ((Group)x.Inspect(options)).Children.Count != 0) throw new Exception("configured generated projection");
-          var comparerBuilder = InspectionOptions.CreateBuilder();
-          comparerBuilder.For<Sample>().Member(v => v.Value).Formatter((v,c) => v.ToString("D3",c));
-          var formatted = (Group)x.Inspect(comparerBuilder.Build());
-          if (ProjectionPresentation.Value((Scalar)formatted.Children[0],PresentationContext.Current) != "001") throw new Exception("configured generated formatting");
+          var presentationBuilder = PresentationOptions.CreateBuilder();
+          presentationBuilder.For<Sample>().Member(v => v.Value).Formatter((v,c) => v.ToString("D3",c));
+          var formatted = x.Inspect().Project()!.Children.Single();
+          if (formatted.GetDisplayValue(PresentationContext.Current,presentationBuilder.Build()) != "001") throw new Exception("configured generated formatting");
           var keyBuilder = InspectionOptions.CreateBuilder();
           keyBuilder.For<KeyedItem>().KeyBy(v => (v.Channel,v.Id),policyId:"pair-v1");
           var keyOptions=keyBuilder.Build();
