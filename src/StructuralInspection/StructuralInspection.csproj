@@ -15,7 +15,7 @@
     <ProjectReference Include="../StructuralInspection.Generator/StructuralInspection.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../skills/structuralinspection/SKILL.md" Pack="true" PackagePath="skills/structuralinspection/" />
-    <None Include="../../skills/structuralinspection/references/contracts.md" Pack="true" PackagePath="skills/structuralinspection/references/" />
+    <None Include="../../skills/structuralinspection/references/*.md" Pack="true" PackagePath="skills/structuralinspection/references/" />
     <None Include="../StructuralInspection.Generator/bin/$(Configuration)/netstandard2.0/StructuralInspection.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
 </Project>
