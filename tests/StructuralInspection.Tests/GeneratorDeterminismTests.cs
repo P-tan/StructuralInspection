@@ -35,6 +35,20 @@ public sealed class GeneratorDeterminismTests
             driver=driver.RunGeneratorsAndUpdateCompilation(compilation,out var output,out var diagnostics);
             Assert.DoesNotContain(diagnostics,d=>d.Severity is DiagnosticSeverity.Warning or DiagnosticSeverity.Error);
             Assert.DoesNotContain(output.GetDiagnostics(),d=>d.Severity is DiagnosticSeverity.Warning or DiagnosticSeverity.Error);
+            var extensions=output.GetTypeByMetadataName("StructuralInspection.GeneratedInspectionExtensions");
+            Assert.NotNull(extensions);
+            var methods=extensions.GetMembers().OfType<IMethodSymbol>()
+                .Where(m=>m.IsExtensionMethod).ToArray();
+            Assert.Equal(6,methods.Length);
+            foreach(var method in methods)
+            {
+                var xml=System.Xml.Linq.XElement.Parse(method.GetDocumentationCommentXml()!);
+                Assert.False(string.IsNullOrWhiteSpace(xml.Element("summary")?.Value));
+                Assert.False(string.IsNullOrWhiteSpace(xml.Element("returns")?.Value));
+                Assert.False(string.IsNullOrWhiteSpace(xml.Element("remarks")?.Value));
+                Assert.Equal(method.Parameters.Select(x=>x.Name).OrderBy(x=>x,StringComparer.Ordinal),
+                    xml.Elements("param").Select(x=>(string?)x.Attribute("name") ?? "").OrderBy(x=>x,StringComparer.Ordinal));
+            }
             var generated=driver.GetRunResult().Results.SelectMany(r=>r.GeneratedSources)
                 .OrderBy(x=>x.HintName,StringComparer.Ordinal)
                 .Select(x=>x.HintName+"\n"+x.SourceText.ToString()).ToArray();

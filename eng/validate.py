@@ -143,6 +143,7 @@ def package():
     frameworks = ("net10.0", "net11.0")
     skill_examples = None
     skill_resources = {}
+    documented_ids = None
     with zipfile.ZipFile(package) as archive:
         if parse(current)[0][0] >= 3:
             nuspec = ET.fromstring(archive.read(ID+".nuspec"))
@@ -154,7 +155,22 @@ def package():
             if parse(current)[0][0] >= 3:
                 xml_path = f"lib/{tfm}/{ID}.xml"
                 require(xml_path in archive.namelist(), f"Missing {tfm} XML documentation")
-                members = {m.attrib.get("name") for m in ET.fromstring(archive.read(xml_path)).iter("member")}
+                xml_bytes = archive.read(xml_path)
+                document = ET.fromstring(xml_bytes)
+                require(document.findtext("./assembly/name") == ID, f"Wrong {tfm} documentation assembly")
+                entries = list(document.iter("member"))
+                members = {m.attrib.get("name") for m in entries}
+                require(None not in members and len(entries) == len(members),
+                        f"Invalid or duplicate {tfm} documentation member ID")
+                require(len(members) > 100, f"Unexpectedly sparse {tfm} XML documentation")
+                built_xml = ROOT / "src" / ID / "bin" / "Release" / tfm / (ID + ".xml")
+                require(built_xml.is_file() and built_xml.read_bytes() == xml_bytes,
+                        f"Packed {tfm} XML differs from the compiler output")
+                if documented_ids is None:
+                    documented_ids = members
+                else:
+                    require(documented_ids == members, "Documentation surface differs between target frameworks")
+                print(f"Verified {tfm}: {len(members)} XML member IDs, exact compiler output", flush=True)
                 for name in ("T:StructuralInspection.InspectionNode", "T:StructuralInspection.Comparison",
                              "T:StructuralInspection.ProjectedNode", "T:StructuralInspection.ProjectionOptions",
                              "T:StructuralInspection.PresentationOptions", "T:StructuralInspection.ReflectionInspection",
