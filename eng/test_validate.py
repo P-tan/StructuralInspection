@@ -2,7 +2,7 @@ import unittest
 import io
 import zipfile
 from pathlib import Path
-from validate import parse, precedence, baseline_for, compatibility_baseline_for, validate_skill
+from validate import parse, precedence, baseline_for, compatibility_baseline_for, validate_skill, SKILL_FILES
 
 class VersionTests(unittest.TestCase):
     def test_canonical_versions(self):
@@ -42,13 +42,15 @@ class VersionTests(unittest.TestCase):
 class SkillTests(unittest.TestCase):
     def test_packaged_skill_must_match_source_and_have_no_hooks(self):
         root = Path(__file__).resolve().parents[1]
-        files = ["skills/structuralinspection/SKILL.md", "skills/structuralinspection/references/contracts.md"]
-        for mode in ("valid", "missing", "changed", "hook"):
+        files = sorted(SKILL_FILES)
+        for mode in ("valid", "missing", "changed", "extra", "hook"):
             with zipfile.ZipFile(io.BytesIO(), "w") as archive:
                 for name in files:
-                    if mode == "missing" and name.endswith("contracts.md"):
+                    if mode == "missing" and name.endswith("entrypoints.md"):
                         continue
                     archive.writestr(name, b"wrong" if mode == "changed" else (root/name).read_bytes())
+                if mode == "extra":
+                    archive.writestr("skills/structuralinspection/references/unexpected.md", "unexpected")
                 if mode == "hook":
                     archive.writestr("buildTransitive/Unexpected.targets", "<Project/>")
                 if mode == "valid":
