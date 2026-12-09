@@ -27,7 +27,7 @@ def scope():
     spans=[
         ("V3/SnapshotComparison.cs","private static void ValidateRoots(","// A complete comparison is deliberately eager initially."),
         ("V3/KeyedIndex.cs","internal bool HasRelativeReorder(","internal IEnumerable<TKey> SurvivingKeys("),
-        ("InspectionRuntime.V3.cs","private static IEnumerable<Delta> DiffKeyedV3<","internal static")
+        ("InspectionRuntime.V3.cs","private static IEnumerable<Delta> DiffKeyedV3<","private static Segment.Key KeyV3<")
     ]
     result=[]
     for file,first,last in spans:

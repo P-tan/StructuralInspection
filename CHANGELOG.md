@@ -4,7 +4,12 @@
 
 ## 3.0.0-alpha.1
 
-- v3比較基盤の開発版。安定版公開は未承認。結果モデルのBCLコレクション化とValueCollections入力連携の分離を検証中。
+- v3の開発候補。安定版配布は未承認。
+- InspectionNode / InspectionPath / Changeの単一結果モデルと順序付き値等価のInspectionArrayを採用。本体のValueCollections依存を撤去。BCL入力と明示比較設定を使用。
+- Generator/ReflectionのInspect・遅延Diff・Compare、取得済みルート同士の比較とTraversalを提供。
+- Comparisonから左右のProjectionを構築し、非表示、Flatten、順序、AsList、AsEntries、元の由来と差分可視性を保持。Presentationは独立設定で再書式化・ローカライズ・表示衝突検出。
+- 型付きFormatter、外部構築を抑制した結果型、実パッケージ公開APIスナップショットを採用。XML doc・Agent Skillを同梱し、両TFM/独立Consumer/Native AOTで検証。
+- NuGetの公開配布を停止。公開Release/公開Actions Artifactにnupkgを置かない。互換性保証はv3から開始し、同majorの基準は非公開保管する。旧v2移行ガイドは不要。
 
 ## 2.0.1-alpha.1
 

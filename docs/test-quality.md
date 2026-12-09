@@ -1,23 +1,40 @@
 # 品質検証マトリクス
 
-v2.0.0の品質検証。既存のテストを維持し、形式仕様・例示テスト・性質テストを補完的に運用する。テスト件数だけで十分性を判定しない。
+v3の品質検証と過去のv2監査履歴。既存のテストを維持し、形式仕様・例示テスト・性質テストを補完的に運用する。テスト件数だけで十分性を判定しない。
 
 | 契約 | 例示・境界・異常系 | 性質・独立参照モデル | 形式検証 |
 |---|---|---|---|
 | 型付きScalar/Elementの等価性・ハッシュ | V2TypedPolicyTests、PolicyInvariantTests、ScalarFastPathTests | V2TypedPolicyTests、QualityProperties | 将来候補 |
-| 位置比較・空Diff | LazyDiffTests、DeferredCollectionDispatchTests | FiniteDomainTests、ValueTreeDiffTests、QualityProperties | 将来候補 |
+| 位置比較・空Diff | LazyDiffTests、DeferredCollectionDispatchTests | FiniteDomainTests、SnapshotDiffTests、QualityProperties | 将来候補 |
 | キー照合・相対順序・追加削除 | CollectionPolicyTests、ReflectionConfiguredKeyTests、GeneratedCollectionOptionsTests | V2ConformanceAuditTests（6241組）、LargeSnapshotTests、QualityProperties | Reordered.dfy（残存旧位置列） |
 | 型・設定・Projection/Decomposition/Identityの独立性 | InspectionOptionsTests、OptionalSchemaTests、DecompositionOptionsTests、ReleaseAuditRegressionTests | QualityProperties（4設定） | 将来候補 |
 | ネストしたNullable・タプル・コレクション | ReflectionSchemaTests、OperandSnapshotTests、ReleaseAuditRegressionTests | QualityProperties | 将来候補 |
 | 遅延、短絡、例外、Dispose | LazyDiffTests、ReflectionCollectionTests、GeneratedGuardTests、QualityFailureTests | 独立列挙の交互実行 | 状態モデルは将来候補 |
 | 循環・DAG・Plan寿命・並行性 | GeneratedGuardTests、OperandSnapshotTests、V2AccessorLifetimeSpikeTests | 既存固定入力の並行実行 | 将来候補 |
-| Presentation非干渉・カルチャ・衝突 | PresentationContractTests、PresentationScopeTests、ConfiguredKeyPresentationTests、LocalizationTests | QualityPropertiesの同一表示Formatter | 将来候補 |
+| Presentation非干渉・カルチャ・衝突 | PresentationContractTests、PresentationScopeTests、ConfiguredKeyPresentationTests、LocalizationTests | V3PresentationTestsの書式衝突・再利用 | 将来候補 |
 | Generator診断・決定性 | UnsupportedSchemaTests、GeneratorDiagnosticTests、GeneratorDeterminismTests | 生成コードのコンパイル | 対象外 |
 | 配布物・AOT・OS | Linux/Windowsのbuild/test/packと独立Consumer、Linux Native AOT | CIで継続実行 | 対象外 |
 
+## v3の受入要件トレーサビリティ
+
+2026-12-09、CI 48289508962で335テスト/TFM、移行回帰281テスト/TFM、Linux/Windows、独立Consumer、Linux Native AOT、形式検証、API候補一致・XML/Skill検証が成功。以下は実装テストの対応付けであり、全入力の正当性を証明するものではない。
+
+| 要件 | 主な実装テスト | 確認内容 |
+|---|---|---|
+| R01 / R02 | V3ComparisonTests、V3ProjectionSourceTests、V3ProjectionOperationsTests | 元差分保持・直接Diff一致、全体/変更のみ、左右非対称 |
+| R03 / R05 / R10 | V3ProjectionEngineTests、V3ProjectionSourceTests、V3FoundationTests | 追加削除、空Group、null/欠損、境界、Hidden/Partial |
+| R04 / R07 | V3DisplayKeyTests、V3ProjectionCollectionTests、V3ComparisonTests | 元の実キー・位置、残存相対順、表示キー独立、合成Map行 |
+| R06 / R08 | V3ProjectionEngineTests、V3ProjectionAttributeTests、V3ProjectionRuleBindingTests | Flatten、名前合成、順序、属性由来設定と解除 |
+| R09 / R11 | V3PresentationTests、V3PresentationOptionsTests、V3PresentationCollectionOptionsTests、V3ProjectionOptionsTests、LocalizationTests | 再書式化、カルチャ・衝突、Path/型/メンバー/要素/キー、軸別上書き |
+| R12 | V3ScalarMemberFastPathTests、V3ScalarSequenceComparisonTests、LazyDiffTests、V3ProjectionSourceTests、V3ComparisonTests | 遅延、短絡、Dispose、並行再投影、比較非再実行、AOT/実測 |
+
+S01/S07/S13: V3ProjectionEngineTests、S02/S03/S14: V3ProjectionAttributeTests/V3DisplayKeyTests/V3ProjectionCollectionTests、S04/S17: V3ProjectionCollectionTests/V3ProjectionOperationsTests、S06/S10/S11/S12: V3ProjectionOptionsTests/V3ProjectionRuleBindingTests/V3PresentationOptionsTests、S08: V3PresentationTestsおよびPresentationScopeTests、S09: V3ComparisonTests/V3ProjectionCollectionTests、S15/S16: V3ProjectionEngineTests/V3ProjectionSourceTests。S05（利用側LINQでの任意抽出/整列との合成）は専用受入テストを追加する。外部抽出後の自動可視性追跡は対象外。
+
+[性能監査](v3-performance-audit.md)に保持メモリ、幅/深さ、生成C#ソース、直接Diffの制約を記録。任意Stryker監査はv3のSnapshotComparisonのRoot検証・直接Diff、KeyedIndex.HasRelativeReorder、InspectionRuntime.V3.DiffKeyedV3に対象を修正。旧対象のMutation Scoreをv3へ転用しない。新規監査の実行結果は未取得。通常CIでStryker全変異を要求しない。
+
 ## PBT
 
-混合構造の性質テストは144入力×4設定（576組）を実行する。構造の複製と逆方向、NaN、Infinity、符号付きゼロ、null、タプル、ネストした辞書、カスタム複合キー、Ignore、Atomic、Formatterを組み合わせる。有限領域の全列挙、独立Oracle、大規模固定入力ストレステストは維持する。
+混合構造の性質テストは144入力×4設定（576組）を実行する。構造の複製と逆方向、NaN、Infinity、符号付きゼロ、null、タプル、ネストした辞書、カスタム複合キー、Ignore、Atomicを組み合わせる。表示書式は独立したテストで扱う。有限領域の全列挙、独立Oracle、大規模固定入力ストレステストは維持する。
 
 FsCheck.Xunit 3.6.0をテスト専用依存として採用する。混合構造は固定Replay・125個の有界整数から、同じキー領域・値領域・構造を生成する。入力の各要素は独立に縮小でき、配列長の縮小も欠落スロットを0として解釈する。移行試験では同一Property・同じ144ケースと分布の自前Random基準と比較した（乱数列自体は異なる）。実測後に比較用基準を削除し、通常CIはFsCheckを実行する。既存の2つの単純なFsCheck試験は独立Oracle・全列挙と重複したため削除する。固定seedの大規模ストレステストはPBTフレームワークの代替ではなく固定の負荷・回帰シナリオである。
 
@@ -33,7 +50,7 @@ CIでは `dafny verify`、`dafny audit`、`dafny run --target:cs` を実行し�
 
 Linux CIでCoverlet 6.0.4のCobertura XML・TRXを保存する。未検証分岐を分析し、仕様上重要な欠落を優先して補う。100%等の一律の閾値は設定しない。測定はテストの通過・網羅性の証明ではない。ミューテーションはStryker.NETの重点監査に一本化し、通常PRで全変異を実行しない。Windows CIは通常のビルド・テスト・pack・独立Consumerを対象にし、Windows Native AOTは未検証。
 
-## リリース条件
+## v2リリース監査履歴（現行v3の承認ではない）
 
 新規CIの実測結果、証明監査、テスト結果とカバレッジの分析を実施し、2026-12-08に安定版公開の明示承認を取得した。最終機能PR #87のCI 48032555611でLinux/Windows各241件、独立Consumer、Linux x64 Native AOT、Dafnyが成功した。重点Strykerは変更前の限定範囲の結果であり、ローカライズ追加コードのMutation Scoreではない。形式検証で未対応領域が残ることは明記し、C#実装全体が形式証明されたとは扱わない。
 
