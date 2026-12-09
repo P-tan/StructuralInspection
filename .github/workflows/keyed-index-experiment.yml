@@ -1,0 +1,70 @@
+name: Keyed index paired performance experiment
+on:
+  pull_request:
+    paths:
+      - 'src/StructuralInspection/V3/KeyedIndex.cs'
+      - 'benchmarks/KeyedIndexBenchmarks/**'
+      - '.github/workflows/keyed-index-experiment.yml'
+permissions:
+  contents: read
+jobs:
+  paired:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'v3/keyed-index-small-optimization'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Build baseline and candidate with identical benchmark
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/keyed-baseline"
+          git worktree add --detach "$base" "$BASE"
+          mkdir -p "$base/benchmarks/KeyedIndexBenchmarks"
+          cp benchmarks/KeyedIndexBenchmarks/{Program.cs,KeyedIndexBenchmarks.csproj} "$base/benchmarks/KeyedIndexBenchmarks/"
+          dotnet build "$base/benchmarks/KeyedIndexBenchmarks/KeyedIndexBenchmarks.csproj" -c Release -warnaserror
+          dotnet build benchmarks/KeyedIndexBenchmarks/KeyedIndexBenchmarks.csproj -c Release -warnaserror
+      - name: Paired ABBA runs on one runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/keyed-results"
+          base="$RUNNER_TEMP/keyed-baseline/benchmarks/KeyedIndexBenchmarks/bin/Release/net10.0/KeyedIndexBenchmarks.dll"
+          candidate="$GITHUB_WORKSPACE/benchmarks/KeyedIndexBenchmarks/bin/Release/net10.0/KeyedIndexBenchmarks.dll"
+          for spec in baseline-1 candidate-1 candidate-2 baseline-2; do
+            dll="$candidate"
+            if [[ "$spec" == baseline-* ]]; then dll="$base"; fi
+            dotnet "$dll" > "$RUNNER_TEMP/keyed-results/$spec.csv"
+          done
+          python3 - "$RUNNER_TEMP/keyed-results" <<'PY' | tee "$RUNNER_TEMP/keyed-results/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          import csv, pathlib, statistics, sys
+          root=pathlib.Path(sys.argv[1])
+          def read(name):
+              with (root/(name+".csv")).open() as f:
+                  return {(r["N"],r["Scenario"],r["Operation"]):(float(r["Us"]),float(r["Bytes"])) for r in csv.DictReader(f)}
+          b1,b2,c1,c2=(read(x) for x in ("baseline-1","baseline-2","candidate-1","candidate-2"))
+          assert b1.keys()==b2.keys()==c1.keys()==c2.keys() and len(b1)==32
+          print("| N | Change | Operation | Baseline µs | Candidate µs | Ratio C/B | Baseline B | Candidate B |")
+          print("|---:|---|---|---:|---:|---:|---:|---:|")
+          for k in b1:
+              bu,bb=(statistics.median((b1[k][i],b2[k][i])) for i in (0,1))
+              cu,cb=(statistics.median((c1[k][i],c2[k][i])) for i in (0,1))
+              print(f"| {' | '.join(k)} | {bu:.3f} | {cu:.3f} | {cu/bu:.3f} | {bb:.0f} | {cb:.0f} |")
+          PY
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: keyed-index-paired
+          path: ${{ runner.temp }}/keyed-results
+          if-no-files-found: warn
+          retention-days: 7
