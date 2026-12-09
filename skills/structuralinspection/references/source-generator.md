@@ -6,32 +6,29 @@
 
 ## 生成経路の実行例
 
-独立 Program.cs（implicit usings 有効）。比較と表示のルールをモデルに宣言する。
+独立 Program.cs（implicit usings 有効）。ピークを ID で照合し、型付きの変更前後の値を得る。表示設定が不要なら Projection / Presentation を使う必要はない。
 
 ```csharp
-using System.ComponentModel.DataAnnotations;
-using System.Globalization;
 using StructuralInspection;
 
-var before = new Method([new Peak(7, 12.3)]);
-var after = new Method([new Peak(7, 13.5)]);
+var before = new Method([new Peak(7, 12.3), new Peak(8, 20)]);
+var after = new Method([new Peak(7, 13.5), new Peak(8, 20)]);
+var snapshot = after.Inspect();
+var changes = before.Diff(after).ToArray();
 var comparison = before.Compare(after);
-var view = comparison.Project(changesOnly: false);
-var area = view.After!.Children.Single().Children.Single().Children.Single();
-var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
 
-if (comparison.Changes.Single() is not Change.Modified ||
-    area.GetDisplayName(context) != "面積" ||
-    area.GetDisplayValue(context) != "13.50 mg/L")
-    throw new InvalidOperationException("Unexpected comparison or display.");
-Console.WriteLine($"{area.GetDisplayName(context)}: {area.GetDisplayValue(context)}");
+if (changes.Single() is not Change.Modified
+    {
+        Before: InspectionNode.Scalar { Value: 12.3d },
+        After: InspectionNode.Scalar { Value: 13.5d }
+    } ||
+    !snapshot.Equals(comparison.After) ||
+    !changes.SequenceEqual(comparison.Changes))
+    throw new InvalidOperationException("Unexpected comparison.");
 
 [GenerateInspection]
 public sealed record Method(IReadOnlyList<Peak> Peaks);
-public sealed record Peak(
-    [property: InspectionKey, ProjectionIgnore] int Id,
-    [property: Display(Name = "面積"),
-        DisplayFormat(DataFormatString = "{0:F2} mg/L")] double Area);
+public sealed record Peak([property: InspectionKey] int Id, double Area);
 ```
 
 共通の入力契約と API は [entrypoints.md](entrypoints.md)。比較設定は [inspection.md](inspection.md)、結果の利用は [results.md](results.md)、出力構造と書式は [projection.md](projection.md) / [presentation.md](presentation.md)、診断は [diagnostics.md](diagnostics.md)。
