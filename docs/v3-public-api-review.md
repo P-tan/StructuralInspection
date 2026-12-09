@@ -20,10 +20,12 @@ var single = after.Project(projectionOptions);
 
 ## B. 結果の契約候補
 
+命名方針（2026-12-09 ユーザー承認）：投影された結果型には `Projected`（`ProjectedNode` / `ProjectedComparison`）、投影の操作・設定・補助情報には `Projection`（`ProjectionOptions` / `ProjectionOrigin` / `ProjectionSource` / `ProjectionRole` / `ProjectionShape` / `ProjectionVisibility`）を使用し、一貫させる。公開結果型の詳細は引き続きレビュー対象とする。
+
 - Comparison: sealed class, Before/After: InspectionNode, Changes: InspectionArray<Change>。外部構築なし。内部 AlignmentNode を公開しない。承認済みのCompareエントリーポイントを提供する最小結果型として実装。
-- InspectionNode.Project(ProjectionOptions? options = null): ProjectionNode?。Root 除外の場合は null。Comparison.Project(ProjectionOptions? options = null, bool changesOnly = true): ProjectedComparison。左右非対称設定の overload は Before/After の2設定を明示して指定する。
-- ProjectedComparison: Before/After: ProjectionNode?、変更ごとの Visibility (Visible/PartiallyVisible/Hidden) と元 Change の読み取り専用列。元 Change は同一インスタンスを保持。表示上の欠損と元データ欠損を区別。
-- ProjectionNode: sealed class、外部構築なし、参照同一性。Origin (Node/Path/Index)、Source（左右の元 Node/Path/Index、DirectChange、RelatedChange、IsBoundary）、Role (Node/MapEntry/MapKey)、Shape、Index (投影位置)、Children: IEnumerable<ProjectionNode>。MapEntry/MapKey は合成行であり独立 Change を生成しない。元の同一 Path が複数行に対応してよい。左右で Source を共有し照合する。Name の構成情報や内部ルールは公開しない。子列の列挙・キャッシュ・実体化タイミングを公開契約に固定しない。再列挙で同じ出力内容（参照同一性までは保証しない）、安定した純粋デリゲートによる並行読み取りを保証する候補。
+- InspectionNode.Project(ProjectionOptions? options = null): ProjectedNode?。Root 除外の場合は null。Comparison.Project(ProjectionOptions? options = null, bool changesOnly = true): ProjectedComparison。左右非対称設定の overload は Before/After の2設定を明示して指定する。
+- ProjectedComparison: Before/After: ProjectedNode?、変更ごとの Visibility (Visible/PartiallyVisible/Hidden) と元 Change の読み取り専用列。元 Change は同一インスタンスを保持。表示上の欠損と元データ欠損を区別。
+- ProjectedNode: sealed class、外部構築なし、参照同一性。Origin (Node/Path/Index)、Source（左右の元 Node/Path/Index、DirectChange、RelatedChange、IsBoundary）、Role (Node/MapEntry/MapKey)、Shape、Index (投影位置)、Children: IEnumerable<ProjectedNode>。MapEntry/MapKey は合成行であり独立 Change を生成しない。元の同一 Path が複数行に対応してよい。左右で Source を共有し照合する。Name の構成情報や内部ルールは公開しない。子列の列挙・キャッシュ・実体化タイミングを公開契約に固定しない。再列挙で同じ出力内容（参照同一性までは保証しない）、安定した純粋デリゲートによる並行読み取りを保証する候補。
 - 元ノード/元 Path/元 Change と出力位置を混同しない。表示ラベルを識別子にしない。合成行の表示値を得るために役割と元ノードを区別する。
 
 ## C. 設定の契約候補
