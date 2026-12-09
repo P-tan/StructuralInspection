@@ -1,4 +1,6 @@
-# API利用契約（v3）
+# StructuralInspection API利用契約
+
+[基本の使い方](../SKILL.md) で目的と操作を確認し、以下から必要な契約・実装例を選ぶ。
 
 
 ## 宣言的属性リファレンス
@@ -23,6 +25,62 @@
 | PresentationResourceKey("Custom", ResourceType=typeof(Labels)) | プロパティ・フィールド（enum定数含む） | 個別キーと任意のリソース型を指定。型省略時は既定リソース型が必要。Display.Name/ResourceTypeによる明示名と競合させない。 |
 
 positional record では `[property: InspectionKey]` や `[property: Display(Name = "面積")]` のようにプロパティを対象にする。型属性は型宣言の直前、enum定数は `[Display(Name = "有効")] Enabled = 1` のように指定する。Generatorの対象は公開のインスタンスGetter・フィールド等の対応宣言メンバーであり、privateやstaticを勝手に検査しない。アクセス可能性や非対応型はコンパイラ診断に従う。
+
+### 属性だけの実行例：追加・削除・並べ替えと非表示差分
+
+独立した Program.cs（implicit usings 有効）。安定 ID で要素を照合し、元の差分を保持したまま連番表示する。比較からの除外、出力のみ非表示、表示上の丸めと衝突を区別する。
+
+```csharp
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using StructuralInspection;
+
+var before = new Method(10, [new Peak(1, 1.2344), new Peak(2, 2), new Peak(3, 3)], 100);
+var after = new Method(11, [new Peak(2, 2), new Peak(1, 1.2345), new Peak(4, 4)], 200);
+if (!before.Diff(after).Any()) throw new InvalidOperationException("Expected a change.");
+var comparison = before.Compare(after);
+if (comparison.Changes.Count != 5 ||
+    comparison.Changes.OfType<Change.Added>().Count() != 1 ||
+    comparison.Changes.OfType<Change.Removed>().Count() != 1 ||
+    comparison.Changes.OfType<Change.Reordered>().Count() != 1 ||
+    !before.Diff(after).SequenceEqual(comparison.Changes))
+    throw new InvalidOperationException("Unexpected change set.");
+
+var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
+if (comparison.Changes.Any(x => x.Path.LastSegment is PathSegment.Member { Id: "Cache" }))
+    throw new InvalidOperationException("InspectionIgnore must exclude Cache.");
+var changed = comparison.Project();
+var audit = changed.Changes.Single(x =>
+    x.Change.Path.LastSegment is PathSegment.Member { Id: "Audit" });
+if (audit.Visibility != ProjectionVisibility.Hidden)
+    throw new InvalidOperationException("Audit must remain a hidden change.");
+
+var full = comparison.Project(changesOnly: false);
+var peaks = full.After!.Children.Single(x =>
+    x.Origin.Node.Segment is PathSegment.Member { Id: "Peaks" });
+if (peaks.Shape != ProjectionShape.AsList ||
+    peaks.Children.First().GetDisplayKey(context) != "0")
+    throw new InvalidOperationException("ProjectionAsList failed.");
+var peak = peaks.Children.Single(x =>
+    x.Origin.Node.Segment is PathSegment.Key { Value: 1 });
+var area = peak.Children.Single(x =>
+    x.Origin.Node.Segment is PathSegment.Member { Id: "Area" });
+var display = area.GetChangeDisplay(context);
+if (display is not { HasDisplayCollision: true, Before: "1.23", After: "1.23" } ||
+    area.GetDisplayName(context) != "面積" ||
+    area.Origin.Node is not InspectionNode.Scalar { Value: 1.2345 })
+    throw new InvalidOperationException("Presentation changed comparison semantics.");
+Console.WriteLine($"{area.GetDisplayName(context)}: {display.Before} -> {display.After} (collision)");
+
+[GenerateInspection]
+public sealed record Method(
+    [property: ProjectionIgnore] int Audit,
+    [property: ProjectionAsList, Display(Name = "ピーク")] IReadOnlyList<Peak> Peaks,
+    [property: InspectionIgnore] int Cache);
+public sealed record Peak(
+    [property: InspectionKey, ProjectionIgnore] int Id,
+    [property: Display(Name = "面積"), DisplayFormat(DataFormatString = "{0:F2}")] double Area);
+```
 
 ### 属性だけの実行例：構造展開・表示位置・型付き書式
 
@@ -184,7 +242,7 @@ ProjectedComparison.Before / After は nullable、Changes は元の Change と V
 
 `PresentationOptions.CreateBuilder()` は For<T>() / Member / At(元Path) の DisplayName / Label / Formatter、コレクションメンバーの Elements<T>() / Keys<T>() の Formatter。型付きスコープでは Formatter の型を固定する。型スコープの Formatter は同じ宣言型の値・キーに適用。元Pathの At(path) だけは Formatter<T> / KeyFormatter<T> / UseDefaultKeyFormatter を提供する。指定した宣言型が対象の元ノード・キーと一致する必要がある。該当ノードがない場合、誤った型設定が未検証になる。Projection と Presentation は元Path > メンバー > 型 > 属性 > 既定を軸別に適用。コレクションスコープは直下の元要素・キーに限定される。同一軸の競合は避ける。UseDefaults(false) は宣言的既定の無効化。個別の UseDefaultLabel / UseDefaultFormatter / UseDefaultKeyFormatter も使える。
 
-Culture は数値・日時等、UICulture はリソースの選択。PresentationContext.ForCulture は両方を設定する。Display / DisplayFormat / PresentationFormatter / IPresentationFormatter<T> / PresentationResource / PresentationResourceKey を使用可能。PresentationFormatTarget は Value / Element / Key。既定の数値表示は精度を保持する。書式で同じ文字列になっても値や差分を変更しない。GetChangeDisplay の HasDisplayCollision を利用側で扱い、自動的に異なる書式へ変更しない。ProjectedNode.GetDisplayName(context,options) は string、GetDisplayValue / GetDisplayKey は string?、GetChangeDisplay は ScalarChangeDisplay?（Before / After / HasDisplayCollision）。非Scalar行では値やScalar差分表示が得られない場合がある。ProjectedNode.Value は存在しない。元の Scalar は row.Origin.Node をパターンマッチする。Change.GetChangeDisplay(context) は既定書式だけを使う。型別 Formatter が null を返す場合は既定書式を使用する。
+Culture は数値・日時等、UICulture はリソースの選択。PresentationContext.ForCulture は両方を設定する。Display / DisplayFormat / PresentationFormatter / IPresentationFormatter<T> / PresentationResource / PresentationResourceKey を使用可能。PresentationFormatTarget は Value / Element / Key。既定の数値表示は精度を保持する。書式で同じ文字列になっても値や差分を変更しない。GetChangeDisplay の HasDisplayCollision を利用側で扱い、自動的に異なる書式へ変更しない。ProjectedNode.GetDisplayName(context,options) は string、GetDisplayValue / GetDisplayKey は string?、GetChangeDisplay は ScalarChangeDisplay?（Before / After / HasDisplayCollision）。非Scalar行では値やScalar差分表示が得られない場合がある。元の Scalar 値は row.Origin.Node を InspectionNode.Scalar としてパターンマッチし、Value から取得する。Change.GetChangeDisplay(context) は既定書式だけを使う。型別 Formatter が null を返す場合は既定書式を使用する。
 
 ## 診断と検証
 
@@ -193,7 +251,7 @@ SI002: 表示リソース型・キー設定を確認。SI003: 登録したリソ
 SI005: Formatter の型・Target・アクセス可能性・IPresentationFormatter<T> の実装を確認。
 診断メッセージの詳細に従い、警告抑制や暗黙の Reflection フォールバックで回避しない。
 
-Generator の実際のコンパイル、既定・設定付き・Reflection（対象環境のみ）の意味論、直接 Diff と取得済み snapshot の Diff を検証する。空コレクション・null・NaN・キー重複・並べ替え・非表示差分・複合キー・カルチャ・表示衝突・Any の短絡を必要に応じてカバー。Native AOT は生成経路で実際に publish/run する。本体は ValueCollections に依存しない。Private NuGet の取得権限は利用者の環境に従い、秘密情報をコードやログに含めない。
+Generator の実際のコンパイル、既定・設定付き・Reflection（対象環境のみ）の意味論、直接 Diff と取得済み snapshot の Diff を検証する。空コレクション・null・NaN・キー重複・並べ替え・非表示差分・複合キー・カルチャ・表示衝突・Any の短絡を必要に応じてカバー。Native AOT は生成経路で実際に publish/run する。
 
 ## 動的設定の実行例 A: 属性を持たない要素の複合キーと等価性
 
