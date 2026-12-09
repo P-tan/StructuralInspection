@@ -1,9 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
-using StructuralInspection.V3;
+using StructuralInspection.Generated;
 using Xunit;
-using Node = StructuralInspection.V3.InspectionNode;
-using Segment = StructuralInspection.V3.PathSegment;
+using Node = StructuralInspection.InspectionNode;
+using Segment = StructuralInspection.PathSegment;
 
 namespace StructuralInspection.Tests;
 
@@ -20,8 +20,7 @@ public sealed class V3PresentationTests
     {
         var old = new V3PresentationSample(1.01);
         var current = new V3PresentationSample(1.02);
-        var schema = GeneratedInspectionExtensions.GetSchemaForMigration(old);
-        Node Inspect(V3PresentationSample m) => reflection ? ReflectionInspection.InspectV3(m) : schema.InspectV3(m);
+        Node Inspect(V3PresentationSample m) => reflection ? ReflectionInspection.Inspect(m) : m.Inspect();
         var comparison = Inspect(old).Compare(Inspect(current));
         var change = Assert.Single(comparison.Changes);
         var view = ProjectionEngine.Project(comparison,true);

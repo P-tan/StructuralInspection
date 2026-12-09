@@ -1,4 +1,4 @@
-using StructuralInspection.V3;
+using StructuralInspection.Generated;
 using Xunit;
 
 namespace StructuralInspection.Tests;
