@@ -1,0 +1,216 @@
+name: Skill evaluation (manual AI, deterministic scoring)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Reference only, pilot (1 per group), release (3 per group)"
+        type: choice
+        options: [reference, pilot, release]
+        default: reference
+      model:
+        description: "Copilot CLI model ID available to this token, or default"
+        type: string
+        default: gpt-6-luna
+  pull_request:
+    paths:
+      - 'eng/skill-evaluation/**'
+      - '.github/workflows/skill-evaluation.yml'
+permissions: {}
+jobs:
+  prepare:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode != 'reference'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.prepare.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release -o "${RUNNER_TEMP}/skill-pack" -warnaserror
+      - name: Validate positive control before any AI requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t skill-evaluation-sdk - <<'DOCKER'
+          FROM mcr.microsoft.com/dotnet/sdk:10.0
+          RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
+          DOCKER
+          bash eng/skill-evaluation/score.sh eng/skill-evaluation/Reference.cs "$RUNNER_TEMP/skill-pack" "$RUNNER_TEMP/preflight"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: evaluation-positive-control
+          path: ${{ runner.temp }}/preflight
+          retention-days: 1
+      - id: prepare
+        env:
+          MODE: ${{ inputs.mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repetitions=1
+          if [[ "$MODE" == release ]]; then repetitions=3; fi
+          matrix=$(python3 eng/skill-evaluation/prepare.py "$RUNNER_TEMP"/skill-pack/StructuralInspection.*.nupkg "$RUNNER_TEMP/skill-material" "$repetitions")
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+      # The package never leaves the runner. Only already-public skill text and synthetic task.
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: evaluation-material
+          path: ${{ runner.temp }}/skill-material
+          retention-days: 1
+          if-no-files-found: error
+  generate:
+    needs: prepare
+    if: github.event_name == 'workflow_dispatch' && inputs.mode != 'reference'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    permissions:
+      copilot-requests: write
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      # Deliberately no checkout. No repo, hidden scorer, GitHub MCP, shell or file tools.
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: evaluation-material
+          path: ${{ runner.temp }}/material
+      - name: Install verified Copilot CLI 1.0.123
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/copilot-bin"
+          mkdir -p "$dir"
+          curl --fail --location --connect-timeout 15 --max-time 180 --silent --show-error https://github.com/github/copilot-cli/releases/download/v1.0.123/copilot-linux-x64.tar.gz -o "$dir/copilot.tar.gz"
+          echo "bf75bd960dc6e33b8293bc838bf70e0425d63e1f8ff8b8dae8cde00e24b3f103  $dir/copilot.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/copilot.tar.gz" -C "$dir"
+          binary=$(find "$dir" -type f -name copilot -print -quit)
+          test -n "$binary"
+          chmod +x "$binary"
+          "$binary" --version
+          dirname "$binary" >> "$GITHUB_PATH"
+      - name: Generate once in a clean session
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CONDITION: ${{ matrix.condition }}
+          MODEL: ${{ inputs.model }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/empty"
+          export COPILOT_HOME="$RUNNER_TEMP/copilot-config"
+          mkdir -p "$COPILOT_HOME"
+          cp "$RUNNER_TEMP/material/task.txt" "$RUNNER_TEMP/prompt.txt"
+          if [[ "$CONDITION" == skill ]]; then
+            printf '\n\nPackaged Skill (SKILL.md):\n' >> "$RUNNER_TEMP/prompt.txt"
+            cat "$RUNNER_TEMP/material/SKILL.md" >> "$RUNNER_TEMP/prompt.txt"
+            printf '\n\nPackaged Skill (references/contracts.md):\n' >> "$RUNNER_TEMP/prompt.txt"
+            cat "$RUNNER_TEMP/material/contracts.md" >> "$RUNNER_TEMP/prompt.txt"
+          fi
+          cp "$RUNNER_TEMP/material/metadata.json" "$RUNNER_TEMP/candidate/"
+          copilot --version > "$RUNNER_TEMP/candidate/cli-version.txt"
+          printf '%s\n' "$MODEL" > "$RUNNER_TEMP/candidate/model.txt"
+          model_args=()
+          if [[ "$MODEL" != default ]]; then model_args+=(--model "$MODEL"); fi
+          unset COPILOT_MODEL
+          cd "$RUNNER_TEMP/empty"
+          start=$SECONDS
+          set +e
+          timeout 180s copilot -p "$(cat "$RUNNER_TEMP/prompt.txt")" -s "${model_args[@]}" --no-ask-user --no-custom-instructions --disable-builtin-mcps --available-tools=ask_user --sync-session=off > "$RUNNER_TEMP/candidate/response.txt" 2> "$RUNNER_TEMP/candidate/cli-errors.txt"
+          rc=$?
+          set -e
+          printf 'exit=%s\nseconds=%s\n' "$rc" "$((SECONDS-start))" > "$RUNNER_TEMP/candidate/generation.txt"
+          exit "$rc"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: candidate-${{ matrix.condition }}-${{ matrix.trial }}
+          path: ${{ runner.temp }}/candidate
+          retention-days: 1
+          if-no-files-found: error
+  score:
+    needs: [prepare, generate]
+    if: always() && !cancelled() && (github.event_name == 'pull_request' || inputs.mode == 'reference' || needs.prepare.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - run: dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release -o "${RUNNER_TEMP}/skill-pack" -warnaserror
+      - name: Prepare independent SDK sandbox
+        shell: bash
+        run: |
+          docker build -t skill-evaluation-sdk - <<'DOCKER'
+          FROM mcr.microsoft.com/dotnet/sdk:10.0
+          RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev && rm -rf /var/lib/apt/lists/*
+          DOCKER
+      - name: Positive control (must pass before evaluating candidates)
+        run: bash eng/skill-evaluation/score.sh eng/skill-evaluation/Reference.cs "$RUNNER_TEMP/skill-pack" "$RUNNER_TEMP/score/reference"
+      - uses: actions/download-artifact@v8.0.2
+        if: github.event_name == 'workflow_dispatch' && inputs.mode != 'reference'
+        with:
+          pattern: candidate-*
+          path: ${{ runner.temp }}/candidates
+      - name: Score candidates without credentials or network
+        if: github.event_name == 'workflow_dispatch' && inputs.mode != 'reference'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for candidate in "$RUNNER_TEMP"/candidates/candidate-*; do
+            result="$RUNNER_TEMP/score/$(basename "$candidate")"
+            mkdir -p "$result"
+            if [[ -f "$candidate/generation.txt" ]] && grep -qx 'exit=0' "$candidate/generation.txt"; then
+              if ! bash eng/skill-evaluation/score.sh "$candidate/response.txt" "$RUNNER_TEMP/skill-pack" "$result"; then
+                test -f "$result/status.txt" || echo 'harness_or_format=FAIL' > "$result/status.txt"
+              fi
+            else
+              echo 'generation=FAIL' > "$result/status.txt"
+            fi
+          done
+      - name: Report results
+        if: always()
+        shell: bash
+        run: |
+          echo '## Skill evaluation' >> "$GITHUB_STEP_SUMMARY"
+          for d in "$RUNNER_TEMP"/score/*; do
+            [[ -d "$d" ]] || continue
+            printf '\n### %s\n\n' "$(basename "$d")" >> "$GITHUB_STEP_SUMMARY"
+            [[ ! -f "$d/status.txt" ]] || cat "$d/status.txt" >> "$GITHUB_STEP_SUMMARY"
+            if [[ -f "$d/checks.log" ]]; then
+              grep -E '^CHECK [a-z_]+ (PASS|FAIL)( [A-Za-z]+)?$|^SCORE [0-9]+/[0-9]+$' "$d/checks.log" >> "$GITHUB_STEP_SUMMARY" || true
+            fi
+          done
+      - name: Aggregate A/B results
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.mode != 'reference'
+        env:
+          MODE: ${{ inputs.mode }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/score"
+          repetitions=1
+          if [[ "$MODE" == release ]]; then repetitions=3; fi
+          python3 eng/skill-evaluation/summarize.py "$RUNNER_TEMP/score" "$RUNNER_TEMP/candidates" "$repetitions" | tee "$RUNNER_TEMP/score/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: evaluation-scores
+          path: ${{ runner.temp }}/score
+          retention-days: 1
