@@ -75,6 +75,46 @@ public sealed class V3ProjectionEngineTests
         Assert.Empty(projected.After.ChildArray[1].ChildArray);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Hiding_ancestor_on_one_side_marks_modified_descendants_partial(bool changesOnly)
+    {
+        var before=Root(Group("Outer",Group("Inner",Value("Leaf",1))));
+        var after=Root(Group("Outer",Group("Inner",Value("Leaf",2))));
+        var comparison=before.Compare(after);
+        ProjectionRule HideOuter(ProjectionOrigin origin) =>
+            origin.Node.Segment is Segment.Member {Id:"Outer"} ? new(Ignore:true) : new();
+        var view=ProjectionEngine.Project(comparison,changesOnly,HideOuter);
+        Assert.Empty(view.Before!.ChildArray);
+        var change=Assert.Single(view.Changes);
+        Assert.Equal(ProjectionVisibility.PartiallyVisible,change.Visibility);
+        Assert.Same(Assert.Single(comparison.Changes),change.Change);
+    }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void Hidden_ancestor_does_not_mark_absent_side_of_addition_or_removal(
+        bool added,bool changesOnly)
+    {
+        var empty=Root(Group("Outer"));
+        var populated=Root(Group("Outer",Value("Leaf",1)));
+        var comparison=added ? empty.Compare(populated) : populated.Compare(empty);
+        ProjectionRule HideOuter(ProjectionOrigin origin) =>
+            origin.Node.Segment is Segment.Member {Id:"Outer"} ? new(Ignore:true) : new();
+        var view=added
+            ? ProjectionEngine.Project(comparison,changesOnly,beforeRules:HideOuter)
+            : ProjectionEngine.Project(comparison,changesOnly,afterRules:HideOuter);
+        var change=Assert.Single(view.Changes);
+        Assert.Equal(ProjectionVisibility.Visible,change.Visibility);
+        Assert.Same(Assert.Single(comparison.Changes),change.Change);
+        Assert.Empty((added ? view.Before! : view.After!).ChildArray);
+        Assert.Single(Assert.Single((added ? view.After! : view.Before!).ChildArray).ChildArray);
+    }
+
     [Fact]
     public void Invalid_flatten_is_rejected()
     {
