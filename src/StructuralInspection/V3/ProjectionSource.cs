@@ -71,7 +71,9 @@ internal sealed class ProjectionSource
             if (!alignment.IsBoundary && alignment.DirectChange is not (Change.Added or Change.Removed))
             {
                 foreach (var child in alignment.Children)
-                    if (!changesOnly || child.HasChanges)
+                    // A reorder belongs to the parent. Even unchanged surviving
+                    // children are needed to show the two original orders.
+                    if (!changesOnly || child.HasChanges || alignment.DirectChange is Change.Reordered)
                         yield return new(child);
                 yield break;
             }

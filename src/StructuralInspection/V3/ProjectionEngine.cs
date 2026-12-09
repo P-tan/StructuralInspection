@@ -6,7 +6,11 @@ namespace StructuralInspection.V3;
 // is separate from the tree transformation. No comparison or presentation
 // callback is invoked by this engine.
 internal readonly record struct ProjectionRule(bool Ignore = false, int? Order = null,
-    bool Flatten = false, bool ComposeName = false, string Separator = ".");
+    bool Flatten = false, bool ComposeName = false, string Separator = ".",
+    ProjectionShape Shape = ProjectionShape.Original);
+
+internal enum ProjectionShape { Original, AsList, AsEntries }
+internal enum ProjectionRole { Node, MapEntry, MapKey }
 
 internal enum ProjectionVisibility { Hidden, PartiallyVisible, Visible }
 internal enum ProjectionSide { Before, After }
@@ -19,7 +23,18 @@ internal readonly record struct ProjectionNamePart(PathSegment Segment, string S
 // object for aligned rows. This permits asymmetrical options and boundaries
 // without interpreting hidden/moved display rows as comparison changes.
 internal sealed record ProjectedNode(ProjectionSource Source, ProjectionOrigin Origin,
-    ImmutableArray<ProjectionNamePart> Name, ImmutableArray<ProjectedNode> Children, int? Index);
+    ImmutableArray<ProjectionNamePart> Name, ImmutableArray<ProjectedNode> Children, int? Index,
+    ProjectionRole Role = ProjectionRole.Node, ProjectionShape Shape = ProjectionShape.Original)
+{
+    // Synthetic fields refer to the same alignment but never own an event.
+    internal Change? DirectChange => Role == ProjectionRole.Node ? Source.DirectChange : null;
+    internal object? Value => Role switch
+    {
+        ProjectionRole.MapKey => ((PathSegment.Key)Origin.Node.Segment).Value,
+        ProjectionRole.Node when Origin.Node is InspectionNode.Scalar scalar => scalar.Value,
+        _ => null
+    };
+}
 
 internal sealed class ProjectedComparison(ProjectedNode? before, ProjectedNode? after,
     ImmutableArray<(Change Change, ProjectionVisibility Visibility)> changes)
@@ -39,6 +54,7 @@ internal static class ProjectionEngine
     {
         internal bool Visible;
         internal bool Hidden;
+        internal Dictionary<ProjectionSource,int>? BeforeRows;
     }
 
     internal static ProjectedNode? Project(InspectionNode snapshot,
@@ -77,7 +93,7 @@ internal static class ProjectionEngine
 
     private static void Mark(ProjectionSource source,Dictionary<Change,Coverage>? coverage,bool visible)
     {
-        if(coverage is null || source.RelatedChange is not {} change) return;
+        if(coverage is null || source.RelatedChange is not {} change || change is Change.Reordered) return;
         var state=coverage[change];
         if(visible) state.Visible=true;
         else state.Hidden=true;
@@ -88,6 +104,38 @@ internal static class ProjectionEngine
         if(Origin(tree.Source,side) is null) return;
         Mark(tree.Source,coverage,false);
         foreach(var child in tree.Children) Hide(child,side,coverage);
+    }
+
+    // Consider only pairs visible on both sides. Reading projected positions
+    // in after order detects inversions without calling any key comparer.
+    private static void RecordOrder(Coverage coverage, ProjectionSide side,
+        ImmutableArray<ProjectedNode>.Builder rows, Change.Reordered change)
+    {
+        if (side == ProjectionSide.Before)
+        {
+            coverage.BeforeRows = new(ReferenceEqualityComparer.Instance);
+            foreach (var row in rows)
+                if (row.Source.After is not null) coverage.BeforeRows.Add(row.Source, coverage.BeforeRows.Count);
+            return;
+        }
+        if (coverage.BeforeRows is not { } before) return;
+        int maximum = -1, count = 0;
+        foreach (var row in rows)
+        {
+            if (!before.TryGetValue(row.Source, out int position)) continue;
+            coverage.Visible |= position < maximum;
+            maximum = Math.Max(maximum, position);
+            count++;
+        }
+        coverage.Hidden = count != change.BeforeOrder.Length;
+        coverage.BeforeRows = null;
+    }
+
+    private static ProjectedNode Entry(ProjectedNode value, int position)
+    {
+        var key = new ProjectedNode(value.Source, value.Origin, value.Name, [], 0, ProjectionRole.MapKey);
+        return new(value.Source, value.Origin, [], [key, value with { Index = 1, Name = [] }],
+            position, ProjectionRole.MapEntry);
     }
 
     // A flattened row yields zero or more siblings. The root is never
@@ -109,22 +157,49 @@ internal static class ProjectionEngine
         var group=origin.Node as InspectionNode.Group;
         if(rule.Flatten && (root || parentKind!=GroupKind.Object || group?.Kind!=GroupKind.Object))
             throw new InvalidOperationException("Flatten requires an Object child of an Object parent.");
+        if (rule.Shape == ProjectionShape.AsEntries && group?.Kind != GroupKind.Map)
+            throw new InvalidOperationException("AsEntries requires a map.");
+        if (rule.Shape == ProjectionShape.AsList && group?.Kind != GroupKind.KeyedSequence)
+            throw new InvalidOperationException("AsList requires a keyed sequence.");
         Mark(tree.Source,coverage,true);
+        if (group is null)
+            return [new(tree.Source,origin,root ? [] : [new(origin.Node.Segment,"")],[],null)];
         // Use the actual source-side order for unordered groups too. Alignment
         // enumerates object matches by comparison ID, not source display order.
-        var children=tree.Children.Select(child=>(Tree:child,Origin:Origin(child.Source,side)))
-            .Where(x=>x.Origin is not null)
-            .Select(x=>(x.Tree,Origin:x.Origin!,Rule:rules(x.Origin!))).ToArray();
-        var sourceOrder=new Dictionary<InspectionNode,int>(ReferenceEqualityComparer.Instance);
-        if(group is not null)
-            for(int i=0;i<group.Children.Length;i++) sourceOrder.TryAdd(group.Children[i],i);
-        var output=ImmutableArray.CreateBuilder<ProjectedNode>();
-        foreach(var child in children.OrderBy(x=>x.Rule.Order.HasValue?0:1)
-            .ThenBy(x=>x.Rule.Order).ThenBy(x=>sourceOrder[x.Origin.Node]))
+        var children = new List<(SourceTree Tree, ProjectionRule Rule, int Position)>();
+        Dictionary<InspectionNode,int>? order = null;
+        if (group.Kind is not (GroupKind.Sequence or GroupKind.KeyedSequence))
         {
-            foreach(var row in Render(child.Tree,side,rules,coverage,false,group?.Kind,child.Rule))
-                output.Add(row with { Index=output.Count });
+            order = new(ReferenceEqualityComparer.Instance);
+            for (int i = 0; i < group.Children.Length; i++) order.Add(group.Children[i], i);
         }
+        bool sorted = true;
+        foreach (var child in tree.Children)
+        {
+            if (Origin(child.Source,side) is not { } item) continue;
+            var childRule = rules(item);
+            int position = item.Index ?? order![item.Node];
+            sorted &= !childRule.Order.HasValue &&
+                (children.Count == 0 || children[^1].Position < position);
+            children.Add((child,childRule,position));
+        }
+        if (!sorted)
+            children.Sort(static (x,y) =>
+            {
+                int priority = y.Rule.Order.HasValue.CompareTo(x.Rule.Order.HasValue);
+                if (priority != 0) return priority;
+                int byOrder = Nullable.Compare(x.Rule.Order,y.Rule.Order);
+                return byOrder != 0 ? byOrder : x.Position.CompareTo(y.Position);
+            });
+        var output=ImmutableArray.CreateBuilder<ProjectedNode>();
+        foreach(var child in children)
+        {
+            foreach(var row in Render(child.Tree,side,rules,coverage,false,group.Kind,child.Rule))
+                output.Add(rule.Shape == ProjectionShape.AsEntries
+                    ? Entry(row,output.Count) : row with { Index=output.Count });
+        }
+        if (tree.Source.DirectChange is Change.Reordered reorder)
+            RecordOrder(coverage![reorder],side,output,reorder);
 
         var name=root ? ImmutableArray<ProjectionNamePart>.Empty :
             ImmutableArray.Create(new ProjectionNamePart(origin.Node.Segment,""));
@@ -144,6 +219,6 @@ internal static class ProjectionEngine
             }
             return rows.MoveToImmutable();
         }
-        return [new ProjectedNode(tree.Source,origin,name,output.ToImmutable(),null)];
+        return [new ProjectedNode(tree.Source,origin,name,output.ToImmutable(),null,Shape:rule.Shape)];
     }
 }
