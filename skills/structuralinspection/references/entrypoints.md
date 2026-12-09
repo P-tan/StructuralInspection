@@ -5,7 +5,7 @@
 | 条件 | 選択 |
 | --- | --- |
 | モデルまたは外側ルートに属性を付けられる | Source Generator（第一選択） |
-| モデルを変更できず生成対象のルートも宣言しない、実行時に宣言型を選択したい | 明示的 ReflectionInspection |
+| モデルを変更できず生成対象のルートも宣言しない、生成コードに依存しない利用 | 明示的 ReflectionInspection |
 | Native AOT / trimming が必要 | Source Generator |
 
 どちらの経路も宣言型に基づく Inspect / Diff / Compare を提供し、結果型、比較設定、投影、表示を共通に利用する。Reflection も正式な選択肢であり GenerateInspection 属性は不要。属性が既に付いている場合も、対応する比較・投影・表示の宣言は利用できる。生成経路から暗黙に Reflection へ切り替わることはない。
@@ -26,62 +26,4 @@
 
 options は省略可能。明示指定する T は比較したい宣言型。左右は同じ宣言型・比較設定で評価する。取得済みの左右ルートも Diff / Compare 可能。Inspect は元ツリーを実体化し、Diff は遅延列挙（Any / Take で短絡、再列挙は入力再評価）、Compare は左右の元ツリーと差分を保持する。キー付き比較では初回の差分より前にキー照合の準備が必要。列挙中に例外が発生し得る。
 
-## 生成経路の実行例
-
-独立 Program.cs（implicit usings 有効）。比較と表示のルールをモデルに宣言する。
-
-```csharp
-using System.ComponentModel.DataAnnotations;
-using System.Globalization;
-using StructuralInspection;
-
-var before = new Method([new Peak(7, 12.3)]);
-var after = new Method([new Peak(7, 13.5)]);
-var comparison = before.Compare(after);
-var view = comparison.Project(changesOnly: false);
-var area = view.After!.Children.Single().Children.Single().Children.Single();
-var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
-
-if (comparison.Changes.Single() is not Change.Modified ||
-    area.GetDisplayName(context) != "面積" ||
-    area.GetDisplayValue(context) != "13.50 mg/L")
-    throw new InvalidOperationException("Unexpected comparison or display.");
-Console.WriteLine($"{area.GetDisplayName(context)}: {area.GetDisplayValue(context)}");
-
-[GenerateInspection]
-public sealed record Method(IReadOnlyList<Peak> Peaks);
-public sealed record Peak(
-    [property: InspectionKey, ProjectionIgnore] int Id,
-    [property: Display(Name = "面積"),
-        DisplayFormat(DataFormatString = "{0:F2} mg/L")] double Area);
-```
-
-## 属性不要の Reflection 経路の実行例
-
-既存型を変更せず、型付き Options でキーと比較対象を指定する。独立 Program.cs。生成属性・生成メソッド・手製の反射処理は不要。
-
-```csharp
-using StructuralInspection;
-
-var builder = InspectionOptions.CreateBuilder();
-builder.For<Method>().Member(x => x.Cache).Ignore();
-builder.For<Peak>().Key(x => x.Id);
-var options = builder.Build();
-
-var before = new Method(10, [new Peak(1, 12), new Peak(2, 20)]);
-var after = new Method(11, [new Peak(2, 20), new Peak(1, 13)]);
-var snapshot = ReflectionInspection.Inspect<Method>(after, options);
-var changes = ReflectionInspection.Diff<Method>(before, after, options).ToArray();
-var comparison = ReflectionInspection.Compare<Method>(before, after, options);
-if (changes.Length != 2 ||
-    changes.OfType<Change.Modified>().Count() != 1 ||
-    changes.OfType<Change.Reordered>().Count() != 1 ||
-    !changes.SequenceEqual(comparison.Changes) ||
-    !snapshot.Equals(comparison.After))
-    throw new InvalidOperationException("Reflection contract failed.");
-
-public sealed record Method(int Cache, IReadOnlyList<Peak> Peaks);
-public sealed record Peak(int Id, double Area);
-```
-
-Reflection は実行時に宣言型のメタデータと型付き実行計画を解決する。RequiresUnreferencedCode / RequiresDynamicCode があり、Native AOT・trimming は保証外。生成できる場合は生成経路を選ぶ。比較設定は [inspection.md](inspection.md)、結果の利用は [results.md](results.md)、投影と表示は [projection.md](projection.md) / [presentation.md](presentation.md) を参照。StructuralInspection.Generated の GeneratedSchema / GeneratedShapes / GeneratedMember および InspectionRuntime は生成コード用であり、利用側から直接構築・呼出ししない。
+各経路の実装例は [source-generator.md](source-generator.md) または [reflection.md](reflection.md) のうち、選んだ経路だけを参照する。比較設定は [inspection.md](inspection.md)、結果の利用は [results.md](results.md)。生成コード専用の StructuralInspection.Generated の GeneratedSchema / GeneratedShapes / GeneratedMember および InspectionRuntime を利用側から直接構築・呼出ししない。
