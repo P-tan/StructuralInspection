@@ -4,7 +4,7 @@ namespace StructuralInspection.V3;
 
 internal static class InspectionTraversal
 {
-    public static ResultArray<InspectionNode> GetChildren(this InspectionNode node)
+    public static InspectionArray<InspectionNode> GetChildren(this InspectionNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
         return node is InspectionNode.Group group ? group.Children : default;

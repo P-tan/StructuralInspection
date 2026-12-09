@@ -152,7 +152,7 @@ public sealed class V3FoundationTests
         Assert.Equal(new[] { 0, 1, 2, 2, 1 }, rows.Select(x => x.Path.Count).ToArray());
         Assert.Equal(2, root.EnumerateScalars().Count());
         Assert.Empty(leaf.GetChildren());
-        Assert.True(default(ResultArray<Node>) == leaf.GetChildren());
+        Assert.True(default(InspectionArray<Node>) == leaf.GetChildren());
         Assert.True(child.TryGetNode(Path.Create([new Segment.Member("Value")]), out var found));
         Assert.Same(leaf, found);
         Assert.True(child.TryGetNode(Path.Root, out var self));

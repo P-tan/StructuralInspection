@@ -80,8 +80,8 @@ internal abstract record Change
 
     public sealed record Reordered : Change
     {
-        public ResultArray<PathSegment.Key> BeforeOrder { get; }
-        public ResultArray<PathSegment.Key> AfterOrder { get; }
+        public InspectionArray<PathSegment.Key> BeforeOrder { get; }
+        public InspectionArray<PathSegment.Key> AfterOrder { get; }
         internal Reordered(InspectionPath path, ImmutableArray<PathSegment.Key> beforeOrder,
             ImmutableArray<PathSegment.Key> afterOrder) : base(path)
         {

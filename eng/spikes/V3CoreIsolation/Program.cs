@@ -19,12 +19,12 @@ if (typeof(InspectionNode).Assembly.GetReferencedAssemblies().Any(x => x.Name ==
 Console.WriteLine("V3 core model compiled and ran without ValueCollections.");
 
 var children = before.Children;
-var copy = new ResultArray<InspectionNode>([Item("A", 1), Item("B", 2)]);
+var copy = new InspectionArray<InspectionNode>([Item("A", 1), Item("B", 2)]);
 if (children != copy || children.GetHashCode() != copy.GetHashCode() ||
     children == equivalent.Children ||
     !ReferenceEquals(children[0], before.Children[0]) ||
-    default(ResultArray<string?>) != new ResultArray<string?>([]) ||
-    new ResultArray<string?>([null, ""]).Equals(new ResultArray<string?>(["", null])))
+    default(InspectionArray<string?>) != new InspectionArray<string?>([]) ||
+    new InspectionArray<string?>([null, ""]).Equals(new InspectionArray<string?>(["", null])))
     throw new InvalidOperationException("Result array value, order, default or storage contract mismatch.");
 
 var policies = BclCollectionPolicies.Instance;

@@ -11,7 +11,7 @@ v3はv2.0.0を基準に比較意味論・既存機能・品質を維持しなが
 - 主対象はimmutableで非循環なドメインデータ。Getter・Comparer・キーセレクターは安定・副作用なし。深いコピーによる可変オブジェクトの変更追跡を主要用途としない。以下の依存分離に伴う変更を除き既存の対応範囲を維持する。循環・深度・不正入力を検証し、未確認の実行時型を自動推測しない。
 - 本体のパッケージ名は `StructuralInspection` とし、ValueCollectionsに依存しない。v2利用者との互換性は不要。専用入力（MultiMap、PriorityQueue、暗黙の独自Comparerなど）の外部拡張は後続版の検討事項で、v3.0の必須条件から外す。履歴の比較用テスト・スパイクと製品の配布依存を区別する。
 - BCLのシーケンスとして宣言された未知の実装も、要素の比較には宣言型の既定比較を使う。実体の独自Comparerを利用したい場合は明示設定する。Map・Setの意味論や、不正なドメイン消失を拒否する契約は変更しない。
-- 結果配列は、配列単体の値等価性を保つ本体専用型を検証する。本書中の `ValueArray<T>` は以後、この要件を表す仮名であり、ValueCollectionsの型を要求しない。正式名称・公開メンバーは統合レビューで決定する。
+- 結果配列 `InspectionArray<T>` は本体のreadonly structで、IReadOnlyList<T>、Count、インデクサ、列挙に対応する。defaultは空。配列単体のEquals、==、!=、GetHashCodeは順序と要素の既定等価性に従う。利用者向けの構築・変更APIは設けない。
 - Source Generatorを基本とし、明示的Reflection経路も維持する。暗黙のReflectionフォールバックなし。生成/設定付き生成/Reflection/スナップショット比較で同じ比較意味論を保証する。Native AOT対応範囲を維持（生成経路。Reflectionに新たな保証はしない）。
 - .NET 10 / .NET 11をサポートする。両TFMの公開契約を整合させる。
 - Inspectionは比較意味論、Projectionは出力構造、Presentationはラベル・値の書式・カルチャを担当する。表示情報で比較を変更しない。属性による宣言的デフォルトを優先し、動的コードは上書きや属性で表せない用途に絞る。
@@ -25,7 +25,7 @@ v3はv2.0.0を基準に比較意味論・既存機能・品質を維持しなが
 
 ### InspectionNode / PathSegment
 
-- 唯一の比較ツリーは抽象record `InspectionNode`。基底に `Segment: PathSegment`、nested sealed record `Scalar` に `Value: object?`、`DeclaredType: Type`、`Group` に `Kind: GroupKind`、`KeyType: Type?`、`Children: ValueArray<InspectionNode>`。ScalarにはChildrenを設けない。独立したInspectionValue、Data、NamedValue相当のラッパーは不要。
+- 唯一の比較ツリーは抽象record `InspectionNode`。基底に `Segment: PathSegment`、nested sealed record `Scalar` に `Value: object?`、`DeclaredType: Type`、`Group` に `Kind: GroupKind`、`KeyType: Type?`、`Children: InspectionArray<InspectionNode>`。ScalarにはChildrenを設けない。独立したInspectionValue、Data、NamedValue相当のラッパーは不要。
 - `PathSegment` はnested sealed record `Root` / `Member` / `Key` / `Index`。Rootは起点専用で、子・通常パス要素には使用しない。Inspectの結果はRootを持つ。Memberは比較用ID、Keyは型付き値・有効キー比較ポリシー（KeyType公開）、Indexは0始まりの位置。表示名と独立。
 - GroupKindのObject / Sequence / KeyedSequence / Map / Setの意味論を維持。空Groupも有効ポリシーを保持。キーの型付き等価性・比較ドメイン・ポリシー・一意性を維持する。Setのnull対応など既存の境界を維持する。
 - 比較結果の構築は内部に制限し、get-onlyと検証済み構築で不変条件を保持する。別アセンブリの生成コードは専用Runtimeを経由する。具象variantの外部追加を防ぐことを目指す。
@@ -42,7 +42,7 @@ v3はv2.0.0を基準に比較意味論・既存機能・品質を維持しなが
 | Change.Added | After: InspectionNode, AfterIndex: int? |
 | Change.Removed | Before: InspectionNode, BeforeIndex: int? |
 | Change.Modified | Before/After: InspectionNode, PolicyChanges: CollectionPolicyChange |
-| Change.Reordered | BeforeOrder/AfterOrder: ValueArray<PathSegment.Key> |
+| Change.Reordered | BeforeOrder/AfterOrder: InspectionArray<PathSegment.Key> |
 
 - nested sealed record、基底はPath: InspectionPathのみ。ChangeKind・nullable基底payloadの互換APIは残さない。構築は内部。Diffの戻り値はIEnumerable<Change>（遅延）。
 - Pathは単一の比較用論理アドレス。Root差分は空Path、Modified等の末端はAfter、RemovedはBefore。各側payloadの実Segmentを保持。等価なキーの表記差だけで変更を発生させず、実際のModifiedでは左右の表記を保持。祖先を含む左右の実Pathは元ツリーと照合情報から解決する。
@@ -53,7 +53,7 @@ v3はv2.0.0を基準に比較意味論・既存機能・品質を維持しなが
 
 確定した拡張操作：
 ```csharp
-ValueArray<InspectionNode> GetChildren(this InspectionNode node);
+InspectionArray<InspectionNode> GetChildren(this InspectionNode node);
 IEnumerable<(InspectionPath Path, InspectionNode Node)> EnumerateNodes(this InspectionNode node);
 IEnumerable<(InspectionPath Path, InspectionNode.Scalar Scalar)> EnumerateScalars(this InspectionNode node);
 bool TryGetNode(this InspectionNode node, InspectionPath path,

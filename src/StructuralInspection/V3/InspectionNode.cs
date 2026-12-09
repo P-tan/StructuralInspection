@@ -142,7 +142,7 @@ internal abstract record InspectionNode
     {
         public GroupKind Kind { get; }
         public Type? KeyType => metadata?.Key?.ValueType;
-        public ResultArray<InspectionNode> Children { get; }
+        public InspectionArray<InspectionNode> Children { get; }
         internal Type? DeclaredType { get; }
         private readonly GroupMetadata? metadata;
         private HashSet<InspectionNode>? unordered;
