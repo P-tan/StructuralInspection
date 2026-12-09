@@ -46,10 +46,17 @@ internal abstract record PathSegment
         public Type KeyType => Policy.ValueType;
         internal IInspectionEquality Policy { get; }
 
-        private Key(object? value, IInspectionEquality policy)
+        internal Func<object?, CultureInfo, string?>? Formatter { get; }
+        internal Func<object?, CultureInfo, string?>? StandardFormatter { get; }
+
+        internal Key(object? value, IInspectionEquality policy,
+            Func<object?, CultureInfo, string?>? formatter = null,
+            Func<object?, CultureInfo, string?>? standardFormatter = null)
         {
             Value = value;
             Policy = policy;
+            Formatter = formatter;
+            StandardFormatter = standardFormatter;
         }
 
         internal static Key Create<T>(T value, IEqualityComparer<T>? comparer = null, string? policyId = null)
@@ -83,7 +90,13 @@ internal abstract record PathSegment
 
 internal abstract record InspectionNode
 {
-    public PathSegment Segment { get; }
+    public PathSegment Segment { get; private init; }
+
+    // Reuse the payload for a matched key with a different actual spelling.
+    // Logical identity is unchanged; no subtree copy or revalidation is needed.
+    internal InspectionNode WithEquivalentSegment(PathSegment segment)
+        => Segment.Equals(segment) ? this with { Segment = segment }
+            : throw new ArgumentException("The replacement must have the same logical identity.", nameof(segment));
 
     private InspectionNode(PathSegment segment)
         => Segment = segment ?? throw new ArgumentNullException(nameof(segment));

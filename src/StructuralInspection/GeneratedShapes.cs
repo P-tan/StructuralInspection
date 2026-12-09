@@ -134,7 +134,12 @@ public static class GeneratedShapes
             =>Collection<C>(
                 (v,s)=>InspectionRuntime.InspectConfiguredKeyedSequence(convert(v),key,x=>item.Inspect(x,s),comparer,policyId,keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequence(convert(a),convert(b),key,p,
-                    x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),comparer,policyId,x=>item.Inspect(x,as_),keyFormatter,customKeyFormatter));
+                    x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),comparer,policyId,x=>item.Inspect(x,as_),keyFormatter,customKeyFormatter),
+                (v,s,segment)=>InspectionRuntime.InspectConfiguredKeyedSequenceV3(convert(v),segment,typeof(C),key,comparer,policyId,
+                    (x,q)=>item.InspectNode(x,s,q),keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy),
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(convert(a),convert(b),p,key,comparer,policyId,
+                    (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
+                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),keyFormatter,customKeyFormatter));
     }
 
     public static GeneratedSchema<C> Sequence<C,T>(Func<C,IReadOnlyCollection<T>> convert,
@@ -175,7 +180,12 @@ public static class GeneratedShapes
                 (v,s)=>InspectionRuntime.InspectMap(convert(v),x=>item.Inspect(x,s),item.UsesNativeScalarEquality,formatter,customFormatter,item.ExplicitScalarPolicy),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffMap(convert(a),convert(b),p,
                     x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),item.UsesNativeScalarEquality,
-                    formatter,customFormatter,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
+                    formatter,customFormatter,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy),
+                (v,s,segment)=>InspectionRuntime.InspectMapV3(convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s,q),
+                    item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter),
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffMapV3(convert(a),convert(b),p,typeof(C),
+                    (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
+                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter));
         });
 
     public static GeneratedSchema<C> Set<C,T>(Func<C,IReadOnlySet<T>> convert,
@@ -188,7 +198,12 @@ public static class GeneratedShapes
                 (v,s)=>InspectionRuntime.InspectSet(convert(v),x=>item.Inspect(x,s),false,formatter,customFormatter,item.ExplicitScalarPolicy),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffSet(convert(a),convert(b),p,
                     x=>item.Inspect(x,bs),(x,y,q)=>item.Diff(x,y,q,bs,as_),false,
-                    formatter,customFormatter,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy));
+                    formatter,customFormatter,x=>item.Inspect(x,as_),item.ExplicitScalarPolicy),
+                (v,s,segment)=>InspectionRuntime.InspectSetV3(convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s,q),
+                    item.ExplicitScalarPolicy,formatter,customFormatter),
+                (a,b,p,bs,as_)=>InspectionRuntime.DiffSetV3(convert(a),convert(b),p,typeof(C),
+                    (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
+                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.ExplicitScalarPolicy,formatter,customFormatter));
         });
 
     public static GeneratedSchema<C> MultiMap<C,K,V>(Func<C,IValueMultiMap<K,V>> convert,
