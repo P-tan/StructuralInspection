@@ -260,6 +260,22 @@ jobs:
           set -o pipefail
           bash benchmarks/PackageComparison/run.sh "$VERSION" | tee package-benchmark.md
           cat package-benchmark.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Compare released v2 and current v3 packages
+        if: github.event_name == 'pull_request' && (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          set -o pipefail
+          bash benchmarks/V3PackageComparison/run.sh "$VERSION" | tee v3-package-benchmark.md
+          cat v3-package-benchmark.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name == 'pull_request' && (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
+        with:
+          name: v3-package-benchmark
+          path: v3-package-benchmark.md
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'v2/performance-audit')
         with:
