@@ -1,11 +1,9 @@
-# 非公開リリース手順
+# リリース手順
 
-[開発Harness](../AGENTS.md)と[NuGet設定](nuget.md)に従う。バージョン・変更履歴・品質ゲート・必要な互換性検証を確認する。安定版majorにはeng/release-policy.jsonの明示承認が必要である。
+[開発Harness](../AGENTS.md)と[NuGet設定](nuget.md)に従う。バージョン・変更履歴・品質ゲート・互換性検証を確認する。安定版majorにはeng/release-policy.jsonの明示承認が必要である。
 
-CIはpackとパッケージ検証を実行するが、公開リポジトリのReleaseやActions Artifactにはnupkgを配置しない。リリースjobによる公開資産アップロードは廃止した。Privateリポジトリの短期Artifactはアクセス権を確認した上で利用可能。プレリリースはレジストリに自動配布しない。
+安定版タグとGitHub Releaseを明示承認後に発行する。nupkg添付は別途承認したうえで、リリース専用Workflowをmainから実行し、既存の安定版タグと対応するコミットSHAを指定する。初回のv3.0.0添付は承認済みのeng/release-request.jsonをmainへマージしたときに実行する。Workflowは隔離されたタグのソースからrestore/build/test/packとパッケージ検証を行い、ReleaseへnupkgとSHA-256を添付する。既存資産は上書きしない。タグの上書きも禁止する。プレリリースは原則配布しない。
 
-安定版の配布は明示承認後、管理者の信頼できる環境で検証済みコミットからpackし、チェックサムを記録し、非公開の配布先へ格納する。GitHub Packagesを用いる場合はPrivateかつアクセス権の継承を解除したことを確認する。配布後は権限を持つアカウントによるrestore、権限のないアカウントによる取得拒否を確認する。タグ・バージョンの上書きは禁止する。
+CIはpackとパッケージ検証を行うが、公開Actions ArtifactやNuGet.org、GitHub Packagesにnupkgを配置しない。PublicリポジトリのRelease資産は公開され、取得済みコピーは回収できない。
 
-既存公開資産と未期限切れの公開パッケージArtifactの撤去は管理者操作を必要とする。公開済みの第三者コピーは回収できない。撤去前に必要な基準nupkgを非公開保管し、旧majorの互換性検証を維持する。
-
-互換性保証はv3から開始する（eng/release-policy.jsonのfirstCompatibilityMajor）。旧v1/v2のReleaseは撤去済みであり、CIは取得しない。将来の同一major検証は信頼できる非公開環境からSTRUCTURALINSPECTION_BASELINE_DIRを指定し、基準欠損を成功扱いしない。v3の初回安定版は別途明示承認を必要とする。
+互換性保証はv3から開始する。同一majorの安定版Releaseのnupkgを基準にし、明示的に指定した信頼できる実nupkg（STRUCTURALINSPECTION_BASELINE_DIR）があれば優先する。v3.0.0のように先にソースのみリリースした場合、eng/release-policy.jsonで承認済みの固定コミットからのみ隔離再構築を許容する。実配布物と再構築物を区別し、取得・再構築・バージョン検証の失敗は成功扱いしない。安定版の初回添付時には対象タグを隔離したローカル作業ツリーからのみ除外して以前の安定版との互換性を検証する。リモートタグは変更しない。

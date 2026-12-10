@@ -1,10 +1,10 @@
 # StructuralInspection
 
-.NET 10 / .NET 11向けの構造展開・差分検出ライブラリです。不変スナップショットから、型付きの値ツリーと変更前後の詳細差分を生成します。Source Generatorによる経路と明示的なReflection経路を備え、モデルの共通インターフェースは不要です。v3.0.0を互換性保証の開始バージョンとします。過去のmajorとの互換性は保証対象外です。NuGetパッケージは非公開配布方針に従います。
+.NET 10 / .NET 11向けの構造展開・差分検出ライブラリです。不変スナップショットから、型付きの値ツリーと変更前後の詳細差分を生成します。Source Generatorによる経路と明示的なReflection経路を備え、モデルの共通インターフェースは不要です。v3.0.0を互換性保証の開始バージョンとします。過去のmajorとの互換性は保証対象外です。安定版NuGetパッケージはGitHub Releaseから配布します。
 
 ## クイックスタート
 
-[プライベートNuGetの設定](docs/nuget.md)に従ってパッケージを導入します。Generatorは同梱され、CoreはValueCollectionsに依存しません。
+[NuGetの設定](docs/nuget.md)に従ってパッケージを導入します。Generatorは同梱され、CoreはValueCollectionsに依存しません。
 
 ```csharp
 using StructuralInspection;

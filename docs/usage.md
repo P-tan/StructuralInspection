@@ -1,6 +1,6 @@
 # StructuralInspection v3 利用ガイド
 
-対象は v3.0.0（.NET 10 / .NET 11）。信頼できる環境で pack したパッケージを、アクセスを限定した NuGet ソースから利用します。公開 CI Artifact には nupkg を配置しません。本体に ValueCollections への配布依存はありません。Generator は同梱されます。
+対象は v3.0.0（.NET 10 / .NET 11）。GitHub Releaseの安定版nupkgをローカルNuGet Feedに配置して利用します。公開 CI Artifact には nupkg を配置しません。本体に ValueCollections への配布依存はありません。Generator は同梱されます。
 
 ## 1. モデルと比較
 

@@ -8,4 +8,4 @@ GitHub-hosted workflowではNode.js 24を対象とする明示的な公式Action
 
 `python3 -m unittest discover -s eng`と`python3 eng/validate.py`を実行する。後者は正規NuGet SemVer、タグの単調な優先順位、安定版majorの承認、変更履歴の見出し、警告設定の上書き、相対ドキュメントリンク、READMEと実行可能サンプルの整合性を検査する。
 
-pack後の`python3 eng/validate.py --package`は固定版ApiCompatで実際のnupkgを検証し、新しいキャッシュでREADMEサンプルをビルド・実行する。互換性保証はv3から開始する。対象majorの安定版がなければ自身を検証する。同一majorの安定版がある場合は非公開保管の基準をSTRUCTURALINSPECTION_BASELINE_DIRで指定し、patchではstrictモードを使用する。基準欠損時は失敗する。公開Release資産は取得しない。将来の同一majorリリースには信頼できる非公開実行環境の基準供給が必要となる。動作・生成コードは別途検証する。時間閾値を正しさの判定には使用しない。
+pack後の`python3 eng/validate.py --package`は固定版ApiCompatで実際のnupkgを検証し、新しいキャッシュでREADMEサンプルをビルド・実行する。互換性保証はv3から開始する。対象majorの安定版がなければ自身を検証する。同一majorの安定版がある場合はGitHub Releaseのnupkgを基準とし、STRUCTURALINSPECTION_BASELINE_DIRで明示指定した信頼できる実nupkgを優先する。承認済みソースのみのReleaseに限り固定コミットから隔離再構築する。patchではstrictモードを使用し、基準欠損や検証失敗時は失敗する。動作・生成コードは別途検証する。時間閾値を正しさの判定には使用しない。

@@ -1,9 +1,12 @@
-# 非公開NuGet配布
+# NuGetパッケージの配布・利用
 
-StructuralInspectionのnupkgは非公開配布とする。公開ソースリポジトリのGitHub Release資産、公開Actions Artifact、NuGet.orgへの配布は禁止する。公開ソースから第三者が自らビルドすることまでは制限しない。
+安定版のnupkgは[GitHub Release](https://github.com/P-tan/StructuralInspection/releases)から取得する。添付されたSHA-256を確認し、ダウンロードしたnupkgをローカルNuGet Feedに配置して利用する。PublicリポジトリのRelease資産は公開される。NuGet.org・GitHub Packagesへの登録は行わない。プレリリースは原則配布しない。
 
-配布先はアクセスを限定したGitHub Packages NuGet Registryまたは管理者のみが利用できるローカルFeedとする。Registryの設定でvisibility=Privateを確認し、公開リポジトリからの権限継承を解除する。公開リポジトリ・forkへPrivate Packageのread/write権限を新規付与しない。管理者の信頼できる環境からのみ承認済みパッケージを配布する。
+ローカルFeedを追加する例：
 
-Registryへの認証は必要最小限の権限を持つユーザーの資格情報を使用し、資格情報はコミットしない。詳細は[GitHub PackagesのNuGet Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry)。
+```sh
+dotnet nuget add source /path/to/local-feed --name structuralinspection
+dotnet add package StructuralInspection --version 3.0.0
+```
 
-過去のReleaseは撤去済み。互換性保証はv3から開始する。性能比較用の旧nupkgを保持している場合は非公開環境でのみ使用する。将来の同一major互換性検証には非公開保管した実nupkgをSTRUCTURALINSPECTION_BASELINE_DIRで指定する。基準欠損は成功扱いしない。
+互換性保証はv3から開始する。CIは同一majorのRelease資産を基準に検証する。信頼できる実nupkgを別途保持している場合はSTRUCTURALINSPECTION_BASELINE_DIRで指定できる。承認済みソースのみのReleaseでは固定タグから再構築できるが、基準欠損・検証失敗は成功扱いしない。

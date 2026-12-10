@@ -1,6 +1,7 @@
 """Repository and packed-package checks. Standard-library Python; pinned .NET tool."""
 from pathlib import Path
 import json
+import hashlib
 import os
 import re
 import subprocess
@@ -60,12 +61,71 @@ def compatibility_baseline(current):
     tags = subprocess.check_output(["git", "tag", "--list", "v*"], cwd=ROOT, text=True).splitlines()
     return compatibility_baseline_for(current, tags, first)
 
-def private_baseline_package(prior):
-    directory = os.environ.get("STRUCTURALINSPECTION_BASELINE_DIR")
-    require(directory, "Same-major compatibility requires STRUCTURALINSPECTION_BASELINE_DIR from trusted private storage")
-    package = Path(directory).resolve() / f"{ID}.{prior}.nupkg"
-    require(package.is_file(), f"Missing private compatibility baseline: {package}")
+def verify_baseline_package(package, prior):
+    require(package.is_file(), f"Missing compatibility baseline: {package}")
+    with zipfile.ZipFile(package) as archive:
+        nuspec = ET.fromstring(archive.read(ID + ".nuspec"))
+        metadata = next(n for n in nuspec if n.tag.split("}")[-1] == "metadata")
+        fields = {n.tag.split("}")[-1]: n.text for n in metadata}
+        require(fields.get("id") == ID and fields.get("version") == prior,
+                "Compatibility baseline package identity/version mismatch")
     return package
+
+def source_baseline_commit(prior, policy, tag_commit):
+    pinned = policy.get("sourceOnlyBaselines", {}).get(prior)
+    require(pinned is not None and pinned == tag_commit,
+            "Release package missing; no matching approved source-only baseline")
+    return pinned
+
+def compatibility_package(prior, work):
+    name = f"{ID}.{prior}.nupkg"
+    directory = os.environ.get("STRUCTURALINSPECTION_BASELINE_DIR")
+    if directory is not None:
+        require(bool(directory), "Empty explicit baseline directory")
+        print("Compatibility baseline: explicitly supplied trusted package", flush=True)
+        return verify_baseline_package(Path(directory).resolve() / name, prior)
+
+    tag = "v" + prior
+    tag_commit = subprocess.check_output(
+        ["git", "rev-parse", "--verify", "refs/tags/" + tag + "^{commit}"],
+        cwd=ROOT, text=True).strip()
+    policy = json.loads((ROOT / "eng/release-policy.json").read_text())
+    release = json.loads(subprocess.check_output(
+        ["gh", "api", f"repos/P-tan/StructuralInspection/releases/tags/{tag}"],
+        cwd=ROOT, text=True, encoding="utf-8"))
+    require(release["tag_name"] == tag and not release["draft"] and not release["prerelease"],
+            "Compatibility baseline is not the expected stable release")
+    assets = [a for a in release["assets"] if a["name"] == name]
+    require(len(assets) <= 1, "Ambiguous compatibility baseline asset")
+    output = work / "baseline"
+    output.mkdir()
+    package = output / name
+    if assets:
+        asset = assets[0]
+        require(asset["state"] == "uploaded", "Compatibility asset is not uploaded")
+        run("gh", "release", "download", tag, "--repo", "P-tan/StructuralInspection",
+            "--pattern", name, "--dir", str(output))
+        digest = asset.get("digest")
+        if digest:
+            require(digest == "sha256:" + hashlib.sha256(package.read_bytes()).hexdigest(),
+                    "Compatibility baseline asset digest mismatch")
+        print(f"Compatibility baseline: released package {tag}", flush=True)
+    else:
+        commit = source_baseline_commit(prior, policy, tag_commit)
+        source = work / "baseline-source"
+        run("git", "worktree", "add", "--detach", str(source), commit)
+        try:
+            props = ET.parse(source / "Directory.Build.props").getroot()
+            require(props.findtext("./PropertyGroup/Version") == prior,
+                    "Source baseline version mismatch")
+            subprocess.run(["dotnet", "pack", "src/StructuralInspection/StructuralInspection.csproj",
+                            "-c", "Release", "-o", str(output), "-warnaserror"],
+                           cwd=source, check=True)
+        finally:
+            run("git", "worktree", "remove", "--force", str(source))
+        print(f"Compatibility baseline: source reconstruction {tag} ({commit}), not distributed bytes",
+              flush=True)
+    return verify_baseline_package(package, prior)
 
 def validate():
     current = version()
@@ -205,7 +265,7 @@ def package():
         work = Path(directory)
         previous = package
         if prior:
-            previous = private_baseline_package(prior)
+            previous = compatibility_package(prior, work)
         else:
             print("No supported same-major compatibility baseline; validating current package only.", flush=True)
         args = ["dotnet","tool","run","apicompat","package",str(package),"--baseline-package",str(previous),"--enable-rule-cannot-change-parameter-name"]
