@@ -46,7 +46,7 @@ public sealed class V3InspectionDebugViewTests
         Assert.Equal(".Value = <UnsafeValue> (UnsafeValue)", InspectionDebugView.Node(scalar));
         var group = new Node.Group(Segment.Root.Instance, GroupKind.Object, [scalar]);
         Assert.Equal("$ (Object, Count = 1)", InspectionDebugView.Node(group));
-        Assert.Equal(0, default(InspectionArray<Node>).Count);
+        Assert.Empty(default(InspectionArray<Node>));
     }
 
     [Fact]
