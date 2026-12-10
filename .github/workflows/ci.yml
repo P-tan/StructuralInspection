@@ -1,4 +1,4 @@
-name: CI (no public package distribution)
+name: CI (build and verify)
 on:
   push:
     branches: [main]
@@ -300,14 +300,6 @@ jobs:
         with:
           name: diff-benchmark
           path: diff-benchmark.md
-      # Public Actions artifacts are downloadable by other GitHub users.
-      - uses: actions/upload-artifact@v7.0.2
-        if: github.event.repository.private == true
-        with:
-          name: packages
-          retention-days: 7
-          path: artifacts/*.nupkg
-          if-no-files-found: error
   windows:
     runs-on: windows-latest
     env:

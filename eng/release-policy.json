@@ -1,4 +1,7 @@
 {
   "approvedStableMajor": 3,
-  "firstCompatibilityMajor": 3
+  "firstCompatibilityMajor": 3,
+  "sourceOnlyBaselines": {
+    "3.0.0": "df30e847e83b625880810cf7da89ccc991d2a375"
+  }
 }

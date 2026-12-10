@@ -2,7 +2,7 @@ import unittest
 import io
 import zipfile
 from pathlib import Path
-from validate import parse, precedence, baseline_for, compatibility_baseline_for, validate_skill, SKILL_FILES
+from validate import parse, precedence, baseline_for, compatibility_baseline_for, validate_skill, SKILL_FILES, source_baseline_commit, verify_baseline_package
 
 class VersionTests(unittest.TestCase):
     def test_canonical_versions(self):
@@ -38,6 +38,31 @@ class VersionTests(unittest.TestCase):
         self.assertEqual("3.0.0", compatibility_baseline_for("3.0.1", tags + ["v3.0.0"], 3))
         with self.assertRaises(SystemExit):
             compatibility_baseline_for("2.0.0", tags + ["v3.0.0"], 3)
+
+class ReleaseBaselineTests(unittest.TestCase):
+    def test_source_fallback_requires_exact_approved_commit(self):
+        policy = {"sourceOnlyBaselines": {"3.0.0": "abc"}}
+        self.assertEqual("abc", source_baseline_commit("3.0.0", policy, "abc"))
+        for version, commit in (("3.0.1", "abc"), ("3.0.0", "changed")):
+            with self.assertRaises(SystemExit):
+                source_baseline_commit(version, policy, commit)
+
+    def test_baseline_identity_and_version(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "StructuralInspection.3.0.0.nupkg"
+            with self.assertRaises(SystemExit):
+                verify_baseline_package(package, "3.0.0")
+            for id, version in (("StructuralInspection", "3.0.0"),
+                                ("Other", "3.0.0"), ("StructuralInspection", "3.0.1")):
+                with zipfile.ZipFile(package, "w") as archive:
+                    archive.writestr("StructuralInspection.nuspec",
+                        f"<package><metadata><id>{id}</id><version>{version}</version></metadata></package>")
+                if (id, version) == ("StructuralInspection", "3.0.0"):
+                    self.assertEqual(package, verify_baseline_package(package, "3.0.0"))
+                else:
+                    with self.assertRaises(SystemExit):
+                        verify_baseline_package(package, "3.0.0")
 
 class SkillTests(unittest.TestCase):
     def test_packaged_skill_must_match_source_and_have_no_hooks(self):

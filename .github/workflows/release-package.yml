@@ -1,0 +1,108 @@
+name: Attach stable release package
+on:
+  push:
+    branches: [main]
+    paths: ['eng/release-request.json']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing stable release tag (vMAJOR.MINOR.PATCH)'
+        required: true
+        type: string
+      commit:
+        description: 'Exact 40-character commit SHA approved for release'
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: attach-stable-package
+  cancel-in-progress: false
+jobs:
+  attach:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate approved release request
+        id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_COMMIT: ${{ inputs.commit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            tag="$INPUT_TAG"; commit="$INPUT_COMMIT"
+          else
+            tag=$(jq -er '.tag' eng/release-request.json)
+            commit=$(jq -er '.commit' eng/release-request.json)
+          fi
+          [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$commit"
+          git merge-base --is-ancestor "$commit" HEAD
+          name="StructuralInspection.${tag#v}.nupkg"
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag")
+          jq -e --arg tag "$tag" --arg name "$name" '.tag_name == $tag and (.draft | not) and (.prerelease | not) and (.immutable != true) and ([.assets[] | select(.name == $name or .name == ($name + ".sha256"))] | length == 0)' <<<"$release" >/dev/null
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ steps.request.outputs.commit }}
+          path: release-source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Verify and pack exact release source
+        working-directory: release-source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.request.outputs.tag }}
+          COMMIT: ${{ steps.request.outputs.commit }}
+          NAME: ${{ steps.request.outputs.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$COMMIT"
+          test "$(dotnet msbuild src/StructuralInspection/StructuralInspection.csproj -getProperty:Version)" = "${TAG#v}"
+          # Exclude the release being attached from the isolated local baseline
+          # selection. Never delete or modify the remote tag.
+          git tag -d "$TAG"
+          python3 -m unittest discover -s eng
+          python3 eng/validate.py
+          dotnet restore StructuralInspection.slnx -warnaserror
+          dotnet build StructuralInspection.slnx -c Release --no-restore -warnaserror
+          dotnet test StructuralInspection.slnx -c Release --no-build
+          dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts -warnaserror
+          python3 eng/validate.py --package
+          test -f "artifacts/$NAME"
+          cd artifacts
+          sha256sum "$NAME" > "$NAME.sha256"
+      - name: Attach verified package without overwriting assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.request.outputs.tag }}
+          COMMIT: ${{ steps.request.outputs.commit }}
+          NAME: ${{ steps.request.outputs.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          remote=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object.sha')
+          local_ref=$(git rev-parse "refs/tags/$TAG")
+          test "$remote" = "$local_ref"
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$COMMIT"
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG")
+          jq -e --arg tag "$TAG" --arg name "$NAME" '.tag_name == $tag and (.draft | not) and (.prerelease | not) and (.immutable != true) and ([.assets[] | select(.name == $name or .name == ($name + ".sha256"))] | length == 0)' <<<"$release" >/dev/null
+          gh release upload "$TAG" "release-source/artifacts/$NAME" "release-source/artifacts/$NAME.sha256" --repo "$GITHUB_REPOSITORY"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets,url
