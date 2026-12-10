@@ -1,0 +1,84 @@
+name: One-time Copilot CLI auto-budget probe
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+permissions: {}
+jobs:
+  probe:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'v3/copilot-auto-budget-probe' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      copilot-requests: write
+    steps:
+      - name: Install previously verified Copilot CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/copilot-bin"
+          mkdir -p "$dir"
+          curl --fail --location --connect-timeout 15 --max-time 120 --silent --show-error https://github.com/github/copilot-cli/releases/download/v1.0.123/copilot-linux-x64.tar.gz -o "$dir/copilot.tar.gz"
+          echo "bf75bd960dc6e33b8293bc838bf70e0425d63e1f8ff8b8dae8cde00e24b3f103  $dir/copilot.tar.gz" | sha256sum -c -
+          tar -xzf "$dir/copilot.tar.gz" -C "$dir"
+          binary=$(find "$dir" -type f -name copilot -print -quit)
+          test -n "$binary"
+          chmod +x "$binary"
+          "$binary" --version
+          dirname "$binary" >> "$GITHUB_PATH"
+      - name: Check CLI flags before inference
+        shell: bash
+        run: |
+          set -euo pipefail
+          export COPILOT_HOME="$RUNNER_TEMP/copilot-config"
+          mkdir -p "$COPILOT_HOME"
+          copilot --help > "$RUNNER_TEMP/cli-help.txt"
+          for flag in --max-ai-credits --model --no-auto-update --no-ask-user --no-custom-instructions --disable-builtin-mcps --available-tools --sync-session; do
+            grep -Fq -- "$flag" "$RUNNER_TEMP/cli-help.txt" || { echo "Unsupported flag: $flag; no inference"; exit 1; }
+          done
+          grep -E -- '--max-ai-credits|--model[= <]|--fusion-tier|--output-format' "$RUNNER_TEMP/cli-help.txt" || true
+      - name: One synthetic prompt with auto model and soft budget
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COPILOT_HOME="$RUNNER_TEMP/copilot-config"
+          unset COPILOT_MODEL
+          mkdir -p "$COPILOT_HOME" "$RUNNER_TEMP/empty"
+          cd "$RUNNER_TEMP/empty"
+          echo "Requested model: auto; soft limit: 30 AI credits; one prompt; no fallback"
+          set +e
+          timeout 60s copilot --no-auto-update -p 'Return exactly AUTO_BUDGET_PROBE_OK and nothing else. Do not use tools.' --model auto --max-ai-credits=30 --no-ask-user --no-custom-instructions --disable-builtin-mcps --available-tools=ask_user --sync-session=off > "$RUNNER_TEMP/probe-out.txt" 2> "$RUNNER_TEMP/probe-err.txt"
+          rc=$?
+          set -e
+          export PROBE_RC="$rc"
+          python3 - <<'PY'
+          import os, pathlib, re
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          # Never publish session files or raw stderr. Only safe usage lines,
+          # classified failures and presence of the synthetic marker.
+          out = (root / "probe-out.txt").read_text(errors="replace")
+          err = (root / "probe-err.txt").read_text(errors="replace")
+          clean = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", out + "\n" + err)
+          marker = any(line.strip() == "AUTO_BUDGET_PROBE_OK" for line in clean.splitlines())
+          print("exit=" + os.environ["PROBE_RC"])
+          print("synthetic_marker=" + ("PASS" if marker else "ABSENT"))
+          count = 0
+          for line in clean.splitlines():
+              line = line.strip()
+              if re.fullmatch(r"(?i)(?:total usage(?: est\.?)?|total api time|total session time|total code changes|AI credits(?: used)?|model(?: used)?|tokens(?: used)?|input tokens|output tokens)\s*:\s*[A-Za-z0-9 .,_()/+\-:%$=]{1,160}", line) or re.fullmatch(r"(?i)[a-z][a-z0-9.\-/]{1,65}\s+[0-9.,]+[kKmM]?\s+in,\s+[0-9.,]+[kKmM]?\s+out(?:,\s+[0-9.,]+[kKmM]?\s+cached)?", line):
+                  print("cli_usage: " + line)
+                  count += 1
+          print("usage_lines=" + str(count))
+          for label, pattern in {
+              "model_unavailable": r"model.{0,100}(?:not available|not supported|unavailable|not found)",
+              "auth_error": r"unauthorized|authentication failed|invalid token|not authenticated",
+              "budget_error": r"max-ai-credits.{0,100}(?:invalid|unknown|unsupported|minimum)|credit.{0,60}limit.{0,60}(?:invalid|unsupported)",
+              "billing_error": r"payment required|quota exceeded|billing|insufficient credits",
+          }.items():
+              if re.search(pattern, clean, re.I):
+                  print("diagnostic=" + label)
+          if not marker or int(os.environ["PROBE_RC"]):
+              raise SystemExit(1)
+          PY
