@@ -10,6 +10,10 @@
 | DisplayFormat(DataFormatString="{0:F3}", NullDisplayText="—") | Scalarメンバー | 複合書式（引数0）とnullの表示。コレクション自体に付けず、要素/キーには下記Formatterを選ぶ。 |
 | PresentationFormatter(typeof(MyFormatter), Target=PresentationFormatTarget.Element) | プロパティ・フィールド | 宣言型に厳密に一致する型付きカスタム書式。TargetはValue（既定）/ Element / Key。対象が存在すること。 |
 
+**書式が固定のモデルでは、キー・要素の書式も属性で宣言する。** 例えば辞書メンバーに PresentationFormatter を Target=Key と Target=Element でそれぞれ指定し、対応する IPresentationFormatter<string> / IPresentationFormatter<int> などを実装する。AsEntries のように ProjectionOptions が必要でも、書式まで Builder に移す必要はない。
+
+特定の元Pathだけを動的に上書きする場合、属性で宣言済みの既定書式を Builder に再登録しない。例えば `var b = PresentationOptions.CreateBuilder(); b.At(valueCell.Origin.Path).Formatter<int>((v,c) => v.ToString("D4",c));` として Build すれば、他の値・キーには属性由来の既定書式が残る。UseDefaults(false) は使用しない。
+
 ## 操作と動的設定
 
 `PresentationOptions.CreateBuilder()` は For<T>() / Member / At(元Path) の DisplayName / Label / Formatter、コレクションメンバーの Elements<T>() / Keys<T>() の Formatter。型付きスコープでは Formatter の型を固定する。型スコープの Formatter は同じ宣言型の値・キーに適用。元Pathの At(path) だけは Formatter<T> / KeyFormatter<T> / UseDefaultKeyFormatter を提供する。指定した宣言型が対象の元ノード・キーと一致する必要がある。該当ノードがない場合、誤った型設定が未検証になる。Projection と Presentation は元Path > メンバー > 型 > 属性 > 既定を軸別に適用。コレクションスコープは直下の元要素・キーに限定される。同一軸の競合は避ける。UseDefaults(false) は宣言的既定の無効化。個別の UseDefaultLabel / UseDefaultFormatter / UseDefaultKeyFormatter も使える。
@@ -78,9 +82,9 @@ public sealed class KeyFormatter : IPresentationFormatter<int>
 ```
 
 
-## 動的設定の実行例 B: 辞書の比較Identityとキー・値書式の独立
+## 動的設定の実行例 B: 実行時に選ばれる辞書書式の設定
 
-単独の Program.cs。Map の key の比較は対応 BCL 辞書の Comparer に基づく。表示に使うキー名と等価性を混同しない。AsEntries の合成行は元の Path を共有するため、表示名や Path だけで合成行を区別しない。
+単独の Program.cs。ここではキー・値の既定書式自体が実行時に選択される、またはモデルに属性を追加できない場合を想定する。固定書式のモデルなら上の属性例を選び、動的な Path 上書きだけを Builder に記述する。Map の key の比較は対応 BCL 辞書の Comparer に基づく。表示に使うキー名と等価性を混同しない。AsEntries の合成行は元の Path を共有するため、表示名や Path だけで合成行を区別しない。
 
 ```csharp
 using System.Globalization;
