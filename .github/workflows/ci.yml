@@ -73,6 +73,12 @@ jobs:
         run: |
           dotnet publish eng/spikes/V3CollectionIntegration/Consumer/Consumer.csproj -c Release -r linux-x64 -p:PublishAot=true -warnaserror -o /tmp/v3-collection-aot
           /tmp/v3-collection-aot/Consumer
+      - name: Measure v4 lazy boundary cost (spike only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet run --project eng/spikes/V4LazyBoundary/V4LazyBoundary.csproj -c Release -warnaserror | tee /tmp/v4-lazy-boundary.md
+          cat /tmp/v4-lazy-boundary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Validate package and executable documentation
         env:
           GH_TOKEN: ${{ github.token }}
