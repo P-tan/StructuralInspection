@@ -1,6 +1,6 @@
 # Field Catalog・永続選択・論理表示契約（設計レビュー案）
 
-2026-12-11 / #150、#96、#137、#135。
+2026-12-11 / v4.0設計 / #150、#96、#137、#135、#153。次期安定版はv4.0（ユーザー決定）。v3の公開済み資産は維持し、v4の非互換変更は理由と影響をレビューする。
 本書は実装前の設計正本候補。現行v3の実装済み仕様ではない。合意済み要件と推奨する具体APIを区別する。コード例は未コンパイル。公開型・実装時期はレビューとPoC後に確定する。API設計原則・検証・配布方針は AGENTS.md に従う。
 
 ## 1. 合意済み要件とスコープ
@@ -13,7 +13,7 @@
 - R06: グローバルに一意のプレースホルダーに任意項目をバインド可能。単一値と繰り返し/部分木出力を区別。
 - R07: 必要値のみ遅延取得・書式化する。元の完全比較/検証の意味論を黙って緩和しない。#96と合同PoC。
 - R08: フィールド単位の型付きFormatterと宣言的既定Formatter、既存多言語機構の再利用。アプリがグループ/個別の設定を実効Formatterに解決できること。丸めや翻訳で表示衝突しても型付き元値・比較結果を維持する。
-- R09: 既存Inspect/Diff/Compare/Projection/Presentationと生成コードの契約、生成経路Native AOTを維持。Reflectionは明示経路。Simple/Easy、最小公開API、OCP。
+- R09: 既存Inspect/Diff/Compare/Projection/Presentationの機能・比較意味論、生成経路Native AOTを原則維持。v4ではレビュー済みの非互換API変更を許容。Reflectionは明示経路。Simple/Easy、最小公開API、OCP。
 
 対象外: 専用数値丸め・有効数字・書式設定モデル・書式の永続化/継承エンジン、任意delegateのシリアライズ、アプリ固有帳票フォーマット全体の永続化、テンプレート構文/Word等への配置・任意コード実行、pluginロード/DI、汎用ドメインマイグレーション、UIコントロール。数値丸め、書式既定値、グループ設定、永続化/移行は利用アプリ責務（最後のユーザー決定）。ライブラリは安定参照・選択と検証契約を提供する。設定保存全体を保証しない。
 
@@ -100,13 +100,16 @@ public sealed class FieldDefinition
 Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。既存定義と比較契約を変更しない。拡張の宣言型カタログは独立 namespace。既存Groupへの配置は [FieldParent("analysis-method", "auto:m:Pump")] 候補（完全修飾参照）。未解決の外部親は単独拡張定義では依存として保持し、最終合成で検証。循環、重複、非Group親、繰り返しスコープ不一致、依存欠損は診断。合成順に依存するID生成は禁止。依存順合成を初期候補とし、未知親への暫定不正カタログを通常利用させない。根からのmapperだけで任意要素への束縛を推定しない。
 既存繰り返しの要素への追加は型付き要素mapper＋元のscope/Identity共有を必要とする。具体署名はPoCと次回レビューで決定。ルートExtendでこの機能を装わない。プラグイン除去による未解決IDは明示。プラグイン自身と合成結果のmanifestを検証。
 
-## 5. 繰り返しと選択（次回レビューの具体案）
+## 5. 繰り返しと選択（APIレビュー2）
 
 静的定義と実行時インスタンスを分離。FieldReferenceは定義を表し、実在キーを含めない。個々の値の選択はFieldReference + 外側から内側へ順序付けたscope束縛列。scope IDはRepeated定義の完全修飾ID。
 - All: 現在/将来の全要素。子フィールドは固定選択。全要素選択と全子フィールド選択を区別する。
 - ByIndex: 位置照合Sequenceの0始まり位置（個体IDでない）。KeyedSequenceの表示行番号を永続個体IDにしない。
 - ByKey: Map/Set/KeyedSequenceの元キー。型付き値＋安定codec ID/版＋比較ポリシー契約により現行キーへ解決。任意Comparerの等価類を自動canonicalizeできない。標準対応キーの範囲と独自codec/正規化を別レビュー。キー不在は既知項目のデータ欠損、未知IDとは別。null set要素、特殊文字、型区別、ネスト、Comparer変更を検証。
-- 直和型候補 RepeatSelection.All / ByIndex / ByKey、FieldSelection(FieldReference, ordered bindings)。scopeを各束縛に明示して旧設定を別スコープへ誤適用しない。保存形式の未知tagは診断し、未知を既定へ変換しない。公開型名・codec・型付きキーから永続トークン生成するAPIは次回レビューで確定。複数キーは複数指定。Allと具体指定の重複は選択集合として正規化するか明示拒否する契約を決める。曖昧な優先順位は禁止。
+- 直和型候補 ElementSelection.All / ByIndex / ByKey。RepeatBinding(FieldReference Scope, ElementSelection Selection)。FieldSelectionはFieldReferenceと外側から内側へ並べた不変RepeatBinding列。Scopeを各束縛に明示して旧設定を別スコープへ誤適用しない。必須scopeの不足/過剰/順序不一致、負のindex、種別不一致は値取得前に拒否。Allは空集合も正常、特定キー/位置不在は欠損。選択集合では同一実行時項目を重複出力しない（重複配置は別のプレースホルダー参照）。Allと具体指定が重複する場合は初期案では検証時に拒否し、カスタムComparerによる実行時重複も検出する。公開型・永続表現はレビュー候補。
+- FieldDefinitionにRepeatedの要素型・既存GroupKind・キー宣言型を表すメタデータを追加する候補。非Repeatedには適用しない。既存GroupKind.Objectは通常Group、Sequence/KeyedSequence/Map/SetはRepeated。ルートコレクションにも明示scopeが必要。Flags等の合成形状はPoC。要素定義のIDは実キーを含まない。
+- KeyTokenは永続化可能な不変値（安定KeyCodecId、codec版、文字列payload）の候補。型付きキーをカタログのscopeに対応するcodecでencode/decodeする。codecは可逆かつ現行Comparerで等価なキーに復元することが必要。文字列payloadの一致をキーの意味的等価性としない。標準codecはstring、整数、Guid、enum等の必要な型からPoCし、型の取り違えや範囲外/不正payloadは拒否。独自キー型は利用アプリ提供の型付きcodec（IKeyCodec<TKey>等の候補）をscopeに明示登録。任意objectの自動JSON化、CLR型名による復元、ToStringを永続キーにしない。比較ポリシーの安定ID/版はmanifestで検証、異なる契約への読み替えは明示移行。永続化可能なキーcodec未登録の場合もAll選択は利用可能にする。
+- 要素拡張はRepeat scopeを完全修飾IDで指定し、TElement→TViewの型付きmapperで既存の要素に追加する案。例: catalog.ExtendElement<Peak,PeakQualityView>(peakScope, PeakQualityView.FieldCatalog, peak => new PeakQualityView(peak))。要素宣言型の一致を合成時検証し、元scope/キー/照合順序を共有。追加側が別コレクションを作成してキーを再照合しない。外部親指定は同じscope内に限定。ネスト繰り返しでも外側束縛を保持。root mapperで要素を探索する方式は採用しない。具体公開署名、既存scopeの型付きハンドルの必要性はPoCで判断。
 - 宣言カタログは要素の定義を示すだけ。実キー/位置の候補列挙は別の値依存操作。値がnull/空でも定義を失わない。Mapのキー値と値フィールド、Set/SequenceのScalar要素、ネストscopeの所有者を設計。実データなしのUI、実在キー選択のUIは同じIDを利用。
 - 比較は同一論理スキーマとキー契約で左右の和集合を照合。既存After優先等の順序。片側欠損とnull/空を区別。Allは単一値プレースホルダーへ暗黙変換しない。選択済みの葉の比較と全件比較のフィルタを区別。
 
@@ -146,9 +149,9 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 ## 9. レビュー順・完了条件
 
 1. 本書の統合と宣言/完全修飾ID骨格をレビュー（現在）。
-2. 繰り返し定義・束縛・キーcodec・要素拡張・欠損のAPI。
+2. 繰り返し定義・束縛・キーcodec・要素拡張・欠損のAPI（現在レビュー案）。
 3. 永続参照/manifest/互換性ゲート・旧版fixture。
 4. 宣言メタデータ・View・Lazy取得/比較のPoC。結果で公開契約/実装順を見直す。
 5. 選択Projection・Field ID Formatter・共通表示名/パス・個別値取得。
 6. Renderer統合と実パッケージ互換性/品質監査。
-未決事項: 自動ID文法、型/codec識別、再帰/flags/mapキー/合成行、グループ選択の動的範囲、要素mapper署名、論理比較と元比較の関連表示、選択と既存Projection規則、値解決/欠損API、静的プロパティ生成制約、Reflection、manifest具体形式。大規模な新規公開面を確定しない。リリース時期は未決。#137の既存Renderer契約は別文書で維持し、統合時の変更が必要なら明示レビュー。
+未決事項: 自動ID文法、型/codec識別、再帰/flags/mapキー/合成行、グループ選択の動的範囲、要素mapper署名、論理比較と元比較の関連表示、選択と既存Projection規則、値解決/欠損API、静的プロパティ生成制約、Reflection、manifest具体形式。大規模な新規公開面を確定しない。v4.0を次期安定版とし、実装範囲・リリース時期はPoC/レビュー後。#137の既存Renderer契約は別文書で維持し、統合時の変更が必要なら明示レビュー。
