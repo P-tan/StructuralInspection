@@ -49,6 +49,7 @@ for condition in ("control", "skill"):
           + " | " + (str(statistics.median(times)) if times else "n/a") + " |")
 if any(len(x) != 1 for x in (versions, models, metadata)):
     print("\n**Warning:** inconsistent or unavailable CLI version, model, or material metadata; do not interpret as a controlled comparison.")
-if "default" in models:
-    print("\n**Model:** CLI default requested; actual model identity not independently verified. Treat results as feasibility evidence, not a model-pinned comparison.")
+if models & {"auto", "default"}:
+    print("\n**Model:** automatic routing or CLI default requested. Actual selected model(s) and cost not independently verified; not a model-pinned comparison.")
+print("\n**Budget:** the current manual workflow requests 30 AI Credits/session (soft limit); actual consumption and charge are not verified.")
 print("\nCounts use all scheduled trials; missing results remain failures, not excluded samples. This is a small pilot, not proof of statistical superiority.")
