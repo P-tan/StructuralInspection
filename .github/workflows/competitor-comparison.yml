@@ -1,0 +1,50 @@
+name: Competitor comparison (experimental)
+on:
+  pull_request:
+    paths:
+      - 'benchmarks/CompetitorComparison/**'
+      - '.github/workflows/competitor-comparison.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore fixed stable packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/competitor-feed"
+          curl --fail --location --retry 2 --max-time 60 -o "$RUNNER_TEMP/competitor-feed/StructuralInspection.3.0.0.nupkg" https://github.com/P-tan/StructuralInspection/releases/download/v3.0.0/StructuralInspection.3.0.0.nupkg
+          (cd "$RUNNER_TEMP/competitor-feed" && echo "8a3cdc9fded62585fc1dc0cb1a02230abe786c382fe6e8a00641aefddc01ba1b  StructuralInspection.3.0.0.nupkg" | sha256sum -c -)
+          cat > "$RUNNER_TEMP/competitor.config" <<XML
+          <configuration>
+            <packageSources><clear/><add key="local" value="$RUNNER_TEMP/competitor-feed"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources>
+            <packageSourceMapping><packageSource key="local"><package pattern="StructuralInspection"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping>
+          </configuration>
+          XML
+          dotnet restore benchmarks/CompetitorComparison/CompetitorComparison.csproj --configfile "$RUNNER_TEMP/competitor.config" -warnaserror
+          dotnet build benchmarks/CompetitorComparison/CompetitorComparison.csproj -c Release --no-restore -warnaserror
+      - name: Measure and probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p competitor-results
+          lscpu > competitor-results/environment.txt
+          dotnet --info >> competitor-results/environment.txt
+          dotnet run --project benchmarks/CompetitorComparison/CompetitorComparison.csproj -c Release --no-build --no-restore | tee competitor-results/results.md
+          cat competitor-results/results.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: competitor-comparison-results
+          path: competitor-results
+          if-no-files-found: warn

@@ -1,0 +1,149 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using KellermanSoftware.CompareNetObjects;
+using StructuralInspection;
+using Smart = SmartObjectDiffKit.ObjectDiffer;
+using ObjectDiffer = ObjectDiff.ObjectDiffer;
+using Node = StructuralInspection.InspectionNode;
+
+CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+Console.WriteLine($"# Competitor comparison: {RuntimeInformation.FrameworkDescription}, {RuntimeInformation.OSDescription}, {RuntimeInformation.ProcessArchitecture}, CPU count {Environment.ProcessorCount}");
+Console.WriteLine("Stable packages: StructuralInspection 3.0.0, CompareNETObjects 4.84.0, SmartObjectDiffKit 1.0.1, ObjectDiff.Net 0.3.0");
+Console.WriteLine("Full native result, warm reusable options, median of 5 batches; allocation = current-thread managed B/op.");
+var cno = new CompareLogic();
+cno.Config.MaxDifferences = int.MaxValue;
+cno.Config.IgnoreCollectionOrder = true;
+cno.Config.CollectionMatchingSpec.Add(typeof(Peak), new[] { nameof(Peak.Id) });
+var smart = Smart.Create().Build();
+var options = new ObjectDiff.DiffOptions().MatchCollectionElementsByKey<Peak>(p => p.Id);
+var cnoFirst = new CompareLogic();
+cnoFirst.Config.MaxDifferences = 1;
+cnoFirst.Config.IgnoreCollectionOrder = true;
+cnoFirst.Config.CollectionMatchingSpec.Add(typeof(Peak), new[] { nameof(Peak.Id) });
+var adapters = new Adapter[]
+{
+    new("SI generated", (b,a) => b.Diff(a).ToArray(), (b,a) => b.Diff(a).Any(),
+        (b,a) => b.Diff(a).Select(SiFact).ToArray()),
+    new("SI reflection", (b,a) => ReflectionInspection.Diff(b,a).ToArray(), (b,a) => ReflectionInspection.Diff(b,a).Any(),
+        (b,a) => ReflectionInspection.Diff(b,a).Select(SiFact).ToArray()),
+    new("CompareNETObjects", (b,a) => cno.Compare(b,a), (b,a) => !cnoFirst.Compare(b,a).AreEqual,
+        (b,a) => cno.Compare(b,a).Differences.Select(d => new Fact("Modified", d.GetShortItem(), d.Object1Value, d.Object2Value)).ToArray()),
+    new("SmartObjectDiffKit", (b,a) => smart.Compare(b,a), (b,a) => !smart.Compare(b,a).IsEqual,
+        (b,a) => smart.Compare(b,a).Differences.Select(d => new Fact(d.DifferenceType.ToString(), d.PropertyPath, Text(d.OldValue), Text(d.NewValue))).ToArray()),
+    new("ObjectDiff.NET", (b,a) => ObjectDiffer.Compare(b,a,options), (b,a) => !ObjectDiffer.Compare(b,a,options).AreEqual,
+        (b,a) => ObjectDiffer.Compare(b,a,options).Changes.Select(d => new Fact(d.Kind.ToString(), d.Path.ToString()!, Text(d.OldValue), Text(d.NewValue))).ToArray())
+};
+Console.WriteLine();
+Console.WriteLine("## Full result and change-existence (same-key same-order input)");
+Console.WriteLine("| N | Scenario | Library | Operation | Median us | Min us | Max us | B/op |");
+Console.WriteLine("|---:|---|---|---|---:|---:|---:|---:|");
+foreach (int n in new[] { 128, 1024, 4096 })
+foreach (string scenario in new[] { "none", "first", "last", "sparse", "all" })
+{
+    bool Changed(int i) => scenario switch { "first" => i == 0, "last" => i == n-1, "sparse" => i % 10 == 0, "all" => true, _ => false };
+    var b = new Method(Enumerable.Range(0,n).Select(i => new Peak(i, i+1, i%8)).ToArray());
+    var a = new Method(Enumerable.Range(0,n).Select(i => new Peak(i, Changed(i) ? -i-1 : i+1, i%8)).ToArray());
+    var expected = Enumerable.Range(0,n).Where(Changed).Select(i => (Old: (i+1).ToString(), New: (-i-1).ToString())).ToHashSet();
+    // Do not time a comparison with incompatible output. Verify each adapter's
+    // exact modified leaf/value pair set, and key/field path (the path syntax differs).
+    foreach (var adapter in adapters)
+    {
+        try
+        {
+            var actual = adapter.Facts(b,a);
+            if (actual.Length != expected.Count ||
+                actual.Any(d => d.Kind != "Modified" || !d.Path.EndsWith(".Area",StringComparison.Ordinal) ||
+                    !expected.Contains((d.Old,d.New)) || !ContainsKey(d.Path,int.Parse(d.Old)-1)) ||
+                actual.Select(d => (d.Old,d.New)).Distinct().Count() != expected.Count ||
+                adapter.Any(b,a) != (expected.Count != 0))
+            {
+                Console.WriteLine($"| {n} | {scenario} | {adapter.Name} | INVALID: {actual.Length}/{expected.Count} | - | - | - | - |");
+                if (actual.Length > 0) Console.WriteLine($"<!-- sample: {actual[0]} -->");
+                continue;
+            }
+            Report(n,scenario,adapter.Name,"Full",() => adapter.Full(b,a));
+            Report(n,scenario,adapter.Name,"Any",() => adapter.Any(b,a));
+        }
+        catch(Exception ex)
+        {
+            Console.WriteLine($"| {n} | {scenario} | {adapter.Name} | ERROR {ex.GetType().Name} | - | - | - | - |");
+        }
+    }
+}
+Console.WriteLine();
+Console.WriteLine("## Feature probes (observed native events; no speed ranking for different semantics)");
+foreach (var (name,b,a) in new (string,Method,Method)[]
+{
+    ("reorder only",new([new(1,10,0),new(2,20,0),new(3,30,0)]),new([new(3,30,0),new(1,10,0),new(2,20,0)])),
+    ("key insert/remove/change",new([new(1,10,0),new(2,20,0),new(3,30,0)]),new([new(3,31,0),new(1,10,0),new(4,40,0)])),
+    ("empty collection",new([]),new([new(1,10,0)]))
+})
+{
+    Console.WriteLine($"### {name}");
+    foreach(var adapter in adapters)
+    {
+        try
+        {
+            var facts=adapter.Facts(b,a);
+            Console.WriteLine($"- {adapter.Name}: {facts.Length} native events");
+            foreach(var fact in facts) Console.WriteLine($"  - {fact.Kind}: {fact.Path} ({fact.Old} -> {fact.New})");
+        }
+        catch(Exception ex) { Console.WriteLine($"- {adapter.Name}: ERROR {ex.GetType().Name}"); }
+    }
+}
+
+static bool ContainsKey(string path,int key)
+{
+    // Accept differing native path syntax but require an exact numeric token,
+    // not a substring of another numeric key. Model has no other numeric path component.
+    var tokens=System.Text.RegularExpressions.Regex.Matches(path,@"\d+");
+    return tokens.Count==1 && tokens[0].Value==key.ToString(CultureInfo.InvariantCulture);
+}
+static string Text(object? value) => Convert.ToString(value,CultureInfo.InvariantCulture) ?? "<null>";
+static Fact SiFact(Change change)
+{
+    string path=string.Concat(change.Path.Select(s => s switch
+    {
+        PathSegment.Member m => "."+m.Id,
+        PathSegment.Key k => "["+Text(k.Value)+"]",
+        PathSegment.Index i => "["+i.Position+"]",
+        _ => ""
+    }));
+    return change switch
+    {
+        Change.Modified { Before:Node.Scalar b,After:Node.Scalar a } => new("Modified",path,Text(b.Value),Text(a.Value)),
+        _ => new(change.GetType().Name,path,"<structural>","<structural>")
+    };
+}
+static void Report(int n,string scenario,string library,string operation,Func<object> action)
+{
+    // Batch calibration and warmup excluded. All operations retain their native
+    // result until after the call, without converting it to a common DTO in timing.
+    for(int i=0;i<12;i++) GC.KeepAlive(action());
+    int batch=1;
+    while(batch<65536)
+    {
+        var start=Stopwatch.GetTimestamp();
+        for(int i=0;i<batch;i++) GC.KeepAlive(action());
+        if(Stopwatch.GetElapsedTime(start).TotalMilliseconds>=25) break;
+        batch*=2;
+    }
+    var time=new double[5]; var alloc=new double[5];
+    for(int sample=0;sample<5;sample++)
+    {
+        var bytes=GC.GetAllocatedBytesForCurrentThread();
+        var start=Stopwatch.GetTimestamp();
+        for(int i=0;i<batch;i++) GC.KeepAlive(action());
+        time[sample]=Stopwatch.GetElapsedTime(start).TotalMicroseconds/batch;
+        alloc[sample]=(GC.GetAllocatedBytesForCurrentThread()-bytes)/(double)batch;
+    }
+    Array.Sort(time);Array.Sort(alloc);
+    Console.WriteLine(FormattableString.Invariant($"| {n} | {scenario} | {library} | {operation} | {time[2]:F3} | {time[0]:F3} | {time[4]:F3} | {alloc[2]:F0} |"));
+}
+internal sealed record Fact(string Kind,string Path,string Old,string New);
+internal sealed record Adapter(string Name,Func<Method,Method,object> Full,Func<Method,Method,bool> Any,Func<Method,Method,Fact[]> Facts);
+[GenerateInspection]
+public sealed record Method(IReadOnlyList<Peak> Peaks);
+public sealed record Peak([property:InspectionKey,SmartObjectDiffKit.DiffKey] int Id,int Area,int Channel);

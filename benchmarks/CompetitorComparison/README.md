@@ -1,0 +1,16 @@
+# 競合ライブラリ比較
+
+目的: 速度の順位ではなく、同等の比較意味論に対するコストと、各ライブラリの機能・制約を検証する。公開済みStructuralInspection 3.0.0を対象とし、生成経路・Reflection経路を独立測定。競合のバージョンは固定する。製品の依存関係には追加しない。
+
+## 初回実験
+- CompareNETObjects 4.84.0: https://www.nuget.org/packages/CompareNETObjects/4.84.0 （全件取得時MaxDifferences=int.MaxValue、存在判定は1、キー照合を明示）
+- SmartObjectDiffKit 1.0.1: https://www.nuget.org/packages/SmartObjectDiffKit/1.0.1 （DiffKey、設定済みdifferを再利用）
+- ObjectDiff.Net 0.3.0: https://www.nuget.org/packages/ObjectDiff.Net/0.3.0 （MatchCollectionElementsByKey）
+- StructuralInspection 3.0.0: https://github.com/P-tan/StructuralInspection/releases/tag/v3.0.0 （SHA-256固定）
+
+同じ不変モデル、個別に構築した左右インスタンス、キー照合を使う。128/1024/4096要素、変更なし・先頭・末尾・10%・全件を測る。タイミング前に期待する変更件数、変更種別、パスのキー、メンバー、元値と新値、重複なし、存在判定を確認し、不一致/例外は順位から除外する。型付き差分と文字列差分の情報量は同一とは限らない。Fullは各ネイティブAPIの全件結果、Anyは利用目的の等価性のみを比較する（内部短絡の有無は異なる）。生成・Reflection・競合のウォーム比較と現在スレッド割当量を測定、中央値・最小・最大を記録する。入力構築、設定構築、正規化・検証は時間外。Anyでは共通計測ハーネスのboolボックス化が含まれる。GCの全プロセス割当/保持量・コールド起動・信頼区間は未測定。共有CIランナーの数値は予備測定であり厳密な統計的優劣とはしない。
+
+純粋順序変更、キー追加削除変更、空コレクションのネイティブイベントは別に観察する。CompareNETObjectsの差分種別はアダプターの便宜的なModifiedラベルであり、ネイティブ分類ではない。異なるセマンティクスの速度は直接比較しない。
+
+## 後続
+独立した同一条件の反復（実行順を反転/ランダム化、専用マシン、BenchmarkDotNet）、階層/辞書/多次元配列/複合キー/カスタムComparer、null/欠損・許容誤差・循環・型差、初期化・実体化・保持メモリ、AOT/trim、帳票/Projection/Presentation・開発工数を検証する。実測・ドキュメント確認・未確認を区別し、競合の公開契約外の機能を不存在と断定しない。差分出力のパス表現と変更件数の違いは個別報告する。初回のCI計測結果は暫定で、仕様差の検証を経て採用判断を行う。
