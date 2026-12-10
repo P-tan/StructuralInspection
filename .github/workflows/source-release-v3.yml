@@ -1,0 +1,55 @@
+name: One-time source-only v3.0.0 release
+on:
+  pull_request:
+    types: [opened]
+    branches: [main]
+permissions: {}
+concurrency:
+  group: source-only-release-v3.0.0
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'P-tan/StructuralInspection' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'release/source-only-v3.0.0' && github.event.pull_request.base.sha == 'df30e847e83b625880810cf7da89ccc991d2a375' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      # No checkout, untrusted build, dependency installation or package access.
+      - name: Verify immutable target and completed main CI, then create source release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: P-tan/StructuralInspection
+        run: |
+          set -euo pipefail
+          target='df30e847e83b625880810cf7da89ccc991d2a375'
+          tag=v3.0.0
+          run=48473208969
+          test "$(gh api repos/P-tan/StructuralInspection/git/ref/heads/main --jq .object.sha)" = "$target"
+          gh api "repos/P-tan/StructuralInspection/actions/runs/$run" | jq -e --arg sha "$target" '.head_sha == $sha and .event == "push" and .head_branch == "main" and .status == "completed" and .conclusion == "success" and .name == "CI (no public package distribution)"' >/dev/null
+          gh api "repos/P-tan/StructuralInspection/actions/runs/$run/jobs" | jq -e '[.jobs[] | select(.conclusion == "success") | .name] | (index("verify") != null and index("windows") != null and index("formal") != null)' >/dev/null
+          gh api "repos/P-tan/StructuralInspection/contents/Directory.Build.props?ref=$target" --jq .content | base64 -d | grep -Fxq '    <Version>3.0.0</Version>'
+          gh api "repos/P-tan/StructuralInspection/contents/eng/release-policy.json?ref=$target" --jq .content | base64 -d | jq -e '.approvedStableMajor >= 3 and .firstCompatibilityMajor == 3' >/dev/null
+          # Abort on existing tag/release or any API error except a confirmed 404.
+          for endpoint in "repos/P-tan/StructuralInspection/git/ref/tags/$tag" "repos/P-tan/StructuralInspection/releases/tags/$tag"; do
+            if gh api "$endpoint" > "$RUNNER_TEMP/existing.json" 2> "$RUNNER_TEMP/probe.err"; then
+              echo "Existing tag or release; refusing to modify it"; exit 1
+            fi
+            grep -Fq 'HTTP 404' "$RUNNER_TEMP/probe.err" || { echo "Cannot establish absence of tag/release"; exit 1; }
+          done
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          StructuralInspection v3.0.0の安定版です。互換性保証はv3から開始します。
+
+          - .NET 10 / 11、Source Generatorと明示的ReflectionによるInspect・遅延Diff・Compare。
+          - 型付き構造・差分・パス、複合キー、ProjectionとPresentationの分離、ローカライズ・表示衝突通知。
+          - XMLドキュメントと機能別Agent Skill。各TFM370テスト、独立Consumer、Linux x64 Native AOT（生成経路）、Windows CI、形式検証を確認済み。
+          - 詳細は[変更履歴](https://github.com/P-tan/StructuralInspection/blob/df30e847e83b625880810cf7da89ccc991d2a375/CHANGELOG.md)と[リリース監査](https://github.com/P-tan/StructuralInspection/blob/df30e847e83b625880810cf7da89ccc991d2a375/docs/v3-release-review.md)を参照してください。
+
+          ソースコードのみのリリースです。NuGetパッケージの配布・アップロードは行いません。GitHub標準のソースアーカイブのみ利用できます。既存タグ・旧リリースは変更しません。
+          NOTES
+          gh release create "$tag" --repo P-tan/StructuralInspection --target "$target" --title 'StructuralInspection v3.0.0' --notes-file "$RUNNER_TEMP/notes.md" --latest
+          test "$(gh api "repos/P-tan/StructuralInspection/git/ref/tags/$tag" --jq .object.sha)" = "$target"
+          gh api "repos/P-tan/StructuralInspection/releases/tags/$tag" | jq -e --arg tag "$tag" '.tag_name == $tag and .draft == false and .prerelease == false and (.assets | length) == 0' >/dev/null
+          echo "SOURCE_RELEASE_VERIFIED $tag $target assets=0"
