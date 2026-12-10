@@ -98,7 +98,7 @@ public sealed class V3ProjectionTraversalTests
         var builder = ProjectionOptions.CreateBuilder();
         builder.For<V3PresentationSample>().Member(x => x.Signal).Ignore();
         var view = comparison.Project(builder.Build(), null);
-        var row = Assert.Single(view.EnumerateRows().Where(x => x.AfterDepth == 1));
+        var row = Assert.Single(view.EnumerateRows(), x => x.AfterDepth == 1);
         Assert.Null(row.Before);
         Assert.Null(row.BeforeDepth);
         Assert.NotNull(row.After!.Source.Before);
@@ -118,7 +118,7 @@ public sealed class V3ProjectionTraversalTests
         var synthetic = rows.Where(x => x.After?.Role is ProjectionRole.MapEntry or ProjectionRole.MapKey).ToArray();
         Assert.Equal(2, synthetic.Length);
         Assert.All(synthetic, x => { Assert.Null(x.Before); Assert.Null(x.After!.DirectChange); });
-        var value = Assert.Single(rows.Where(x => x.After?.DirectChange is Change.Modified));
+        var value = Assert.Single(rows, x => x.After?.DirectChange is Change.Modified);
         Assert.NotNull(value.Before);
         Assert.Equal(2, value.BeforeDepth);
         Assert.Equal(3, value.AfterDepth);
