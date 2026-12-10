@@ -47,6 +47,10 @@ public sealed class ProjectionFlattenAttribute : Attribute
 
     /// <summary>名前を連結する場合の区切り文字です。既定値はピリオドです。</summary>
     public string Separator { get; set; } = ".";
+    /// <summary>名前合成区切りのリソースキー。未定義時はSeparatorへフォールバックします。</summary>
+    public string? SeparatorResourceKey { get; set; }
+    /// <summary>区切りのリソース型。省略時は宣言型またはアセンブリのPresentationResourceを利用します。</summary>
+    public Type? SeparatorResourceType { get; set; }
 }
 
 /// <summary>キー付きシーケンスを、比較用Identityを維持したまま表示位置で連番化します。</summary>

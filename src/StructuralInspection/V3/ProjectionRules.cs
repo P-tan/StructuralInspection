@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace StructuralInspection;
 
@@ -7,12 +8,14 @@ namespace StructuralInspection;
 internal sealed record ProjectionOverride(bool? Ignore = null, int? Order = null,
     bool? Flatten = null, bool? ComposeName = null, string? Separator = null,
     ProjectionShape? Shape = null, DisplayKeyRule? DisplayKey = null,
-    bool ClearOrder = false, bool ClearDisplayKey = false)
+    bool ClearOrder = false, bool ClearDisplayKey = false,
+    Func<CultureInfo,string?>? SeparatorProvider = null)
 {
     internal ProjectionRule Apply(ProjectionRule rule) =>
         new(Ignore ?? rule.Ignore, ClearOrder ? null : Order ?? rule.Order, Flatten ?? rule.Flatten,
             ComposeName ?? rule.ComposeName, Separator ?? rule.Separator, Shape ?? rule.Shape,
-            ClearDisplayKey ? null : DisplayKey ?? rule.DisplayKey);
+            ClearDisplayKey ? null : DisplayKey ?? rule.DisplayKey,
+             Separator is not null ? SeparatorProvider : rule.SeparatorProvider);
 }
 
 internal sealed record ProjectionRules(

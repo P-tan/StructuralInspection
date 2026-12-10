@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace StructuralInspection;
 
@@ -7,7 +8,8 @@ namespace StructuralInspection;
 // callback is invoked by this engine.
 internal readonly record struct ProjectionRule(bool Ignore = false, int? Order = null,
     bool Flatten = false, bool ComposeName = false, string Separator = ".",
-    ProjectionShape Shape = ProjectionShape.Original, DisplayKeyRule? DisplayKey = null);
+    ProjectionShape Shape = ProjectionShape.Original, DisplayKeyRule? DisplayKey = null,
+    Func<CultureInfo,string?>? SeparatorProvider = null);
 
 /// <summary>コレクションの表示キーの取得元。</summary>
 public enum DisplayKeyKind
@@ -69,7 +71,8 @@ public sealed class ProjectionOrigin
     public int? Index { get; }
 }
 
-internal readonly record struct ProjectionNamePart(PathSegment Segment, string Separator, ProjectionOrigin Origin);
+internal readonly record struct ProjectionNamePart(PathSegment Segment, string Separator, ProjectionOrigin Origin,
+    Func<CultureInfo,string?>? SeparatorProvider = null);
 
 /// <summary>元の比較意味論を変更しない、読み取り専用の投影結果ノード。</summary>
 /// <remarks>子の評価・格納方式は契約に含めません。同じ投影内の対応はSourceで確認します。</remarks>
@@ -330,7 +333,7 @@ internal static class ProjectionEngine
                 var parts=ImmutableArray.CreateBuilder<ProjectionNamePart>(row.Name.Length+1);
                 parts.AddRange(name);
                 for(int i=0;i<row.Name.Length;i++)
-                    parts.Add(i==0?row.Name[i] with { Separator=rule.Separator }:row.Name[i]);
+                    parts.Add(i==0?row.Name[i] with { Separator=rule.Separator, SeparatorProvider=rule.SeparatorProvider }:row.Name[i]);
                 rows.Add(row.WithName(parts.MoveToImmutable()));
             }
             return rows.MoveToImmutable();

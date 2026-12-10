@@ -166,3 +166,7 @@ ValueCollections 専用の MultiMap / PriorityQueue 入力サポートは本体�
 ## 6. Agent Skill
 
 NuGet に `skills/structuralinspection/SKILL.md` と機能別の `references/` を同梱します。restore 済みの実バージョンのフォルダーをエージェントへ明示指定してください。SKILL.md の目的別リンクから、必要な機能の詳細だけを参照します。生成経路と属性不要の Reflection 経路の選択、比較設定、結果・走査、投影、表示、多言語化、診断を独立したファイルで説明します。グローバルキャッシュは `dotnet nuget locals global-packages --list` で確認できます。利用者が承認した場合のみ Skill フォルダーを対応するエージェント用ディレクトリへ配置し、バージョン変更時に同期してください。自動発見や自動インストールを保証しません。restore/build による利用プロジェクトの改変はありません。
+
+### Flattenの区切りの多言語化
+
+固定区切りは従来の `Flatten(composeName: true, separator: "/")` / `ProjectionFlattenAttribute.Separator`。カルチャ依存の名前合成は `FlattenWithName(culture => resources.GetString("Join", culture))`、宣言型では `[ProjectionFlatten(ComposeName = true, SeparatorResourceKey = "Join", SeparatorResourceType = typeof(MyResources))]` を利用します。属性のリソース型省略時は既存PresentationResourceの既定型を使用します。UICultureは表示時に解決され、同じ投影結果を複数言語で再利用できます。null結果のフォールバックは動的指定ではピリオド、属性ではSeparator。空文字は有効です。
