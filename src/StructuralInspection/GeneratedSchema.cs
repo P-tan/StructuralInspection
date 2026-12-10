@@ -12,6 +12,7 @@ namespace StructuralInspection.Generated;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class GeneratedSchema<T>
 {
+    private readonly Func<CatalogProbeShape>? catalogProbe;
     private readonly bool scalar;
     private readonly GeneratedMember<T>[]? members;
     private readonly Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder;
@@ -24,8 +25,10 @@ public sealed class GeneratedSchema<T>
         Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder=null,
         Func<GeneratedSchema<T>>? structural=null,bool hasScalarFormatter=false,
         Func<object?,CultureInfo,string?>? scalarFormatter=null,
-        Func<object?,CultureInfo,string?>? scalarStandardFormatter=null)
+        Func<object?,CultureInfo,string?>? scalarStandardFormatter=null,
+        Func<CatalogProbeShape>? catalogProbe=null)
     {
+        this.catalogProbe=catalogProbe;
         this.scalar=scalar;
         this.members=members;
         this.binder=binder;
@@ -51,8 +54,16 @@ public sealed class GeneratedSchema<T>
         => new(false,(GeneratedMember<T>[])members.Clone());
     /// <summary>生成専用。未対応の構造スキーマを表します。</summary>
     public static GeneratedSchema<T> Unavailable() => new(false,null);
-    internal static GeneratedSchema<T> FromBinder(Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>> binder)
-        => new(false,null,binder);
+    internal static GeneratedSchema<T> FromBinder(Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>> binder,
+        Func<CatalogProbeShape>? catalogProbe=null)
+        => new(false,null,binder,catalogProbe:catalogProbe);
+
+    // Spike-only metadata. No instance or domain getter is required.
+    internal CatalogProbeShape DescribeForCatalogProbe()
+        => scalar ? new(typeof(T), "scalar", [], null, null)
+            : members is not null ? new(typeof(T), "object",
+                members.Select(m=>m.DescribeForCatalogProbe()).OfType<CatalogProbeMember>().ToArray(), null, null)
+            : catalogProbe?.Invoke() ?? new(typeof(T), "unsupported", [], null, null);
     internal IKeyAccessorSource<T> KeyAccessors()=>members is not null?new GeneratedKeyAccessors<T>(members):
         structural?.Invoke().KeyAccessors()??new GeneratedKeyAccessors<T>([]);
 
@@ -194,6 +205,7 @@ public abstract class GeneratedMember<T>
 {
     private protected GeneratedMember() { }
     internal abstract GeneratedAddress Address { get; }
+    internal abstract CatalogProbeMember? DescribeForCatalogProbe();
     internal abstract object Getter { get; }
     internal abstract Func<object?,CultureInfo,string?>? KeyFormatter { get; }
     internal abstract BoundGeneratedMember<T>? Bind(GeneratedPlanContext context);
@@ -216,6 +228,8 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
     Func<GeneratedSchema<TValue>> schema,bool ignored,bool isField,
     Func<object?,CultureInfo,string?>? keyFormatter):GeneratedMember<T>
 {
+    internal override CatalogProbeMember? DescribeForCatalogProbe()
+        => ignored ? null : new(name.Id,()=>schema().DescribeForCatalogProbe());
     internal override object Getter => getter;
     internal override Func<object?,CultureInfo,string?>? KeyFormatter => keyFormatter;
     internal override GeneratedAddress Address => new(typeof(T),name.DeclaringType,name.OriginalName,
@@ -328,3 +342,8 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
         finally { depth--; }
     }
 }
+
+// Internal feasibility-only descriptors, intentionally not public API.
+internal sealed record CatalogProbeShape(Type DeclaredType, string Kind,
+    IReadOnlyList<CatalogProbeMember> Members, Type? KeyType, Func<CatalogProbeShape>? Element);
+internal sealed record CatalogProbeMember(string Id, Func<CatalogProbeShape> Shape);

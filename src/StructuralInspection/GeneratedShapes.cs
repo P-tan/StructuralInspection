@@ -170,7 +170,8 @@ public static class GeneratedShapes
             return rule is null?defaultPlan(factory):
                 rule is IKeyRule<T> typed?typed.Bind(descriptor.KeyAccessors(),factory):
                 throw new InvalidOperationException("Sequence identity rule has an incompatible element domain.");
-        });
+        },()=>new(typeof(C), declaredKeyType is null ? "sequence" : "keyed-sequence", [], declaredKeyType,
+            ()=>schema().DescribeForCatalogProbe()));
 
     /// <summary>生成専用。辞書のスキーマを構築します。</summary>
     /// <typeparam name="C">辞書の宣言型。</typeparam>
@@ -192,7 +193,7 @@ public static class GeneratedShapes
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffMapV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter));
-        });
+        },()=>new(typeof(C), "map", [], typeof(K), ()=>schema().DescribeForCatalogProbe()));
 
     /// <summary>生成専用。集合のスキーマを構築します。</summary>
     /// <typeparam name="C">集合の宣言型。</typeparam>
@@ -213,6 +214,6 @@ public static class GeneratedShapes
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffSetV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.ExplicitScalarPolicy,formatter,customFormatter));
-        });
+        },()=>new(typeof(C), "set", [], typeof(T), ()=>schema().DescribeForCatalogProbe()));
 
 }
