@@ -30,8 +30,8 @@ public sealed class V4CatalogMetadataProbeTests
         // generated and typed. This does not establish Native AOT compatibility.
         var storage = typeof(GeneratedInspectionExtensions)
             .GetNestedType("ConfiguredSchemas", BindingFlags.NonPublic)!;
-        var field = Assert.Single(storage.GetFields(BindingFlags.Static | BindingFlags.NonPublic)
-            .Where(f=>f.FieldType == typeof(GeneratedSchema<CatalogMetadataProbeRoot>)));
+        var field = Assert.Single(storage.GetFields(BindingFlags.Static | BindingFlags.NonPublic),
+            f=>f.FieldType == typeof(GeneratedSchema<CatalogMetadataProbeRoot>));
         var descriptor = Assert.IsType<GeneratedSchema<CatalogMetadataProbeRoot>>(field.GetValue(null));
         var root = descriptor.DescribeForCatalogProbe();
         Assert.Equal("object", root.Kind);
