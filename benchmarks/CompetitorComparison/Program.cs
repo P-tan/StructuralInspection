@@ -53,6 +53,14 @@ foreach (string scenario in new[] { "none", "first", "last", "sparse", "all" })
     // exact modified leaf/value pair set, and key/field path (the path syntax differs).
     foreach (var adapter in adapters)
     {
+        // Prior run measured ~3 s and 3.55 GB allocated per call at 1024
+        // elements for aqua; 4096 exceeded the workflow's time budget.
+        // Preserve that observation rather than silently retrying.
+        if (n > 128 && adapter.Name == "aqua-graphcompare")
+        {
+            Console.WriteLine($"| {n} | {scenario} | {adapter.Name} | SKIPPED (resource budget; see aqua-initial-results.md) | - | - | - | - |");
+            continue;
+        }
         try
         {
             var actual = adapter.Facts(b,a);
