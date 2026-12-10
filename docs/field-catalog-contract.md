@@ -1,0 +1,138 @@
+# Field Catalog・永続選択・論理表示契約（設計レビュー案）
+
+2026-12-11 / #150、#96、#137、#135。
+本書は実装前の設計正本候補。現行v3の実装済み仕様ではない。合意済み要件と推奨する具体APIを区別する。コード例は未コンパイル。公開型・実装時期はレビューとPoC後に確定する。API設計原則・検証・配布方針は AGENTS.md に従う。
+
+## 1. 合意済み要件とスコープ
+
+- R01: 構造レポート・差分表示・項目選択UIで論理項目名・書式・多言語化を共用する。ツリーとフラットリストで同じ項目IDを使う。ツリー/テーブル出力と任意配置の個別値取得に対応。
+- R02: ドメイン型への宣言から自動生成を第一選択とする。論理構造が乖離する場合は独立論理Viewを宣言し、実行時に型付きGetterで値を取得する。計算フィールド、null/空コレクションでも宣言型からの一覧取得を可能にする。静的定義に値取得を要求しない。
+- R03: 外部から宣言型カタログを合成しフィールドを追加できる。元定義を上書きしない。独立名前空間と既存グループへの配置を扱う。
+- R04: 永続的なフィールド識別・選択・順序、動的コレクション/キー付き構造、保存済み設定の長期再利用。後方互換必須、前方互換は未知ID・未知種別・未対応版を検出できること。未知データを黙って失わない。
+- R05: 宣言単体の不正をビルド時、公開済み契約との差異をビルドまたはテスト時に検出する。過去設定で検証する。
+- R06: グローバルに一意のプレースホルダーに任意項目をバインド可能。単一値と繰り返し/部分木出力を区別。
+- R07: 必要値のみ遅延取得・書式化する。元の完全比較/検証の意味論を黙って緩和しない。#96と合同PoC。
+- R08: フィールド単位の型付きFormatterと宣言的既定Formatter、既存多言語機構の再利用。アプリがグループ/個別の設定を実効Formatterに解決できること。丸めや翻訳で表示衝突しても型付き元値・比較結果を維持する。
+- R09: 既存Inspect/Diff/Compare/Projection/Presentationと生成コードの契約、生成経路Native AOTを維持。Reflectionは明示経路。Simple/Easy、最小公開API、OCP。
+
+対象外: 専用数値丸め・有効数字・書式設定モデル・書式の永続化/継承エンジン、任意delegateのシリアライズ、アプリ固有帳票フォーマット全体の永続化、テンプレート構文/Word等への配置・任意コード実行、pluginロード/DI、汎用ドメインマイグレーション、UIコントロール。数値丸め、書式既定値、グループ設定、永続化/移行は利用アプリ責務（最後のユーザー決定）。ライブラリは安定参照・選択と検証契約を提供する。設定保存全体を保証しない。
+
+## 2. 3種類の構造と比較の境界
+
+ドメイン構造（実データと比較）、論理項目構造（カタログの定義と型付き値取得）、表示構造（Projection/Presentation/Renderer）を分離。カタログは静的で値を持たない。ドメイン型と独立View型と拡張View型は同一内部定義/アクセサー表現へ収束する。
+
+重要: ドメイン比較と論理比較は別の意味論。直接方式でも拡張/選択が元CompareのChangeを変えない。独立Viewの計算フィールドは論理Viewの型付き値を左右で比較することを推奨し、元Changeの自動対応・依存関係推論・元イベントとの件数合算は保証しない。選択により比較対象を限定する操作は全件比較の表示フィルターとは異なると明示する。元Changeの関連表示が必要なら明示的な由来を将来検討。計算結果が同じなら論理値の変更なし。全件比較後の非表示と未評価/未比較を区別する。
+
+## 3. 宣言・完全修飾ID（APIレビュー1）
+
+推奨: 属性2種類＋既存属性の再利用。名前は候補。
+```csharp
+[GenerateFieldCatalog("analysis-method")]
+public sealed partial record Method(PumpSettings Pump, IReadOnlyList<Peak> Peaks);
+
+public sealed record PumpSettings(double FlowRate);
+
+[GenerateFieldCatalog("analysis-method")]
+public sealed partial class MethodFields(Method source)
+{
+    public FluidicsFields Fluidics => new(source);
+    public IReadOnlyList<Peak> Peaks => source.Peaks;
+}
+public sealed class FluidicsFields(Method source)
+{
+    [FieldId("auto:m:Pump/m:FlowRate")]
+    public double FlowRate => source.Pump.FlowRate;
+    public double TotalVolume => source.Pump.FlowRate * 60;
+}
+```
+TotalVolumeの式は例示（固定60分の仮定）。直接方式と独立方式は同一論理カタログの代替定義であり、同時合成しない。既存InspectionId/Key/Ignore/Atomic/Structural、PresentationResource/Key/Formatter、Projection属性を再利用。Catalog生成を既存GenerateInspectionの暗黙の有効化にしない。既存InspectionIgnoreを直接方式で無断復元しない。ProjectionIgnoreは既定表示除外でありセキュリティ境界ではない。選択可否との契約をPoCで確定。
+
+### ID
+- 完全修飾IDは (CatalogId, FieldId)。Ordinal、非空、明示名前空間。表示文字列・型名・現在値・位置・GetHashCode・ToStringをIDにしない。合成後も所属名前空間を維持。
+- 明示FieldIdはカタログ内絶対ID。Groupと繰り返しも同じ規則。再利用型を複数配置して明示IDが衝突する場合はエラー。相対InspectionIdを推奨。
+- 自動ID文法候補: `auto:` + slash区切りのタグ付きセグメント（`m:`+member ID、`e`=要素定義、`k`=mapキー定義）。member IDはUTF-8 percent encoding、非予約文字集合[A-Za-z0-9._~-]のみ非エスケープ、16進大文字、正規化なし。例 `auto:m:Peaks/e/m:Area`。空/ルートの扱いと不正UTF-16は生成診断。自動と明示の衝突を拒否するが、旧自動IDの明示固定は許容（同一ID文字列として扱いauto接頭辞を予約禁止にしない）。文法確定前の提案。
+- 自動IDは利用箇所の安定Member ID列から導出。親移動で自動IDが変わる場合、以前のIDを明示保持。グループ移動をすべて自動互換とはしない。繰り返しスコープ変更は別契約。明示IDの再利用禁止、廃止/alias/移行はレビュー。
+- 永続参照を実行時InspectionPathと混同しない。キー比較ポリシーを含む実行時PathSegmentは直接シリアライズしない。
+
+### 最小公開面候補（骨格）
+```csharp
+public sealed record FieldReference(string CatalogId, string FieldId);
+public enum FieldKind { Scalar, Group, Repeated }
+
+public sealed class FieldCatalog<T>
+{
+    public string Id { get; }
+    public IReadOnlyList<FieldDefinition> Fields { get; }
+    public bool TryGetField(FieldReference reference, out FieldDefinition? field);
+    public FieldCatalog<T> Extend<TView>(
+        FieldCatalog<TView> extension, Func<T, TView> map);
+}
+public sealed class FieldDefinition
+{
+    public FieldReference Reference { get; }
+    public FieldReference? Parent { get; }
+    public FieldKind Kind { get; }
+    public Type? ValueType { get; }
+    public string GetDisplayName(PresentationContext context);
+}
+```
+概念シグネチャ。FieldReferenceの非空検証・null・値等価性を実装で保証、TryGetFieldにはNotNullWhenを付与。前回のstring Id/ParentIdでは拡張先を一意に指せないため修正。FieldKindは後続variant追加の扱いを文書化。ValueTypeはScalarの宣言型。Repeatedの詳細は次節で追加検討。ルートの仮想Groupは一覧に含めない。Fieldsは不変定義の決定的な親先行順、親参照でツリー/フラット双方を構築。可変builder、Getter、内部索引、重複UI DTOは公開しない。フルパス表示は既存Presentation/PathFormatの再利用を優先し、カタログ固有の別書式を作らない。具体GetDisplayPathはRendererと共通化できる形を後で確定。
+取得: partial型に静的FieldCatalog<T> FieldCatalogを生成する候補。partial制約・generic/nested型・名前衝突・生成時アクセス可能性をPoC。既存GenerateInspectionにpartialを要求しない。Reflection明示経路も検討。再帰型は無制限展開不可、有限スキーマ/atomic/明示展開制限をPoC（黙って欠落させない）。root scalar/collectionもPoC。
+
+## 4. プラグイン合成（レビュー案）
+
+Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。既存定義と比較契約を変更しない。拡張の宣言型カタログは独立 namespace。既存Groupへの配置は [FieldParent("analysis-method", "auto:m:Pump")] 候補（完全修飾参照）。未解決の外部親は単独拡張定義では依存として保持し、最終合成で検証。循環、重複、非Group親、繰り返しスコープ不一致、依存欠損は診断。合成順に依存するID生成は禁止。依存順合成を初期候補とし、未知親への暫定不正カタログを通常利用させない。根からのmapperだけで任意要素への束縛を推定しない。
+既存繰り返しの要素への追加は型付き要素mapper＋元のscope/Identity共有を必要とする。具体署名はPoCと次回レビューで決定。ルートExtendでこの機能を装わない。プラグイン除去による未解決IDは明示。プラグイン自身と合成結果のmanifestを検証。
+
+## 5. 繰り返しと選択（次回レビューの具体案）
+
+静的定義と実行時インスタンスを分離。FieldReferenceは定義を表し、実在キーを含めない。個々の値の選択はFieldReference + 外側から内側へ順序付けたscope束縛列。scope IDはRepeated定義の完全修飾ID。
+- All: 現在/将来の全要素。子フィールドは固定選択。全要素選択と全子フィールド選択を区別する。
+- ByIndex: 位置照合Sequenceの0始まり位置（個体IDでない）。KeyedSequenceの表示行番号を永続個体IDにしない。
+- ByKey: Map/Set/KeyedSequenceの元キー。型付き値＋安定codec ID/版＋比較ポリシー契約により現行キーへ解決。任意Comparerの等価類を自動canonicalizeできない。標準対応キーの範囲と独自codec/正規化を別レビュー。キー不在は既知項目のデータ欠損、未知IDとは別。null set要素、特殊文字、型区別、ネスト、Comparer変更を検証。
+- 直和型候補 RepeatSelection.All / ByIndex / ByKey、FieldSelection(FieldReference, ordered bindings)。scopeを各束縛に明示して旧設定を別スコープへ誤適用しない。保存形式の未知tagは診断し、未知を既定へ変換しない。公開型名・codec・型付きキーから永続トークン生成するAPIは次回レビューで確定。複数キーは複数指定。Allと具体指定の重複は選択集合として正規化するか明示拒否する契約を決める。曖昧な優先順位は禁止。
+- 宣言カタログは要素の定義を示すだけ。実キー/位置の候補列挙は別の値依存操作。値がnull/空でも定義を失わない。Mapのキー値と値フィールド、Set/SequenceのScalar要素、ネストscopeの所有者を設計。実データなしのUI、実在キー選択のUIは同じIDを利用。
+- 比較は同一論理スキーマとキー契約で左右の和集合を照合。既存After優先等の順序。片側欠損とnull/空を区別。Allは単一値プレースホルダーへ暗黙変換しない。選択済みの葉の比較と全件比較のフィルタを区別。
+
+例（未確定の保存参照表現、アプリ文書全体のJSON形式を規定しない）:
+```json
+{
+  "formatVersion": 1,
+  "fields": [
+    {"field":{"catalogId":"analysis-method","fieldId":"auto:m:Pump/m:FlowRate"},"bindings":[]},
+    {"field":{"catalogId":"analysis-method","fieldId":"auto:m:Peaks/e/m:Area"},"bindings":[
+      {"scope":{"catalogId":"analysis-method","fieldId":"auto:m:Peaks"},"kind":"all"}
+    ]}
+  ]
+}
+```
+既定は固定葉リスト、順序保存。Group選択のうち将来の子も含める動的選択は明示的な別種別にするか延期。UIの三状態チェックはアプリ責務。Treeは必要祖先を保持し兄弟順、Flatは選択順を表現可能。階層と矛盾する任意順の意味を混同しない。Flatten/AsList/AsEntries/Ignore/changesOnlyとの優先順位、選択外のChangeのVisibility・集計、合成行の参照を#137との統合時に確定。
+
+## 6. 永続互換性
+
+ライブラリの参照フォーマット版とアプリのCatalog契約版を独立。公開契約manifestは決定的、実データなしで生成。CatalogId、FieldReference、種別、安定型/nullability/欠損、繰り返しscope・キー型/codec/比較契約ID/版、必要な意味契約/単位、alias/廃止情報。親関係は動的Group選択/繰り返しの契約に関係する場合に評価。表示名や元パスはIDではない。CLR型名だけを長期型識別にしない。
+- 新規フィールド追加は固定選択を変えない。改名/親移動/マッピング移動は同一ID・同一型/意味/scopeを維持する場合に互換。型/意味/単位/単一↔繰り返し/キー契約変更、削除、ID変更は破壊候補。aliasは一意・非循環・互換対象、旧ID再利用禁止。
+- 未知ID、未知scope/codec/選択tag、無効設定、実データ欠損、非表示、nullを区別。未知を黙殺しない。正式出力は未解決参照を既定拒否、既知部分プレビューは明示操作。理解不能な版の上書き禁止または未知内容を保持できるアプリ保存契約。新Catalogの新規項目が旧固定選択にないことはエラーでない。
+- 単体宣言の不正は生成診断。公開済み過去manifestとの比較はまずテスト時検証、必要に応じAdditionalFiles/Analyzer等によるビルドゲート。公開済み契約をソース管理し通常ビルドで自動上書きしない。全サポート旧版のfixtureを保持し移行をテスト。具体manifest API/形式はキー契約確定後。
+- 任意Getter/計算式/Comparerの意味的等価性は静的解析・manifestだけで証明不能。アプリが明示する意味契約と回帰fixture。ライブラリのAPI互換性検証とは別。
+
+## 7. Presentationとプレースホルダー
+
+既存PresentationResource/Key、IPresentationFormatter<T>、PresentationOptions、Culture/UICulture、Flattenと#137のRenderLabels/PathFormatを再利用する。共通ラベル/パス名、Enum/コード値の明示翻訳、グループ・列・状態ラベル、区切りをローカライズ。通常のユーザー入力文字列は翻訳しない。リソース名前空間とfallback、未知キーの診断を維持。FieldReferenceで指定する型付きFormatterの最小拡張（候補: ForField<TValue>(FieldReference).Formatter(...)）を検討。既存型/メンバー/元パス指定との優先順位、型不一致、null返却の既定fallbackを明確化。文字列コード値のUICulture依存変換を数値CultureのFormatterと区別できる設計。値取得前の型検証を可能にする。選択外/非表示の不要評価を避ける。
+丸め・桁数・グループ継承・書式設定の永続化はアプリが実効Formatterへ変換する。専用NumericFormat/Fixed/FollowDefaults/Formatter registryは導入しない。レポートと差分に同じ実効Formatterを渡すことを既定とし、元値と等価性を変えずDisplayCollisionを保持。
+プレースホルダーはアプリ管理のグローバル一意ID（UUID等）と人間用別名、FieldReference+scope束縛、取得対象（Name/Value/Before/After/Change/部分木）、アプリ書式設定の対応。Field IDと配置IDを分離。同一Fieldの複数配置と同一Placeholderの複数参照可。同ID異定義を拒否。単一値と複数値/部分木を区別。ライブラリは参照解決・値/書式/差分取得と検証を提供し、テンプレート構文や配置・マクロ実行は提供しない。新規Placeholder型の必要性は実装例から判断。
+
+## 8. 内部設計・PoC
+
+既存GeneratedSchema<T>/GeneratedMember<T>は型付きgetter/schemaを保持するが、collection binder等のメタデータ分離は未実証。新規公開DSLを先行せず、宣言メタデータと値評価の分離、直接/独立/拡張Viewで共通の内部定義、ID索引・親子・scopeの検証、選択計画（prefix等）、遅延Getter/既存比較/Presentationの再利用を試す。内部索引・キャッシュ・型消去アクセサーを公開しない。Getterの安定性/純粋性、immutable、例外時期、元データ保持寿命、反復評価・並行、循環/重複キーの妥当性を規定。View生成が全計算/全コピーしない前提。全件比較には選択外値も必要な場合があり、任意計算/集計をLazy化だけで省略できない。既存materialized契約の変更なし。
+検証: 直接/独立/拡張、旧設定と新catalog、未知ID/版、日英独、同名ラベル、特殊文字、繰り返し/ネスト/null/空/欠損、キーの型/Comparer/codec、計算の相殺、型不一致、AOT/Reflection、getter/formatter呼出数、初期/部分/全件/反復/保持メモリ。#96で全体走査強制の箇所を調べる。
+
+## 9. レビュー順・完了条件
+
+1. 本書の統合と宣言/完全修飾ID骨格をレビュー（現在）。
+2. 繰り返し定義・束縛・キーcodec・要素拡張・欠損のAPI。
+3. 永続参照/manifest/互換性ゲート・旧版fixture。
+4. 宣言メタデータ・View・Lazy取得/比較のPoC。結果で公開契約/実装順を見直す。
+5. 選択Projection・Field ID Formatter・共通表示名/パス・個別値取得。
+6. Renderer統合と実パッケージ互換性/品質監査。
+未決事項: 自動ID文法、型/codec識別、再帰/flags/mapキー/合成行、グループ選択の動的範囲、要素mapper署名、論理比較と元比較の関連表示、選択と既存Projection規則、値解決/欠損API、静的プロパティ生成制約、Reflection、manifest具体形式。大規模な新規公開面を確定しない。リリース時期は未決。#137の既存Renderer契約は別文書で維持し、統合時の変更が必要なら明示レビュー。
