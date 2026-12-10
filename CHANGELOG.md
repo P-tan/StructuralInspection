@@ -2,6 +2,14 @@
 
 ## 未リリース
 
+## 3.0.0
+
+- 2026-12-10、ユーザーがv3.0.0安定版リリースを承認。初回安定版の同一major互換性保証を開始する。非公開配布と基準nupkgの保管は既定の管理者手順に従う。
+- 構造展開・遅延Diff・Compare・Traversal・Projection・Presentationを独立した機能として提供。生成経路と属性不要のReflection経路、型付き複合キー、元パス・差分の保持、表示衝突通知、ローカライズを含む。
+- .NET 10/11、独立Consumer、Linux x64 Native AOT（生成経路）、公開API・XML・機能別Agent Skillを検証。Skillの7利用例と追加Reflection課題は両TFMで成功。高度課題の独立AI試験は全8機能とAOT成功、属性優先の説明を改善した。
+- 代表規模の性能監査に基づき現行実装を採用。詳細最適化は#125へ分離。最新実v2基準との再測定、Windows AOT、全C#形式証明、独立AIの自律参照選択は未検証。
+- 公開Release/Actions Artifact/NuGet.orgにnupkgを置かない。タグの上書き・旧版の再公開なし。検証済み安定版コミットから管理者がpack・非公開保管・アクセス権検証を行う。
+
 ## 3.0.0-alpha.1
 
 - v3の開発候補。安定版配布は未承認。
