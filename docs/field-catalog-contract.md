@@ -28,17 +28,17 @@
 推奨: 属性2種類＋既存属性の再利用。名前は候補。
 ```csharp
 [GenerateFieldCatalog("analysis-method")]
-public sealed partial record Method(PumpSettings Pump, IReadOnlyList<Peak> Peaks);
+public sealed partial record Method(PumpSetting Pump, IReadOnlyList<Peak> Peaks);
 
-public sealed record PumpSettings(double FlowRate);
+public sealed record PumpSetting(double FlowRate);
 
 [GenerateFieldCatalog("analysis-method")]
-public sealed partial class MethodFields(Method source)
+public sealed partial class MethodView(Method source)
 {
-    public FluidicsFields Fluidics => new(source);
+    public FluidicsView Fluidics => new(source);
     public IReadOnlyList<Peak> Peaks => source.Peaks;
 }
-public sealed class FluidicsFields(Method source)
+public sealed class FluidicsView(Method source)
 {
     [FieldId("auto:m:Pump/m:FlowRate")]
     public double FlowRate => source.Pump.FlowRate;
@@ -55,17 +55,33 @@ TotalVolumeの式は例示（固定60分の仮定）。直接方式と独立方�
 - 永続参照を実行時InspectionPathと混同しない。キー比較ポリシーを含む実行時PathSegmentは直接シリアライズしない。
 
 ### 最小公開面候補（骨格）
+TSourceはカタログが値取得・論理比較に受け取る入力ルート型（ドメイン型またはView型）であり、個別Fieldの値型ではない。ExtendのTViewは拡張入力型、Func<TSource,TView>で変換し、合成結果はFieldCatalog<TSource>のまま。カタログ取得は元データ不要。型名は概念の単数形を基本とする（MethodView/FluidicsView/FieldDefinition等）。複数インスタンスを表すコレクションプロパティ/変数は複数形（Fields/Peaks等）。単一の集約概念はFieldCatalogのように単数形とする。既存安定公開型の破壊的改名はしない。
 ```csharp
-public sealed record FieldReference(string CatalogId, string FieldId);
+public sealed record CatalogId
+{
+    public CatalogId(string value);
+    public string Value { get; }
+}
+public sealed record FieldId
+{
+    public FieldId(string value);
+    public string Value { get; }
+}
+public sealed record FieldReference
+{
+    public FieldReference(CatalogId catalogId, FieldId fieldId);
+    public CatalogId CatalogId { get; }
+    public FieldId FieldId { get; }
+}
 public enum FieldKind { Scalar, Group, Repeated }
 
-public sealed class FieldCatalog<T>
+public sealed class FieldCatalog<TSource>
 {
-    public string Id { get; }
+    public CatalogId Id { get; }
     public IReadOnlyList<FieldDefinition> Fields { get; }
     public bool TryGetField(FieldReference reference, out FieldDefinition? field);
-    public FieldCatalog<T> Extend<TView>(
-        FieldCatalog<TView> extension, Func<T, TView> map);
+    public FieldCatalog<TSource> Extend<TView>(
+        FieldCatalog<TView> extension, Func<TSource, TView> map);
 }
 public sealed class FieldDefinition
 {
@@ -76,8 +92,8 @@ public sealed class FieldDefinition
     public string GetDisplayName(PresentationContext context);
 }
 ```
-概念シグネチャ。FieldReferenceの非空検証・null・値等価性を実装で保証、TryGetFieldにはNotNullWhenを付与。前回のstring Id/ParentIdでは拡張先を一意に指せないため修正。FieldKindは後続variant追加の扱いを文書化。ValueTypeはScalarの宣言型。Repeatedの詳細は次節で追加検討。ルートの仮想Groupは一覧に含めない。Fieldsは不変定義の決定的な親先行順、親参照でツリー/フラット双方を構築。可変builder、Getter、内部索引、重複UI DTOは公開しない。フルパス表示は既存Presentation/PathFormatの再利用を優先し、カタログ固有の別書式を作らない。具体GetDisplayPathはRendererと共通化できる形を後で確定。
-取得: partial型に静的FieldCatalog<T> FieldCatalogを生成する候補。partial制約・generic/nested型・名前衝突・生成時アクセス可能性をPoC。既存GenerateInspectionにpartialを要求しない。Reflection明示経路も検討。再帰型は無制限展開不可、有限スキーマ/atomic/明示展開制限をPoC（黙って欠落させない）。root scalar/collectionもPoC。
+概念シグネチャ（ctor本体省略）。CatalogId/FieldIdは独立した不変ドメイン値型（sealed record classを初期候補とし、値等価性・Ordinal・null/空白拒否・get-onlyでwithによる不正状態導入を防止）。FieldReferenceも両IDの非null検証・値等価性を保証。stringとの暗黙変換は設けない。属性引数にはC#の制約上stringを使い、生成/Reflection時に検証して型付きIDへ変換する。永続表現は型のCLR名ではなく既存の文字列値と参照構造。TryGetFieldにはNotNullWhenを付与。前回のstring Id/ParentIdでは拡張先を一意に指せないため修正。FieldKindは後続variant追加の扱いを文書化。ValueTypeはScalarの宣言型。Repeatedの詳細は次節で追加検討。ルートの仮想Groupは一覧に含めない。Fieldsは不変定義の決定的な親先行順、親参照でツリー/フラット双方を構築。可変builder、Getter、内部索引、重複UI DTOは公開しない。フルパス表示は既存Presentation/PathFormatの再利用を優先し、カタログ固有の別書式を作らない。具体GetDisplayPathはRendererと共通化できる形を後で確定。
+取得: partial型に静的FieldCatalog<TSource> FieldCatalogを生成する候補。partial制約・generic/nested型・名前衝突・生成時アクセス可能性をPoC。既存GenerateInspectionにpartialを要求しない。Reflection明示経路も検討。再帰型は無制限展開不可、有限スキーマ/atomic/明示展開制限をPoC（黙って欠落させない）。root scalar/collectionもPoC。
 
 ## 4. プラグイン合成（レビュー案）
 
