@@ -10,13 +10,14 @@ using Node = StructuralInspection.InspectionNode;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
 Console.WriteLine($"# Competitor comparison: {RuntimeInformation.FrameworkDescription}, {RuntimeInformation.OSDescription}, {RuntimeInformation.ProcessArchitecture}, CPU count {Environment.ProcessorCount}");
-Console.WriteLine("Stable packages: StructuralInspection 3.0.0, CompareNETObjects 4.84.0, SmartObjectDiffKit 1.0.1, ObjectDiff.Net 0.3.0");
+Console.WriteLine("Stable packages: StructuralInspection 3.0.0, CompareNETObjects 4.84.0, SmartObjectDiffKit 1.0.1, ObjectDiff.Net 0.3.0, aqua-graphcompare 1.4.0");
 Console.WriteLine("Full native result, warm reusable options, median of 5 batches; allocation = current-thread managed B/op.");
 var cno = new CompareLogic();
 cno.Config.MaxDifferences = int.MaxValue;
 cno.Config.IgnoreCollectionOrder = true;
 cno.Config.CollectionMatchingSpec.Add(typeof(Peak), new[] { nameof(Peak.Id) });
 var smart = Smart.Create().Build();
+var aqua = new Aqua.GraphCompare.GraphComparer();
 var options = new ObjectDiff.DiffOptions().MatchCollectionElementsByKey<Peak>(p => p.Id);
 var cnoFirst = new CompareLogic();
 cnoFirst.Config.MaxDifferences = 1;
@@ -32,6 +33,8 @@ var adapters = new Adapter[]
         (b,a) => cno.Compare(b,a).Differences.Select(d => new Fact("Modified", d.GetShortItem(), d.Object1Value, d.Object2Value)).ToArray()),
     new("SmartObjectDiffKit", (b,a) => smart.Compare(b,a), (b,a) => !smart.Compare(b,a).IsEqual,
         (b,a) => smart.Compare(b,a).Differences.Select(d => new Fact(d.DifferenceType.ToString(), d.PropertyPath, Text(d.OldValue), Text(d.NewValue))).ToArray()),
+    new("aqua-graphcompare", (b,a) => aqua.Compare(b,a), (b,a) => !aqua.Compare(b,a).IsMatch,
+        (b,a) => aqua.Compare(b,a).Deltas.Select(AquaFact).ToArray()),
     new("ObjectDiff.NET", (b,a) => ObjectDiffer.Compare(b,a,options), (b,a) => !ObjectDiffer.Compare(b,a,options).AreEqual,
         (b,a) => ObjectDiffer.Compare(b,a,options).Changes.Select(d => new Fact(d.Kind.ToString(), d.Path.ToString()!, Text(d.OldValue), Text(d.NewValue))).ToArray())
 };
@@ -76,9 +79,9 @@ Console.WriteLine();
 Console.WriteLine("## Feature probes (observed native events; no speed ranking for different semantics)");
 foreach (var (name,b,a) in new (string,Method,Method)[]
 {
-    ("reorder only",new([new(1,10,0),new(2,20,0),new(3,30,0)]),new([new(3,30,0),new(1,10,0),new(2,20,0)])),
-    ("key insert/remove/change",new([new(1,10,0),new(2,20,0),new(3,30,0)]),new([new(3,31,0),new(1,10,0),new(4,40,0)])),
-    ("empty collection",new([]),new([new(1,10,0)]))
+    ("reorder only",new(new Peak[] {new(1,10,0),new(2,20,0),new(3,30,0)}),new(new Peak[] {new(3,30,0),new(1,10,0),new(2,20,0)})),
+    ("key insert/remove/change",new(new Peak[] {new(1,10,0),new(2,20,0),new(3,30,0)}),new(new Peak[] {new(3,31,0),new(1,10,0),new(4,40,0)})),
+    ("empty collection",new(Array.Empty<Peak>()),new(new Peak[] { new(1,10,0) }))
 })
 {
     Console.WriteLine($"### {name}");
@@ -94,6 +97,27 @@ foreach (var (name,b,a) in new (string,Method,Method)[]
     }
 }
 
+static Fact AquaFact(Aqua.GraphCompare.Delta delta)
+{
+    // Recover actual identity from breadcrumb objects, not display text or values.
+    Peak? peak = null;
+    for (Aqua.GraphCompare.Breadcrumb? crumb = delta.Breadcrumb; crumb is not null; crumb = crumb.Parent)
+    {
+        peak = crumb.ItemFrom?.Instance as Peak ?? crumb.ItemTo?.Instance as Peak;
+        if (peak is not null) break;
+    }
+    var member = delta.PropertyFrom?.Name ?? delta.PropertyTo?.Name;
+    string path = peak is null ? delta.Breadcrumb.ToString() ?? "" :
+        "Peaks[" + peak.Id + "]" + (member is null ? "" : "." + member);
+    string kind = delta.ChangeType switch
+    {
+        Aqua.GraphCompare.ChangeType.Update => "Modified",
+        Aqua.GraphCompare.ChangeType.Insert => "Added",
+        Aqua.GraphCompare.ChangeType.Delete => "Removed",
+        _ => delta.ChangeType.ToString()
+    };
+    return new Fact(kind,path,Text(delta.Old.Value),Text(delta.New.Value));
+}
 static bool ContainsKey(string path,int key)
 {
     // Accept differing native path syntax but require an exact numeric token,
@@ -146,4 +170,4 @@ internal sealed record Fact(string Kind,string Path,string Old,string New);
 internal sealed record Adapter(string Name,Func<Method,Method,object> Full,Func<Method,Method,bool> Any,Func<Method,Method,Fact[]> Facts);
 [GenerateInspection]
 public sealed record Method(IReadOnlyList<Peak> Peaks);
-public sealed record Peak([property:InspectionKey,SmartObjectDiffKit.DiffKey] int Id,int Area,int Channel);
+public sealed record Peak([property:InspectionKey,SmartObjectDiffKit.DiffKey,Aqua.GraphCompare.ObjectKey] int Id,int Area,int Channel);

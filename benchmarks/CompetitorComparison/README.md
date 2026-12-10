@@ -14,3 +14,5 @@
 
 ## 後続
 独立した同一条件の反復（実行順を反転/ランダム化、専用マシン、BenchmarkDotNet）、階層/辞書/多次元配列/複合キー/カスタムComparer、null/欠損・許容誤差・循環・型差、初期化・実体化・保持メモリ、AOT/trim、帳票/Projection/Presentation・開発工数を検証する。実測・ドキュメント確認・未確認を区別し、競合の公開契約外の機能を不存在と断定しない。差分出力のパス表現と変更件数の違いは個別報告する。初回のCI計測結果は暫定で、仕様差の検証を経て採用判断を行う。
+
+追加実験: aqua-graphcompare 1.4.0（https://www.nuget.org/packages/aqua-graphcompare/1.4.0）。ObjectKey属性、GraphComparer.Compare、Deltas、Breadcrumbの元オブジェクト・プロパティを使い検証する。空コレクションの両側の実行時型をPeak[]に統一する（初回実験ではコンパイラ生成コレクション型の違いが混入）。aquaは差分時の表示値生成を含むため、実行経路の情報量とコストの差に注意する。
