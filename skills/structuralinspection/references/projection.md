@@ -23,6 +23,8 @@ ProjectedComparison.Before / After は nullable、Changes は元の Change と V
 
 ProjectionOptions.Empty または null は既定設定。Path > メンバー > 型 > 属性 > 既定を軸別に解決する。UseDefaults(false) は属性由来の既定値を意図的に無効化する場合だけ使用。変更のみの投影でも追加・削除部分木全体を保持する。Order(null) は既定順への解除。Flatten(enabled: false) で既定の展開を解除。ProjectionRole は Node / MapEntry / MapKey、ProjectionShape は Original / AsList / AsEntries。合成行は元Pathを共有し得るので Role と Source を使い分ける。ルート除外時は該当側が null。比較結果の Changes は非表示の差分も含む。行の参照同一性・内部の評価方式は仮定しない。
 
+単一投影の `node.EnumerateRows()` は (Node, Depth) を深さ優先先行順で返す。比較投影の `projected.EnumerateRows()` は左右行と各Depthを持つComparisonRow列を返す。既定はAfter順、ComparisonRowOrder.Beforeで変更前順を優先する。片側行なしと元ノード欠損は異なるのでSourceを参照する。書式化や再比較はしない。比較列挙は開始時に索引を構築する。
+
 ### 属性だけの実行例：追加・削除・並べ替えと非表示差分
 
 独立した Program.cs（implicit usings 有効）。安定 ID で要素を照合し、元の差分を保持したまま連番表示する。比較からの除外、出力のみ非表示、表示上の丸めと衝突を区別する。

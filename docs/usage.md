@@ -1,6 +1,6 @@
 # StructuralInspection v3 利用ガイド
 
-対象は v3.0.0（.NET 10 / .NET 11）。GitHub Releaseの安定版nupkgをローカルNuGet Feedに配置して利用します。公開 CI Artifact には nupkg を配置しません。本体に ValueCollections への配布依存はありません。Generator は同梱されます。
+対象は v3.1.0-alpha.1（.NET 10 / .NET 11）。GitHub Releaseの安定版nupkgをローカルNuGet Feedに配置して利用します。公開 CI Artifact には nupkg を配置しません。本体に ValueCollections への配布依存はありません。Generator は同梱されます。
 
 ## 1. モデルと比較
 
@@ -122,6 +122,17 @@ ProjectedNode.Children は IEnumerable<ProjectedNode> です。内部の格納�
 ProjectionOptions は元 Path > 宣言メンバー > 宣言型 > 属性 > 既定値を軸別に解決します。同一軸の矛盾する設定は拒否します。UseDefaults(false) で属性由来の投影設定を無効化します。
 
 ProjectedComparison.Changes には元の全 Change と Visibility（Visible / PartiallyVisible / Hidden）を保持します。非表示と欠損を混同しないでください。再投影しても元 Change は変更されません。
+
+### 投影行の走査と左右比較
+
+`node.EnumerateRows()` は起点を深度0とした深さ優先先行順の (Node, Depth) を返す。単一投影の除外されたルートはnullなので呼び出し前に確認する。
+
+```csharp
+foreach (var row in full.EnumerateRows(ComparisonRowOrder.Before))
+    Console.WriteLine($"{row.BeforeDepth} / {row.AfterDepth}");
+```
+
+`ProjectedComparison.EnumerateRows()` の既定はAfter優先。優先側順序を保存し、非優先側のみの行は非優先側の次の対応行の直前（なければ末尾）に配置する。行のBefore/Afterと各Depthは独立してnullable。合成MapEntry/MapKeyと元Nodeは別々に照合する。片側の行なしは元データ欠損とは限らない。元情報はSourceで確認する。比較行は平坦な一覧であって共通ツリーではない。書式化・再比較なし。両側が存在する場合は列挙開始時に照合用索引を構築する。
 
 ## 4. 表示とローカライズ
 
