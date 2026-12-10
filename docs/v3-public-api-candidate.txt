@@ -85,6 +85,17 @@ StructuralInspection.Comparison method public instance   get_Changes () -> Struc
 StructuralInspection.Comparison property After () : StructuralInspection.InspectionNode[NotNull/Unknown] accessors=get_After:public instance
 StructuralInspection.Comparison property Before () : StructuralInspection.InspectionNode[NotNull/Unknown] accessors=get_Before:public instance
 StructuralInspection.Comparison property Changes () : StructuralInspection.InspectionArray`1<StructuralInspection.Change>[NotNull/Unknown]<StructuralInspection.Change[NotNull/NotNull]> accessors=get_Changes:public instance
+StructuralInspection.ComparisonRow method public instance   get_After () -> StructuralInspection.ProjectedNode[Nullable/Nullable]
+StructuralInspection.ComparisonRow method public instance   get_AfterDepth () -> System.Nullable`1<System.Int32>[Nullable/Nullable]
+StructuralInspection.ComparisonRow method public instance   get_Before () -> StructuralInspection.ProjectedNode[Nullable/Nullable]
+StructuralInspection.ComparisonRow method public instance   get_BeforeDepth () -> System.Nullable`1<System.Int32>[Nullable/Nullable]
+StructuralInspection.ComparisonRow property After () : StructuralInspection.ProjectedNode[Nullable/Unknown] accessors=get_After:public instance
+StructuralInspection.ComparisonRow property AfterDepth () : System.Nullable`1<System.Int32>[Nullable/Unknown] accessors=get_AfterDepth:public instance
+StructuralInspection.ComparisonRow property Before () : StructuralInspection.ProjectedNode[Nullable/Unknown] accessors=get_Before:public instance
+StructuralInspection.ComparisonRow property BeforeDepth () : System.Nullable`1<System.Int32>[Nullable/Unknown] accessors=get_BeforeDepth:public instance
+StructuralInspection.ComparisonRowOrder field Public, SpecialName, RTSpecialName value__ : System.Int32[NotNull/NotNull]
+StructuralInspection.ComparisonRowOrder field Public, Static, Literal, HasDefault After : StructuralInspection.ComparisonRowOrder[NotNull/NotNull] 0
+StructuralInspection.ComparisonRowOrder field Public, Static, Literal, HasDefault Before : StructuralInspection.ComparisonRowOrder[NotNull/NotNull] 1
 StructuralInspection.DisplayKeyKind field Public, SpecialName, RTSpecialName value__ : System.Int32[NotNull/NotNull]
 StructuralInspection.DisplayKeyKind field Public, Static, Literal, HasDefault Identity : StructuralInspection.DisplayKeyKind[NotNull/NotNull] 0
 StructuralInspection.DisplayKeyKind field Public, Static, Literal, HasDefault Member : StructuralInspection.DisplayKeyKind[NotNull/NotNull] 3
@@ -443,6 +454,8 @@ StructuralInspection.ProjectionSource property BeforePath () : StructuralInspect
 StructuralInspection.ProjectionSource property DirectChange () : StructuralInspection.Change[Nullable/Unknown] accessors=get_DirectChange:public instance
 StructuralInspection.ProjectionSource property IsBoundary () : System.Boolean[NotNull/Unknown] accessors=get_IsBoundary:public instance
 StructuralInspection.ProjectionSource property RelatedChange () : StructuralInspection.Change[Nullable/Unknown] accessors=get_RelatedChange:public instance
+StructuralInspection.ProjectionTraversal method public static   EnumerateRows (None comparison:StructuralInspection.ProjectedComparison[NotNull/NotNull], Optional, HasDefault order:StructuralInspection.ComparisonRowOrder[NotNull/NotNull]=After) -> System.Collections.Generic.IEnumerable`1<StructuralInspection.ComparisonRow>[NotNull/NotNull]<StructuralInspection.ComparisonRow[NotNull/NotNull]>
+StructuralInspection.ProjectionTraversal method public static   EnumerateRows (None node:StructuralInspection.ProjectedNode[NotNull/NotNull]) -> System.Collections.Generic.IEnumerable`1<System.ValueTuple`2<StructuralInspection.ProjectedNode,System.Int32>>[NotNull/NotNull]<System.ValueTuple`2<StructuralInspection.ProjectedNode,System.Int32>[NotNull/NotNull]<StructuralInspection.ProjectedNode[NotNull/NotNull],System.Int32[NotNull/NotNull]>>
 StructuralInspection.ProjectionTypeOptions`1<T> method public instance   MemberTValue:None: (None selector:System.Linq.Expressions.Expression`1<System.Func`2<T,TValue>>[NotNull/NotNull]<System.Func`2<T,TValue>[NotNull/NotNull]<T[Nullable/Nullable],TValue[Nullable/Nullable]>>) -> StructuralInspection.ProjectionScopeOptions[NotNull/NotNull]
 StructuralInspection.ProjectionVisibility field Public, SpecialName, RTSpecialName value__ : System.Int32[NotNull/NotNull]
 StructuralInspection.ProjectionVisibility field Public, Static, Literal, HasDefault Hidden : StructuralInspection.ProjectionVisibility[NotNull/NotNull] 0
@@ -473,6 +486,8 @@ type StructuralInspection.Change+Removed sealed class base=StructuralInspection.
 type StructuralInspection.Change+Reordered sealed class base=StructuralInspection.Change interfaces=System.IEquatable`1<StructuralInspection.Change+Reordered>;System.IEquatable`1<StructuralInspection.Change>
 type StructuralInspection.CollectionPolicyChange enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
 type StructuralInspection.Comparison sealed class base=System.Object interfaces=
+type StructuralInspection.ComparisonRow sealed class base=System.Object interfaces=
+type StructuralInspection.ComparisonRowOrder enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
 type StructuralInspection.DisplayKeyKind enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
 type StructuralInspection.GenerateInspectionAttribute sealed class base=System.Attribute interfaces=
 type StructuralInspection.Generated.GeneratedMember`1<T> abstract class base=System.Object interfaces= T:None:
@@ -528,6 +543,7 @@ type StructuralInspection.ProjectionRole enum base=System.Enum interfaces=System
 type StructuralInspection.ProjectionScopeOptions class base=System.Object interfaces=
 type StructuralInspection.ProjectionShape enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
 type StructuralInspection.ProjectionSource sealed class base=System.Object interfaces=
+type StructuralInspection.ProjectionTraversal static class base=System.Object interfaces=
 type StructuralInspection.ProjectionTypeOptions`1<T> sealed class base=StructuralInspection.ProjectionScopeOptions interfaces= T:None:
 type StructuralInspection.ProjectionVisibility enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
 type StructuralInspection.ReflectionInspection static class base=System.Object interfaces=
