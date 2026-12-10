@@ -3,8 +3,10 @@ namespace StructuralInspection;
 /// <summary>元の左右の対応関係と差分を参照する読み取り専用情報です。</summary>
 // A side-only descendant of a structural change retains the original event
 // without inventing an Added/Removed event or an identity correspondence.
+[System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
 public sealed class ProjectionSource
 {
+    private string DebuggerText => $"Before = {InspectionDebugView.OptionalPath(BeforePath)}, After = {InspectionDebugView.OptionalPath(AfterPath)}";
     private readonly AlignmentNode? alignment;
 
     /// <summary>変更前の対応元ノード。存在しない側はnull。</summary>

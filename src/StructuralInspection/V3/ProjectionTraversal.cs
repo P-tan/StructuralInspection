@@ -14,8 +14,10 @@ public enum ComparisonRowOrder
 
 /// <summary>左右の投影行と各側の階層深度を保持する読み取り専用の比較行。</summary>
 /// <remarks>元の欠損と投影上の行なしは異なります。元の左右情報は存在する行のSourceから参照できます。</remarks>
+[System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
 public sealed class ComparisonRow
 {
+    private string DebuggerText => InspectionDebugView.Row(this);
     internal ComparisonRow(ProjectedNode? before, int? beforeDepth,
         ProjectedNode? after, int? afterDepth)
     {

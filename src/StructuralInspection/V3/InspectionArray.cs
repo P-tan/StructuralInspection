@@ -6,6 +6,7 @@ namespace StructuralInspection;
 /// <summary>要素の順序と内容で比較する、読み取り専用の検査結果配列です。</summary>
 /// <typeparam name="T">要素の型。</typeparam>
 /// <remarks>既定値は空配列と等価です。要素は EqualityComparer&lt;T&gt;.Default で比較します。</remarks>
+[System.Diagnostics.DebuggerDisplay("Count = {Count}")]
 public readonly struct InspectionArray<T> : IEquatable<InspectionArray<T>>, IReadOnlyList<T>
 {
     private readonly ImmutableArray<T> storage;

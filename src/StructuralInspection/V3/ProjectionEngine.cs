@@ -73,8 +73,10 @@ internal readonly record struct ProjectionNamePart(PathSegment Segment, string S
 
 /// <summary>元の比較意味論を変更しない、読み取り専用の投影結果ノード。</summary>
 /// <remarks>子の評価・格納方式は契約に含めません。同じ投影内の対応はSourceで確認します。</remarks>
+[System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
 public sealed class ProjectedNode
 {
+    private string DebuggerText => InspectionDebugView.Projected(this);
     internal ProjectedNode(ProjectionSource Source,ProjectionOrigin Origin,
         ImmutableArray<ProjectionNamePart> Name,ImmutableArray<ProjectedNode> Children,int? Index,
         ProjectionRole Role=ProjectionRole.Node,ProjectionShape Shape=ProjectionShape.Original,
@@ -126,8 +128,10 @@ public sealed class ProjectedNode
 }
 
 /// <summary>左右の投影ツリーと元の差分の可視性。</summary>
+[System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
 public sealed class ProjectedComparison
 {
+    private string DebuggerText => $"Changes = {Changes.Count}, Before = {(Before is null ? "hidden" : "present")}, After = {(After is null ? "hidden" : "present")}";
     internal ProjectedComparison(ProjectedNode? before,ProjectedNode? after,
         ImmutableArray<(Change Change,ProjectionVisibility Visibility)> changes)
     { Before=before; After=after; Changes=new(changes); }

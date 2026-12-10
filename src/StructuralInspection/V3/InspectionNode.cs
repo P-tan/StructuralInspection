@@ -11,16 +11,20 @@ public abstract record PathSegment
     internal abstract bool IsRoot { get; }
 
     /// <summary>検査ルート専用のセグメント。パスには含めません。</summary>
+    [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
     public sealed record Root : PathSegment
     {
+        private string DebuggerText => "$";
         internal static Root Instance { get; } = new();
         private Root() { }
         internal override bool IsRoot => true;
     }
 
     /// <summary>宣言メンバーの比較用IDによるセグメント。</summary>
+    [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
     public sealed record Member : PathSegment
     {
+        private string DebuggerText => InspectionDebugView.Segment(this);
         /// <summary>比較に用いるメンバーID。表示名とは独立。</summary>
         public string Id { get; }
         internal string OriginalName { get; }
@@ -48,8 +52,10 @@ public abstract record PathSegment
     }
 
     /// <summary>型付き比較ポリシーに従うキーセグメント。</summary>
+    [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
     public sealed record Key : PathSegment
     {
+        private string DebuggerText => InspectionDebugView.Segment(this);
         /// <summary>元の値。</summary>
         public object? Value { get; }
         /// <summary>キーの宣言型。キーを持たないグループではnull。</summary>
@@ -89,8 +95,10 @@ public abstract record PathSegment
     }
 
     /// <summary>位置照合するコレクションのセグメント。</summary>
+    [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
     public sealed record Index : PathSegment
     {
+        private string DebuggerText => InspectionDebugView.Segment(this);
         /// <summary>0から始まる元の位置。</summary>
         public int Position { get; }
         internal Index(int position)
@@ -122,8 +130,10 @@ public abstract record InspectionNode
     internal abstract bool ContentEquals(InspectionNode other);
 
     /// <summary>展開しない型付きの値。nullも存在する値として保持します。</summary>
+    [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
     public sealed record Scalar : InspectionNode
     {
+        private string DebuggerText => InspectionDebugView.Node(this);
         /// <summary>元の値。</summary>
         public object? Value { get; }
         /// <summary>値の宣言型。</summary>
@@ -160,8 +170,10 @@ public abstract record InspectionNode
     }
 
     /// <summary>比較意味論と子ノードを保持する構造ノード。</summary>
+    [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
     public sealed record Group : InspectionNode
     {
+        private string DebuggerText => InspectionDebugView.Node(this);
         /// <summary>比較に用いるグループ種別。</summary>
         public GroupKind Kind { get; }
         /// <summary>キーの宣言型。キーを持たないグループではnull。</summary>

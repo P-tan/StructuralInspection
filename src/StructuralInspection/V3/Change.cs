@@ -33,8 +33,10 @@ public abstract record Change
     }
 
     /// <summary>変更後に存在し変更前には存在しない部分木。</summary>
+    [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
     public sealed record Added : Change
     {
+        private string DebuggerText => InspectionDebugView.Change(this);
         /// <summary>変更後の元ノード。</summary>
         public InspectionNode After { get; }
         private readonly int? position;
@@ -51,8 +53,10 @@ public abstract record Change
     }
 
     /// <summary>変更前に存在し変更後には存在しない部分木。</summary>
+    [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
     public sealed record Removed : Change
     {
+        private string DebuggerText => InspectionDebugView.Change(this);
         /// <summary>変更前の元ノード。</summary>
         public InspectionNode Before { get; }
         private readonly int? position;
@@ -69,8 +73,10 @@ public abstract record Change
     }
 
     /// <summary>対応する元ノードの値・構造境界・比較ポリシーの変更。</summary>
+    [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
     public sealed record Modified : Change
     {
+        private string DebuggerText => InspectionDebugView.Change(this);
         /// <summary>変更前の元ノード。</summary>
         public InspectionNode Before { get; }
         /// <summary>変更後の元ノード。</summary>
@@ -91,8 +97,10 @@ public abstract record Change
     }
 
     /// <summary>残存するキーの相対順序の変更。挿入・削除や移動パッチを表しません。</summary>
+    [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
     public sealed record Reordered : Change
     {
+        private string DebuggerText => InspectionDebugView.Change(this);
         /// <summary>変更前の残存キー順序。</summary>
         public InspectionArray<PathSegment.Key> BeforeOrder { get; }
         /// <summary>変更後の残存キー順序。</summary>
