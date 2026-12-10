@@ -131,7 +131,7 @@ public sealed class ProjectedNode
 [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
 public sealed class ProjectedComparison
 {
-    private string DebuggerText => $"Changes = {Changes.Count}, Before = {(Before is null ? \"hidden\" : \"present\")}, After = {(After is null ? \"hidden\" : \"present\")}";
+    private string DebuggerText => $"Changes = {Changes.Count}, Before = {(Before is null ? "hidden" : "present")}, After = {(After is null ? "hidden" : "present")}";
     internal ProjectedComparison(ProjectedNode? before,ProjectedNode? after,
         ImmutableArray<(Change Change,ProjectionVisibility Visibility)> changes)
     { Before=before; After=after; Changes=new(changes); }
