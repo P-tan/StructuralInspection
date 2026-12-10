@@ -15,6 +15,7 @@ on:
         type: string
 permissions:
   contents: write
+  packages: read
 concurrency:
   group: attach-stable-package
   cancel-in-progress: false
@@ -66,6 +67,7 @@ jobs:
       - name: Verify and pack exact release source
         working-directory: release-source
         env:
+          NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.request.outputs.tag }}
           COMMIT: ${{ steps.request.outputs.commit }}
