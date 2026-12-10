@@ -1,6 +1,6 @@
 # StructuralInspection v3 利用ガイド
 
-対象は開発中の v3.0.0（.NET 10 / .NET 11）。v3 の安定版はまだ公開していません。開発中は信頼できる環境で pack し、アクセスを限定したローカル NuGet ソースを利用します。公開 CI Artifact には nupkg を配置しません。本体に ValueCollections への配布依存はありません。Generator は同梱されます。
+対象は v3.0.0（.NET 10 / .NET 11）。信頼できる環境で pack したパッケージを、アクセスを限定した NuGet ソースから利用します。公開 CI Artifact には nupkg を配置しません。本体に ValueCollections への配布依存はありません。Generator は同梱されます。
 
 ## 1. モデルと比較
 
@@ -146,7 +146,7 @@ PresentationFormatter / IPresentationFormatter<T>、PresentationResource / Prese
 
 ValueCollections 専用の MultiMap / PriorityQueue 入力サポートは本体の初期範囲外です。未知のシーケンス実装の比較は宣言型の既定等価性を使用し、独自比較が必要な場合は明示指定してください。Map / Set は対応する有効比較ポリシーが必要です。
 
-詳細な要件は [v3 要件仕様](v3-requirements.md)、開発中のレビュー候補は [公開APIレビュー](v3-public-api-review.md) を参照してください。診断・例外・性能・配布については安定版前に最終監査します。
+詳細な要件は [v3 要件仕様](v3-requirements.md)、公開APIの契約は [公開APIレビュー](v3-public-api-review.md) を参照してください。診断・例外・性能・配布の検証結果と残留リスクは [リリース監査](v3-release-review.md) を参照してください。
 
 ## 6. Agent Skill
 
