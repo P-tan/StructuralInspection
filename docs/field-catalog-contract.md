@@ -127,7 +127,16 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 ```
 既定は固定葉リスト、順序保存。Group選択のうち将来の子も含める動的選択は明示的な別種別にするか延期。UIの三状態チェックはアプリ責務。Treeは必要祖先を保持し兄弟順、Flatは選択順を表現可能。階層と矛盾する任意順の意味を混同しない。Flatten/AsList/AsEntries/Ignore/changesOnlyとの優先順位、選択外のChangeのVisibility・集計、合成行の参照を#137との統合時に確定。
 
-## 6. 永続互換性
+## 6. 選択の検証と実行計画（APIレビュー3）
+
+永続化された選択と実行時の型付き選択を区別する。キーcodecは永続参照のencode/decodeに限り必要であり、直接の型付きキー選択やAll/ByIndexには要求しない。利用アプリのレポート設定全体の保存形式・書式設定は対象外。安定参照のラウンドトリップ、未知ID/未知tag検出、世代間互換性はライブラリの契約。特定のJSONファイルに依存しない。標準codecの範囲・型安全な直接指定/永続表現の共通化はPoC後に決める。
+
+- 宣言のID衝突、親/スコープ不整合、静的な型不一致はGenerator/Analyzerと型システムで可能な限り検出。生成する型付きフィールド/繰り返し参照は便利さ・生成コード量・公開契約の費用を比較し、必須とはしない。
+- 動的UI/永続選択の検証と解決はカタログ/選択設定ごとに一括実施。未知Field/Scope、束縛不足/過剰/順序/種別、codec不正、型不一致等の診断を返す。無視しない。プログラマーの明らかな引数契約違反は例外、内部不変条件はassert（公開入力の検証をassertのみにしない）。警告は有効な設定の注意に限る。
+- 正常な設定だけから不変の検証済み計画を構築し、型付きキーをdecode済みの値として保持、選択経路・Getter・比較/書式定義を解決。計画を複数の入力に再利用し、静的設定検証・decodeを各データ/要素で反復しない。カタログや設定の変更時に再構築。元データ/コレクションの状態はキャッシュしない。実データに依存するキー不在、重複キー、循環、Comparer契約・Getter例外は必要に応じ実行時に評価。検証済み計画はデータの妥当性まで保証しない。正式出力は設定不正を既定拒否、欠損は区別。計画の公開型や取得APIは実測で必要性を確認。
+- #154 最小PoC: 既存Generatorでの論理View/計算値比較、手書き定義fixtureからの一回だけのキーdecode、Dictionaryの実Comparerによるlookup、未選択Getterの回避、未知参照と欠損の区別。自動カタログ生成、一般化されたネスト束縛、合成、AOTと性能は未検証。CI確認前に成功を断定しない。
+
+## 7. 永続互換性
 
 ライブラリの参照フォーマット版とアプリのCatalog契約版を独立。公開契約manifestは決定的、実データなしで生成。CatalogId、FieldReference、種別、安定型/nullability/欠損、繰り返しscope・キー型/codec/比較契約ID/版、必要な意味契約/単位、alias/廃止情報。親関係は動的Group選択/繰り返しの契約に関係する場合に評価。表示名や元パスはIDではない。CLR型名だけを長期型識別にしない。
 - 新規フィールド追加は固定選択を変えない。改名/親移動/マッピング移動は同一ID・同一型/意味/scopeを維持する場合に互換。型/意味/単位/単一↔繰り返し/キー契約変更、削除、ID変更は破壊候補。aliasは一意・非循環・互換対象、旧ID再利用禁止。
@@ -135,18 +144,18 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 - 単体宣言の不正は生成診断。公開済み過去manifestとの比較はまずテスト時検証、必要に応じAdditionalFiles/Analyzer等によるビルドゲート。公開済み契約をソース管理し通常ビルドで自動上書きしない。全サポート旧版のfixtureを保持し移行をテスト。具体manifest API/形式はキー契約確定後。
 - 任意Getter/計算式/Comparerの意味的等価性は静的解析・manifestだけで証明不能。アプリが明示する意味契約と回帰fixture。ライブラリのAPI互換性検証とは別。
 
-## 7. Presentationとプレースホルダー
+## 8. Presentationとプレースホルダー
 
 既存PresentationResource/Key、IPresentationFormatter<T>、PresentationOptions、Culture/UICulture、Flattenと#137のRenderLabels/PathFormatを再利用する。共通ラベル/パス名、Enum/コード値の明示翻訳、グループ・列・状態ラベル、区切りをローカライズ。通常のユーザー入力文字列は翻訳しない。リソース名前空間とfallback、未知キーの診断を維持。FieldReferenceで指定する型付きFormatterの最小拡張（候補: ForField<TValue>(FieldReference).Formatter(...)）を検討。既存型/メンバー/元パス指定との優先順位、型不一致、null返却の既定fallbackを明確化。文字列コード値のUICulture依存変換を数値CultureのFormatterと区別できる設計。値取得前の型検証を可能にする。選択外/非表示の不要評価を避ける。
 丸め・桁数・グループ継承・書式設定の永続化はアプリが実効Formatterへ変換する。専用NumericFormat/Fixed/FollowDefaults/Formatter registryは導入しない。レポートと差分に同じ実効Formatterを渡すことを既定とし、元値と等価性を変えずDisplayCollisionを保持。
 プレースホルダーはアプリ管理のグローバル一意ID（UUID等）と人間用別名、FieldReference+scope束縛、取得対象（Name/Value/Before/After/Change/部分木）、アプリ書式設定の対応。Field IDと配置IDを分離。同一Fieldの複数配置と同一Placeholderの複数参照可。同ID異定義を拒否。単一値と複数値/部分木を区別。ライブラリは参照解決・値/書式/差分取得と検証を提供し、テンプレート構文や配置・マクロ実行は提供しない。新規Placeholder型の必要性は実装例から判断。
 
-## 8. 内部設計・PoC
+## 9. 内部設計・PoC
 
 既存GeneratedSchema<T>/GeneratedMember<T>は型付きgetter/schemaを保持するが、collection binder等のメタデータ分離は未実証。新規公開DSLを先行せず、宣言メタデータと値評価の分離、直接/独立/拡張Viewで共通の内部定義、ID索引・親子・scopeの検証、選択計画（prefix等）、遅延Getter/既存比較/Presentationの再利用を試す。内部索引・キャッシュ・型消去アクセサーを公開しない。Getterの安定性/純粋性、immutable、例外時期、元データ保持寿命、反復評価・並行、循環/重複キーの妥当性を規定。View生成が全計算/全コピーしない前提。全件比較には選択外値も必要な場合があり、任意計算/集計をLazy化だけで省略できない。既存materialized契約の変更なし。
 検証: 直接/独立/拡張、旧設定と新catalog、未知ID/版、日英独、同名ラベル、特殊文字、繰り返し/ネスト/null/空/欠損、キーの型/Comparer/codec、計算の相殺、型不一致、AOT/Reflection、getter/formatter呼出数、初期/部分/全件/反復/保持メモリ。#96で全体走査強制の箇所を調べる。
 
-## 9. レビュー順・完了条件
+## 10. レビュー順・完了条件
 
 1. 本書の統合と宣言/完全修飾ID骨格をレビュー（現在）。
 2. 繰り返し定義・束縛・キーcodec・要素拡張・欠損のAPI（現在レビュー案）。
