@@ -17,3 +17,5 @@ CollectionPolicyChange は Flags: None / Domain / KeyEquality / ValueEquality / 
 GetChildren は Scalar では空。EnumerateNodes / EnumerateScalars は起点を含む深さ優先先行順（Scalarのみ抽出する場合は Scalars）、任意の部分木からの相対 Path。元の比較用パスで TryGetNode し、戻り値 false と Scalar(null) を区別する。元ノードの Segment.GetDisplayName(context) や Scalar.GetDisplayValue(context) は [presentation.md](presentation.md) を参照。
 
 詳細な比較と表示の例は [projection.md](projection.md)、キー付き比較の例は [inspection.md](inspection.md)。
+
+主要な結果型にはDebuggerDisplayによる簡易表示がある。任意型の値は型名で表示し、必要に応じValueを展開する。長いプレビューは省略される。デバッグ表示は比較・投影・書式の公開契約とは独立。

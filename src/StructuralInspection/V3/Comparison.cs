@@ -3,8 +3,10 @@ using System.Collections.Immutable;
 namespace StructuralInspection;
 
 /// <summary>元の左右のスナップショットと差分を保持する比較結果です。</summary>
+[System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
 public sealed class Comparison
 {
+    private string DebuggerText => $"Changes = {Changes.Count}";
     internal Comparison(InspectionNode before, InspectionNode after,
         AlignmentNode root, ImmutableArray<Change> changes)
     {

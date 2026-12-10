@@ -153,6 +153,10 @@ PresentationFormatter / IPresentationFormatter<T>、PresentationResource / Prese
 
 型・メンバースコープの Formatter は宣言型に固定され、型スコープの Formatter は同じ宣言型の値とキーに適用されます。元Pathの At(path) だけは Formatter<T> / KeyFormatter<T> と UseDefaultKeyFormatter を提供します。コレクションメンバーの Elements<T>() / Keys<T>() は元のコレクション直下のみ。型は実際の宣言型で一致させ、誤りは該当ノードの評価時に検出します（空・未使用の設定は検証されません）。At(path) は元パスの指定です。左右別設定・実パスが必要な場合は Compare / Project を利用します。Change.GetChangeDisplay(context) 単体は既定書式のみを使用します。
 
+### デバッガ上の確認
+
+InspectionNode、InspectionPath、InspectionArray、Change、Comparison、ProjectedNode、ProjectedComparison、ComparisonRow等のデバッガ表示では、既存の比較用ID・パス・種別・件数・安全なScalar値のプレビューを表示する。任意の型は型名を表示し、必要に応じValueを展開して確認する。長い文字列・深いパスは省略する。通常のToString、比較、Projection、Presentationは変更しない。暗黙のデバッグ表示でユーザーFormatterや任意オブジェクトのToStringを呼ばない。Visual Studio等での表示方法はデバッガに依存する。
+
 ## 5. 対応境界
 
 ValueCollections 専用の MultiMap / PriorityQueue 入力サポートは本体の初期範囲外です。未知のシーケンス実装の比較は宣言型の既定等価性を使用し、独自比較が必要な場合は明示指定してください。Map / Set は対応する有効比較ポリシーが必要です。

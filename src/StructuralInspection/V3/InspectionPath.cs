@@ -3,8 +3,10 @@ using System.Collections;
 namespace StructuralInspection;
 
 /// <summary>検査ツリーのルートからの不変な相対パスです。</summary>
+[System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
 public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollection<PathSegment>
 {
+    private string DebuggerText => InspectionDebugView.Path(this);
     /// <summary>ルートを表す空パス。</summary>
     public static InspectionPath Root { get; } = new();
 
