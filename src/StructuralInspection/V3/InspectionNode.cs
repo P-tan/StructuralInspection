@@ -162,6 +162,11 @@ public abstract record InspectionNode
             StandardFormatter = standardFormatter;
         }
 
+        internal bool IsMapKey { get; private init; }
+
+        internal static Scalar FromMapKey(PathSegment.Key key)
+            => new(key, key.Value, key.Policy, key.Formatter, key.StandardFormatter) { IsMapKey = true };
+
         internal static Scalar Create<T>(PathSegment segment, T value,
             IEqualityComparer<T>? comparer = null, string? policyId = null)
             => new(segment, value, InspectionIdentity.CreateTyped(comparer, policyId));

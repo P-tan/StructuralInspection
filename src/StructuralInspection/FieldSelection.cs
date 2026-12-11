@@ -6,14 +6,18 @@ public sealed class RepeatBinding
     private readonly int? index;
     private readonly Type? keyType;
     private readonly object? key;
+    private readonly Condition? condition;
+    private sealed record Condition(FieldReference Field, Type? ValueType, Func<object?, bool> Test,
+        PresentationContext? Context = null, PresentationConfiguration? Configuration = null);
 
-    private RepeatBinding(FieldReference scope, int? index = null, Type? keyType = null, object? key = null)
+    private RepeatBinding(FieldReference scope, int? index = null, Type? keyType = null, object? key = null, Condition? condition = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         Scope = scope;
         this.index = index;
         this.keyType = keyType;
         this.key = key;
+        this.condition = condition;
     }
 
     /// <summary>要素を選ぶ繰り返し定義の完全修飾参照です。</summary>
@@ -34,11 +38,39 @@ public sealed class RepeatBinding
     public static RepeatBinding ByKey<TKey>(FieldReference scope, TKey key)
         => new(scope, keyType: typeof(TKey), key: key);
 
+    /// <summary>対象の繰り返しにある単一値を元の型で判定し、一致する要素を選びます。</summary>
+    /// <typeparam name="TValue">判定に使う項目の宣言型。</typeparam>
+    /// <remarks>比較では対応する行の一方でも一致すれば両側を対象にします。判定には安定した関数を指定します。</remarks>
+    public static RepeatBinding Where<TValue>(FieldReference scope, FieldReference field, Func<TValue, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        ArgumentNullException.ThrowIfNull(predicate);
+        return new(scope, condition: new(field, typeof(TValue), value => predicate((TValue)value!)));
+    }
+
+    /// <summary>表示設定とカルチャを適用した単一値の表示文字列で要素を選びます。</summary>
+    /// <remarks>比較には元の値と比較規則を使います。画面と同じ表示設定を指定してください。</remarks>
+    public static RepeatBinding WhereDisplayValue(FieldReference scope, FieldReference field,
+        PresentationContext context, Func<string, bool> predicate, PresentationConfiguration? presentation = null)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(predicate);
+        return new(scope, condition: new(field, null, text => predicate((string)text!), context, presentation));
+    }
+
     internal CatalogPlan<TSource>.Binding Bind<TSource>(FieldCatalog<TSource> catalog)
     {
         if (!catalog.TryGetField(Scope, out var definition) || definition.Kind != FieldKind.Repeated)
             throw new ArgumentException("Expected a known repeat scope: " + Scope.FieldId.Value);
         var id = catalog.Resolve(Scope);
+        if (condition is not null)
+        {
+            if (!catalog.TryGetField(condition.Field, out var field) || field.ValueType is null)
+                throw new ArgumentException("Expected a scalar predicate field: " + condition.Field.FieldId.Value);
+            return new CatalogPlan<TSource>.Binding.Filter(id, catalog.Resolve(condition.Field),
+                condition.ValueType ?? field.ValueType, condition.Test, condition.Context, condition.Configuration);
+        }
         if (keyType is not null) return new CatalogPlan<TSource>.Binding.ByKey(id, keyType, key);
         if (index is int position) return new CatalogPlan<TSource>.Binding.ByIndex(id, position);
         return new CatalogPlan<TSource>.Binding.All(id);

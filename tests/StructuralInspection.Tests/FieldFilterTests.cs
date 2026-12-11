@@ -1,3 +1,4 @@
+using System.Globalization;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -14,6 +15,8 @@ public sealed class FilterRow(string name, int cost, string id = "x")
 {
     private int names, costs;
     public string Id => id;
+    public LocalizedMode Mode { get; init; }
+    public double Measurement { get; init; }
     public FilterDetail? Detail { get; init; }
     public string Name { get { Interlocked.Increment(ref names); return name; } }
     public int Cost { get { Interlocked.Increment(ref costs); return cost; } }
@@ -30,6 +33,66 @@ public sealed class FieldFilterTests
     private static FieldCatalog<FilterReport> Create(bool reflection) => reflection
         ? ReflectionInspection.CreateFieldCatalog<FilterReport>(new("report"))
         : FilterReport.CreateFieldCatalog();
+
+    private static FieldReference Field(string id) => new(new("report"), new(id));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Display_predicate_uses_translated_values_and_does_not_change_comparison(bool reflection)
+    {
+        var catalog = Create(reflection);
+        var mode = Field(Rows + "/e/m:Mode");
+        var ja = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("ja-JP"));
+        var en = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("en-US"));
+        var enabled = new FilterRow("Pump", 100) { Mode = LocalizedMode.Enabled };
+        var disabled = new FilterRow("Valve", 120) { Mode = LocalizedMode.Disabled };
+        var before = new FilterReport([enabled]);
+        var after = new FilterReport([disabled]);
+        PreparedFieldSelection<FilterReport> Search(PresentationContext context)
+            => catalog.Prepare(new FieldSelection(Field(Cost), RepeatBinding.WhereDisplayValue(
+                Field(Rows), mode, context, text => text.Contains("有効", StringComparison.Ordinal))));
+        var selected = Search(ja);
+        Assert.Empty(Search(en).Read(before));
+        Assert.Equal(0, enabled.CostReads);
+        Assert.Single(selected.Read(before));
+        Assert.Empty(selected.Read(after));
+        var change = Assert.IsType<Change.Modified>(Assert.Single(selected.Compare(before, after).Changes));
+        Assert.Equal(100, Assert.IsType<InspectionNode.Scalar>(change.Before).Value);
+        Assert.Equal(120, Assert.IsType<InspectionNode.Scalar>(change.After).Value);
+        var raw = RepeatBinding.Where<LocalizedMode>(Field(Rows), mode, value => value == LocalizedMode.Enabled);
+        Assert.Single(catalog.Prepare(new FieldSelection(Field(Cost), raw)).Read(before));
+        Assert.Throws<ArgumentException>(() => catalog.Prepare(new FieldSelection(Field(Cost),
+            RepeatBinding.Where<string>(Field(Rows), mode, _ => true))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Formatted_search_shares_the_predicate_but_compares_original_numbers(bool reflection)
+    {
+        var catalog = Create(reflection);
+        int calls = 0;
+        var context = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("fr-FR"));
+        var builder = PresentationConfiguration.CreateBuilder();
+        builder.For<FilterRow>().Member(x => x.Measurement).Formatter((v, c) =>
+        {
+            Interlocked.Increment(ref calls);
+            return v.ToString("F1", c);
+        });
+        var number = Field(Rows + "/e/m:Measurement");
+        var match = RepeatBinding.WhereDisplayValue(Field(Rows), number, context, text => text == "1,2", builder.Build());
+        var selected = catalog.Prepare(new FieldSelection(number, match), new FieldSelection(Field(Cost), match));
+        var before = new FilterReport([new("Pump", 7) { Measurement = 1.21 }]);
+        var after = new FilterReport([new("Pump", 7) { Measurement = 1.23 }]);
+        var values = selected.Read(before);
+        Assert.Equal(0, calls);
+        Assert.Equal(2, values.Count());
+        Assert.Equal(2, values.Count());
+        Assert.Equal(1, calls);
+        Assert.IsType<Change.Modified>(Assert.Single(selected.Compare(before, after).Changes));
+        Assert.Equal(3, calls);
+    }
 
     [Theory]
     [InlineData(false)]

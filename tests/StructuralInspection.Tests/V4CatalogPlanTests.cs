@@ -66,7 +66,7 @@ public sealed class V4CatalogPlanTests
         Assert.Equal(values[0].Result, values[2].Result);
         Assert.True(values[1].Result.IsMapKey);
         Assert.Equal("A", Assert.IsType<InspectionNode.Scalar>(values[1].Result.Node).Value);
-        Assert.Throws<NotSupportedException>(() => batch.Compare(input, input));
+        Assert.False(batch.Compare(input, input).HasChanges);
         Assert.Equal(0, CatalogPlanCounts.Areas + CatalogPlanCounts.Keys + CatalogPlanCounts.Other);
     }
 

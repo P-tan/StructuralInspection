@@ -158,7 +158,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 `catalog.Prepare(params FieldSelection[] selections)` が入力から独立した `PreparedFieldSelection<TSource>` を返す。選択時には明示的な FieldReference と、繰り返しごとの RepeatBinding を外側から指定する。入力への評価は Read / Compare ごとに開始する。既存の CatalogPlan、単一の遅延評価と比較処理を利用する。
 
-`Read(source)` は選択順に `IEnumerable<FieldValue>` を返す。各結果に元の選択と到達したパスがある。Present は値が null の場合を含む Scalar と辞書キーかどうかを持つ。特定の位置やキーの欠損は Missing、途中の null は NullAncestor。All で空なら結果 0 件。`Compare(before, after)` は選択範囲の Comparison を返す。キー定義自体は読み取りのみ。[使用例](usage.md#項目の選択と値取得)を参照。
+`Read(source)` は選択順に `IEnumerable<FieldValue>` を返す。各結果に元の選択と到達したパスがある。Present は値が null の場合を含む Scalar と辞書キーかどうかを持つ。特定の位置やキーの欠損は Missing、途中の null は NullAncestor。All で空なら結果 0 件。`Compare(before, after)` は選択範囲の Comparison を返す。キー定義だけを選ぶと辞書の照合規則で増減を比較する。値も選んだ同じエントリは元の変更を一度だけ数える。[使用例](usage.md#項目の選択と値取得)を参照。
 
 ### 条件による要素の絞り込み
 
@@ -168,7 +168,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 比較は変更前後の一方でも条件に一致すれば、対応する両側の行を比較する。例として ID が同じ行の名前が Pump A から Valve A に変わり、金額が 100 から 120 に変わった場合、Pump を含む名前で選択した金額は 100 から 120 への変更になる。名前だけが変わり金額が変わらなければ、金額の差分はない。片側にしか存在しない行は、その行が一致した場合だけ追加・削除に含める。キー付きの要素は実効キーの比較規則、位置照合の列は元の位置を使う。読み取りは単独の入力に条件を適用する。
 
-公開する指定方法は別途レビューする。
+`RepeatBinding.Where<TValue>(scope, field, predicate)` は判定項目の宣言型の値を使う。`RepeatBinding.WhereDisplayValue(scope, field, context, predicate, presentation)` は指定した表示設定を既存の Presentation で解決した文字列を使う。元の比較用 ID・キー・値の等価性は変えない。表示の翻訳・書式設定によって対象行は変わり得る。検索用の条件は元の型または表示値を明示的に選ぶ。[具体例](usage.md#表示文字列や元の値で要素を絞り込む)を参照。
 
 ### 永続化と一括診断の設計案
 
@@ -255,7 +255,7 @@ public abstract record FieldValue<T>
 - #204（必須CI成功、48790841002、main統合）: 型付き入力mapperによる独立Viewを同じCatalogPlanへ接続。mapperは評価session内でメモ化し、選択・比較・Projectionが同じ値を共有。元ドメイン比較と論理比較を混同しない。
 - 独立namespace合成の製品内部候補: 同一入力型のCatalogPlanを決定的なnamespace順に構成し、Field/Scopeを完全修飾する。各componentをLazy rootとしてmountし、非選択componentのmapperを実行しない。既存比較・選択・Field Formatter・Manifestを共用。完全修飾参照の内部文字列encodingと合成rootのPathは公開永続契約ではない。既存Groupへの配置、要素拡張・キー索引共有、独立した元Path/論理Pathは別工程。CI未確認。
 - #204〜#237 で独立 View、既存 Group・要素への合成、明示 ID、Manifest、型付き Comparer を内部に統合。#240 で値バリアントから Markdown と HTML までを検証した。進捗は #150 に集約する。
-- 複数選択の検証は入力から独立させる。同じ項目の異なるキーがどちらも欠損すると取得できた親 Path が同じになる。選択順と各結果の対応を保ち、Path だけで選択を特定しない。キー索引や Getter は入力ごとの遅延評価に残す。Map キー定義の読み取りは可能で、単独の論理比較は元 Path と役割の対応が決まるまで拒否する。
+- 複数選択の検証は入力から独立させる。同じ項目の異なるキーがどちらも欠損すると取得できた親 Path が同じになる。選択順と各結果の対応を保ち、Path だけで選択を特定しない。キー索引や Getter は入力ごとの遅延評価に残す。Map キーと値は同じ元 Path を使い、役割で区別する。キーだけを選んだ場合はキーを Scalar として比較し、AsEntries はキーの行を一度だけ出力する。
 
 
 ## 10. レビュー順・完了条件

@@ -15,6 +15,18 @@ if (selected.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } |
     selected.Read(right).Single() is not FieldValue.Present { Scalar.Value: 3 } ||
     selected.Compare(left, right).Changes.Single() is not Change.Modified)
     throw new InvalidOperationException("Selected field read or comparison failed.");
+var matching = catalog.Prepare(new FieldSelection(peakValue.Reference,
+    RepeatBinding.Where<int>(peaks, peakValue.Reference, value => value >= 3)));
+var formatted = catalog.Prepare(new FieldSelection(peakValue.Reference,
+    RepeatBinding.WhereDisplayValue(peaks, peakValue.Reference,
+        PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture), text => text == "2")));
+var mapKeys = catalog.Prepare(new FieldSelection(new(catalog.Id, new("auto:m:Map/k")),
+    RepeatBinding.All(new(catalog.Id, new("auto:m:Map")))));
+if (matching.Read(left).Any() || matching.Compare(left, right).Changes.Single() is not Change.Modified ||
+    formatted.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } ||
+    mapKeys.Compare(left, right).HasChanges)
+    throw new InvalidOperationException("Predicate selection or key membership comparison failed.");
+
 var view = ModelReport.CreateFieldCatalog();
 var reportField = new FieldSelection(new(view.Id, new("auto:m:DoubleId")));
 var independent = view.MapSource<Model>(model => new ModelReport(model)).Prepare(reportField);
