@@ -42,7 +42,7 @@ internal sealed class CatalogPlan<TSource>
     internal sealed record Result(Status Status, InspectionPath Path, InspectionNode? Node,bool IsMapKey=false);
     internal sealed record Step(string? Member, string? Scope, CatalogKind Kind, Type? KeyType, bool MapKey = false);
     internal sealed record Definition(string Id, Type Type, ImmutableArray<Step> Steps,
-        CatalogVariantDescriptor? Variant=null, string? ComparisonId=null)
+        CatalogVariantDescriptor? Variant=null, IInspectionEquality? Policy=null)
     {
         internal Type BasicType => Variant?.BasicType??Type;
         internal bool IsNumeric => CatalogNumericType.IsNumeric(BasicType);
@@ -57,6 +57,7 @@ internal sealed class CatalogPlan<TSource>
     private readonly Dictionary<string, GroupDefinition> groups = new(StringComparer.Ordinal);
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly Func<TSource,InspectionNode> inspect;
+    private readonly Definition[] policyFields = [];
     internal CatalogPlan(CatalogShape root,Func<TSource,InspectionNode> inspect)
     {
         this.inspect=inspect;
@@ -67,6 +68,7 @@ internal sealed class CatalogPlan<TSource>
         Func<TSource,InspectionNode> inspect)
     {
         this.fields=fields;
+        policyFields = fields.Values.Where(f => f.Policy is not null).ToArray();
         this.groups=groups;
         this.inspect=inspect;
     }
@@ -220,7 +222,7 @@ internal sealed class CatalogPlan<TSource>
         foreach(var f in extension.fields.Values)
         {
             string id=Qualify(catalogId,f.Id);
-            if(groupDefinitions.ContainsKey(id)||!definitions.TryAdd(id,new(id,f.Type,MountSteps(f.Steps),f.Variant,f.ComparisonId)))
+            if(groupDefinitions.ContainsKey(id)||!definitions.TryAdd(id,new(id,f.Type,MountSteps(f.Steps),f.Variant,f.Policy)))
                 throw new ArgumentException("Duplicate field identity.");
         }
         foreach(var g in extension.groups.Values)
@@ -350,7 +352,7 @@ internal sealed class CatalogPlan<TSource>
             =>steps.Select(step=>new CatalogPlan<TInput>.Step(
                 step.Member,step.Scope,step.Kind,step.KeyType,step.MapKey)).ToImmutableArray();
         foreach(var definition in fields.Values)
-            definitions.Add(definition.Id,new(definition.Id,definition.Type,ConvertSteps(definition.Steps),definition.Variant,definition.ComparisonId));
+            definitions.Add(definition.Id,new(definition.Id,definition.Type,ConvertSteps(definition.Steps),definition.Variant,definition.Policy));
         var groupDefinitions=new Dictionary<string,CatalogPlan<TInput>.GroupDefinition>(StringComparer.Ordinal);
         foreach(var definition in groups.Values)
             groupDefinitions.Add(definition.Id,new(definition.Id,definition.Type,definition.Kind,
@@ -416,7 +418,12 @@ internal sealed class CatalogPlan<TSource>
     internal sealed class Session(CatalogPlan<TSource> owner,Lazy<InspectionNode> root)
     {
         internal CatalogPlan<TSource> Owner=>owner;
-        internal InspectionNode Root=>root.Value;
+        // Field policies apply to logical reads and selected comparisons only.
+        // Both roots share a single inspection, including its key index and failures.
+        private readonly Lazy<InspectionNode> logical = owner.policyFields.Length == 0
+            ? root : new(() => ApplyPolicies(root.Value, owner.policyFields, 0));
+        internal InspectionNode Root => root.Value;
+        internal InspectionNode LogicalRoot => logical.Value;
     }
 
     internal Session Open(TSource input)=>new(this,new(()=>inspect(input)));
@@ -446,7 +453,7 @@ internal sealed class CatalogPlan<TSource>
                     cursors[i].Bindings.Zip(cursors[j].Bindings).All(p=>p.First is Binding.All||p.Second is Binding.All||p.First.Equals(p.Second)))
                     throw new ArgumentException("Overlapping field selection.");
         }
-        return new(()=>Restrict(before.Root,cursors),()=>Restrict(after.Root,cursors),ReferenceEquals(before,after));
+        return new(()=>Restrict(before.LogicalRoot,cursors),()=>Restrict(after.LogicalRoot,cursors),ReferenceEquals(before,after));
     }
 
     internal sealed record Cursor(Definition Definition,ImmutableArray<Binding> Bindings,int StepIndex=0,int BindingIndex=0)
@@ -513,54 +520,46 @@ internal sealed class CatalogPlan<TSource>
     internal IReadOnlyCollection<Definition> Fields => fields.Values;
     internal IReadOnlyCollection<GroupDefinition> Groups => groups.Values;
 
-    // Compile field IDs to physical paths once; reuse the existing
-    // typed equality policy and memoized scalar values. No key overrides.
     internal CatalogPlan<TSource> BindFieldComparers(IReadOnlyDictionary<string,IInspectionEquality> comparers)
     {
         ArgumentNullException.ThrowIfNull(comparers);
-        if(comparers.Count==0)return this;
-        var bound=new List<(Definition Field,IInspectionEquality Policy)>();
-        foreach(var (id,policy) in comparers)
+        if (comparers.Count == 0) return this;
+        var definitions = new Dictionary<string,Definition>(fields, StringComparer.Ordinal);
+        foreach (var (id, policy) in comparers)
         {
             ArgumentNullException.ThrowIfNull(policy);
-            if(!fields.TryGetValue(id,out var field)||field.Type!=policy.ValueType||
-                field.Steps.Any(s=>s.MapKey))
-                throw new ArgumentException("Field value comparer contract mismatch.",nameof(comparers));
-            bound.Add((field,policy));
+            if (!definitions.TryGetValue(id, out var field) || field.Type != policy.ValueType ||
+                field.Steps.Any(s => s.MapKey))
+                throw new ArgumentException("Field value comparer contract mismatch.", nameof(comparers));
+            if (field.Policy is not null)
+                throw new ArgumentException($"Field comparer already bound for '{id}'.", nameof(comparers));
+            definitions[id] = field with { Policy = policy };
         }
-        // Snapshot caller data; resolve declared paths once. Each session
-        // materializes the policy-bound scalar only when requested.
-        var rules=bound.ToArray();
-        var definitions = new Dictionary<string,Definition>(fields, StringComparer.Ordinal);
-        foreach (var (field, policy) in rules)
-            definitions[field.Id] = field with { ComparisonId = policy.ExplicitId };
-        return new(definitions,groups,input=>Apply(inspect(input),rules,0));
+        return new(definitions, groups, inspect);
+    }
 
-        static InspectionNode Apply(InspectionNode node,
-            (Definition Field,IInspectionEquality Policy)[] rules,int depth)
+    private static InspectionNode ApplyPolicies(InspectionNode node, Definition[] rules, int depth)
+    {
+        if (rules.Any(r => r.Steps.Length == depth))
         {
-            if(rules.Any(r=>r.Field.Steps.Length==depth))
-            {
-                if(rules.Length!=1||node is not InspectionNode.Scalar scalar||
-                    scalar.DeclaredType!=rules[0].Policy.ValueType)
-                    throw new InvalidOperationException("Scalar contract mismatch.");
-                return new InspectionNode.Scalar(scalar.Segment,scalar.Value,rules[0].Policy,
-                    scalar.Formatter,scalar.StandardFormatter);
-            }
-            if(node is InspectionNode.Scalar {Value:null})return node;
-            if(node is not InspectionNode.Group group)throw new InvalidOperationException("Expected group.");
-            if(group.Kind==GroupKind.Object)
-            {
-                var byMember=rules.GroupBy(r=>r.Field.Steps[depth].Member!,StringComparer.Ordinal)
-                    .ToDictionary(g=>g.Key,g=>g.ToArray(),StringComparer.Ordinal);
-                var members=Enumerable.Range(0,group.Children.Count).Select(group.MemberIdentity).ToImmutableArray();
-                return InspectionNode.Group.DeferredObject(group.Segment,members,i=>
-                    byMember.TryGetValue(members[i].Id,out var selected)
-                        ?Apply(group.Children[i],selected,depth+1):group.Children[i],group.DeclaredType!);
-            }
-            foreach(var rule in rules)PreparedSelection.ValidateCollection(group,rule.Field.Steps[depth]);
-            return group.MapElementViews(i=>Apply(group.Children[i],rules,depth+1));
+            if (rules.Length != 1 || node is not InspectionNode.Scalar scalar || scalar.DeclaredType != rules[0].Type)
+                throw new InvalidOperationException("Scalar contract mismatch.");
+            return new InspectionNode.Scalar(scalar.Segment, scalar.Value, rules[0].Policy!,
+                scalar.Formatter, scalar.StandardFormatter);
         }
+        if (node is InspectionNode.Scalar { Value: null }) return node;
+        if (node is not InspectionNode.Group group) throw new InvalidOperationException("Expected group.");
+        if (group.Kind == GroupKind.Object)
+        {
+            var byMember = rules.GroupBy(r => r.Steps[depth].Member!, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+            var members = Enumerable.Range(0, group.Children.Count).Select(group.MemberIdentity).ToImmutableArray();
+            return InspectionNode.Group.DeferredObject(group.Segment, members, i =>
+                byMember.TryGetValue(members[i].Id, out var selected)
+                    ? ApplyPolicies(group.Children[i], selected, depth + 1) : group.Children[i], group.DeclaredType!);
+        }
+        foreach (var rule in rules) PreparedSelection.ValidateCollection(group, rule.Steps[depth]);
+        return group.MapElementViews(i => ApplyPolicies(group.Children[i], rules, depth + 1));
     }
 
     // Compile field rules once, independently of concrete row indices and keys.
@@ -629,7 +628,7 @@ internal sealed class CatalogPlan<TSource>
                 repeated.Add(scope);
             }
             var value=definition.Variant?.Contract??valueContract(definition)??throw new ArgumentException("Missing value contract.");
-            if (definition.ComparisonId is { } comparisonId)
+            if (definition.Policy?.ExplicitId is { } comparisonId)
             {
                 if (value.ComparisonId is not null && value.ComparisonId != comparisonId)
                     throw new ArgumentException($"Conflicting comparison contracts for field '{definition.Id}'.");
@@ -775,7 +774,7 @@ internal sealed class CatalogPlan<TSource>
 
         private IEnumerable<Result> ReadCore(Session session)
         {
-            foreach(var result in Visit(session.Root,InspectionPath.Root,0,0))yield return result;
+            foreach(var result in Visit(session.LogicalRoot,InspectionPath.Root,0,0))yield return result;
         }
 
         internal Cursor CreateCursor(CatalogPlan<TSource> expected)
