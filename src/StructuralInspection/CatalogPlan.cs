@@ -49,6 +49,83 @@ internal sealed class CatalogPlan<TSource>
         return new(()=>before.Root,()=>after.Root,ReferenceEquals(before,after));
     }
 
+    // Selected logical comparison is a restricted view over the same
+    // original inspection nodes, not a second evaluation engine.
+    internal Comparison CompareSelected(Session before,Session after,IReadOnlyList<PreparedSelection> selections)
+    {
+        RequireOwner(before);
+        RequireOwner(after);
+        ArgumentNullException.ThrowIfNull(selections);
+        if(selections.Count==0)throw new ArgumentException("No selected fields.");
+        var cursors=selections.Select(s=>s.CreateCursor(this)).ToArray();
+        for(int i=0;i<cursors.Length;i++)
+        {
+            if(cursors[i].Definition.Steps.Any(s=>s.MapKey))
+                throw new NotSupportedException("Logical map-key comparison requires explicit origin metadata.");
+            for(int j=0;j<i;j++)
+                if(cursors[i].Definition.Id==cursors[j].Definition.Id &&
+                    cursors[i].Bindings.Zip(cursors[j].Bindings).All(p=>p.First is Binding.All||p.Second is Binding.All||p.First.Equals(p.Second)))
+                    throw new ArgumentException("Overlapping field selection.");
+        }
+        return new(()=>Restrict(before.Root,cursors),()=>Restrict(after.Root,cursors),ReferenceEquals(before,after));
+    }
+
+    internal sealed record Cursor(Definition Definition,ImmutableArray<Binding> Bindings,int StepIndex=0,int BindingIndex=0)
+    {
+        internal bool Complete=>StepIndex==Definition.Steps.Length;
+        internal Step Step=>Definition.Steps[StepIndex];
+        internal Binding Binding=>Bindings[BindingIndex];
+        internal Cursor Next(bool repeated)=>this with
+        {
+            StepIndex=StepIndex+1,BindingIndex=BindingIndex+(repeated?1:0)
+        };
+    }
+
+    private static InspectionNode Restrict(InspectionNode node,Cursor[] cursors)
+    {
+        if(cursors.Any(c=>c.Complete))
+        {
+            if(cursors.Length!=1||!cursors[0].Complete)throw new ArgumentException("Duplicate or conflicting runtime selection.");
+            return node;
+        }
+        if(node is not InspectionNode.Group group)
+        {
+            if(node is InspectionNode.Scalar {Value:null})return node;
+            throw new InvalidOperationException("Catalog shape mismatch.");
+        }
+        if(group.Kind==GroupKind.Object)
+        {
+            var byMember=cursors.GroupBy(c=>c.Step.Member??throw new InvalidOperationException("Expected member."),StringComparer.Ordinal)
+                .ToDictionary(g=>g.Key,g=>g.Select(c=>c.Next(false)).ToArray(),StringComparer.Ordinal);
+            var bySlot=new Dictionary<int,Cursor[]>();
+            for(int i=0;i<group.Children.Count;i++)
+                if(byMember.TryGetValue(group.MemberIdentity(i).Id,out var members))bySlot.Add(i,members);
+            if(bySlot.Count!=byMember.Count)throw new InvalidOperationException("Catalog member missing from bound inspection.");
+            return group.SelectMembers(bySlot.Keys.Order().ToArray(),i=>Restrict(group.Children[i],bySlot[i]));
+        }
+        foreach(var cursor in cursors)PreparedSelection.ValidateCollection(group,cursor.Step);
+        var all=cursors.Where(c=>c.Binding is Binding.All).ToArray();
+        var specific=new Dictionary<int,List<Cursor>>();
+        foreach(var cursor in cursors)
+        {
+            int index=cursor.Binding switch
+            {
+                Binding.ByKey key=>group.FindKey(key.Key),
+                Binding.ByIndex position=>group.FindPosition(position.Index),
+                _=>-1
+            };
+            if(index<0)continue;
+            if(!specific.TryGetValue(index,out var selected))specific.Add(index,selected=[]);
+            selected.Add(cursor);
+        }
+        int[]? slots=all.Length!=0?null:specific.Keys.Order().ToArray();
+        return group.SelectElements(slots,i=>
+        {
+            var selected=specific.TryGetValue(i,out var additional)?all.Concat(additional).ToArray():all;
+            return Restrict(group.Children[i],selected.Select(c=>c.Next(true)).ToArray());
+        });
+    }
+
     private void RequireOwner(Session session)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -140,7 +217,13 @@ internal sealed class CatalogPlan<TSource>
             foreach(var result in Visit(session.Root,InspectionPath.Root,0,0))yield return result;
         }
 
-        private static void ValidateCollection(InspectionNode.Group group, Step step)
+        internal Cursor CreateCursor(CatalogPlan<TSource> expected)
+        {
+            if(!ReferenceEquals(owner,expected))throw new ArgumentException("Selection belongs to a different catalog plan.");
+            return new(definition,bindings);
+        }
+
+        internal static void ValidateCollection(InspectionNode.Group group, Step step)
         {
             bool compatible = step.Kind switch
             {

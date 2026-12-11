@@ -152,4 +152,52 @@ public sealed class V4CatalogPlanTests
         Assert.Empty(catalog.Prepare(field,new CatalogPlan<CatalogPlanRoot>.Binding.All(scope)).Read(empty));
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Selected_comparison_preserves_sparse_positions_and_original_nodes(bool reflection)
+    {
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<CatalogPlanRow>().Positional();
+        var catalog=Create(reflection,builder.Build());
+        const string scope="auto:m:Rows";
+        var first=catalog.Prepare(scope+"/e/m:Area",new CatalogPlan<CatalogPlanRoot>.Binding.ByIndex(scope,2));
+        var second=catalog.Prepare(scope+"/e/m:Area",new CatalogPlan<CatalogPlanRoot>.Binding.ByIndex(scope,4));
+        CatalogPlanCounts.Reset();
+        var b=catalog.Open(new CatalogPlanRoot
+        {
+            Buckets=new Dictionary<string,CatalogPlanBucket>(), Rows=[new("0",0),new("1",1),new("2",2),new("3",3),new("4",4)]
+        });
+        var a=catalog.Open(new CatalogPlanRoot
+        {
+            Buckets=new Dictionary<string,CatalogPlanBucket>(), Rows=[new("0",0),new("1",1),new("2",20)]
+        });
+        var comparison=catalog.CompareSelected(b,a,[first,second]);
+        Assert.Equal(0,CatalogPlanCounts.Areas);
+        var changes=comparison.Changes.ToArray();
+        Assert.Equal(2,changes.Length);
+        var modified=Assert.IsType<Change.Modified>(changes[0]);
+        var removed=Assert.IsType<Change.Removed>(changes[1]);
+        Assert.Equal(2,Assert.IsType<PathSegment.Index>(modified.Path.Parent!.LastSegment).Position);
+        Assert.Equal(4,Assert.IsType<PathSegment.Index>(removed.Path.LastSegment).Position);
+        Assert.Same(Assert.Single(first.Read(a)).Node,modified.After);
+        Assert.True(comparison.After.TryGetNode(modified.Path,out var located));
+        Assert.Same(modified.After,located);
+        Assert.False(comparison.After.TryGetNode(removed.Path,out _));
+        Assert.False(comparison.Before.TryGetNode(InspectionPath.Root.Append(new PathSegment.Member("Rows")).Append(new PathSegment.Index(0)),out _));
+        var root=ProjectionSource.From(comparison);
+        var rows=Assert.Single(root.EnumerateChildren(false)).EnumerateChildren(false).ToArray();
+        Assert.Equal(2,rows[0].BeforeIndex);
+        Assert.Equal(2,rows[0].AfterIndex);
+        Assert.Equal(4,rows[1].BeforeIndex);
+        Assert.Null(rows[1].AfterIndex);
+        _=comparison.Project(changesOnly:false).Changes;
+        Assert.Equal(3,CatalogPlanCounts.Areas);
+        Assert.Equal(0,CatalogPlanCounts.Keys+CatalogPlanCounts.Other);
+        Assert.Throws<ArgumentException>(()=>catalog.CompareSelected(b,a,[first,first]));
+        var all=catalog.Prepare(scope+"/e/m:Area",new CatalogPlan<CatalogPlanRoot>.Binding.All(scope));
+        Assert.Throws<ArgumentException>(()=>catalog.CompareSelected(b,a,[all,first]));
+    }
+
 }

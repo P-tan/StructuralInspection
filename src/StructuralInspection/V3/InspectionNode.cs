@@ -186,6 +186,22 @@ public abstract record InspectionNode
         private KeyedIndex<PathSegment.Key,int>? keyIndex;
         private readonly ImmutableArray<PathSegment.Member> deferredMembers;
         private readonly ImmutableArray<PathSegment.Key> deferredKeys;
+        private readonly ImmutableArray<int> selectedPositions;
+        internal bool HasSelectedPositions=>!selectedPositions.IsDefault;
+        internal int OriginalPosition(int slot)=>selectedPositions.IsDefault?slot:selectedPositions[slot];
+        internal int FindPosition(int position)
+        {
+            if(selectedPositions.IsDefault)return position>=0&&position<Children.Count?position:-1;
+            int low=0,high=selectedPositions.Length-1;
+            while(low<=high)
+            {
+                int mid=low+(high-low)/2;
+                int current=selectedPositions[mid];
+                if(current==position)return mid;
+                if(current<position)low=mid+1;else high=mid-1;
+            }
+            return -1;
+        }
 
         internal Group(PathSegment segment, GroupKind kind, ImmutableArray<InspectionNode> children,
             IInspectionEquality? keyPolicy = null, IInspectionEquality? valuePolicy = null,
@@ -250,8 +266,9 @@ public abstract record InspectionNode
             => new(segment, count, getChild, declaredType,valuePolicy,typedRows);
 
         private Group(PathSegment segment, int count, Func<int,InspectionNode> getChild,
-            Type declaredType,IInspectionEquality? valuePolicy,ITypedRows? typedRows) : base(segment)
+            Type declaredType,IInspectionEquality? valuePolicy,ITypedRows? typedRows,ImmutableArray<int> positions=default) : base(segment)
         {
+            selectedPositions=positions;
             TypedRows=typedRows;
             Kind = GroupKind.Sequence;
             DeclaredType = declaredType;
@@ -259,7 +276,7 @@ public abstract record InspectionNode
             Children = new(new DeferredInspectionList<InspectionNode>(count, i =>
             {
                 var child = getChild(i);
-                if (child is null || child.Segment is not PathSegment.Index index || index.Position != i)
+                if (child is null || child.Segment is not PathSegment.Index index || index.Position != OriginalPosition(i))
                     throw new ArgumentException("Invalid deferred sequence identity.");
                 return child;
             }));
@@ -298,6 +315,42 @@ public abstract record InspectionNode
         internal PathSegment.Key KeyIdentity(int index)
             => deferredKeys.IsDefault?(PathSegment.Key)Children[index].Segment:deferredKeys[index];
 
+        internal Group SelectMembers(int[] slots,Func<int,InspectionNode> select)
+        {
+            if(Kind!=GroupKind.Object)throw new InvalidOperationException("Expected object.");
+            ValidateSlots(slots);
+            return DeferredObject(Segment,slots.Select(MemberIdentity).ToImmutableArray(),
+                i=>select(slots[i]),DeclaredType!);
+        }
+
+        private void ValidateSlots(int[] slots)
+        {
+            int previous=-1;
+            foreach(int slot in slots)
+            {
+                if(slot<=previous||slot>=Children.Count)throw new ArgumentException("Selection slots must be unique and ascending.");
+                previous=slot;
+            }
+        }
+
+        internal Group SelectElements(int[]? slots,Func<int,InspectionNode> select)
+        {
+            if(slots is not null)ValidateSlots(slots);
+            int[] indices=slots??Enumerable.Range(0,Children.Count).ToArray();
+            if(Kind==GroupKind.Sequence)
+            {
+                if(metadata?.Key is not null)throw new NotSupportedException("Priority sequence selection is not supported.");
+                var positions=slots is null&&!HasSelectedPositions?default:indices.Select(OriginalPosition).ToImmutableArray();
+                return new Group(Segment,indices.Length,i=>select(indices[i]),DeclaredType!,metadata?.Value,null,positions);
+            }
+            if(Kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set))
+                throw new InvalidOperationException("Expected keyed group.");
+            var keys=indices.Select(KeyIdentity).ToImmutableArray();
+            var original=Kind==GroupKind.KeyedSequence&&(slots is not null||HasSelectedPositions)
+                ?indices.Select(OriginalPosition).ToImmutableArray():default;
+            return new Group(Segment,Kind,keys,metadata!.Key!,i=>select(indices[i]),DeclaredType!,metadata.Value,null,original);
+        }
+
         internal int FindKey(object? key)
         {
             if(metadata?.Key is not {} policy)throw new InvalidOperationException("No key policy.");
@@ -315,8 +368,9 @@ public abstract record InspectionNode
 
         private Group(PathSegment segment,GroupKind kind,ImmutableArray<PathSegment.Key> keys,
             IInspectionEquality policy,Func<int,InspectionNode> getChild,Type declaredType,
-            IInspectionEquality? valuePolicy,ITypedRows? typedRows) : base(segment)
+            IInspectionEquality? valuePolicy,ITypedRows? typedRows,ImmutableArray<int> positions=default) : base(segment)
         {
+            selectedPositions=positions;
             TypedRows=typedRows;
             if(kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set) || keys.IsDefault)
                 throw new ArgumentException("Invalid keyed group.");

@@ -77,12 +77,13 @@ public static class InspectionTraversal
             }
             if (group.Kind == GroupKind.Sequence && segment is PathSegment.Index index)
             {
-                if (index.Position >= group.Children.Length)
+                int position=group.FindPosition(index.Position);
+                if (position<0)
                 {
                     result = null;
                     return false;
                 }
-                current = group.Children[index.Position];
+                current = group.Children[position];
                 continue;
             }
             if (group.Kind is GroupKind.Map or GroupKind.Set or GroupKind.KeyedSequence &&
