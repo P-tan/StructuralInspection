@@ -183,6 +183,7 @@ public abstract record InspectionNode
         internal Type? DeclaredType { get; }
         private readonly GroupMetadata? metadata;
         private HashSet<InspectionNode>? unordered;
+        private readonly ImmutableArray<PathSegment.Key> deferredKeys;
 
         internal Group(PathSegment segment, GroupKind kind, ImmutableArray<InspectionNode> children,
             IInspectionEquality? keyPolicy = null, IInspectionEquality? valuePolicy = null,
@@ -253,6 +254,40 @@ public abstract record InspectionNode
                 var child = getChild(i);
                 if (child is null || child.Segment is not PathSegment.Index index || index.Position != i)
                     throw new ArgumentException("Invalid deferred sequence identity.");
+                return child;
+            }));
+        }
+
+        // Spike: validate collection identity independently of payloads.
+        internal PathSegment.Key GetKeyForProbe(int index)
+            => deferredKeys.IsDefault ? (PathSegment.Key)Children[index].Segment : deferredKeys[index];
+
+        internal static Group DeferredKeyedSequenceForProbe(PathSegment segment,
+            ImmutableArray<PathSegment.Key> keys, IInspectionEquality keyPolicy,
+            Func<int,InspectionNode> getChild, Type declaredType)
+            => new(segment, keys, keyPolicy, getChild, declaredType);
+
+        private Group(PathSegment segment, ImmutableArray<PathSegment.Key> keys,
+            IInspectionEquality keyPolicy, Func<int,InspectionNode> getChild,
+            Type declaredType) : base(segment)
+        {
+            if (keys.IsDefault) throw new ArgumentException("Missing identities.");
+            var unique = new HashSet<PathSegment.Key>();
+            foreach (var key in keys)
+            {
+                if (key.Value is null || !InspectionIdentity.SamePolicy(keyPolicy, key.Policy) ||
+                    !unique.Add(key))
+                    throw new ArgumentException("Invalid or duplicate key.");
+            }
+            Kind = GroupKind.KeyedSequence;
+            DeclaredType = declaredType;
+            metadata = new(keyPolicy, null, null);
+            deferredKeys = keys;
+            Children = new(new DeferredInspectionList<InspectionNode>(keys.Length, i =>
+            {
+                var child = getChild(i);
+                if (child.Segment is not PathSegment.Key actual || !actual.Equals(keys[i]))
+                    throw new ArgumentException("Child identity differs from indexed key.");
                 return child;
             }));
         }

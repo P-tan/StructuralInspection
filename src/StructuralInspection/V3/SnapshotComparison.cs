@@ -254,8 +254,28 @@ public static class SnapshotComparison
                 }));
             }
 
-            // Existing key/member matching still evaluates immediate child
-            // nodes; identity-only matching is not part of this experiment.
+            if (b.Kind == GroupKind.KeyedSequence)
+            {
+                var comparer = EqualityComparer<PathSegment.Key>.Default;
+                var bi = KeyedIndex<PathSegment.Key,int>.Create(
+                    Enumerable.Range(0,b.Children.Count), b.GetKeyForProbe, comparer);
+                var ai = KeyedIndex<PathSegment.Key,int>.Create(
+                    Enumerable.Range(0,a.Children.Count), a.GetKeyForProbe, comparer);
+                var pairs = bi.MatchWith(ai).ToArray();
+                Change? reorderEvent = bi.HasRelativeReorder(ai)
+                    ? new Change.Reordered(path, bi.SurvivingKeys(ai).ToImmutableArray(),
+                        ai.SurvivingKeys(bi).ToImmutableArray()) : null;
+                return new(false, reorderEvent,
+                    new DeferredInspectionList<DeferredAlignment>(pairs.Length, i =>
+                    {
+                        var pair = pairs[i];
+                        return Child(new(pair.Before is { } old ? b.Children[old.Value] : null,
+                            pair.After is { } current ? a.Children[current.Value] : null,
+                            pair.Before?.Position, pair.After?.Position));
+                    }));
+            }
+
+            // Other shapes still use the existing matching implementation.
             var matches = MatchChildren(b, a, path).ToArray();
             Change? reorder = matches.Length == 0 ? null : matches[^1].Reorder;
             int length = matches.Length - (reorder is null ? 0 : 1);
