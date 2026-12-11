@@ -64,4 +64,29 @@ public sealed class V4GeneratedTypedColumnProbeTests
         Assert.Equal(4,TypedColumnProbeCounter.Area);
         Assert.Equal(4,TypedColumnProbeCounter.Label);
     }
+
+    [Fact]
+    public void Inspect_before_compare_and_compare_before_inspect_share_scalar_nodes()
+    {
+        var before=new TypedColumnProbeRoot([new(1,"A",1),new(2,"B",2)]);
+        var after=new TypedColumnProbeRoot([new(10,"A",1),new(20,"B",2)]);
+        var actual=Compare(before,after,InspectionOptions.Empty);
+        TypedColumnProbeCounter.Area=0;TypedColumnProbeCounter.Label=0;
+        var left=Assert.IsType<InspectionNode.Group>(Assert.IsType<InspectionNode.Group>(actual.Before).Children[0]);
+        var right=Assert.IsType<InspectionNode.Group>(Assert.IsType<InspectionNode.Group>(actual.After).Children[0]);
+        var scalar=Assert.IsType<InspectionNode.Group>(left.Children[0]).Children[0];
+        Assert.Equal(1,TypedColumnProbeCounter.Area);
+        var change=Assert.IsType<Change.Modified>(actual.Changes.First());
+        Assert.Same(scalar,change.Before);
+        Assert.Same(change.After,Assert.IsType<InspectionNode.Group>(right.Children[0]).Children[0]);
+        Assert.Equal(2,TypedColumnProbeCounter.Area);
+        Assert.Equal(0,TypedColumnProbeCounter.Label);
+        var all=actual.Changes.ToArray();
+        Assert.Equal(2,all.Length);
+        Assert.Same(change,all[0]);
+        Assert.Equal(4,TypedColumnProbeCounter.Area);
+        Assert.Equal(4,TypedColumnProbeCounter.Label);
+        Assert.Equal(before.Inspect(),actual.Before);
+        Assert.Equal(after.Inspect(),actual.After);
+    }
 }

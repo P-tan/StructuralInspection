@@ -16,6 +16,7 @@ internal sealed class ProbeColumn<TSource,TValue> : IProbeColumn
 {
     private readonly GeneratedPlan<TValue> plan;
     private readonly DeferredInspectionList<TValue> left,right;
+    private readonly DeferredInspectionList<InspectionNode> leftNodes,rightNodes;
     public PathSegment.Member Name { get; }
 
     internal ProbeColumn(PathSegment.Member name,Func<TSource,TValue> getter,
@@ -25,6 +26,8 @@ internal sealed class ProbeColumn<TSource,TValue> : IProbeColumn
         this.plan=plan;
         left=new(before.Count,i=>getter(before[i]));
         right=new(after.Count,i=>getter(after[i]));
+        leftNodes=new(before.Count,i=>CreateNode(left[i]));
+        rightNodes=new(after.Count,i=>CreateNode(right[i]));
     }
 
     public bool Equal(int index)
@@ -32,8 +35,11 @@ internal sealed class ProbeColumn<TSource,TValue> : IProbeColumn
             ?? throw new NotSupportedException("Probe requires scalar members.");
 
     public InspectionNode Node(int index,bool after)
+        => (after?rightNodes:leftNodes)[index];
+
+    private InspectionNode CreateNode(TValue value)
     {
-        var node=plan.InspectNode((after?right:left)[index],new TraversalState(),Name);
+        var node=plan.InspectNode(value,new TraversalState(),Name);
         return node is InspectionNode.Scalar ? node
             : throw new NotSupportedException("Probe requires scalar members.");
     }
@@ -43,6 +49,7 @@ internal sealed class ProbeFlatComparison<TSource>
 {
     private readonly IProbeColumn[] columns;
     private readonly int[] order;
+    private readonly ImmutableArray<PathSegment.Member> memberNames;
     private readonly DeferredInspectionList<InspectionNode> leftNodes,rightNodes;
     private readonly InspectionPath sequencePath;
     private readonly object gate=new();
@@ -58,6 +65,7 @@ internal sealed class ProbeFlatComparison<TSource>
         var bound=schema.BindProbeColumns(options??InspectionOptions.Empty);
         columns=bound.Select(m=>m.ProbeColumnFactory!(before,after)).ToArray();
         order=Enumerable.Range(0,columns.Length).OrderBy(i=>columns[i].Name.Id,StringComparer.Ordinal).ToArray();
+        memberNames=columns.Select(c=>c.Name).ToImmutableArray();
         sequencePath=InspectionPath.Root.Append(sequenceMember);
         leftNodes=Rows(before.Count,false);
         rightNodes=Rows(after.Count,true);
@@ -77,7 +85,7 @@ internal sealed class ProbeFlatComparison<TSource>
     // scalar member must not force sibling getter evaluation.
     private DeferredInspectionList<InspectionNode> Rows(int count,bool after)
         =>new(count,i=>InspectionNode.Group.DeferredObjectForProbe(new PathSegment.Index(i),
-            columns.Select(c=>c.Name).ToImmutableArray(),
+            memberNames,
             j=>columns[j].Node(i,after),typeof(TSource)));
 
     private bool TryRead(int index,out Change value)
@@ -91,10 +99,11 @@ internal sealed class ProbeFlatComparison<TSource>
                 int column=order[nextColumn];
                 if(!columns[column].Equal(nextRow))
                 {
-                    var b=(InspectionNode.Group)leftNodes[nextRow];
-                    var a=(InspectionNode.Group)rightNodes[nextRow];
-                    var path=sequencePath.Append(a.Segment).Append(columns[column].Name);
-                    value=new Change.Modified(path,b.Children[column],a.Children[column]);
+                    // Materialize only the changed scalar nodes. The enclosing
+                    // rows are created if the caller actually navigates them.
+                    var descriptor=columns[column];
+                    var path=sequencePath.Append(new PathSegment.Index(nextRow)).Append(descriptor.Name);
+                    value=new Change.Modified(path,descriptor.Node(nextRow,false),descriptor.Node(nextRow,true));
                     changes.Add(value);
                     nextColumn++;
                     return true;
