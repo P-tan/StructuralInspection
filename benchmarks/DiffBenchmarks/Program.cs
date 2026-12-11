@@ -7,7 +7,7 @@ using Old = StructuralInspectionBaseline;
 
 const int size = 4096;
 const int rounds = 7;
-Console.WriteLine("# Diff benchmark");
+Console.WriteLine("# v4 Compare / legacy eager Diff benchmark");
 Console.WriteLine();
 Console.WriteLine($"Runtime: {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}; {System.Runtime.InteropServices.RuntimeInformation.OSDescription}; {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}; N={size}; median of {rounds} rounds.");
 Console.WriteLine();
@@ -50,6 +50,40 @@ MeasureMetadata("default",()=>plainA.Inspect(),()=>plainA.Compare(plainB).Change
 MeasureMetadata("format",()=>formattedA.Inspect(),()=>formattedA.Compare(formattedB).Changes);
 MeasureMetadata("comparer",()=>plainA.Inspect(options),()=>plainA.Compare(plainB,options).Changes);
 MeasureMetadata("both",()=>formattedA.Inspect(options),()=>formattedA.Compare(formattedB,options).Changes);
+
+// Actual public v4 comparison on flat positional rows. The wrapped
+// collection uses the generic fallback and incurs its one-time capture cost.
+Console.WriteLine();
+Console.WriteLine("## v4 positional row comparison (N=8192)");
+Console.WriteLine("| Backend | Input | Changes | Operation | Median µs | Allocated B |");
+Console.WriteLine("|---|---|---|---|---:|---:|");
+const int rowCount=8192;
+foreach(var scenario in new[]{"none","first","last","all"})
+{
+    var left=Enumerable.Range(0,rowCount).Select(i=>new RowValue(i,i*0.5)).ToArray();
+    var right=left.Select((v,i)=>scenario=="all" || scenario=="first"&&i==0 || scenario=="last"&&i==rowCount-1
+        ? new RowValue(-v.A-1,v.B) : new RowValue(v.A,v.B)).ToArray();
+    int expected=scenario=="all"?rowCount:scenario=="none"?0:1;
+    foreach(bool reflection in new[]{false,true})
+    foreach(bool indexable in new[]{true,false})
+    {
+        var before=new RowRoot(indexable?left:new RowCollection<RowValue>(left));
+        var after=new RowRoot(indexable?right:new RowCollection<RowValue>(right));
+        New.Comparison Create()=>reflection?New.ReflectionInspection.Compare(before,after):before.Compare(after);
+        var cached=Create();
+        if(CountLazy(cached.Changes)!=expected || cached.HasChanges!=(expected!=0))
+            throw new InvalidOperationException("Positional row comparison mismatch.");
+        foreach(var (op,action) in new (string,Func<int>)[]{
+            ("HasChanges",()=>Create().HasChanges?1:0),
+            ("all changes",()=>CountLazy(Create().Changes)),
+            ("cached foreach",()=>CountLazy(cached.Changes))})
+        {
+            for(int i=0;i<10;i++)_=action();
+            var samples=Enumerable.Range(0,rounds).Select(_=>Measure(action)).ToArray();
+            Console.WriteLine(FormattableString.Invariant($"| {(reflection?"reflection":"generated")} | {(indexable?"array":"non-indexable")} | {scenario} | {op} | {samples.Select(x=>x.Us).Order().ElementAt(rounds/2):F2} | {samples.Select(x=>x.Bytes).Order().ElementAt(rounds/2):F0} |"));
+        }
+    }
+}
 
 // Preliminary typed-index feasibility measurement (not a full v2 Diff benchmark).
 Console.WriteLine();
@@ -152,3 +186,12 @@ public sealed class IntPolicy : IEqualityComparer<int>
 {public bool Equals(int a,int b)=>a==b;public int GetHashCode(int x)=>x.GetHashCode();}
 
 internal readonly record struct KeyProbe(int Channel, int Id);
+
+[New.GenerateInspection] public sealed record RowRoot(IReadOnlyCollection<RowValue> Rows);
+public sealed record RowValue(int A,double B);
+public sealed class RowCollection<T>(T[] items):IReadOnlyCollection<T>
+{
+    public int Count=>items.Length;
+    public IEnumerator<T> GetEnumerator()=>((IEnumerable<T>)items).GetEnumerator();
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
+}
