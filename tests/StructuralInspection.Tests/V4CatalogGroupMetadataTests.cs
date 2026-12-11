@@ -59,7 +59,7 @@ public sealed class V4CatalogGroupMetadataTests
         var mapped=original.MapSource<int>(_=>throw new InvalidOperationException("Must not map."));
         Assert.Equal(original.Groups.Select(g=>g.Id),mapped.Groups.Select(g=>g.Id));
         var combined=CatalogPlan<int>.Compose(("a",mapped),("b",mapped));
-        string Id(string catalog,string field)=>CatalogPlan<int>.Qualify(catalog,field);
+        string Id(string catalog,string field)=>CatalogPlan<int>.Qualify(new FieldReference(new(catalog), new(field)));
         var groups=combined.Groups.ToDictionary(g=>g.Id,StringComparer.Ordinal);
         Assert.Equal(original.Groups.Count*2,groups.Count);
         foreach(var ns in new[]{"a","b"})

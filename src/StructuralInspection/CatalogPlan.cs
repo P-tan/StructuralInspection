@@ -77,8 +77,11 @@ internal sealed class CatalogPlan<TSource>
     // Qualify both field and repeat-scope IDs; do not use display names or
     // composition order as identity. This encoding is internal, not a public
     // serialized reference format.
-    internal static string Qualify(string catalogId,string localId)
-        =>"catalog:"+Encode(catalogId)+"/"+localId;
+    private static string Qualify(string catalogId, string localId)
+        => Qualify(new FieldReference(new(catalogId), new(localId)));
+
+    internal static string Qualify(FieldReference reference)
+        => "catalog:" + Encode(reference.CatalogId.Value) + "/" + reference.FieldId.Value;
 
     internal static CatalogPlan<TSource> Compose(params (string CatalogId,CatalogPlan<TSource> Plan)[] components)
     {

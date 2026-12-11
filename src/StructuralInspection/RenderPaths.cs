@@ -1,11 +1,9 @@
 namespace StructuralInspection;
 
-internal enum RenderLayout { Flat, Tree, Grouped }
-
 // Resolve each visible segment once on its own side, including synthetic
 // MapEntry children whose origin points to the same physical map value.
 internal sealed class RenderPaths(ProjectedNode? root, PresentationContext context,
-    PresentationConfiguration? configuration, RenderLabelSet labels)
+    PresentationConfiguration? configuration, RenderLabelSet labels, PathFormatConfiguration format)
 {
     private readonly RenderPathIndex index = new(root);
     private readonly Dictionary<ProjectedNode, string> names = new(ReferenceEqualityComparer.Instance);
@@ -18,21 +16,22 @@ internal sealed class RenderPaths(ProjectedNode? root, PresentationContext conte
         name = row.Role switch
         {
             ProjectionRole.MapEntry => row.Index!.Value.ToString(context.Culture),
-            ProjectionRole.MapKey => labels[RenderLabel.Key],
-            _ when index[row].Parent?.Row.Role == ProjectionRole.MapEntry => labels[RenderLabel.Value],
+            ProjectionRole.MapKey => labels.Key,
+            _ when index[row].Parent?.Row.Role == ProjectionRole.MapEntry => labels.Value,
             _ when row.Origin.Node.Segment is PathSegment.Key or PathSegment.Index =>
                 row.GetDisplayKey(context, configuration) ?? row.GetDisplayName(context, configuration),
             _ => row.GetDisplayName(context, configuration)
         };
+        name = format.SegmentPrefix + name + format.SegmentSuffix;
         names.Add(row, name);
         return name;
     }
 
     internal string Path(RenderPathIndex.Entry entry, int skip = 0)
     {
-        if (entry.Depth == 0) return labels[RenderLabel.Root];
+        if (entry.Depth == 0) return labels.Root;
         if (skip >= entry.Depth - 1) return Name(entry.Row);
-        return string.Join(" / ", entry.Segments().Skip(skip).Select(Name));
+        return string.Join(format.Separator, entry.Segments().Skip(skip).Select(Name));
     }
 
     internal static RenderPathIndex.Entry Group(RenderPathIndex.Entry entry, int depth)

@@ -25,7 +25,7 @@ public sealed class V4DirectFieldPlacementTests
         var extra=Create<CatalogMountMetrics>(reflection).MapSource<CatalogMountRoot>(root=>
         {maps++;return new(root.Pump!.Flow);});
         var mounted=original.MountDirectFields("auto:m:Pump","metrics",extra,"auto:m:Flow","auto:m:Volume");
-        string Id(string name)=>CatalogPlan<CatalogMountRoot>.Qualify("metrics","auto:m:"+name);
+        string Id(string name)=>CatalogPlan<CatalogMountRoot>.Qualify(new FieldReference(new("metrics"), new("auto:m:"+name)));
         var flow=mounted.Prepare(Id("Flow"));
         var volume=mounted.Prepare(Id("Volume"));
         var baseline=mounted.Prepare("auto:m:Pump/m:Flow");

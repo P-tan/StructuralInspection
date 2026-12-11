@@ -34,8 +34,8 @@ public sealed class V4CatalogElementMountTests
         var after=mounted.Open(new([new("a",4),new("b",5)]));
         var bind=new CatalogPlan<Model>.Binding.ByKey("auto:m:Rows",typeof(string),"a");
         var area=mounted.Prepare("auto:m:Rows/e/m:Area",bind);
-        var scoreId=CatalogPlan<Model>.Qualify("quality","auto:m:Score");
-        var ratioId=CatalogPlan<Model>.Qualify("quality","auto:m:Ratio");
+        var scoreId=CatalogPlan<Model>.Qualify(new FieldReference(new("quality"), new("auto:m:Score")));
+        var ratioId=CatalogPlan<Model>.Qualify(new FieldReference(new("quality"), new("auto:m:Ratio")));
         var score=mounted.Prepare(scoreId,bind);
         var ratio=mounted.Prepare(ratioId,bind);
         var comparison=mounted.CompareSelected(before,after,[area,score,ratio]);
