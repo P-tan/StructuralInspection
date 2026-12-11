@@ -39,19 +39,6 @@ internal sealed class TypedColumn<TSource,TValue> : ITypedColumn
     public InspectionNode Node(int index)=>nodes[index];
 }
 
-internal interface ITypedRows
-{
-    ITypedRowComparison? BindComparison(ITypedRows other,InspectionPath path,int count);
-}
-
-internal interface ITypedRowComparison
-{
-    int MemberCount { get; }
-    bool SupportsRow(int index);
-    int MemberIndex(int orderedMember);
-    Change? GetChange(int index,int orderedMember);
-}
-
 // Flat scalar positional rows can avoid materializing groups, alignment
 // nodes and boxed scalar values when testing equality.
 internal sealed class TypedRows<T> : ITypedRows
