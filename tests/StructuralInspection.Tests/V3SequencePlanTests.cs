@@ -74,9 +74,8 @@ public sealed class V3SequencePlanTests
         var after=new TrackedItems(new Item(2),()=>reads++,()=>disposals++);
         var changes=reflection?ReflectionInspection.Compare<IReadOnlyCollection<Item>>(before,after).Changes:
             schema.Compare(before,after).Changes;
-        // Root collection structure is established at Compare.
-        Assert.Equal(4,reads);
-        Assert.Equal(2,disposals);
+        Assert.Equal(0,reads);
+        Assert.Equal(0,disposals);
         Assert.True(changes.Any());
         Assert.Single(changes);
         Assert.Equal(4,reads);

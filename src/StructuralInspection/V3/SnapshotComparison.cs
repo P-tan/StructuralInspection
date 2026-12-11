@@ -13,7 +13,7 @@ public static class SnapshotComparison
         ArgumentNullException.ThrowIfNull(after);
         if (!before.Segment.IsRoot || !after.Segment.IsRoot)
             throw new ArgumentException("Comparison requires root nodes.");
-        return new(before, after, new(before, after, InspectionPath.Root, InspectionPath.Root, null, null));
+        return new(() => before, () => after, ReferenceEquals(before, after));
     }
 
     internal static AlignmentNode.Expansion Expand(AlignmentNode parent)
