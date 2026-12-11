@@ -36,6 +36,12 @@ public static class ReflectionInspection
             !typeof(T).IsValueType && ReferenceEquals(before, after));
     }
 
+    internal static CatalogPlan<T> CreateCatalogPlan<T>(InspectionOptions? options=null)
+    {
+        var plan=GetPlan<T>(options??InspectionOptions.Empty);
+        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance));
+    }
+
     private static ReflectionPlan GetPlan<T>(InspectionOptions options)
         => options.GetPlan(typeof(T),()=>new ReflectionPlanBuilder(options).Build(typeof(T)));
 }
@@ -76,6 +82,7 @@ internal sealed class TraversalState
 internal abstract class ReflectionPlan
 {
     internal virtual bool UsesNativeScalarEquality => false;
+    internal virtual CatalogShape DescribeCatalog()=>new(typeof(void),CatalogKind.Unsupported);
     internal virtual TypedRowPlan<TSource>? CreateRowPlan<TSource>() => null;
     internal virtual IInspectionEquality? ExplicitScalarPolicy => null;
     internal virtual InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
@@ -87,6 +94,7 @@ internal sealed class DeferredReflectionPlan : ReflectionPlan
 {
     internal ReflectionPlan Target { get; set; } = null!;
     internal override bool UsesNativeScalarEquality => Target.UsesNativeScalarEquality;
+    internal override CatalogShape DescribeCatalog()=>Target.DescribeCatalog();
     internal override TypedRowPlan<TSource>? CreateRowPlan<TSource>() => Target.CreateRowPlan<TSource>();
     internal override IInspectionEquality? ExplicitScalarPolicy => Target.ExplicitScalarPolicy;
     internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
@@ -98,6 +106,7 @@ internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,
     Func<object?,CultureInfo,string?>? attributeFormatter) : ReflectionPlan
 {
     internal override bool UsesNativeScalarEquality => policy is null;
+    internal override CatalogShape DescribeCatalog()=>new(typeof(T),CatalogKind.Scalar);
     internal override IInspectionEquality? ExplicitScalarPolicy => policy is {Kind:not EqualityPolicyKind.Default}?policy:null;
     private readonly IEqualityComparer<T> comparer=equality?.Comparer??EqualityComparer<T>.Default;
     private readonly IInspectionEquality? policy=equality?.Policy;
@@ -123,6 +132,9 @@ internal sealed class ReflectionObjectPlan(Type type,Func<PathSegment,Inspection
         members.Select(member => (member, member.Name)).ToArray();
 
     private readonly ImmutableArray<PathSegment.Member> memberNames = members.Select(member => member.Name).ToImmutableArray();
+
+    internal override CatalogShape DescribeCatalog()=>new(type,CatalogKind.Object,
+        v3Members.Select(m=>new CatalogMember(m.Segment,m.Member.Plan.DescribeCatalog)).ToArray());
 
     internal override TypedRowPlan<TSource>? CreateRowPlan<TSource>()
     {
