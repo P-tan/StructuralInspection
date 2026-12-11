@@ -44,10 +44,10 @@ public sealed class ReflectionCollectionTests
         Assert.Equal(a.Inspect(),before);
         Assert.Equal(b.Inspect(),after);
         Assert.Equal(a.Inspect().GetHashCode(),before.GetHashCode());
-        var changes=a.Diff(b).ToArray();
+        var changes=a.Compare(b).Changes.ToArray();
         Assert.NotEmpty(changes);
-        Assert.Equal(changes,ReflectionInspection.Diff(a,b).ToArray());
-        Assert.Equal(changes,before.Diff(after).ToArray());
+        Assert.Equal(changes,ReflectionInspection.Compare(a,b).Changes.ToArray());
+        Assert.Equal(changes,before.Compare(after).Changes.ToArray());
     }
 
     [Fact]
@@ -58,10 +58,10 @@ public sealed class ReflectionCollectionTests
         var options=builder.Build();
         var a=new ValueArray<string>(["a"],StringComparer.OrdinalIgnoreCase);
         var b=new ValueArray<string>(["A"],StringComparer.OrdinalIgnoreCase);
-        var change=Assert.IsType<Modified>(Assert.Single(ReflectionInspection.Diff(a,b,options)));
+        var change=Assert.IsType<Modified>(Assert.Single(ReflectionInspection.Compare(a,b,options).Changes));
         Assert.Equal("ordinal",Assert.IsType<Scalar>(change.After).Policy.ExplicitId);
-        Assert.Equal(change,Assert.Single(ReflectionInspection.Inspect(a,options).Diff(ReflectionInspection.Inspect(b,options))));
-        Assert.Single(ReflectionInspection.Diff(a,b));
+        Assert.Equal(change,Assert.Single(ReflectionInspection.Inspect(a,options).Compare(ReflectionInspection.Inspect(b,options)).Changes));
+        Assert.Single(ReflectionInspection.Compare(a,b).Changes);
     }
 
     private sealed class Tracked(params int[] values):IReadOnlyCollection<int>
@@ -108,8 +108,8 @@ public sealed class ReflectionCollectionTests
         var a=new Node();a.Children=[a];
         var b=new Node();b.Children=[b];
         Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(a));
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Diff(a,b).ToArray());
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Diff(new Node(),b).ToArray());
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(a,b).Changes.ToArray());
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(new Node(),b).Changes.ToArray());
     }
 
     [Fact]
@@ -117,11 +117,11 @@ public sealed class ReflectionCollectionTests
     {
         var a=new[]{new Peak(1,10),new Peak(2,20)};
         var b=new[]{a[1],a[0]};
-        Assert.IsType<Reordered>(Assert.Single(ReflectionInspection.Diff(a,b)));
+        Assert.IsType<Reordered>(Assert.Single(ReflectionInspection.Compare(a,b).Changes));
         var builder=InspectionOptions.CreateBuilder();
         builder.For<Peak>().Positional();
         var options=builder.Build();
         Assert.Equal(GroupKind.Sequence,Assert.IsType<Group>(ReflectionInspection.Inspect(a,options)).Kind);
-        Assert.DoesNotContain(ReflectionInspection.Diff(a,b,options),c=>c is Reordered);
+        Assert.DoesNotContain(ReflectionInspection.Compare(a,b,options).Changes,c=>c is Reordered);
     }
 }

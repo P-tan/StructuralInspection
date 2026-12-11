@@ -39,7 +39,7 @@ public sealed class PolicyInvariantTests
         Assert.Equal(a,ReflectionInspection.Inspect(root,left));
         Assert.Equal(b,ReflectionInspection.Inspect(root,right));
         Assert.NotEqual(a,b);
-        var differences=a.Diff(b).ToArray();
+        var differences=a.Compare(b).Changes.ToArray();
         Assert.Equal(4,differences.Length);
         Assert.All(differences,c=>
         {
@@ -48,7 +48,7 @@ public sealed class PolicyInvariantTests
             Assert.Equal(CollectionPolicyChange.ValueEquality,
                 Assert.IsType<Group>(modified.Before).GetPolicyChanges(Assert.IsType<Group>(modified.After)));
         });
-        Assert.Empty(a.Diff(root.Inspect(Options("left-v1"))));
+        Assert.Empty(a.Compare(root.Inspect(Options("left-v1"))).Changes);
         Assert.Equal(a.GetHashCode(),root.Inspect(Options("left-v1")).GetHashCode());
     }
 
@@ -60,12 +60,12 @@ public sealed class PolicyInvariantTests
         var b=new PolicyMap(new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){{"a","V"}});
         var before=a.Inspect(options);
         var after=b.Inspect(options);
-        var changes=a.Diff(b,options).ToArray();
+        var changes=a.Compare(b,options).Changes.ToArray();
         var change=Assert.IsType<Modified>(Assert.Single(changes));
         Assert.Equal(CollectionPolicyChange.KeyEquality,change.PolicyChanges);
         Assert.Same(StringComparer.OrdinalIgnoreCase,Assert.IsType<Scalar>(Assert.Single(Assert.IsType<Group>(change.Before).Children)).Policy.Comparer);
-        Assert.Equal(changes,before.Diff(after).ToArray());
-        Assert.Equal(changes,ReflectionInspection.Diff(a,b,options).ToArray());
+        Assert.Equal(changes,before.Compare(after).Changes.ToArray());
+        Assert.Equal(changes,ReflectionInspection.Compare(a,b,options).Changes.ToArray());
         Assert.Equal(before,ReflectionInspection.Inspect(a,options));
         Assert.Equal(after,ReflectionInspection.Inspect(b,options));
     }
@@ -87,11 +87,11 @@ public sealed class PolicyInvariantTests
         var map=new ErasedBclMap(new Dictionary<int,int>{{1,2}});
         var sequence=new ErasedBclMap([new(1,2)]);
         Assert.Throws<NotSupportedException>(()=>map.Inspect());
-        Assert.Throws<NotSupportedException>(()=>sequence.Diff(map).ToArray());
+        Assert.Throws<NotSupportedException>(()=>sequence.Compare(map).Changes.ToArray());
         Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Inspect(map));
-        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Diff(sequence,map).ToArray());
+        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Compare(sequence,map).Changes.ToArray());
         Assert.IsType<Group>(sequence.Inspect());
-        Assert.Empty(sequence.Diff(sequence));
+        Assert.Empty(sequence.Compare(sequence).Changes);
     }
 
     [Fact]

@@ -46,7 +46,7 @@ public sealed class QualityFailureTests
         builder.For<QualityFaultRoot>().Member(x=>x.Items).Include();
         var options=builder.Build();
         foreach(var backend in new Func<QualityFaultRoot,QualityFaultRoot,IEnumerable<Change>>[]{
-            (a,b)=>a.Diff(b),(a,b)=>a.Diff(b,options),(a,b)=>ReflectionInspection.Diff(a,b,options)})
+            (a,b)=>a.Compare(b).Changes,(a,b)=>a.Compare(b,options).Changes,(a,b)=>ReflectionInspection.Compare(a,b,options).Changes})
         {
             var left=new Tracked(failBefore);var right=new Tracked(!failBefore);
             var diff=backend(new(left),new(right));
@@ -68,7 +68,7 @@ public sealed class QualityFailureTests
         builder.For<int>().Equality(new ThrowingComparer());
         var options=builder.Build();
         foreach(var backend in new Func<QualityFaultRoot,QualityFaultRoot,IEnumerable<Change>>[]{
-            (a,b)=>a.Diff(b,options),(a,b)=>ReflectionInspection.Diff(a,b,options)})
+            (a,b)=>a.Compare(b,options).Changes,(a,b)=>ReflectionInspection.Compare(a,b,options).Changes})
         {
             var left=new Tracked(false);var right=new Tracked(false);
             var diff=backend(new(left),new(right));
@@ -85,7 +85,7 @@ public sealed class QualityFailureTests
         var left=new Tracked(false);
         var first=new QualityFaultRoot(left);
         var second=new QualityFaultRoot(new[]{9,8,7});
-        var diff=first.Diff(second);
+        var diff=first.Compare(second).Changes;
         using var a=diff.GetEnumerator();
         using var b=diff.GetEnumerator();
         Assert.True(a.MoveNext());
