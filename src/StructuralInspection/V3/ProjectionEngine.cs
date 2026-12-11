@@ -214,11 +214,23 @@ internal static class ProjectionEngine
     internal static DeferredProjectionProbe ProjectDeferredForProbe(Comparison comparison,bool changesOnly,
         Func<ProjectionOrigin,ProjectionRule>? beforeRules=null,
         Func<ProjectionOrigin,ProjectionRule>? afterRules=null)
+        => ProjectDeferredCore(ProjectionSource.From(comparison),comparison.Changes,changesOnly,beforeRules,afterRules);
+
+    internal static DeferredProjectionProbe ProjectDeferredForProbe(
+        SnapshotComparison.DeferredComparisonProbe comparison,bool changesOnly,
+        Func<ProjectionOrigin,ProjectionRule>? beforeRules=null,
+        Func<ProjectionOrigin,ProjectionRule>? afterRules=null)
+        => ProjectDeferredCore(ProjectionSource.From(comparison.ProjectionRoot),comparison.Changes,
+            changesOnly,beforeRules,afterRules);
+
+    private static DeferredProjectionProbe ProjectDeferredCore(ProjectionSource source,IEnumerable<Change> changes,
+        bool changesOnly,Func<ProjectionOrigin,ProjectionRule>? beforeRules,
+        Func<ProjectionOrigin,ProjectionRule>? afterRules)
     {
-        var tree=Build(ProjectionSource.From(comparison),changesOnly,true);
+        var tree=Build(source,changesOnly,true);
         var b=beforeRules??Default;
         var a=afterRules??Default;
-        var session=new DeferredCoverage(comparison);
+        var session=new DeferredCoverage(changes);
         var before=Render(tree,ProjectionSide.Before,b,null,true,deferred:true,session:session).SingleOrDefault();
         var after=Render(tree,ProjectionSide.After,a,null,true,deferred:true,session:session).SingleOrDefault();
         return new(before,after,()=>session.Complete(before,after));
@@ -226,23 +238,30 @@ internal static class ProjectionEngine
 
     private sealed class DeferredCoverage
     {
-        private readonly Comparison comparison;
+        private readonly IEnumerable<Change> changes;
         private readonly object gate=new();
         private readonly Dictionary<Change,Coverage> coverage=new(ReferenceEqualityComparer.Instance);
         private readonly List<(SourceTree Tree,ProjectionSide Side)> hidden=[];
         private readonly Dictionary<Change.Reordered,(ImmutableArray<ProjectedNode> Before,
             ImmutableArray<ProjectedNode> After)> orders=new(ReferenceEqualityComparer.Instance);
 
-        internal DeferredCoverage(Comparison comparison)
+        internal DeferredCoverage(IEnumerable<Change> changes) => this.changes=changes;
+
+        private Coverage GetCoverage(Change change)
         {
-            this.comparison=comparison;
-            foreach(var change in comparison.Changes) coverage.Add(change,new());
+            if(!coverage.TryGetValue(change,out var state))
+                coverage.Add(change,state=new());
+            return state;
         }
 
         internal void MarkRow(ProjectionSource source,bool visible)
         {
             if(source.RelatedChange is null or Change.Reordered)return;
-            lock(gate) Mark(source,coverage,visible);
+            lock(gate)
+            {
+                _=GetCoverage(source.RelatedChange!);
+                Mark(source,coverage,visible);
+            }
         }
 
         internal void HideBranch(SourceTree tree,ProjectionSide side)
@@ -270,6 +289,7 @@ internal static class ProjectionEngine
             // callbacks may run from another reader concurrently.
             Force(before);
             Force(after);
+            var allChanges=changes.ToArray();
             lock(gate)
             {
                 foreach(var branch in hidden) MarkHidden(branch.Tree,branch.Side);
@@ -279,14 +299,15 @@ internal static class ProjectionEngine
                     var pair=entry.Value;
                     if(!pair.Before.IsDefault && !pair.After.IsDefault)
                     {
+                        _=GetCoverage(entry.Key);
                         RecordOrder(coverage[entry.Key],ProjectionSide.Before,pair.Before.ToBuilder(),entry.Key);
                         RecordOrder(coverage[entry.Key],ProjectionSide.After,pair.After.ToBuilder(),entry.Key);
                     }
                 }
                 orders.Clear();
-                return new(comparison.Changes.Select(change=>
+                return new(allChanges.Select(change=>
                 {
-                    var state=coverage[change];
+                    var state=GetCoverage(change);
                     return (change,state.Visible
                         ? state.Hidden?ProjectionVisibility.PartiallyVisible:ProjectionVisibility.Visible
                         : ProjectionVisibility.Hidden);
@@ -304,6 +325,8 @@ internal static class ProjectionEngine
         {
             var source=tree.Source;
             if(Origin(source,side) is null)return;
+            if(source.RelatedChange is {} change && change is not Change.Reordered)
+                _=GetCoverage(change);
             Mark(source,coverage,false);
             // Every descendant of a side-only structural boundary belongs
             // to this event. There are no independent descendant events

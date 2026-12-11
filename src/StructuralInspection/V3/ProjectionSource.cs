@@ -7,7 +7,7 @@ namespace StructuralInspection;
 public sealed class ProjectionSource
 {
     private string DebuggerText => $"Before = {InspectionDebugView.OptionalPath(BeforePath)}, After = {InspectionDebugView.OptionalPath(AfterPath)}";
-    private readonly AlignmentNode? alignment;
+    private readonly IProjectionAlignment? alignment;
 
     /// <summary>変更前の対応元ノード。存在しない側はnull。</summary>
     public InspectionNode? Before { get; }
@@ -30,7 +30,7 @@ public sealed class ProjectionSource
     // Internal filter for changes-only projection.
     internal bool HasChanges => alignment?.HasChanges ?? RelatedChange is not null;
 
-    private ProjectionSource(AlignmentNode alignment)
+    private ProjectionSource(IProjectionAlignment alignment)
     {
         this.alignment = alignment;
         Before = alignment.Before;
@@ -60,6 +60,8 @@ public sealed class ProjectionSource
         RelatedChange = relatedChange;
     }
 
+    internal static ProjectionSource From(IProjectionAlignment alignment) => new(alignment);
+
     internal static ProjectionSource From(Comparison comparison)
     {
         ArgumentNullException.ThrowIfNull(comparison);
@@ -82,11 +84,8 @@ public sealed class ProjectionSource
         {
             if (!alignment.IsBoundary && alignment.DirectChange is not (Change.Added or Change.Removed))
             {
-                foreach (var child in alignment.Children)
-                    // A reorder belongs to the parent. Even unchanged surviving
-                    // children are needed to show the two original orders.
-                    if (!changesOnly || child.HasChanges || alignment.DirectChange is Change.Reordered)
-                        yield return new(child);
+                foreach (var child in alignment.EnumerateChildren(changesOnly))
+                    yield return new(child);
                 yield break;
             }
         }

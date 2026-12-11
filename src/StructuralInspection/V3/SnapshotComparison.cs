@@ -188,6 +188,7 @@ public static class SnapshotComparison
         internal InspectionNode Before { get; }
         internal InspectionNode After { get; }
         internal IEnumerable<Change> Changes => root.EnumerateChanges();
+        internal IProjectionAlignment ProjectionRoot => root;
 
         // Bridge to existing projection for the experiment. This forces
         // complete alignment; pruned projection is a subsequent spike.
@@ -199,7 +200,7 @@ public static class SnapshotComparison
         }
     }
 
-    private sealed class DeferredAlignment
+    private sealed class DeferredAlignment : IProjectionAlignment
     {
         private readonly InspectionNode? before, after;
         private readonly InspectionPath? beforePath, afterPath;
@@ -220,6 +221,41 @@ public static class SnapshotComparison
             this.beforeIndex = beforeIndex;
             this.afterIndex = afterIndex;
 
+        }
+
+        public InspectionNode? Before=>before;
+        public InspectionNode? After=>after;
+        public InspectionPath? BeforePath=>beforePath;
+        public InspectionPath? AfterPath=>afterPath;
+        public int? BeforeIndex=>beforeIndex;
+        public int? AfterIndex=>afterIndex;
+        public bool IsBoundary=>GetExpansion().Boundary;
+        public Change? DirectChange=>GetExpansion().Direct;
+        private bool? hasChanges;
+
+        public bool HasChanges
+        {
+            get
+            {
+                // Same semantic result for either access order; no repeated
+                // getter evaluation. Use the existing node monitor.
+                lock(this)
+                {
+                    return hasChanges ??= EnumerateChanges().Any();
+                }
+            }
+        }
+
+        public IEnumerable<IProjectionAlignment> EnumerateChildren(bool changesOnly)
+        {
+            var state=GetExpansion();
+            bool filter=changesOnly && state.Direct is not Change.Reordered;
+            for(int i=0;i<state.Children.Count;i++)
+            {
+                if(filter && state.SkipEqualChild?.Invoke(i)==true)continue;
+                var child=state.Children[i];
+                if(!filter || child.HasChanges)yield return child;
+            }
         }
 
         private DeferredAlignment Child(Match match)

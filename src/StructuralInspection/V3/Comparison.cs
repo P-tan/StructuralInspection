@@ -25,20 +25,40 @@ public sealed class Comparison
     public InspectionArray<Change> Changes { get; }
 }
 
+internal interface IProjectionAlignment
+{
+    InspectionNode? Before { get; }
+    InspectionNode? After { get; }
+    InspectionPath? BeforePath { get; }
+    InspectionPath? AfterPath { get; }
+    int? BeforeIndex { get; }
+    int? AfterIndex { get; }
+    bool IsBoundary { get; }
+    Change? DirectChange { get; }
+    bool HasChanges { get; }
+    IEnumerable<IProjectionAlignment> EnumerateChildren(bool changesOnly);
+}
+
 internal sealed class AlignmentNode(InspectionNode? before, InspectionNode? after,
     InspectionPath? beforePath, InspectionPath? afterPath, int? beforeIndex, int? afterIndex,
-    bool isBoundary, Change? directChange, ImmutableArray<AlignmentNode> children)
+    bool isBoundary, Change? directChange, ImmutableArray<AlignmentNode> children) : IProjectionAlignment
 {
-    internal InspectionNode? Before { get; } = before;
-    internal InspectionNode? After { get; } = after;
-    internal InspectionPath? BeforePath { get; } = beforePath;
-    internal InspectionPath? AfterPath { get; } = afterPath;
-    internal int? BeforeIndex { get; } = beforeIndex;
-    internal int? AfterIndex { get; } = afterIndex;
+    public InspectionNode? Before { get; } = before;
+    public InspectionNode? After { get; } = after;
+    public InspectionPath? BeforePath { get; } = beforePath;
+    public InspectionPath? AfterPath { get; } = afterPath;
+    public int? BeforeIndex { get; } = beforeIndex;
+    public int? AfterIndex { get; } = afterIndex;
     // An incompatible pair is not recursively matched. An added or removed
     // subtree likewise remains intact on its existing side.
-    internal bool IsBoundary { get; } = isBoundary;
-    internal Change? DirectChange { get; } = directChange;
+    public bool IsBoundary { get; } = isBoundary;
+    public Change? DirectChange { get; } = directChange;
     internal ImmutableArray<AlignmentNode> Children { get; } = children;
-    internal bool HasChanges { get; } = directChange is not null || children.Any(static child => child.HasChanges);
+    public bool HasChanges { get; } = directChange is not null || children.Any(static child => child.HasChanges);
+    public IEnumerable<IProjectionAlignment> EnumerateChildren(bool changesOnly)
+    {
+        foreach(var child in Children)
+            if(!changesOnly || DirectChange is Change.Reordered || child.HasChanges)
+                yield return child;
+    }
 }
