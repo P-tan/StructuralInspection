@@ -226,7 +226,7 @@ Console.WriteLine(changed.RenderMarkdown());
 
 - `All(scope)` は全要素を選びます。空のコレクションでは結果も空です。`ByIndex(scope, index)` はキーのない列の 0 始まりの位置を指定します。
 - `ByKey(scope, key)` はキー付きの列、辞書、集合で宣言された型のキーを指定します。照合には入力側の比較規則を使います。異なる指定が同じ項目の同じ値ノードを指した場合は、遅延評価中に重複を検出します。
-- 入れ子では各 `RepeatBinding` を外側から順に渡します。辞書ではキー定義が `/k`、値の定義が `/e` です。キー自体は読み取り専用で、比較は値側を選択してください。
+- 入れ子では各 `RepeatBinding` を外側から順に渡します。辞書ではキー定義が `/k`、値の定義が `/e` です。キーの定義だけを選ぶと、値を比較せずキーの増減を取得できます。
 
 | 例 | Read の結果 |
 |---|---|
@@ -235,6 +235,44 @@ Console.WriteLine(changed.RenderMarkdown());
 | コレクションや途中のオブジェクトが null | `FieldValue.NullAncestor`。Path は null の箇所までです |
 
 どの結果も元の `Selection` と到達した `Path` を持ちます。未知の項目は `Prepare` 時のエラーです。`Read` の戻り値を再列挙すると、入力の Getter とキー索引を共有します。別の `Read` や `Compare` の呼び出しでは新しく評価します。論理比較は指定した値だけを比較し、照合に必要なキーを読み取ります。表示の絞り込みには比較後の `Project` を使います。
+
+### 表示文字列や元の値で要素を絞り込む
+
+画面に表示した値を検索するときは `WhereDisplayValue` に画面と同じ `PresentationContext` を渡します。表示を上書きしている場合は同じ `PresentationConfiguration` も渡します。判定する項目と、結果として取り出す項目は別々に指定できます。
+
+```csharp
+using System.Globalization;
+using StructuralInspection;
+
+var catalog = Report.CreateFieldCatalog();
+FieldReference Field(string id) => new(catalog.Id, new FieldId(id));
+var rows = Field("auto:m:Rows");
+var name = Field("auto:m:Rows/e/m:Name");
+var amount = Field("auto:m:Rows/e/m:Amount");
+var context = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("ja-JP"));
+var display = PresentationConfiguration.CreateBuilder();
+display.For<Row>().Member(x => x.Name).Formatter((code, _) =>
+    code == "P" ? "ポンプ" : "バルブ");
+var filter = RepeatBinding.WhereDisplayValue(rows, name, context,
+    text => text.Contains("ポンプ", StringComparison.Ordinal), display.Build());
+var selected = catalog.Prepare(new FieldSelection(amount, filter));
+var before = new Report([new Row(1, "P", 100m)]);
+var after = new Report([new Row(1, "V", 120m)]);
+var change = selected.Compare(before, after).Changes.Single(); // Modified
+var codeFilter = RepeatBinding.Where<string>(rows, name, code => code == "P");
+
+[GenerateFieldCatalog("report")]
+public sealed partial record Report(IReadOnlyList<Row> Rows);
+public sealed record Row([property: InspectionKey] int Id, string Name, decimal Amount);
+```
+
+上の例では `selected.Read(after)` は空です。比較では変更前の名前が一致するため、同じ ID の金額を両側で比較し、100 から 120 への変更を検出します。両側で一致しなかった行の金額は読みません。比較の一致判定には元の値と比較規則を使います。
+
+`Where<TValue>` の関数に渡るのは指定した項目の宣言型の値です。例の `code` は string です。`WhereDisplayValue` の関数に渡るのは翻訳・書式化した項目の表示値です。項目の見出しや HTML のタグは含みません。任意の文字列を自動翻訳する機能はありません。同じ判定を複数の項目に使うときは同じ `RepeatBinding` を渡します。遅延評価のため、判定には結果が安定した関数を使います。関数は保存できません。
+
+### 辞書のキーを比較する
+
+大文字小文字を区別しない辞書が `{ A: 10, B: 20 }` から `{ a: 15, C: 30 }` に変わる例です。キーのみの選択では B の削除と C の追加の 2 件です。値も選択すると、対応する A と a の値の変更を合わせて 3 件です。C の追加は 1 件で、`AsEntries` ではキー C と値 30 を別の行に表示できます。キーの表記が同じかどうかは辞書の照合規則に従います。
 
 ### 計算項目の View
 

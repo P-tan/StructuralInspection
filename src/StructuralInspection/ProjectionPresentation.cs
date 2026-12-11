@@ -151,7 +151,9 @@ public static class ProjectionPresentation
 
     internal static string ValueAt(InspectionNode.Scalar scalar,ProjectionOrigin origin,
         PresentationContext context,PresentationRules? rules) =>
-        rules?.FieldFormatter?.Invoke(origin,context) ??
+        scalar.IsMapKey && scalar.Segment is PathSegment.Key key
+            ? Key(key, context, rules?.Resolve(origin, key: true))
+            : rules?.FieldFormatter?.Invoke(origin,context) ??
         Format(scalar.Value,scalar.Formatter,scalar.StandardFormatter,context,rules?.Resolve(origin));
 
     // Unlike Change.Path, a matched source preserves the actual path on each

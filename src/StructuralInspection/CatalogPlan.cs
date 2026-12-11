@@ -36,7 +36,8 @@ internal sealed class CatalogPlan<TSource>
         internal sealed record All(string Scope) : Binding(Scope);
         internal sealed record ByIndex(string Scope, int Index) : Binding(Scope);
         internal sealed record Filter(string Scope, string Field, Type ValueType,
-            Func<object?, bool> Test) : Binding(Scope);
+            Func<object?, bool> Test, PresentationContext? Context = null,
+            PresentationConfiguration? Configuration = null) : Binding(Scope);
         internal sealed record ByKey(string Scope, Type KeyType, object? Key) : Binding(Scope);
     }
     internal enum Status { Present, Missing, NullAncestor }
@@ -435,7 +436,7 @@ internal sealed class CatalogPlan<TSource>
 
         private Dictionary<InspectionNode.Group, Dictionary<Binding.Filter, DeferredInspectionList<bool>>>? filters;
 
-        internal DeferredInspectionList<bool> Matches(InspectionNode.Group group, Binding.Filter filter)
+        internal DeferredInspectionList<bool> Matches(InspectionNode.Group group, Binding.Filter filter, InspectionPath path)
         {
             // Structural equality or hashing here would evaluate the unselected children.
             var cache = LazyInitializer.EnsureInitialized(ref filters,
@@ -447,27 +448,31 @@ internal sealed class CatalogPlan<TSource>
                 var steps = Owner.fields[filter.Field].Steps;
                 int start = steps.Length - 1;
                 while (steps[start].Scope is null) start--;
-                matches = new(group.Children.Count, i => TestElement(group, i, steps, start, filter.Test));
+                matches = new(group.Children.Count, i => TestElement(group, i, steps, start, filter, path));
                 tests.Add(filter, matches);
                 return matches;
             }
         }
 
         private static bool TestElement(InspectionNode.Group group, int index, ImmutableArray<Step> steps,
-            int start, Func<object?, bool> test)
+            int start, Binding.Filter filter, InspectionPath collectionPath)
         {
-            if (steps[start].MapKey) return test(group.KeyIdentity(index).Value);
-            var node = group.Children[index];
+            InspectionNode node = steps[start].MapKey
+                ? InspectionNode.Scalar.FromMapKey(group.KeyIdentity(index)) : group.Children[index];
+            var path = filter.Context is null ? null : collectionPath.Append(node.Segment);
             for (int i = start + 1; i < steps.Length; i++)
             {
                 if (node is InspectionNode.Scalar { Value: null }) return false;
                 if (node is not InspectionNode.Group { Kind: GroupKind.Object } parent)
                     throw new InvalidOperationException("Expected a catalog object.");
                 node = parent.Children[MemberSlot(parent, steps[i].Member!)];
+                path = path?.Append(node.Segment);
             }
-            return node is InspectionNode.Scalar scalar
-                ? test(scalar.Value)
-                : throw new InvalidOperationException("Expected a scalar predicate field.");
+            if (node is not InspectionNode.Scalar scalar)
+                throw new InvalidOperationException("Expected a scalar predicate field.");
+            if (filter.Context is null) return filter.Test(scalar.Value);
+            var origin = new ProjectionOrigin(scalar, path!, start == steps.Length - 1 ? group.OriginalPosition(index) : null);
+            return filter.Test(ProjectionPresentation.ValueAt(scalar, origin, filter.Context, filter.Configuration?.Rules));
         }
     }
 
@@ -493,7 +498,6 @@ internal sealed class CatalogPlan<TSource>
         private readonly CatalogPlan<TSource> owner;
         private readonly PreparedSelection[] selections;
         private readonly Cursor[] cursors;
-        private readonly bool hasMapKey;
         private readonly bool hasFilter;
         private readonly HashSet<string>? runtimeOverlapFields;
 
@@ -505,7 +509,6 @@ internal sealed class CatalogPlan<TSource>
             this.selections = selections.ToArray();
             cursors = this.selections.Select(s => s.CreateCursor(owner)).ToArray();
             hasFilter = cursors.Any(c => c.Bindings.Any(b => b is Binding.Filter));
-            hasMapKey = cursors.Any(c => c.Definition.Steps.Any(s => s.MapKey));
             foreach (var group in cursors.GroupBy(c => c.Definition.Id, StringComparer.Ordinal))
             {
                 var entries = group.ToArray();
@@ -547,8 +550,6 @@ internal sealed class CatalogPlan<TSource>
         {
             owner.RequireOwner(before);
             owner.RequireOwner(after);
-            if (hasMapKey)
-                throw new NotSupportedException("Logical map-key comparison requires explicit origin metadata.");
             InspectionNode Select(Session current, Session other)
                 => Restrict(current.LogicalRoot, cursors, hasFilter ? new(current, other, InspectionPath.Root) : null);
             return new(() => Select(before, after), () => Select(after, before), ReferenceEquals(before, after));
@@ -581,12 +582,12 @@ internal sealed class CatalogPlan<TSource>
 
         internal IEnumerable<int> MatchingSlots(InspectionNode.Group group, Binding.Filter filter)
         {
-            var current = Current.Matches(group, filter);
+            var current = Current.Matches(group, filter, Path);
             Other.LogicalRoot.TryGetNode(Path, out var node);
             var peer = node as InspectionNode.Group;
             if (peer is not null && group.GetPolicyChanges(peer) != CollectionPolicyChange.None)
                 peer = null;
-            var other = peer is null ? null : Other.Matches(peer, filter);
+            var other = peer is null ? null : Other.Matches(peer, filter, Path);
             for (int i = 0; i < current.Count; i++)
             {
                 if (current[i]) { yield return i; continue; }
@@ -650,6 +651,14 @@ internal sealed class CatalogPlan<TSource>
         return group.SelectElements(slots,i=>
         {
             var selected=specific.TryGetValue(i,out var additional)?all.Concat(additional).ToArray():all;
+            if (selected.Any(c => c.Step.MapKey))
+            {
+                // The key already identifies the value. Keep one child per entry, even if both are selected.
+                if (selected.Count(c => c.Step.MapKey) != 1)
+                    throw new ArgumentException("Overlapping map-key selection.");
+                if (selected.Length == 1) return InspectionNode.Scalar.FromMapKey(group.KeyIdentity(i));
+                selected = selected.Where(c => !c.Step.MapKey).ToArray();
+            }
             var next = selected.Select(c => c.Next(true)).ToArray();
             var child = group.Children[i];
             return Restrict(child, next, context?.Descend(child.Segment, next));
@@ -1018,7 +1027,7 @@ internal sealed class CatalogPlan<TSource>
                 yield return new(Status.Missing, path, null);
                 yield break;
             }
-            var matches = binding is Binding.Filter filter ? session.Matches(group, filter) : null;
+            var matches = binding is Binding.Filter filter ? session.Matches(group, filter, path) : null;
             bool many = binding is Binding.All or Binding.Filter;
             bool found = false;
             for (int i = start; i < group.Children.Count; i++)
@@ -1030,8 +1039,7 @@ internal sealed class CatalogPlan<TSource>
                 if (step.MapKey)
                 {
                     var key = (PathSegment.Key)identity;
-                    yield return new(Status.Present, childPath, new InspectionNode.Scalar(key, key.Value, key.Policy,
-                        key.Formatter, key.StandardFormatter),IsMapKey:true);
+                    yield return new(Status.Present, childPath, InspectionNode.Scalar.FromMapKey(key), IsMapKey:true);
                 }
                 else
                     foreach (var result in Visit(session, group.Children[i], childPath, stepIndex + 1, bindingIndex + 1))
