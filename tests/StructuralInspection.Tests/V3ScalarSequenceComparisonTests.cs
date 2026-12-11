@@ -84,7 +84,8 @@ public sealed class V3ScalarSequenceComparisonTests
             {
                 read();
                 yield return first;
-                throw new InvalidOperationException("The suffix must not be read.");
+                read();
+                yield return 0;
             }
             finally { disposed(); }
         }
@@ -94,7 +95,7 @@ public sealed class V3ScalarSequenceComparisonTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Direct_diff_is_lazy_and_disposes_both_enumerators_on_short_circuit(bool reflection)
+    public void Nested_sequence_captures_non_indexable_structure_once(bool reflection)
     {
         int reads=0,disposed=0;
         var before=new V3SequenceSample(new Tracked(1,()=>reads++,()=>disposed++));
@@ -102,7 +103,10 @@ public sealed class V3ScalarSequenceComparisonTests
         var changes=reflection?ReflectionInspection.Compare(before,after).Changes:before.Compare(after).Changes;
         Assert.Equal(0,reads);
         Assert.True(changes.Any());
-        Assert.Equal(2,reads);
+        Assert.Equal(4,reads);
+        Assert.Equal(2,disposed);
+        Assert.Single(changes);
+        Assert.Equal(4,reads);
         Assert.Equal(2,disposed);
     }
 }
