@@ -120,6 +120,51 @@ static long RetainedComparison(Func<New.Comparison> create,int expected)
     return retained/copies;
 }
 
+Console.WriteLine();
+Console.WriteLine("## Prepared field selection (keyed rows, all values changed)");
+Console.WriteLine("| Source | Binding | Operation | Results | µs | Allocated B |");
+Console.WriteLine("|---|---|---|---:|---:|---:|");
+var source = new NewRoot([], Enumerable.Range(0, size).Select(i => new NewItem(i, i)).ToArray());
+var target = new NewRoot([], source.Items.Select(row => row with { Value = -row.Value - 1 }).ToArray());
+MeasureFields("generated", NewRoot.CreateFieldCatalog());
+MeasureFields("reflection", New.ReflectionInspection.CreateFieldCatalog<NewRoot>(new("rows")));
+
+void MeasureFields(string engine, New.FieldCatalog<NewRoot> catalog)
+{
+    var scope = new New.FieldReference(catalog.Id, new("auto:m:Items"));
+    var id = new New.FieldReference(catalog.Id, new("auto:m:Items/e/m:Id"));
+    var field = new New.FieldReference(catalog.Id, new("auto:m:Items/e/m:Value"));
+    Run("ByKey", New.RepeatBinding.ByKey(scope, size - 1), 1);
+    Run("Where", New.RepeatBinding.Where<int>(scope, id, key => key == size - 1), 1);
+    Run("All", New.RepeatBinding.All(scope), size);
+
+    void Run(string name, New.RepeatBinding binding, int expected)
+    {
+        var selected = catalog.Prepare(new New.FieldSelection(field, binding));
+        Sample("Read", () =>
+        {
+            int count = 0;
+            foreach (var result in selected.Read(source))
+            {
+                if (result is not New.FieldValue.Present) throw new InvalidOperationException("Missing field.");
+                count++;
+            }
+            return count;
+        });
+        Sample("Compare", () => CountLazy(selected.Compare(source, target).Changes));
+
+        void Sample(string operation, Func<int> execute)
+        {
+            for (int i = 0; i < 3; i++)
+                if (execute() != expected) throw new InvalidOperationException("Unexpected selection count.");
+            var samples = Enumerable.Range(0, rounds).Select(_ => Measure(execute)).ToArray();
+            var us = samples.Select(x => x.Us).Order().ElementAt(rounds / 2);
+            var bytes = samples.Select(x => x.Bytes).Order().ElementAt(rounds / 2);
+            Console.WriteLine(FormattableString.Invariant($"| {engine} | {name} | {operation} | {expected} | {us:F2} | {bytes:F0} |"));
+        }
+    }
+}
+
 // Preliminary typed-index feasibility measurement (not a full v2 Diff benchmark).
 Console.WriteLine();
 Console.WriteLine("## Typed key index spike");
@@ -209,7 +254,7 @@ static (double Us, double Bytes) Measure(Func<int> action)
 
 [Old.GenerateInspection] public sealed record OldRoot(IReadOnlyList<int> Values, IReadOnlyList<OldItem> Items);
 public sealed record OldItem([property: Old.InspectionKey] int Id, int Value);
-[New.GenerateInspection] public sealed record NewRoot(IReadOnlyList<int> Values, IReadOnlyList<NewItem> Items);
+[New.GenerateInspection, New.GenerateFieldCatalog("rows")] public sealed partial record NewRoot(IReadOnlyList<int> Values, IReadOnlyList<NewItem> Items);
 public sealed record NewItem([property: New.InspectionKey] int Id, int Value);
 
 [New.GenerateInspection] public sealed record MetadataRoot(IReadOnlyList<int> Values);
