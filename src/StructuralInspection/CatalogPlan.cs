@@ -133,6 +133,39 @@ internal sealed class CatalogPlan<TSource>
     }
     internal IReadOnlyCollection<Definition> Fields => fields.Values;
 
+    // Contract identifiers are application-declared; a CLR type name or the
+    // runtime hash of a comparer is not a persistent semantic identifier.
+    internal CatalogManifest CreateManifest(string catalogId,
+        Func<Definition,CatalogValueContract> valueContract,
+        Func<Step,CatalogKeyContract> keyContract)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(catalogId);
+        ArgumentNullException.ThrowIfNull(valueContract);
+        ArgumentNullException.ThrowIfNull(keyContract);
+        var scopes=new Dictionary<string,CatalogScopeContract>(StringComparer.Ordinal);
+        var result=ImmutableArray.CreateBuilder<CatalogFieldContract>(fields.Count);
+        foreach(var definition in fields.Values.OrderBy(f=>f.Id,StringComparer.Ordinal))
+        {
+            var repeated=ImmutableArray.CreateBuilder<CatalogScopeContract>();
+            foreach(var step in definition.Steps)
+            {
+                if(step.Scope is not {} id)continue;
+                if(!scopes.TryGetValue(id,out var scope))
+                {
+                    var key=step.KeyType is null?null:keyContract(step);
+                    if(step.KeyType is not null && key is null)
+                        throw new ArgumentException("Keyed scope requires an explicit key contract.");
+                    scope=new(id,step.Kind,key);
+                    scopes.Add(id,scope);
+                }
+                repeated.Add(scope);
+            }
+            var value=valueContract(definition)??throw new ArgumentException("Missing value contract.");
+            result.Add(new(definition.Id,value,repeated.ToImmutable()));
+        }
+        return new(catalogId,result.MoveToImmutable());
+    }
+
     private static string Encode(string member)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(member);
