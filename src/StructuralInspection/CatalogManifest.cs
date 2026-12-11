@@ -7,15 +7,19 @@ namespace StructuralInspection;
 internal sealed record CatalogValueContract
 {
     internal string Id {get;}
+    // Nullability of the basic value and of the containing storage are
+    // distinct for explicit value variants. For an ordinary scalar they coincide.
     internal bool Nullable {get;}
+    internal bool StorageNullable {get;}
     // Stable semantic IDs describe allowed value cases and their payload
     // contracts, not CLR subtype names or presentation labels.
     internal InspectionArray<string> VariantContracts {get;}
-    internal CatalogValueContract(string id,bool nullable,IEnumerable<string>? variantContracts=null)
+    internal CatalogValueContract(string id,bool nullable,IEnumerable<string>? variantContracts=null,bool? storageNullable=null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         Id=id;
         Nullable=nullable;
+        StorageNullable=storageNullable??nullable;
         var variants=(variantContracts??["value-v1"]).ToImmutableArray();
         if(variants.IsEmpty)throw new ArgumentException("At least one value variant is required.",nameof(variantContracts));
         foreach(var variant in variants)ArgumentException.ThrowIfNullOrWhiteSpace(variant,nameof(variantContracts));
