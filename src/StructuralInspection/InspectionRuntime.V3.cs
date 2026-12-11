@@ -16,7 +16,7 @@ public static partial class InspectionRuntime
 
     internal static Node.Group InspectSequenceV3<T>(BclCollectionPolicies policies, IReadOnlyCollection<T> values, Segment segment, Type declaredType,
         Func<T,Segment,Node> inspect, bool nativeScalar, IInspectionEquality? explicitPolicy,
-        bool deferChildren=false)
+        bool deferChildren=false, Func<T,T,bool?>? scalarEquals=null,object? scalarPlan=null)
     {
         var kind = policies.SequenceKind(values);
         var policy = InspectionIdentity.Create(EffectiveValueComparer(policies.SequencePolicy(values), nativeScalar));
@@ -25,6 +25,15 @@ public static partial class InspectionRuntime
             // Non-indexable sources are enumerated once, not retained as
             // a suspended iterator. The payload getters still remain lazy.
             var indexed=values as IReadOnlyList<T> ?? values.ToArray();
+            if(scalarEquals is not null && scalarPlan is not null)
+            {
+                var comparer=EffectiveValueComparer(policies.SequencePolicy(values),nativeScalar);
+                Func<T,T,bool?> equal=nativeScalar ? (x,y)=>PolicyEquals(x,y,comparer) : scalarEquals;
+                var typed=new TypedScalarSequence<T>(indexed,scalarPlan,equal,
+                    (value,i)=>ApplyScalarPolicy(inspect(value,new Segment.Index(i)),policy));
+                return Node.Group.DeferredSequence(segment,indexed.Count,typed.Node,declaredType,
+                    policy??explicitPolicy,typed);
+            }
             return Node.Group.DeferredSequence(segment,indexed.Count,
                 i=>ApplyScalarPolicy(inspect(indexed[i],new Segment.Index(i)),policy),
                 declaredType,policy??explicitPolicy);

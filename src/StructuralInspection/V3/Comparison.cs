@@ -69,7 +69,19 @@ internal sealed class AlignmentNode(InspectionNode? before, InspectionNode? afte
     internal int? BeforeIndex { get; } = beforeIndex;
     internal int? AfterIndex { get; } = afterIndex;
 
-    internal sealed record Expansion(bool IsBoundary, Change? DirectChange, IReadOnlyList<AlignmentNode> Children);
+    internal sealed record Expansion(bool IsBoundary, Change? DirectChange, IReadOnlyList<AlignmentNode> Children,
+        ITypedRowComparison? TypedRows = null);
+
+    // Installed only while constructing an unpublished alignment slot.
+    internal ITypedRowComparison? RowComparison { get; private set; }
+    internal int RowIndex { get; private set; }
+    internal void BindRow(ITypedRowComparison comparison,int index)
+    {
+        RowComparison=comparison;
+        RowIndex=index;
+    }
+    internal void BindScalarChange(Change? change)
+        => expansion=new(false,change,[]);
     private Expansion? expansion;
     private ExceptionDispatchInfo? failure;
     private bool? hasChanges;
@@ -118,8 +130,16 @@ internal sealed class AlignmentNode(InspectionNode? before, InspectionNode? afte
         if (Before is not null && ReferenceEquals(Before, After)) yield break;
         var state = GetExpansion();
         for (int i=0; i<state.Children.Count; i++)
-            foreach (var change in state.Children[i].EnumerateChanges())
-                yield return change;
+        {
+            if(state.TypedRows is {} typed && typed.SupportsRow(i))
+            {
+                for(int member=0;member<typed.MemberCount;member++)
+                    if(typed.GetChange(i,member) is {} change) yield return change;
+            }
+            else
+                foreach (var change in state.Children[i].EnumerateChanges())
+                    yield return change;
+        }
         if (state.DirectChange is not null) yield return state.DirectChange;
     }
 }
