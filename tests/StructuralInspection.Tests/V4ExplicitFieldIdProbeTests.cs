@@ -33,11 +33,13 @@ public sealed class V4ExplicitFieldIdProbeTests
         var oldManifest=old.CreateManifest("analysis",_=>new("double",false),_=>throw new InvalidOperationException());
         var newManifest=current.CreateManifest("analysis",_=>new("double",false),_=>throw new InvalidOperationException());
         var field=Assert.Single(newManifest.Fields);
-        var retained=new CatalogManifest("analysis",[field with {Id="auto:m:Area"}]);
-        Assert.Empty(oldManifest.CheckCompatibility(retained));
+        var rebound=current.RebindIds(new Dictionary<string,string>{{field.Id,"auto:m:Area"}});
+        Assert.Empty(oldManifest.CheckCompatibility(rebound.CreateManifest("analysis",_=>new("double",false),_=>throw new InvalidOperationException())));
         Assert.NotEmpty(oldManifest.CheckCompatibility(newManifest));
-        var selected=current.Prepare(field.Id);
-        var result=Assert.Single(selected.Read(current.Open(new(new(42)))));
+        Assert.Throws<ArgumentException>(()=>current.RebindIds(new Dictionary<string,string>{{"unknown","x"}}));
+        Assert.Throws<ArgumentException>(()=>current.RebindIds(new Dictionary<string,string>{{field.Id,"auto:m:Result"}}));
+        var selected=rebound.Prepare("auto:m:Area");
+        var result=Assert.Single(selected.Read(rebound.Open(new(new(42)))));
         Assert.Equal(42d,Assert.IsType<InspectionNode.Scalar>(result.Node).Value);
         Assert.Equal(new[]{"Result","IntegratedArea"},result.Path.OfType<PathSegment.Member>().Select(p=>p.Id));
     }
