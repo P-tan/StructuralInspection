@@ -1,0 +1,85 @@
+using System.Globalization;
+using System.Numerics;
+
+namespace StructuralInspection;
+
+// Internal candidate format. No JSON schema or public identifier contract
+// is committed yet. Tokens are data, not a comparer or an executable type name.
+internal sealed record CatalogKeyToken(string CodecId,int Version,string Payload);
+
+internal abstract class CatalogKeyCodec
+{
+    internal abstract Type KeyType { get; }
+    internal abstract string Id { get; }
+    internal abstract int Version { get; }
+
+    internal void Validate(CatalogKeyToken token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        if(!StringComparer.Ordinal.Equals(Id,token.CodecId)||Version!=token.Version)
+            throw new NotSupportedException("Unknown or incompatible key codec.");
+        ArgumentNullException.ThrowIfNull(token.Payload);
+    }
+
+    internal abstract CatalogKeyToken Encode(object key);
+    internal abstract object Decode(CatalogKeyToken token);
+
+    internal static CatalogKeyCodec? Standard(Type type)
+        => type==typeof(string)?StringCodec:
+           type==typeof(Guid)?GuidCodec:
+           type==typeof(byte)?Integer<byte>.Codec:
+           type==typeof(sbyte)?Integer<sbyte>.Codec:
+           type==typeof(short)?Integer<short>.Codec:
+           type==typeof(ushort)?Integer<ushort>.Codec:
+           type==typeof(int)?Integer<int>.Codec:
+           type==typeof(uint)?Integer<uint>.Codec:
+           type==typeof(long)?Integer<long>.Codec:
+           type==typeof(ulong)?Integer<ulong>.Codec:null;
+
+    private static readonly CatalogKeyCodec StringCodec=new Typed<string>("string",1,x=>x,x=>x);
+    private static readonly CatalogKeyCodec GuidCodec=new Typed<Guid>("guid",1,
+        x=>x.ToString("D"),x=>Guid.ParseExact(x,"D"));
+
+    private static class Integer<T> where T:struct,IBinaryInteger<T>
+    {
+        private static string GetId()=>typeof(T)==typeof(byte)?"uint8":
+            typeof(T)==typeof(sbyte)?"int8":typeof(T)==typeof(short)?"int16":
+            typeof(T)==typeof(ushort)?"uint16":typeof(T)==typeof(int)?"int32":
+            typeof(T)==typeof(uint)?"uint32":typeof(T)==typeof(long)?"int64":"uint64";
+        internal static readonly CatalogKeyCodec Codec=new Typed<T>(GetId(),1,
+            x=>x.ToString(null,CultureInfo.InvariantCulture),
+            x=>T.Parse(x,NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture));
+    }
+
+    internal sealed class Typed<T>:CatalogKeyCodec where T:notnull
+    {
+        private readonly Func<T,string> encode;
+        private readonly Func<string,T> decode;
+        internal override Type KeyType=>typeof(T);
+        internal override string Id {get;}
+        internal override int Version {get;}
+
+        internal Typed(string id,int version,Func<T,string> encode,Func<string,T> decode)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(id);
+            ArgumentOutOfRangeException.ThrowIfLessThan(version,1);
+            ArgumentNullException.ThrowIfNull(encode);
+            ArgumentNullException.ThrowIfNull(decode);
+            Id=id;Version=version;this.encode=encode;this.decode=decode;
+        }
+
+        internal override CatalogKeyToken Encode(object key)
+        {
+            if(key is not T value)throw new ArgumentException("Wrong key type.");
+            return new(Id,Version,encode(value)??throw new InvalidOperationException("Null key payload."));
+        }
+
+        internal override object Decode(CatalogKeyToken token)
+        {
+            Validate(token);
+            var key=decode(token.Payload);
+            if(key is null)throw new InvalidOperationException("Null decoded key.");
+            return key;
+        }
+    }
+}
