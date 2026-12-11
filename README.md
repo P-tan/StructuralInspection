@@ -32,6 +32,7 @@ Inspectはメモ化された遅延評価のInspectionNodeを返します。Compa
 
 ## 主な機能
 
+- v4 開発版では、`[GenerateFieldCatalog("method")]` を付けた partial 型から `Method.CreateFieldCatalog()` で[項目一覧と親子関係](docs/usage.md#カタログ識別子)を取得できます。入力インスタンスは不要です。
 - 宣言型に基づくclass、struct、interface、Scalar、Nullable、辞書、集合、順序付きコレクションの構造展開。
 - 不変InspectionConfigurationによるメンバー選択・型付き比較・単一/複合キー設定。
 - 明示的なReflectionInspectionと生成経路、取得済みInspectionNodeの比較。

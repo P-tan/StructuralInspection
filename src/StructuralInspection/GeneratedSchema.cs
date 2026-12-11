@@ -72,10 +72,14 @@ public sealed class GeneratedSchema<T>
             !typeof(T).IsValueType && ReferenceEquals(before, after));
     }
 
-    internal CatalogPlan<T> CreateCatalogPlan(InspectionConfiguration? options=null)
+    /// <summary>入力値を読まずに宣言型の実効カタログを構築します。</summary>
+    public FieldCatalog<T> CreateFieldCatalog(CatalogId id, InspectionConfiguration? options = null)
+        => new(id, metadata => CreateCatalogPlan(options, metadata));
+
+    internal CatalogPlan<T> CreateCatalogPlan(InspectionConfiguration? options=null, CatalogMetadata? metadata=null)
     {
         var plan=options is null ? defaultPlan.Value : GetPlan(options);
-        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance));
+        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance),metadata);
     }
 
     private GeneratedPlan<T> GetPlan(InspectionConfiguration options)
@@ -156,7 +160,7 @@ public sealed class GeneratedSchema<T>
                 bound.Select(m=>new TypedRowMember<T>(m.Name,m.IsScalar,m.CreateColumn,m.Getter)).ToArray()));
             return new GeneratedPlan<T>(InspectNode,RowPlan:()=>rowPlan.Value,
                 Catalog:()=>new(typeof(T),CatalogKind.Object,
-                    bound.Select(m=>new CatalogMember(m.Name,m.Catalog)).ToArray()));
+                    bound.Select(m=>new CatalogMember(m.Name,m.Catalog,m.FieldId)).ToArray()));
         });
     }
 }
@@ -180,15 +184,16 @@ public abstract class GeneratedMember<T>
     /// <param name="ignored">既定の比較除外。</param>
     /// <param name="field">フィールドかどうか。</param>
     /// <param name="keyFormatter">キーに用いる既定書式。</param>
+    /// <param name="fieldId">論理項目の明示 ID。省略時は自動生成。</param>
     public static GeneratedMember<T> Create<TValue>(PathSegment.Member name,Func<T,TValue> getter,
         Func<GeneratedSchema<TValue>> schema,bool ignored=false,bool field=false,
-        Func<object?,CultureInfo,string?>? keyFormatter=null)
-        => new TypedGeneratedMember<T,TValue>(name,getter,schema,ignored,field,keyFormatter);
+        Func<object?,CultureInfo,string?>? keyFormatter=null, string? fieldId=null)
+        => new TypedGeneratedMember<T,TValue>(name,getter,schema,ignored,field,keyFormatter,fieldId);
 }
 
 internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Func<T,TValue> getter,
     Func<GeneratedSchema<TValue>> schema,bool ignored,bool isField,
-    Func<object?,CultureInfo,string?>? keyFormatter):GeneratedMember<T>
+    Func<object?,CultureInfo,string?>? keyFormatter, string? fieldId):GeneratedMember<T>
 {
     internal override object Getter => getter;
     internal override Func<object?,CultureInfo,string?>? KeyFormatter => keyFormatter;
@@ -205,13 +210,13 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
         return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),
             ()=>plan.IsScalar?.Invoke()==true,
             rows=>new TypedColumn<T,TValue>(getter,plan,plan.ScalarEquals!,
-                value=>plan.InspectNode(value,new TraversalState(),resolved),rows),getter,plan.DescribeCatalog);
+                value=>plan.InspectNode(value,new TraversalState(),resolved),rows),getter,plan.DescribeCatalog,fieldId);
     }
 }
 
 internal sealed record BoundGeneratedMember<T>(PathSegment.Member Name,
     Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
-    Func<bool> IsScalar, Func<IReadOnlyList<T>,ITypedColumn> CreateColumn,Delegate Getter,Func<CatalogShape> Catalog);
+    Func<bool> IsScalar, Func<IReadOnlyList<T>,ITypedColumn> CreateColumn,Delegate Getter,Func<CatalogShape> Catalog,string? FieldId);
 
 internal sealed record GeneratedPlan<T>(Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
     Func<bool>? NativeScalar = null, Func<IInspectionEquality?>? ScalarPolicy = null,
