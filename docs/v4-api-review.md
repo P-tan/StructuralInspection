@@ -65,7 +65,7 @@ v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）�
 
 ドメインIDの候補: MemberId, CatalogId, FieldId, KeyCodecId（必要な範囲のみ）。既存のstring policyIdは比較契約を表す独立型にするか、永続化契約と合わせて検討。任意の表示文字列・resource key・インデックスをすべてwrapper化しない。永続IDはOrdinal、非空、暗黙string変換なし。CLR属性はstring入力を許し生成時検証。
 
-## 3. v4の使用形（設計案、未実装）
+## 3. v4 開発版の使用例
 
 ```csharp
 var configuration = InspectionConfiguration.CreateBuilder()
@@ -80,9 +80,7 @@ var text = projected.RenderMarkdown(context, renderConfiguration);
 
 Inspect/Compareを単一の基本入口とする。2026-12-11の[#96承認記録](https://github.com/P-tan/StructuralInspection/issues/96#issuecomment-7612269829) に従い、生成・Reflection・取得済みルートの公開Diffを廃止し、HasChangesとChangesへ統合する。開発版4.0.0-alpha.1へ切替える。短絡、順序、共有キャッシュ、例外、並行性、性能を回帰検証し、内部高速経路は必要なものに限る。Lazy単一契約で別InspectEager/InspectViewを追加しない。比較前後の異なるProjection/Presentationは維持。Changesの型はIEnumerable<Change>に変更する。ProjectionVisibilityの完全判定とCollapsed表示の枝刈りを混同しない。
 
-Field Catalogの宣言・ID・選択・準備契約は docs/field-catalog-contract.md（#151）を正本とする。Catalogの準備済み選択を既存Inspect/Compare/取得に接続できる最小APIを評価し、選択専用比較エンジン・同じ表示規則の重複を避ける。
-
-Rendererの既存設計候補（docs/v3.1-rendering-contract.md）は、RenderOptions→RenderConfiguration、PathFormatOptions→PathFormatConfiguration、RenderLabels→RenderLabel（単一ラベルと混同するならRenderLabelSetのような単数集約名）を候補として見直す。RenderLayout/ComparisonValueLayout/SubtreeExpansionの直和型とMarkdown/HTML出力契約は維持候補。ラベル集合・パス書式の具体名はCatalog共通表示契約とまとめて確定。
+Field Catalog の [定義と選択](field-catalog-contract.md) は Prepare で対象を確認し、Read で値を取得する。比較には既存の Comparison を使う。[Markdown と HTML](usage.md#markdown-と-html-への出力) の設定は RenderConfiguration を共有する。実装済みの入口と今後の公開候補は [利用場面別のレビュー](#7-利用場面ごとの公開-api-レビュー) を参照。
 
 ## 4. 互換性・品質と残りの決定
 
@@ -120,45 +118,63 @@ Rendererの既存設計候補（docs/v3.1-rendering-contract.md）は、RenderOp
 - 製品実装: #177〜#180をmainへ統合し、公開Diff削除・Changes型変更・HasChanges・Lazy Inspection・型付き位置/キー/Scalar経路を実装。旧直接比較カーネルを撤去済み。保持メモリと代表性能は#179のCIで測定。Catalog準備済み選択は#181で内部接続に着手。Formatterのcontext変更やその他の命名・型は最終APIレビューで確定する。安定版の公開は別承認。
 
 
-## 7. mainの公開面と次の統合レビュー（2026-12-11、#193）
+## 7. 利用場面ごとの公開 API レビュー
 
-基準: main 96f7102a（#197統合後）。docs/v3-public-api-candidate.txt は559行、type行70（nested/生成専用含む）。これはCIで照合する公開API記録であり、リリース済み実nupkgの独立抽出ではない。#178/#179で実装したCompare一本化・ChangesのIEnumerable化・HasChangesは現在の公開契約に反映済み。この基準時点ではInspectionOptions/ProjectionOptions/PresentationOptionsの名称を維持していた。後続の改名は§8を参照。型付きID、PresentationContextを受けるFormatterは未確定。Catalog/Rendererは公開型としてまだ含まれない。
+[受け入れ状況 #251](https://github.com/P-tan/StructuralInspection/issues/251) と [パッケージの公開 API 一覧](v3-public-api-candidate.txt) を合わせて確認する。実現性を確認できた機能から典型入力・呼び出し・期待結果・失敗条件を示し、重要な公開契約を利用者と合意する。実装と同じ PR で利用ガイド、同梱 Skill、実パッケージで動く例を更新する。
 
-| 領域 | mainで実装済み | 追加公開面のレビュー候補 |
-| --- | --- | --- |
-| Inspection/Comparison | Inspect、Compare、HasChanges、Changes、Before/After、InspectionArray、Lazy | 設定型・生成専用型名、評価契約の最終監査 |
-| Projection | Project、左右別Projection、行照合・可視性、遅延展開 | Field Catalogの論理Path・元Path・Map entryの統合 |
-| Presentation | 既存型/メンバー/元Path、GetDisplayValue/Name/ChangeDisplay、Culture/UICulture | Field IDによる型検証済みFormatter、Contextの一貫適用 |
-| Field Catalog | 内部CatalogPlan、準備済み選択、Lazy session、論理比較、永続キー、Manifest、静的数値分類・許容バリアント意味ID | FieldCatalog<TSource>、FieldDefinition、CatalogId/FieldId/FieldReference、選択・束縛、検証済み選択計画、値取得・互換性診断 |
-| Renderer | 比較/投影の行と既存Presentation | Markdown先行、HTML後続、RenderConfiguration、レイアウトと左右値配置 |
+### 実装済みの利用例
+
+| 目的 | 利用する API | 確認する挙動 |
+|---|---|---|
+| 選択画面を初期化する | [CreateFieldCatalog / Fields / Repetition](usage.md#項目の選択と値取得) | 入力なしで、列の位置指定と辞書などのキー指定を区別できる |
+| 並び替え後も同じピークの面積を比較する | [Prepare / ByKey / Read / Compare](../skills/structuralinspection/references/reflection.md#ピークの-id-を指定して面積を比較する) | 選択した行の面積変更が 1 件。全体比較では並び替えも検出する |
+| 翻訳後の値を部分一致で検索する | [WhereDisplayValue / Where](usage.md#表示文字列や元の値で要素を絞り込む) | 前後のどちらかが一致すれば両側を比較する。元の値の等価性を保つ |
+| 元の注文に税額を追加する | [MapSource / Extend](usage.md#計算項目の-view) | 元のパスを保ち、同じ読み取り内で計算結果と例外を共有する |
+| 比較を表示する | [Project / RenderMarkdown / RenderHtml](usage.md#markdown-と-html-への出力) | 元の差分と投影後の表示行を分ける。表示書式は元の差分を変えない |
 
 R10 (#193) 検証結果: #195（48776489587）でアプリ所有atomic直和と型付きComparer、6状態・表示衝突・元ノード共有が両経路で成立。#196（48776826628）と#197（48777542541）は全必須CI成功・main統合済み。#198（48779127384）は全必須CI成功、独自ドメイン型adapter経由で静的格納型/基本型、Manifestの意味契約、基本値だけへの型付きFormatter、既存比較/Projectionの再利用を検証。#195/#198はマージ禁止。#198は型単位登録・Mapキー除外・契約優先の実験であって、公開拡張APIではない。Culture/UICulture分離、Field ID単位、基本値nullと格納nullの独立契約、反復scopeの欠損、性能は残る。
 
-次の公開APIレビューでは宣言・静的選択・取得/比較・表示を一連の利用例として評価する。以下は設計案であり、実装済みシグネチャではない。
-
-```csharp
-// 現行公開API（型名変更前）
-var inspection = model.Inspect();
-var comparison = before.Compare(after);
-bool changed = comparison.HasChanges;
-IEnumerable<Change> changes = comparison.Changes;
-var projected = comparison.Project();
-
-// 以下は候補を示す擬似コード
-// catalog: FieldCatalog<Method>, selection: 検証対象の固定Field参照/束縛
-// prepared: 検証済み選択計画（同一catalogで複数入力に再利用）
-// selectedComparison: 同じComparison型による論理比較
-// presentation: Field ID指定の型付きFormatterを解決した設定
-// selectedComparison.Project().RenderMarkdown(context, renderConfiguration);
-```
-
-公開面を確定する前に判断が必要な点:
 - 独立 View は MapSource、ルートへの追加は Extend を使う。元の Path を維持し、追加した View にだけ識別用の親を付ける。
 - FieldDefinition.Repetition は繰り返しに限り FieldRepetition を返す。既存の GroupKind と宣言型 ElementType / KeyType で選択 UI が ByIndex / ByKey を判別できる。実データのキー一覧や内部索引は公開しない。
 - RepeatBinding の Where<TValue> は宣言型の値、WhereDisplayValue は指定したカルチャと表示設定で解決した文字列に条件を適用する。前後のどちらかでも一致すれば比較し、辞書のキーと値の両方を選んでも同じ追加や削除は 1 件とする。
 - 実行時の選択は FieldSelection と RepeatBinding、検証済みの PreparedFieldSelection<TSource> に決定。FieldValue.Present / Missing / NullAncestor を区別し、Compare の戻り値には既存の Comparison を使う。
 - Field Catalog 生成入口は独立した GenerateFieldCatalog と partial 型の CreateFieldCatalog() に決定。生成専用 GeneratedSchema の取得メソッドと GeneratedMember.Create の fieldId 引数を追加。共有スキーマにより両属性指定時の重複を避ける。定義取得の範囲は [契約](field-catalog-contract.md) を参照。
-- Field参照の定義IDと具体インスタンス束縛、元Pathと論理Pathの区別、選択計画とsessionの公開要否。固定選択の実行に必要な操作だけを公開。
+
+### 行ごとに税額を比較する案
+
+[製品 PR #249](https://github.com/P-tan/StructuralInspection/pull/249) の内部実装を利用する公開候補。注文の明細 Rows は Row.Id で照合し、TaxView の Tax に明示 ID `tax` を指定する。
+
+```csharp
+var orders = Order.CreateFieldCatalog();
+var rows = new FieldReference(orders.Id, new("auto:m:Rows"));
+var taxes = TaxView.CreateFieldCatalog();
+var report = orders.ExtendElement(rows, taxes, (Row row) => new TaxView(row));
+var tax = new FieldReference(taxes.Id, new("tax"));
+var selected = report.Prepare(new FieldSelection(tax, RepeatBinding.ByKey(rows, 7)));
+var changes = selected.Compare(before, after).Changes;
+```
+
+ID 7 の金額が 100 から 120 に変わり税率が 10% なら、行が移動していても税額 10 から 12 への変更が 1 件になる。位置や辞書の照合を作り直さず、選択外の行では変換を呼ばない。対象はオブジェクト要素。繰り返しの宣言型と変換の引数型の不一致や、カタログ ID の重複は合成時に拒否する。
+
+### 選択を保存し、別の入力で復元する案
+
+[永続互換性の設計](field-catalog-contract.md#7-永続互換性) と分けて、まず利用側が扱う選択の境界を決める。以下の Export と Restore は公開候補。アプリの保存先を store とする。
+
+```csharp
+var prepared = catalog.Prepare(new FieldSelection(area, RepeatBinding.ByKey(peaks, 7)));
+var snapshot = prepared.Export();
+store.Save(snapshot);
+var restored = catalog.Restore(store.Load());
+var values = restored.Read(nextMethod);
+```
+
+- 推奨案は選択の版、順序、FieldReference、外側からの繰り返し参照と指定方法、キーの識別子・版・値を保存用データ型で渡す。例は int32、版 1、文字列「7」。既存の設定ファイルや DB に組み込める。読み書きと未知のデータの保持はアプリが担う。
+- JSON 入出力までライブラリが提供する案ではファイル保存が容易になる。プロパティ名や未知項目を含むファイル形式も互換性保証の対象となる。
+- どちらも任意の条件関数を含む選択の保存を拒否する。未知の版や項目、キーの型違いは復元時に検出し、部分的に実行しない。復元後の入力に ID 7 がない場合は Read が Missing を返す。書式・表示言語はこの選択に含めない。
+- 選択の復元だけでは、単位や比較規則などの意味の変更は検出できない。契約の世代間検査と明示移行は別にレビューする。
+
+### 追加のレビュー対象
+
 - 通常Tをそのまま扱い、代替値が必要な項目だけFieldValue<T>候補またはアプリ独自型を使う。基本型、格納型、数値カテゴリ、null/許容variant契約の明示。型付き基本値Comparer/Formatterを既存契約へ合成。
 - FormatterはPresentationContext全体を受ける方式を優先評価する。数値Cultureとコード翻訳UICultureの分離、Field ID単位の型検証と優先順位、元Scalar/投影/Rendererの同一結果を検証。
 - RendererのMarkdown/HTML、設定名、ラベル集合、public/protected inventoryの実パッケージ照合。丸め設定・保存・UI・テンプレートはアプリ責務のまま。

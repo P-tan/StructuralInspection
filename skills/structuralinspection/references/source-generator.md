@@ -8,6 +8,10 @@
 
 `[GenerateFieldCatalog("method")]` は partial 型に静的な `CreateFieldCatalog()` を生成する。入れ子の外側も partial にする。単独で指定した場合は Inspect / Compare を生成しない。入力インスタンスを用意せずに Fields を親から順に走査できる。参照は CatalogId と FieldId の組。比較用 ID を維持する改名には InspectionId、論理項目の旧 ID だけを固定する場合は FieldId 属性を使う。
 
+### 繰り返しから選ぶ
+
+`FieldDefinition.Repetition` が null なら通常項目。繰り返しの場合、位置で選ぶ列は ByIndex、キー付きの列・辞書・集合は ByKey を使う。キーが分かっている場合は ByKey で直接指定すると全行に条件関数を適用せずに済む。入れ子は外側から順に指定する。Prepare で参照や型を確認し、Read では値を取得できた Present、行がない Missing、途中が null の NullAncestor を区別する。値自体が null なら Present になる。
+
 ### 条件検索
 
 UI の翻訳済みの値や表示書式に合わせて検索する場合は WhereDisplayValue に同じ PresentationContext と PresentationConfiguration を渡す。元の数値や状態を判定する場合は Where<TValue> を使う。どちらも対象範囲と判定用の項目を指定し、取得する項目は別に指定できる。Read は対象の入力だけを絞り込む。Compare は前後の一方でも一致すれば同じ行の両側を比較する。辞書のキーだけならキーの増減、キーと値の両方なら各エントリの追加や削除を一度だけ数える。

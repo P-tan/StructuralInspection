@@ -247,6 +247,8 @@ Console.WriteLine(changed.RenderMarkdown());
 
 どの結果も元の `Selection` と到達した `Path` を持ちます。未知の項目は `Prepare` 時のエラーです。`Read` の戻り値を再列挙すると、入力の Getter とキー索引を共有します。別の `Read` や `Compare` の呼び出しでは新しく評価します。論理比較は指定した値だけを比較し、照合に必要なキーを読み取ります。表示の絞り込みには比較後の `Project` を使います。
 
+ID が分かっている場合は `ByKey` を使います。[Reflection の実行例](../skills/structuralinspection/references/reflection.md#ピークの-id-を指定して面積を比較する)では、並び替えの前後で同じ ID のピークを選びます。面積だけの比較では変更 1 件、モデル全体の比較では並び替えを含めて 2 件です。
+
 ### 表示文字列や元の値で要素を絞り込む
 
 画面に表示した値を検索するときは `WhereDisplayValue` に画面と同じ `PresentationContext` を渡します。表示を上書きしている場合は同じ `PresentationConfiguration` も渡します。判定する項目と、結果として取り出す項目は別々に指定できます。
