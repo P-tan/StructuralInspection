@@ -76,7 +76,10 @@ public sealed class V4ElementRuntimeProbeTests
         Assert.Same(augmentedRow.Children[^1],augmentedRow.Children[^1]);
         Assert.Equal(1,maps);
         Assert.Null(left.Augmented.TypedRows);
-        var changes=left.Augmented.Compare(right.Augmented).Changes.OfType<Change.Modified>().ToArray();
+        // The public comparison contract accepts root nodes only.
+        InspectionNode.Group Root(InspectionNode.Group rows)=>new(PathSegment.Root.Instance,
+            GroupKind.Object,[rows],declaredType:typeof(Model));
+        var changes=Root(left.Augmented).Compare(Root(right.Augmented)).Changes.OfType<Change.Modified>().ToArray();
         Assert.Equal(2,changes.Length);
         Assert.Contains(changes,c=>c.Path.LastSegment is PathSegment.Member {Id:"quality"});
         Assert.All(rows.Concat(rightRows),row=>Assert.Equal(1,row.KeyReads));
