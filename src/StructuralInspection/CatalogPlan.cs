@@ -494,6 +494,7 @@ internal sealed class CatalogPlan<TSource>
         private readonly PreparedSelection[] selections;
         private readonly Cursor[] cursors;
         private readonly bool hasMapKey;
+        private readonly bool hasFilter;
         private readonly HashSet<string>? runtimeOverlapFields;
 
         internal PreparedBatch(CatalogPlan<TSource> owner, IReadOnlyList<PreparedSelection> selections)
@@ -503,6 +504,7 @@ internal sealed class CatalogPlan<TSource>
             this.owner = owner;
             this.selections = selections.ToArray();
             cursors = this.selections.Select(s => s.CreateCursor(owner)).ToArray();
+            hasFilter = cursors.Any(c => c.Bindings.Any(b => b is Binding.Filter));
             hasMapKey = cursors.Any(c => c.Definition.Steps.Any(s => s.MapKey));
             foreach (var group in cursors.GroupBy(c => c.Definition.Id, StringComparer.Ordinal))
             {
@@ -545,12 +547,11 @@ internal sealed class CatalogPlan<TSource>
         {
             owner.RequireOwner(before);
             owner.RequireOwner(after);
-            if (cursors.Any(c => c.Bindings.Any(b => b is Binding.Filter)))
-                throw new NotSupportedException("Filtered comparisons are not supported.");
             if (hasMapKey)
                 throw new NotSupportedException("Logical map-key comparison requires explicit origin metadata.");
-            return new(() => Restrict(before.LogicalRoot, cursors), () => Restrict(after.LogicalRoot, cursors),
-                ReferenceEquals(before, after));
+            InspectionNode Select(Session current, Session other)
+                => Restrict(current.LogicalRoot, cursors, hasFilter ? new(current, other, InspectionPath.Root) : null);
+            return new(() => Select(before, after), () => Select(after, before), ReferenceEquals(before, after));
         }
     }
 
@@ -565,7 +566,40 @@ internal sealed class CatalogPlan<TSource>
         };
     }
 
-    private static InspectionNode Restrict(InspectionNode node,Cursor[] cursors)
+    // Test against the original groups on both sides. Never evaluate the opposite
+    // restricted tree here: its selection depends on this side in exactly the same way.
+    private sealed record FilterContext(Session Current, Session Other, InspectionPath Path)
+    {
+        internal FilterContext? Descend(PathSegment segment, Cursor[] next)
+        {
+            foreach (var cursor in next)
+                for (int i = cursor.BindingIndex; i < cursor.Bindings.Length; i++)
+                    if (cursor.Bindings[i] is Binding.Filter)
+                        return this with { Path = Path.Append(segment) };
+            return null;
+        }
+
+        internal IEnumerable<int> MatchingSlots(InspectionNode.Group group, Binding.Filter filter)
+        {
+            var current = Current.Matches(group, filter);
+            Other.LogicalRoot.TryGetNode(Path, out var node);
+            var peer = node as InspectionNode.Group;
+            if (peer is not null && group.GetPolicyChanges(peer) != CollectionPolicyChange.None)
+                peer = null;
+            var other = peer is null ? null : Other.Matches(peer, filter);
+            for (int i = 0; i < current.Count; i++)
+            {
+                if (current[i]) { yield return i; continue; }
+                if (peer is null) continue;
+                int matched = group.Kind == GroupKind.Sequence
+                    ? peer.FindPosition(group.OriginalPosition(i))
+                    : peer.TryFindKey(group.KeyIdentity(i), out var slot) ? slot : -1;
+                if (matched >= 0 && other![matched]) yield return i;
+            }
+        }
+    }
+
+    private static InspectionNode Restrict(InspectionNode node, Cursor[] cursors, FilterContext? context)
     {
         if(cursors.Any(c=>c.Complete))
         {
@@ -585,28 +619,40 @@ internal sealed class CatalogPlan<TSource>
             for(int i=0;i<group.Children.Count;i++)
                 if(byMember.TryGetValue(group.MemberIdentity(i).Id,out var members))bySlot.Add(i,members);
             if(bySlot.Count!=byMember.Count)throw new InvalidOperationException("Catalog member missing from bound inspection.");
-            return group.SelectMembers(bySlot.Keys.Order().ToArray(),i=>Restrict(group.Children[i],bySlot[i]));
+            return group.SelectMembers(bySlot.Keys.Order().ToArray(), i =>
+                Restrict(group.Children[i], bySlot[i], context?.Descend(group.MemberIdentity(i), bySlot[i])));
         }
         foreach(var cursor in cursors)PreparedSelection.ValidateCollection(group,cursor.Step);
         var all=cursors.Where(c=>c.Binding is Binding.All).ToArray();
         var specific=new Dictionary<int,List<Cursor>>();
+        void Include(int index, Cursor cursor)
+        {
+            if (index < 0) return;
+            if (!specific.TryGetValue(index, out var selected)) specific.Add(index, selected = []);
+            selected.Add(cursor);
+        }
         foreach(var cursor in cursors)
         {
+            if (cursor.Binding is Binding.Filter filter)
+            {
+                foreach (int slot in context!.MatchingSlots(group, filter)) Include(slot, cursor);
+                continue;
+            }
             int index=cursor.Binding switch
             {
                 Binding.ByKey key=>group.FindKey(key.Key),
                 Binding.ByIndex position=>group.FindPosition(position.Index),
                 _=>-1
             };
-            if(index<0)continue;
-            if(!specific.TryGetValue(index,out var selected))specific.Add(index,selected=[]);
-            selected.Add(cursor);
+            Include(index, cursor);
         }
         int[]? slots=all.Length!=0?null:specific.Keys.Order().ToArray();
         return group.SelectElements(slots,i=>
         {
             var selected=specific.TryGetValue(i,out var additional)?all.Concat(additional).ToArray():all;
-            return Restrict(group.Children[i],selected.Select(c=>c.Next(true)).ToArray());
+            var next = selected.Select(c => c.Next(true)).ToArray();
+            var child = group.Children[i];
+            return Restrict(child, next, context?.Descend(child.Segment, next));
         });
     }
 
