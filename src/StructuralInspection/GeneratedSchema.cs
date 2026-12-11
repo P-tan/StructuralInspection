@@ -68,7 +68,8 @@ public sealed class GeneratedSchema<T>
     {
         var plan = options is null ? defaultPlan.Value : GetPlan(options);
         var b = plan.InspectNode(before, new TraversalState(true), PathSegment.Root.Instance);
-        var a = plan.InspectNode(after, new TraversalState(true), PathSegment.Root.Instance);
+        var a = !typeof(T).IsValueType && ReferenceEquals(before, after)
+            ? b : plan.InspectNode(after, new TraversalState(true), PathSegment.Root.Instance);
         return b.Compare(a);
     }
 

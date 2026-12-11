@@ -28,7 +28,7 @@ public static class SnapshotComparison
         if (before is not InspectionNode.Group b || after is not InspectionNode.Group a ||
             b.GetPolicyChanges(a) != CollectionPolicyChange.None)
             return new(before is InspectionNode.Group || after is InspectionNode.Group,
-                before.ContentEquals(after) ? null : new Change.Modified(path, before, after), []);
+                ReferenceEquals(before, after) || before.ContentEquals(after) ? null : new Change.Modified(path, before, after), []);
 
         AlignmentNode Child(InspectionNode? old, InspectionNode? current, int? oldIndex = null, int? currentIndex = null)
             => new(old, current,

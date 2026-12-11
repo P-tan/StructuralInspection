@@ -34,7 +34,10 @@ public sealed class GeneratedGuardTests
         Assert.Same(failure,Assert.Throws<InvalidOperationException>(()=>changes.ToArray()));
         Assert.Equal(1,a.Reads);
         Assert.Throws<InvalidOperationException>(()=>a.Inspect().EnumerateNodes().ToArray());
-        Assert.Throws<InvalidOperationException>(()=>a.Compare(a).Changes.ToArray());
+        var identical=a.Compare(a);
+        Assert.Same(identical.Before,identical.After);
+        Assert.False(identical.HasChanges);
+        Assert.Empty(identical.Changes);
         Assert.Throws<InvalidOperationException>(()=>new V2RecursiveNode().Compare(b).Changes.ToArray());
     }
 

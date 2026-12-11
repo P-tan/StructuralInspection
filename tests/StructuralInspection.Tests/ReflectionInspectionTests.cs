@@ -123,7 +123,7 @@ public sealed class ReflectionInspectionTests
         Assert.Equal(2,changes.Count());
         Assert.Equal(1,a.Reads);
         Assert.Equal(2,changes.Count());
-        Assert.Equal(2,a.Reads);
+        Assert.Equal(1,a.Reads);
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public sealed class ReflectionInspectionTests
         Assert.IsType<Group>(ReflectionInspection.Inspect(dag));
         var cycle=new Node{AValue=1};
         cycle.Left=cycle;
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(cycle));
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(cycle).EnumerateNodes().ToArray());
         // A root-level short circuit is legal; it does not validate unvisited branches.
         Assert.Empty(ReflectionInspection.Compare(cycle,cycle).Changes);
         var other=new Node{AValue=2};
