@@ -207,6 +207,35 @@ internal sealed class CatalogPlan<TSource>
         return new(definitions,groupDefinitions,input=>inspect(map(input)));
     }
 
+    // Assign stable logical identities before preparing a selection. The
+    // physical steps remain unchanged except for repeat-scope references.
+    // The mapping is simultaneous, not an alias or a migration table.
+    internal CatalogPlan<TSource> BindIds(IReadOnlyDictionary<string,string> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        if(ids.Count==0)return this;
+        var snapshot=new Dictionary<string,string>(ids,StringComparer.Ordinal);
+        foreach(var (oldId,newId) in snapshot)
+        {
+            if(!fields.ContainsKey(oldId)&&!groups.ContainsKey(oldId))
+                throw new ArgumentException("Unknown original identity: "+oldId,nameof(ids));
+            ArgumentException.ThrowIfNullOrWhiteSpace(newId);
+        }
+        string Id(string value)=>snapshot.TryGetValue(value,out var mapped)?mapped:value;
+        ImmutableArray<Step> Steps(ImmutableArray<Step> steps)=>steps.Select(s=>
+            s.Scope is {} scope?s with {Scope=Id(scope)}:s).ToImmutableArray();
+        var definitions=new Dictionary<string,Definition>(StringComparer.Ordinal);
+        var groupDefinitions=new Dictionary<string,GroupDefinition>(StringComparer.Ordinal);
+        foreach(var f in fields.Values)
+            definitions.Add(Id(f.Id),f with {Id=Id(f.Id),Steps=Steps(f.Steps)});
+        foreach(var g in groups.Values)
+        {
+            if(definitions.ContainsKey(Id(g.Id)))throw new ArgumentException("Duplicate field or group identity.",nameof(ids));
+            groupDefinitions.Add(Id(g.Id),g with {Id=Id(g.Id),Steps=Steps(g.Steps)});
+        }
+        return new(definitions,groupDefinitions,inspect);
+    }
+
     // Bind explicit per-field metadata to the effective schema without
     // evaluating any source. Return a new plan; existing sessions and
     // selections remain bound to their original owner.
