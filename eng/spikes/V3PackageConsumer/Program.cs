@@ -1,5 +1,10 @@
 using StructuralInspection;
 
+SelectedReport.Verify(Orders.CreateFieldCatalog());
+#if !NATIVE_AOT_PROBE
+SelectedReport.Verify(ReflectionInspection.CreateFieldCatalog<Orders>(new("orders")));
+#endif
+
 var catalog = Model.CreateFieldCatalog();
 if (!catalog.TryGetField(new(new("model"), new("auto:m:Peaks/e/m:Value")), out var peakValue) ||
     peakValue.Parent?.FieldId.Value != "auto:m:Peaks/e" || peakValue.ValueType != typeof(int) ||
