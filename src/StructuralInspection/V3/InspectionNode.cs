@@ -6,7 +6,17 @@ namespace StructuralInspection;
 // Internal optional fast value plane. Core knows no generated schema.
 internal interface IIntegratedRows
 {
-    bool? TryEqual(int index,IIntegratedRows other,int otherIndex);
+    IIntegratedRowComparison? BindComparison(IIntegratedRows other, InspectionPath path, int count);
+}
+
+// The comparison owns the paired decision/event cache; each inspection
+// continues to own its typed values and scalar nodes.
+internal interface IIntegratedRowComparison
+{
+    int MemberCount { get; }
+    bool SupportsRow(int index);
+    int MemberIndex(int orderedMember);
+    Change? GetChange(int index, int orderedMember);
 }
 
 /// <summary>元スナップショット内の比較用セグメントです。</summary>

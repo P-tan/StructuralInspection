@@ -86,17 +86,39 @@ internal sealed class IntegratedRows<T> : IIntegratedRows
             column=>columns[column].Node(index),typeof(T));
     }
 
-    public bool? TryEqual(int index,IIntegratedRows other,int otherIndex)
+    public IIntegratedRowComparison? BindComparison(IIntegratedRows other, InspectionPath path, int count)
+        => other is IntegratedRows<T> typed && ReferenceEquals(members, typed.members)
+            ? new RowComparison(this, typed, path, count) : null;
+
+    private sealed class RowComparison : IIntegratedRowComparison
     {
-        // Distinct bound plans/configurations use generic comparison.
-        if(other is not IntegratedRows<T> typed || !ReferenceEquals(members,typed.members)
-            || !Valid(rows[index]) || !typed.Valid(typed.rows[otherIndex]))
-            return null;
-        foreach(int column in order)
+        private readonly IntegratedRows<T> before, after;
+        private readonly int count;
+        private readonly DeferredInspectionList<Change?>[] changes;
+
+        internal RowComparison(IntegratedRows<T> before, IntegratedRows<T> after,
+            InspectionPath path, int count)
         {
-            bool? equal=columns[column].TryEqual(index,typed.columns[column],otherIndex);
-            if(equal!=true)return equal;
+            this.before = before;
+            this.after = after;
+            this.count = count;
+            changes = before.order.Select(column =>
+                new DeferredInspectionList<Change?>(count, index =>
+                {
+                    var left = before.columns[column];
+                    var right = after.columns[column];
+                    var equal = left.TryEqual(index, right, index)
+                        ?? throw new InvalidOperationException("Inconsistent bound scalar plans.");
+                    return equal ? null : new Change.Modified(
+                        path.Append(new PathSegment.Index(index)).Append(after.members[column].Name),
+                        left.Node(index), right.Node(index));
+                })).ToArray();
         }
-        return true;
+
+        public int MemberCount => changes.Length;
+        public int MemberIndex(int orderedMember) => before.order[orderedMember];
+        public bool SupportsRow(int index) => index < count &&
+            before.Valid(before.rows[index]) && after.Valid(after.rows[index]);
+        public Change? GetChange(int index, int orderedMember) => changes[orderedMember][index];
     }
 }

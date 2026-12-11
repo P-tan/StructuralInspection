@@ -206,9 +206,11 @@ public static class SnapshotComparison
         private readonly InspectionPath? beforePath, afterPath;
         private readonly int? beforeIndex, afterIndex;
         private Expansion? expansion;
+        private IIntegratedRowComparison? rowComparison;
+        private int rowIndex;
 
         private sealed record Expansion(bool Boundary, Change? Direct,
-            IReadOnlyList<DeferredAlignment> Children,Func<int,bool>? SkipEqualChild=null);
+            IReadOnlyList<DeferredAlignment> Children, IIntegratedRowComparison? FastRows = null);
 
         internal DeferredAlignment(InspectionNode? before, InspectionNode? after,
             InspectionPath? beforePath, InspectionPath? afterPath,
@@ -252,10 +254,18 @@ public static class SnapshotComparison
             bool filter=changesOnly && state.Direct is not Change.Reordered;
             for(int i=0;i<state.Children.Count;i++)
             {
-                if(filter && state.SkipEqualChild?.Invoke(i)==true)continue;
+                if (filter && state.FastRows is { } fast && fast.SupportsRow(i)
+                    && !HasRowChanges(fast, i)) continue;
                 var child=state.Children[i];
                 if(!filter || child.HasChanges)yield return child;
             }
+        }
+
+        private static bool HasRowChanges(IIntegratedRowComparison rows, int index)
+        {
+            for (int member = 0; member < rows.MemberCount; member++)
+                if (rows.GetChange(index, member) is not null) return true;
+            return false;
         }
 
         private DeferredAlignment Child(Match match)
@@ -293,22 +303,41 @@ public static class SnapshotComparison
 
             var b = (InspectionNode.Group)before;
             var a = (InspectionNode.Group)after;
+            if (rowComparison is { } row)
+            {
+                return new(false, null, new DeferredInspectionList<DeferredAlignment>(row.MemberCount, member =>
+                {
+                    int index = row.MemberIndex(member);
+                    var child = Child(new(b.Children[index], a.Children[index]));
+                    // The scalar decision/event is shared with direct enumeration,
+                    // even when projection or materialization reaches it first.
+                    child.expansion = new(false, row.GetChange(rowIndex, member), []);
+                    return child;
+                }));
+            }
+
             if (b.Kind == GroupKind.Sequence)
             {
                 int count = Math.Max(b.Children.Count, a.Children.Count);
-                var oldRows=b.IntegratedRowsForProbe;
-                var currentRows=a.IntegratedRowsForProbe;
-                DeferredInspectionList<bool>? equal = oldRows is not null && currentRows is not null
-                    ? new(Math.Min(b.Children.Count,a.Children.Count),i=>oldRows.TryEqual(i,currentRows,i)==true)
+                var oldRows = b.IntegratedRowsForProbe;
+                var currentRows = a.IntegratedRowsForProbe;
+                var fast = oldRows is not null && currentRows is not null
+                    ? oldRows.BindComparison(currentRows, path, Math.Min(b.Children.Count, a.Children.Count))
                     : null;
                 return new(false, null, new DeferredInspectionList<DeferredAlignment>(count, i =>
                 {
                     bool hasBefore = i < b.Children.Count;
                     bool hasAfter = i < a.Children.Count;
-                    return Child(new(hasBefore ? b.Children[i] : null,
+                    var child = Child(new(hasBefore ? b.Children[i] : null,
                         hasAfter ? a.Children[i] : null,
                         hasBefore ? i : null, hasAfter ? i : null));
-                }),equal is null?null:i=>i<equal.Count && equal[i]);
+                    if (fast is not null && fast.SupportsRow(i))
+                    {
+                        child.rowComparison = fast;
+                        child.rowIndex = i;
+                    }
+                    return child;
+                }), fast);
             }
 
             if(b.Kind==GroupKind.Object)
@@ -348,9 +377,18 @@ public static class SnapshotComparison
             var state = GetExpansion();
             for(int i=0;i<state.Children.Count;i++)
             {
-                if(state.SkipEqualChild?.Invoke(i)==true)continue;
-                foreach(var change in state.Children[i].EnumerateChanges())
-                    yield return change;
+                // Flat scalar rows need neither their parent group nor their
+                // alignment nodes to enumerate changes, including dense changes.
+                if (state.FastRows is { } fast && fast.SupportsRow(i))
+                {
+                    for (int member = 0; member < fast.MemberCount; member++)
+                        if (fast.GetChange(i, member) is { } direct) yield return direct;
+                }
+                else
+                {
+                    foreach (var change in state.Children[i].EnumerateChanges())
+                        yield return change;
+                }
             }
             if (state.Direct is not null) yield return state.Direct;
         }

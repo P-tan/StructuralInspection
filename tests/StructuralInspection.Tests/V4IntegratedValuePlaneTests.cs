@@ -62,6 +62,57 @@ public sealed class V4IntegratedValuePlaneTests
         Assert.Equal(6,IntegratedPlaneCounter.B);
     }
 
+    private sealed class CountingComparer : IEqualityComparer<int>
+    {
+        internal int Calls;
+        public bool Equals(int x, int y)
+        {
+            Interlocked.Increment(ref Calls);
+            return x == y;
+        }
+        public int GetHashCode(int value) => value;
+    }
+
+    [Fact]
+    public void Dense_changes_share_scalar_events_and_comparer_decisions_across_access_orders()
+    {
+        var before = new IntegratedPlaneRoot([new(1, "x"), new(2, "y"), new(3, "z")]);
+        var after = new IntegratedPlaneRoot([new(10, "X"), new(20, "Y"), new(30, "Z")]);
+        var comparer = new CountingComparer();
+        var builder = InspectionOptions.CreateBuilder();
+        builder.For<IntegratedPlaneRow>().Member(x => x.A).Equality(comparer, "counting");
+        var options = builder.Build();
+        var schema = Schema();
+        var expected = before.Compare(after, options);
+        comparer.Calls = 0;
+        IntegratedPlaneCounter.Reset();
+        var actual = SnapshotComparison.CompareDeferredForProbe(
+            schema.InspectDeferredForProbe(before, options),
+            schema.InspectDeferredForProbe(after, options));
+
+        var first = actual.Changes.First();
+        Assert.Equal(1, comparer.Calls);
+        Assert.Equal(2, IntegratedPlaneCounter.A);
+        Assert.Equal(0, IntegratedPlaneCounter.B);
+        var projection = ProjectionEngine.ProjectDeferredForProbe(actual, false);
+        var rows = Assert.Single(projection.After!.Children).Children.ToArray();
+        var scalar = rows[0].Children.First();
+        Assert.Same(first, scalar.DirectChange);
+        var all = actual.Changes.ToArray();
+        Assert.Equal(6, all.Length);
+        Assert.Equal(3, comparer.Calls);
+        Assert.Equal(6, IntegratedPlaneCounter.A);
+        Assert.Equal(6, IntegratedPlaneCounter.B);
+        var materialized = actual.Materialize();
+        for (int i = 0; i < all.Length; i++)
+            Assert.Same(all[i], materialized.Changes[i]);
+        _ = projection.Changes;
+        Assert.Equal(3, comparer.Calls);
+        Assert.Equal(6, IntegratedPlaneCounter.A);
+        Assert.Equal(6, IntegratedPlaneCounter.B);
+        Assert.Equal(expected.Changes.ToArray(), all);
+    }
+
     [Fact]
     public void Null_rows_and_length_changes_use_generic_boundary_semantics()
     {
