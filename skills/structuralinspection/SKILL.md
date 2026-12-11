@@ -1,6 +1,6 @@
 ---
 name: structuralinspection
-description: .NET のデータモデルを構造ツリーに展開し、変更前後の値・コレクション要素の差分を検出する StructuralInspection の利用ガイド。設定変更の確認・監査ログ・編集画面の変更判定・比較表示・汎用プロパティ一覧の実装やレビューに使用する。
+description: .NET のデータモデルを構造ツリーに展開し、変更前後の値・コレクション要素の差分を検出する StructuralInspection の利用ガイド。設定変更の確認・監査ログ・編集画面の変更判定・比較表示・項目選択・計算項目・汎用プロパティ一覧の実装やレビューに使用する。
 ---
 
 # StructuralInspection
@@ -18,6 +18,8 @@ NuGet の StructuralInspection を参照し、`using StructuralInspection;` を�
 - **第一選択：Source Generator。** モデルまたは外側のルート型に `[GenerateInspection]` を付け、`before.Compare(after).Changes` などの生成された拡張メソッドを使う。固定の設定は属性で宣言する。Native AOT / trimming が必要な場合も生成経路を選ぶ。
 - **Reflection：属性不要の実行経路。** モデルを変更できない場合や生成対象を宣言しない場合は `ReflectionInspection.Compare<T>(before, after, options)` などを使う。比較・投影・表示の結果型と設定を生成経路と共通利用できる。Native AOT / trimming は保証外。
 
+入力データを開く前に選択画面を作る場合は、partial 型に `[GenerateFieldCatalog("method")]` を指定し、`Method.CreateFieldCatalog()` で定義を取得する。元の型を変更できない場合は `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"), options)` を使う。全体の比較も生成する場合は `[GenerateInspection]` を併用する。
+
 取得済みの InspectionNode / Comparison を利用するだけなら生成・Reflection の再実行は不要。結果・走査や投影・表示の参照先へ直接進む。
 
 選択した経路の実装例だけを読む：[Source Generator](references/source-generator.md) または [Reflection](references/reflection.md)。共通の入力型・API・制約は [実行経路](references/entrypoints.md)。
@@ -26,6 +28,10 @@ NuGet の StructuralInspection を参照し、`using StructuralInspection;` を�
 
 | 目的 | API・機能 | 参照先 |
 | --- | --- | --- |
+| 項目選択画面と繰り返しのキー型 | Fields / TryGetField / Repetition | [生成](references/source-generator.md)・[Reflection](references/reflection.md) |
+| 選んだ行の値や差分だけを取得 | Prepare / Read / Compare | [選択例](references/source-generator.md) |
+| 翻訳された表示値の部分一致・元値の条件 | WhereDisplayValue / Where | [条件検索](references/source-generator.md#条件検索) |
+| 独立した計算項目・既存の項目への追加 | MapSource / Extend | [計算項目](references/source-generator.md#計算項目) |
 | 元の構造・値を取得 | Inspect | [実行経路](references/entrypoints.md) |
 | 変更の有無・詳細 | Compare.HasChanges / Compare.Changes（遅延・短絡） | [実行経路](references/entrypoints.md) |
 | 左右と差分を保持・再利用 | Compare | [結果・走査](references/results.md) |
