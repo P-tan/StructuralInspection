@@ -72,10 +72,10 @@ public sealed class GeneratedSchema<T>
             !typeof(T).IsValueType && ReferenceEquals(before, after));
     }
 
-    internal CatalogPlan<T> CreateCatalogPlan(InspectionOptions? options=null)
+    internal CatalogPlan<T> CreateCatalogPlan(InspectionOptions? options=null,IEnumerable<CatalogVariantDescriptor>? variants=null)
     {
         var plan=options is null ? defaultPlan.Value : GetPlan(options);
-        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance));
+        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance),variants);
     }
 
     private GeneratedPlan<T> GetPlan(InspectionOptions options)
