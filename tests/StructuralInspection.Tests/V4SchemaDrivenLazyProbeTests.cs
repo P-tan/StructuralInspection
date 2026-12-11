@@ -92,8 +92,17 @@ public sealed class V4SchemaDrivenLazyProbeTests
     [Fact]
     public void Configured_key_and_scalar_comparison_share_the_same_typed_value_cache()
     {
-        var before = Root(false);
-        var after = Root(true);
+        // Isolate key reads from map/optional payload expansion.
+        GenericLazyProbeRoot KeyedRoot(bool changed) => new()
+        {
+            Rows = changed ? [new("b", 20), new("a", 1), new("D", 4)] : [new("A", 1), new("B", 2), new("C", 3)],
+            Map = new Dictionary<string,GenericLazyProbeRow>(),
+            Set = new HashSet<string?>(),
+            Signal = [],
+            Optional = null
+        };
+        var before = KeyedRoot(false);
+        var after = KeyedRoot(true);
         var builder = InspectionOptions.CreateBuilder();
         builder.For<GenericLazyProbeRow>().Key(x => x.Id, StringComparer.OrdinalIgnoreCase, "case");
         var options = builder.Build();
@@ -119,8 +128,7 @@ public sealed class V4SchemaDrivenLazyProbeTests
         _ = ProjectionEngine.ProjectDeferredForProbe(actual, false).Changes;
         Assert.Equal(keysAfterComparison, GenericLazyProbeCounter.Keys);
         Assert.Equal(expected.Changes.ToArray(), all);
-        // The map contributes two Id reads; the six keyed-row Id reads are shared.
-        Assert.Equal(8, keysAfterComparison);
+        Assert.Equal(6, keysAfterComparison);
     }
 
     [Theory]
