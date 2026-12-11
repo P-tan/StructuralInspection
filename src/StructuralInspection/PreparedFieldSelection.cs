@@ -40,7 +40,7 @@ public sealed class PreparedFieldSelection<TSource>
         });
 
     /// <summary>選択した項目だけを対象に左右の入力を遅延比較します。</summary>
-    /// <remarks>辞書のキー定義自体は値取得専用です。辞書の値はキーによる照合で比較します。</remarks>
+    /// <remarks>辞書のキーだけを選ぶと実効キーの増減を比較します。条件を指定すると対応する左右の一方でも一致した行を比較します。</remarks>
     public Comparison Compare(TSource before, TSource after)
         => batch.Compare(plan.Open(before), plan.Open(after));
 }

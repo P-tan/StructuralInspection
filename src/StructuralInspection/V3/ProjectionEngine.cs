@@ -239,6 +239,8 @@ internal static class ProjectionEngine
     private static ProjectedNode Entry(ProjectedNode value, int position)
     {
         var key = new ProjectedNode(value.Source, value.Origin, value.Name, [], 0, ProjectionRole.MapKey);
+        if (value.Origin.Node is InspectionNode.Scalar { IsMapKey: true })
+            return new(value.Source, value.Origin, [], [key], position, ProjectionRole.MapEntry);
         return new(value.Source, value.Origin, [], [key, value.AsEntryValue()],
             position, ProjectionRole.MapEntry);
     }
