@@ -160,3 +160,64 @@ public sealed class V4TypedKeyedValuesTests
         });
     }
 }
+
+[GenerateInspection]
+public sealed record TypedScalarRoot(IReadOnlyCollection<int> Values);
+
+public sealed class V4TypedScalarSequenceTests
+{
+    private sealed class Tracked(int[] values):IReadOnlyList<int>
+    {
+        private readonly int[] reads=new int[values.Length];
+        public int Count=>values.Length;
+        public int this[int index]
+        {
+            get { Interlocked.Increment(ref reads[index]); return values[index]; }
+        }
+        internal int Reads(int index)=>reads[index];
+        public IEnumerator<int> GetEnumerator()=>throw new InvalidOperationException("Indexed source must not be enumerated.");
+        IEnumerator IEnumerable.GetEnumerator()=>GetEnumerator();
+    }
+
+    private sealed class ModuloComparer : IEqualityComparer<int>
+    {
+        public bool Equals(int x,int y)=>x%10==y%10;
+        public int GetHashCode(int x)=>x%10;
+    }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(true,false)]
+    [InlineData(false,true)]
+    [InlineData(true,true)]
+    public void Scalar_comparison_caches_indexed_values_and_reuses_changed_nodes(bool reflection,bool configured)
+    {
+        var left=new Tracked([1,2,3]);
+        var right=new Tracked([4,12,5]);
+        var b=new TypedScalarRoot(left);
+        var a=new TypedScalarRoot(right);
+        var builder=InspectionOptions.CreateBuilder();
+        if(configured)builder.For<int>().Equality(new ModuloComparer());
+        var options=builder.Build();
+        var comparison=reflection?ReflectionInspection.Compare(b,a,options):b.Compare(a,options);
+        Assert.True(comparison.HasChanges);
+        Assert.Equal(1,left.Reads(0));
+        Assert.Equal(0,left.Reads(1));
+        Assert.Equal(0,right.Reads(2));
+        var first=Assert.IsType<Change.Modified>(comparison.Changes.First());
+        Assert.True(comparison.Before.TryGetNode(first.Path,out var old));
+        Assert.True(comparison.After.TryGetNode(first.Path,out var current));
+        Assert.Same(first.Before,old);
+        Assert.Same(first.After,current);
+        var changes=comparison.Changes.ToArray();
+        Assert.Equal(configured?2:3,changes.Length);
+        var projection=comparison.Project(changesOnly:false);
+        foreach(var change in changes)
+            Assert.Contains(projection.Changes,x=>ReferenceEquals(x.Change,change));
+        for(int i=0;i<3;i++)
+        {
+            Assert.Equal(1,left.Reads(i));
+            Assert.Equal(1,right.Reads(i));
+        }
+    }
+}

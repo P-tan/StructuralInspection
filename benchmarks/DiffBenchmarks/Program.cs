@@ -52,7 +52,7 @@ MeasureMetadata("comparer",()=>plainA.Inspect(options),()=>plainA.Compare(plainB
 MeasureMetadata("both",()=>formattedA.Inspect(options),()=>formattedA.Compare(formattedB,options).Changes);
 
 // Actual public v4 comparison on flat positional rows. The wrapped
-// collection uses the generic fallback and incurs its one-time capture cost.
+// collection incurs one-time capture before using the same typed value plane.
 Console.WriteLine();
 Console.WriteLine("## v4 positional row comparison (N=8192)");
 Console.WriteLine("| Backend | Input | Changes | Operation | Median µs | Allocated B |");
@@ -83,6 +83,41 @@ foreach(var scenario in new[]{"none","first","last","all"})
             Console.WriteLine(FormattableString.Invariant($"| {(reflection?"reflection":"generated")} | {(indexable?"array":"non-indexable")} | {scenario} | {op} | {samples.Select(x=>x.Us).Order().ElementAt(rounds/2):F2} | {samples.Select(x=>x.Bytes).Order().ElementAt(rounds/2):F0} |"));
         }
     }
+}
+
+// Incremental retained heap, not allocation traffic. Keep the same inputs
+// alive and average eight independently created comparison results.
+Console.WriteLine();
+Console.WriteLine("## v4 retained comparison heap (N=8192, approximate bytes/result)");
+Console.WriteLine("| Backend | Shape | Changes | Retained B |");
+Console.WriteLine("|---|---|---|---:|");
+foreach(bool reflection in new[]{false,true})
+foreach(bool keyed in new[]{false,true})
+foreach(bool all in new[]{false,true})
+{
+    var left=Enumerable.Range(0,rowCount).Select(i=>new NewItem(i,i)).ToArray();
+    var right=Enumerable.Range(0,rowCount).Select(i=>new NewItem(i,all?-i-1:i)).ToArray();
+    var b=new NewRoot(keyed?[]:left.Select(x=>x.Value).ToArray(),keyed?left:[]);
+    var a=new NewRoot(keyed?[]:right.Select(x=>x.Value).ToArray(),keyed?right:[]);
+    New.Comparison Create()=>reflection?New.ReflectionInspection.Compare(b,a):b.Compare(a);
+    for(int i=0;i<3;i++)_=CountLazy(Create().Changes);
+    long retained=Enumerable.Range(0,3).Select(_=>RetainedComparison(Create,all?rowCount:0)).Order().ElementAt(1);
+    Console.WriteLine(FormattableString.Invariant($"| {(reflection?"reflection":"generated")} | {(keyed?"keyed row":"scalar sequence")} | {(all?"all":"none")} | {retained} |"));
+}
+
+static long RetainedComparison(Func<New.Comparison> create,int expected)
+{
+    const int copies=8;
+    var held=new New.Comparison[copies];
+    long baseline=GC.GetTotalMemory(true);
+    for(int i=0;i<copies;i++)
+    {
+        held[i]=create();
+        if(CountLazy(held[i].Changes)!=expected)throw new InvalidOperationException("Retained count mismatch.");
+    }
+    long retained=GC.GetTotalMemory(true)-baseline;
+    GC.KeepAlive(held);GC.KeepAlive(create);
+    return retained/copies;
 }
 
 // Preliminary typed-index feasibility measurement (not a full v2 Diff benchmark).
