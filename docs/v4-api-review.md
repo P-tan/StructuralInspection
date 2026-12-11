@@ -1,10 +1,10 @@
 # v4 公開API統合レビュー
 
-2026-12-11 / #135 #153 #150 #96 #137。設計候補。製品コード・バージョン・既存リリースは変更しない。AGENTS.mdを設計原則の正本とする。
+2026-12-11 / #135 #153 #150 #96 #137。設計レビュー。承認済みのCompare契約と未確定の命名・型候補を区別する。既存リリースは変更しない。AGENTS.mdを設計原則の正本とする。
 
 ## 根拠と監査範囲
 
-v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）の集合差: 削除0、追加16行。ComparisonRow / ComparisonRowOrder / ProjectionTraversalの3型および対応シグネチャの追加。mainのtype行は70型（nested/生成専用含む）。これらはリポジトリ内の公開API記録であり、今回実パッケージから独立抽出した結果ではない。#149 Flattenローカライズの未マージAPI、#137 Renderer、#151 Catalog、#159 Lazyの候補は別枠。最終監査で安定版実nupkg・生成コード・v4最終パッケージを照合する。
+v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）の集合差: 削除0、追加16行。ComparisonRow / ComparisonRowOrder / ProjectionTraversalの3型および対応シグネチャの追加。mainのtype行は70型（nested/生成専用含む）。これらはリポジトリ内の公開API記録であり、今回実パッケージから独立抽出した結果ではない。#149 Flattenローカライズの追加API（mainへマージ済み）、#137 Renderer、#151 Catalog、#159 Lazyの候補は別枠。最終監査で安定版実nupkg・生成コード・v4最終パッケージを照合する。
 
 ## 1. 統合方針
 
@@ -22,7 +22,7 @@ v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）�
 | --- | --- |
 | Change, Change.Added, Change.Modified, Change.Removed, Change.Reordered | 維持。元イベント4種を保持。部分ツリー値がLazyになってもイベント件数・意味を変えない。Equals/Hash/ToString/Debuggerが起こす評価を監査 |
 | CollectionPolicyChange | 維持。複数フラグを表すが型は単一の変更概念 |
-| Comparison | 維持。Before/After/ChangesのLazy評価契約を再設計。ChangesはIEnumerable<Change>候補。Anyは既存直接Diff.Any相当の短絡性を維持。全Alignmentや全差分を強制しない。部分列挙・反復・並列・保持メモリを検証 |
+| Comparison | 維持。Before/After/ChangesのLazy評価契約を再設計。ChangesはIEnumerable<Change>、HasChangesで最初の差分に短絡する（承認済み）。全Alignmentや全差分を強制しない。部分列挙・反復・並列・保持メモリを検証 |
 | ComparisonRow, ComparisonRowOrder | 維持。照合Source+Role、左右深さ、Before/After順序 |
 | DisplayKeyKind | 維持。Member指定のstringをMemberIdに変更候補 |
 | GenerateInspectionAttribute | 維持。宣言生成の入口。GenerateFieldCatalogとの重複をPoCで評価 |
@@ -59,7 +59,7 @@ v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）�
 | ProjectionTraversal | 維持 |
 | ReflectionInspection | 維持。Generatorと明確に分けた入口 |
 | ScalarChangeDisplay | 維持。表示衝突の検出 |
-| SnapshotComparison | InspectionComparison候補。Lazy化でSnapshot語がEagerを誤解させない名称に。Compareのextension利用形は維持、公開Diffは統合候補 |
+| SnapshotComparison | InspectionComparison候補。Lazy化でSnapshot語がEagerを誤解させない名称に。Compareのextension利用形は維持、公開Diffは廃止（承認済み） |
 
 設定型の命名規則: 不変の集約はConfiguration、構築はConfigurationBuilder、局所の設定コンテキストはScope。TSourceは対象/論理View型、TDeclaringはメンバー宣言型、TValueは値型、TElementは要素型、TKeyはキー型。一般配列Tはそのまま。Optionsを機械的に除去するのではなく責務に応じて改名する。
 
@@ -72,12 +72,13 @@ var configuration = InspectionConfiguration.CreateBuilder()
     .Build();
 var inspection = model.Inspect(configuration); // memoized Lazy
 var comparison = before.Compare(after, configuration);
-var changes = comparison.Changes; // IEnumerable<Change>候補、遅延・再利用
+bool hasChanges = comparison.HasChanges; // 最初の差分で短絡
+var changes = comparison.Changes; // IEnumerable<Change>、遅延・再利用
 var projected = comparison.Project(projectionConfiguration);
 var text = projected.RenderMarkdown(context, renderConfiguration);
 ```
 
-Inspect/Compareを単一の基本入口とする方向を優先する。公開DiffはCompare.Changes.Any()/列挙で現行の短絡・割当・保持メモリの利点を実質維持できる場合に廃止候補とする（#96）。内部の直接差分高速経路は必要に応じ維持する。Lazy単一契約で別InspectEager/InspectViewを追加しない。比較前後の異なるProjection/Presentationは維持。遅延Compareを実現するためにChanges型変更が必要かは#159以降の検証結果で判断。ProjectionVisibilityの完全判定とCollapsed表示の枝刈りを混同しない。
+Inspect/Compareを単一の基本入口とする。2026-12-11の[#96承認記録](https://github.com/P-tan/StructuralInspection/issues/96#issuecomment-7612269829) に従い、生成・Reflection・取得済みルートの公開Diffを廃止し、HasChangesとChangesへ統合する。開発版4.0.0-alpha.1へ切替える。短絡、順序、共有キャッシュ、例外、並行性、性能を回帰検証し、内部高速経路は必要なものに限る。Lazy単一契約で別InspectEager/InspectViewを追加しない。比較前後の異なるProjection/Presentationは維持。Changesの型はIEnumerable<Change>に変更する。ProjectionVisibilityの完全判定とCollapsed表示の枝刈りを混同しない。
 
 Field Catalogの宣言・ID・選択・準備契約は docs/field-catalog-contract.md（#151）を正本とする。Catalogの準備済み選択を既存Inspect/Compare/取得に接続できる最小APIを評価し、選択専用比較エンジン・同じ表示規則の重複を避ける。
 
@@ -97,8 +98,8 @@ Rendererの既存設計候補（docs/v3.1-rendering-contract.md）は、RenderOp
 
 | 現行API上の観察 | v4候補 | 評価条件 |
 | --- | --- | --- |
-| CompareとDiffの分離 | Compare.Changesの遅延列挙に一本化（#160） | 短絡性能、再列挙、元ノードと差分の共有、途中放棄時リソース、保持メモリ |
-| InspectionArrayはCount/Index/値等価を公開 | 子の列挙/ランダムアクセスの必要性に合わせ維持、ChangesはIEnumerable候補 | Countが全評価を起こす対象を明示。配列にすべきでない遅延結果に配列型を強制しない |
+| CompareとDiffの分離 | Compare.HasChanges / Compare.Changesに一本化（承認済み、#96） | 短絡性能、再列挙、元ノードと差分の共有、途中放棄時リソース、保持メモリ |
+| InspectionArrayはCount/Index/値等価を公開 | 子の列挙/ランダムアクセスの必要性に合わせ維持、ChangesはIEnumerable（承認済み） | Countが全評価を起こす対象を明示。配列にすべきでない遅延結果に配列型を強制しない |
 | IPresentationFormatter<T>.Format(T,CultureInfo)・各Formatter delegateはCultureInfoのみ、PresentationContextはCulture/UICultureを独立保持 | Formatterは一貫して(TValue,PresentationContext)を受ける候補、数値書式にCulture、翻訳にUICulture | 属性/Generator/Reflection/Scalar/Key/Field単位/Rendererの全経路で同一結果。既存CultureInfo overloadをv4で重複保持しない。Label/区切り等はUICultureが十分ならそのまま |
 | ProjectionScope.DisplayKey(kind,string? memberId) | 専用のMemberIdを使う。静的に対象型が分かるScopeで型付きselectorも検討 | KindとMemberIdの不正組合せを表現しにくくする。不要な追加型・overloadを避ける |
 | GetDisplayName/Value/Key/ChangeDisplayは投影・元ノードで入口が異なる | 共通表示解決を内部で再利用、Catalog/Renderer/GUIで同じ名称/パス/書式。元Scalarへの設定適用も評価 | 形状変更と元値の区別、左右別設定、表示衝突、同一処理の再評価回避。UI専用型や第二の表示エンジンを作らない |
@@ -114,6 +115,6 @@ Rendererの既存設計候補（docs/v3.1-rendering-contract.md）は、RenderOp
 - #159〜#172はCI成功。#169の等長flat positional sequence、8192行で同一runnerの現行Diff.Any変更なし703µsに対し327µs、全変更の列挙1.52msに対し1.86ms、先頭変更0.51µsに対し1.86µs。値cacheと公開nodeの生成を分離する方式を有力候補とする。汎用形状の性能保証ではない。
 - #170の単一宣言キーflat rowでキー/値キャッシュ共有、#171で実効生成スキーマと5形状の汎用Lazy取得、#172で投影子展開・厳密可視性の遅延が限定fixtureで成立。#173では投影/可視性共有と非表示境界の枝刈りを試験中。これらのspikeをそのまま製品にマージするのではなく、共通内部契約に収束させる。
 - 公開API候補: Inspect/Compareが返す同一結果を部分評価/全評価/再列挙。未訪問部分のgetter・比較・投影は必要時のみ。成功した値の再取得はしない。例外・並行性の最終保証は統合試験で決める。メモ化とは公開Nodeの参照同一性を必ず保証することではない。
-- Group.Childrenは既存InspectionArrayを維持候補（Countは直下の構造確定を要求し得るが子値の全取得は要求しない）。Comparison.ChangesはIEnumerable候補、HasChangesは短絡できる既存便利APIとして維持候補。Countを公開する必要は検証後に判断。Equals/Hashは比較対象の全値を評価し得ることを明記する。
+- Group.Childrenは既存InspectionArrayを維持候補（Countは直下の構造確定を要求し得るが子値の全取得は要求しない）。Comparison.ChangesはIEnumerable<Change>、HasChangesは最初の差分まで短絡する（承認済み）。Countの専用公開APIは設けない。Equals/Hashは比較対象の全値を評価し得ることを明記する。
 - ProjectedNode.Childrenの既存IEnumerableは維持候補。ProjectedComparison.Changesは厳密Visibilityを保持し、未評価/折りたたみをHiddenと扱わない。厳密集計を要求した場合は必要な枝を評価する。表示行とcoverageは共通処理で計算する。RendererのCollapsedは表示走査の選択であり比較・投影意味論を変えない。デバッガの暗黙全評価は禁止。
-- 統合実装前の残条件: 汎用スキーマとtyped高速経路の共有、key取得の重複除去、Projectionの上流Alignment接続、Reflection、保持メモリと代表的性能/回帰、Catalog準備済み選択の接続。公開Diff削除・型変更・Formatterのcontext変更等は最終APIレビューで確定する。現行製品API未変更。
+- 統合実装前の残条件: 汎用スキーマとtyped高速経路の共有、key取得の重複除去、Projectionの上流Alignment接続、Reflection、保持メモリと代表的性能/回帰、Catalog準備済み選択の接続。公開Diff削除・Changes型変更は承認済み。Formatterのcontext変更やその他の命名・型は最終APIレビューで確定する。#177で製品基盤の抽出を開始。安定版の公開は別承認。
