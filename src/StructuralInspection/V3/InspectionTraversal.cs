@@ -89,7 +89,7 @@ public static class InspectionTraversal
             if (group.Kind is GroupKind.Map or GroupKind.Set or GroupKind.KeyedSequence &&
                 segment is PathSegment.Key key)
             {
-                if (!group.KeyIndex().TryGetValue(key,out int slot))
+                if (!group.TryFindKey(key,out int slot))
                 {
                     result = null;
                     return false;
