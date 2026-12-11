@@ -201,3 +201,53 @@ public sealed class V4CatalogPlanTests
     }
 
 }
+
+
+[GenerateInspection]
+public sealed record NullableCatalogRoot(NullableCatalogValue? Optional,int? Scalar);
+public readonly record struct NullableCatalogValue(int Area)
+{
+    public int Unselected=>throw new InvalidOperationException("Unselected getter.");
+}
+
+public sealed class V4NullableCatalogTests
+{
+    private static CatalogPlan<NullableCatalogRoot> Create(bool reflection)
+    {
+        if(reflection)return ReflectionInspection.CreateCatalogPlan<NullableCatalogRoot>();
+        var storage=typeof(GeneratedInspectionExtensions).GetNestedType("ConfiguredSchemas",BindingFlags.NonPublic)!;
+        var descriptor=Assert.Single(storage.GetFields(BindingFlags.Static|BindingFlags.NonPublic),
+            f=>f.FieldType==typeof(GeneratedSchema<NullableCatalogRoot>));
+        return Assert.IsType<GeneratedSchema<NullableCatalogRoot>>(descriptor.GetValue(null)).CreateCatalogPlan();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Nullable_structural_field_keeps_static_leaves_and_distinguishes_null_ancestor(bool reflection)
+    {
+        var catalog=Create(reflection);
+        const string id="auto:m:Optional/m:Area";
+        Assert.Contains(catalog.Fields,f=>f.Id==id && f.Type==typeof(int));
+        Assert.Contains(catalog.Fields,f=>f.Id=="auto:m:Scalar" && f.Type==typeof(int?));
+        var selected=catalog.Prepare(id);
+        var scalar=catalog.Prepare("auto:m:Scalar");
+        var b=catalog.Open(new(new NullableCatalogValue(10),null));
+        var a=catalog.Open(new(null,null));
+        var present=Assert.Single(selected.Read(b));
+        Assert.Equal(10,Assert.IsType<InspectionNode.Scalar>(present.Node).Value);
+        Assert.Equal(CatalogPlan<NullableCatalogRoot>.Status.NullAncestor,Assert.Single(selected.Read(a)).Status);
+        var nullScalar=Assert.Single(scalar.Read(a));
+        Assert.Equal(CatalogPlan<NullableCatalogRoot>.Status.Present,nullScalar.Status);
+        Assert.Null(Assert.IsType<InspectionNode.Scalar>(nullScalar.Node).Value);
+        var comparison=catalog.CompareSelected(b,a,[selected]);
+        var change=Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
+        Assert.Equal("Optional",Assert.IsType<PathSegment.Member>(change.Path.LastSegment).Id);
+        Assert.Same(present.Node,Assert.Single(Assert.IsType<InspectionNode.Group>(change.Before).Children));
+        Assert.Null(Assert.IsType<InspectionNode.Scalar>(change.After).Value);
+        var again=catalog.CompareSelected(b,catalog.Open(new(new NullableCatalogValue(12),null)),[selected]);
+        var modified=Assert.IsType<Change.Modified>(Assert.Single(again.Changes));
+        Assert.Same(present.Node,modified.Before);
+        Assert.Equal(12,Assert.IsType<InspectionNode.Scalar>(modified.After).Value);
+    }
+}

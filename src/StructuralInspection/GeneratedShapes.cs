@@ -74,7 +74,7 @@ public static class GeneratedShapes
             var plan=schema().Bind(context,default);
             InspectionNode InspectNode(T? v, TraversalState state, PathSegment segment)
                 => v.HasValue ? plan.InspectNode(v.Value, state, segment) : InspectionNode.Scalar.Create(segment, v);
-            return new(InspectNode);
+            return new(InspectNode,Catalog:()=>plan.DescribeCatalog() with { Type=typeof(T?) });
         });
 
     private sealed class SequenceFactory<C,T>(Func<C,IReadOnlyCollection<T>> convert,GeneratedPlan<T> item,
