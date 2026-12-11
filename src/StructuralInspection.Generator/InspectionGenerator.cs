@@ -102,6 +102,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private readonly List<Node> nodes = new();
         private readonly List<Node> roots = new();
         private readonly StringBuilder body = new();
+        private readonly Dictionary<(string Owner, string Declaring, string Name, SymbolKind Kind), string> keyGetters = new();
 
         private Node? currentNode;
         private bool hasUnsupported;
@@ -670,6 +671,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 int nodeCount=nodes.Count,bodyLength=body.Length,requestCount=optionalMembers.Count;
                 var oldEnums=enumFormatters.ToArray();
                 var oldResources=resourceManagers.ToArray();
+                var oldKeyGetters=keyGetters.ToArray();
                 var oldKeyCount=addedAutomaticKeys.Count;
                 string replacement=request.Fallback;
                 optionalGeneration=true;
@@ -688,7 +690,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         {
                             var id=Attr(p,"InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string??p.Name;
                             var expression=MemberExpression(p,id);
-                            if(!hasUnsupported)replacement=$"GeneratedMember<{request.Owner.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",request.Owner.Type,p)}, static () => {node.S}, ignored:true, field:{(p is IFieldSymbol?"true":"false")}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))})";
+                            if(!hasUnsupported)replacement=$"GeneratedMember<{request.Owner.Name}>.Create<{node.Name}>({expression}, {GetterExpression(request.Owner.Type,p)}, static () => {node.S}, ignored:true, field:{(p is IFieldSymbol?"true":"false")}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))})";
                         }
                         else replacement=$"static () => {node.S}";
                     }
@@ -700,6 +702,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         optionalMembers.RemoveRange(requestCount,optionalMembers.Count-requestCount);
                         enumFormatters.Clear();foreach(var pair in oldEnums)enumFormatters.Add(pair.Key,pair.Value);
                         resourceManagers.Clear();foreach(var pair in oldResources)resourceManagers.Add(pair.Key,pair.Value);
+                        keyGetters.Clear();foreach(var pair in oldKeyGetters)keyGetters.Add(pair.Key,pair.Value);
                         for(int k=addedAutomaticKeys.Count-1;k>=oldKeyCount;k--)
                         {
                             var entry=addedAutomaticKeys[k];
@@ -786,6 +789,18 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             context.AddSource("StructuralInspection.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
         }
 
+        private string GetterExpression(ITypeSymbol owner, ISymbol member)
+        {
+            if (Attr(member, "InspectionKey") is null)
+                return $"static value => {ReadMember("value", owner, member)}";
+            var identity = (TypeName(owner), TypeName(member.ContainingType), member.Name, member.Kind);
+            if (keyGetters.TryGetValue(identity, out var existing)) return existing;
+            var name = "ReadKey_" + keyGetters.Count;
+            keyGetters.Add(identity, name);
+            body.AppendLine($"private static {TypeName(MemberType(member))} {name}({TypeName(owner)} value) => {ReadMember("value", owner, member)};");
+            return name;
+        }
+
         private static string TypeName(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
 
         private void Generate(Node n)
@@ -848,7 +863,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 { Error(keys[0],$"Inspection key type {DiagnosticName(MemberType(keys[0]))} must be boxable and accessible. Fix: select an accessible, boxable key member."); return; }
                 if (keys.Length == 1)
                 {
-                    n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(MemberType(keys[0]))}>(static v => v,static () => {item.S},static x => {ReadMember("x",item.Type,keys[0])},{EnumFormatter(MemberType(keys[0]))},{n.KeyFormat ?? "null"})";
+                    n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(MemberType(keys[0]))}>(static v => v,static () => {item.S},{GetterExpression(item.Type,keys[0])},{EnumFormatter(MemberType(keys[0]))},{n.KeyFormat ?? "null"})";
                 }
                 else
                 {
@@ -887,7 +902,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         if(!IsRepresentable(type))continue;
                         var declaring=TypeName(p.ContainingType);
                         var name=$"GeneratedShapes.Member({Q(id!)}, {Q(p.Name)}, typeof({declaring}){ProjectionArguments(p)})";
-                        var fallback=$"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, static value => {ReadMember("value",n.Type,p)}, static () => GeneratedSchema<{valueType}>.Unavailable(), ignored:true, field:{isField})";
+                        var fallback=$"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, {GetterExpression(n.Type,p)}, static () => GeneratedSchema<{valueType}>.Unavailable(), ignored:true, field:{isField})";
                         var token="/*optional-member-"+optionalMembers.Count+"*/";
                         optionalMembers.Add((token,n,p,fallback));
                         descriptors.Add(token);
@@ -895,7 +910,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     }
                     var expression=MemberExpression(p,id!);
                     var node=PropertyNode(p);
-                    descriptors.Add($"GeneratedMember<{n.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",n.Type,p)}, static () => {node.S}, field:{isField}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))})");
+                    descriptors.Add($"GeneratedMember<{n.Name}>.Create<{node.Name}>({expression}, {GetterExpression(n.Type,p)}, static () => {node.S}, field:{isField}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))})");
                 }
                 n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Object({string.Join(",",descriptors)})";
                 return;

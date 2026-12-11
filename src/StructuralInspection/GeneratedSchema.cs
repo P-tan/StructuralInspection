@@ -273,7 +273,7 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
         return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),DiffMember,
             (left,right)=>new ProbeColumn<T,TValue>(resolved,getter,plan,left,right),
             ()=>plan.ScalarShape?.Invoke()==true,
-            rows=>new IntegratedColumn<T,TValue>(resolved,getter,plan,rows));
+            rows=>new IntegratedColumn<T,TValue>(resolved,getter,plan,rows), getter);
     }
 }
 
@@ -282,7 +282,8 @@ internal sealed record BoundGeneratedMember<T>(PathSegment.Member Name,
     Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,
     Func<IReadOnlyList<T>,IReadOnlyList<T>,IProbeColumn>? ProbeColumnFactory = null,
     Func<bool>? SupportsIntegratedColumn = null,
-    Func<IReadOnlyList<T>,IIntegratedColumn>? IntegratedColumnFactory = null);
+    Func<IReadOnlyList<T>,IIntegratedColumn>? IntegratedColumnFactory = null,
+    Delegate? Getter = null);
 
 internal sealed record GeneratedPlan<T>(Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
     Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,

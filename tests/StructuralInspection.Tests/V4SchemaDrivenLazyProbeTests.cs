@@ -89,8 +89,10 @@ public sealed class V4SchemaDrivenLazyProbeTests
         Assert.Equal(2,GenericLazyProbeCounter.Z);
     }
 
-    [Fact]
-    public void Configured_key_and_scalar_comparison_share_the_same_typed_value_cache()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Declared_or_configured_key_and_scalar_comparison_share_the_same_typed_value_cache(bool configured)
     {
         // Isolate key reads from map/optional payload expansion.
         GenericLazyProbeRoot KeyedRoot(bool changed) => new()
@@ -104,7 +106,7 @@ public sealed class V4SchemaDrivenLazyProbeTests
         var before = KeyedRoot(false);
         var after = KeyedRoot(true);
         var builder = InspectionOptions.CreateBuilder();
-        builder.For<GenericLazyProbeRow>().Key(x => x.Id, StringComparer.OrdinalIgnoreCase, "case");
+        if (configured) builder.For<GenericLazyProbeRow>().Key(x => x.Id, StringComparer.OrdinalIgnoreCase, "case");
         var options = builder.Build();
         var expected = before.Compare(after, options);
         GenericLazyProbeCounter.Reset();

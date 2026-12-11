@@ -129,13 +129,13 @@ public static class GeneratedShapes
         }
         internal GeneratedPlan<C> KeyedFormatted<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
             Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,
-            MemberInfo? directMember = null) where K:notnull
+            MemberInfo? directMember = null, Func<T,K>? declaredGetter = null) where K:notnull
             =>Collection<C>(
                 (v,s,segment) =>
                 {
                     var values = convert(v);
                     if (s.Deferred && IntegratedRows<T>.TryCreateKeyed(item, values, s, segment, typeof(C),
-                        key, comparer, policyId, keyFormatter, customKeyFormatter, directMember) is { } optimized)
+                        key, comparer, policyId, keyFormatter, customKeyFormatter, directMember, declaredGetter) is { } optimized)
                         return optimized;
                     return InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),key,comparer,policyId,
                         (x,q)=>item.InspectNode(x,s.ForkForChild(),q),keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy,s.Deferred);
@@ -171,7 +171,7 @@ public static class GeneratedShapes
         {
             if(v is null)throw new ArgumentException("A keyed sequence element cannot be null.");
             return key(v);
-        },EqualityComparer<K>.Default,null,keyFormatter,customKeyFormatter),typeof(K),customKeyFormatter);
+        },EqualityComparer<K>.Default,null,keyFormatter,customKeyFormatter,declaredGetter:key),typeof(K),customKeyFormatter);
 
     private static GeneratedSchema<C> SequenceCore<C,T>(Func<C,IReadOnlyCollection<T>> convert,
         Func<GeneratedSchema<T>> schema,Func<SequenceFactory<C,T>,GeneratedPlan<C>> defaultPlan,

@@ -86,7 +86,7 @@ internal sealed class IntegratedRows<T> : IIntegratedRows
         IReadOnlyCollection<T> values, TraversalState ancestry, PathSegment segment, Type declaredType,
         Func<T,TKey> key, IEqualityComparer<TKey> comparer, string? policyId,
         Func<object?,CultureInfo,string?>? standard, Func<object?,CultureInfo,string?>? formatter,
-        MemberInfo? directMember) where TKey : notnull
+        MemberInfo? directMember, Func<T,TKey>? declaredGetter) where TKey : notnull
     {
         var members = plan.ObjectMembers?.Invoke();
         if (members is null || members.Length == 0 ||
@@ -101,6 +101,14 @@ internal sealed class IntegratedRows<T> : IIntegratedRows
         {
             int index = Array.FindIndex(members, m => m.Name.DeclaringType == directMember.DeclaringType &&
                 StringComparer.Ordinal.Equals(m.Name.OriginalName, directMember.Name));
+            if (index >= 0) sharedKey = storage.columns[index] as IIntegratedTypedColumn<TKey>;
+        }
+
+        else if (declaredGetter is not null)
+        {
+            // Only reuse an actual equal delegate, never infer a member from
+            // the key's value or generated method name.
+            int index = Array.FindIndex(members, m => Equals(m.Getter, declaredGetter));
             if (index >= 0) sharedKey = storage.columns[index] as IIntegratedTypedColumn<TKey>;
         }
 
