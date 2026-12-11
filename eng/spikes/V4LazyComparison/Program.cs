@@ -92,6 +92,46 @@ foreach (string scenario in new[] { "none", "first", "last", "all" })
     Report("Reflection Integrated Compare Any",()=>ReflectionCompare().Changes.Any()?1:0);
     Report("Reflection Integrated Compare all",()=>ReflectionCompare().Changes.Count());
     Report("Reflection Integrated Compare cached all",()=>reflectionCached.Changes.Count());
+    Report("Integrated Compare cached foreach",()=>Consume(integratedCached.Changes));
+    Report("Reflection Integrated Compare cached foreach",()=>Consume(reflectionCached.Changes));
+    if (n == 8192)
+    {
+        Retained("Eager Compare",()=>before.Compare(after));
+        Retained("Integrated Compare init",()=>IntegratedCompare());
+        Retained("Integrated Compare first",()=>
+        {
+            var result=IntegratedCompare();
+            _=result.Changes.Any();
+            return result;
+        });
+        Retained("Integrated Compare all",()=>
+        {
+            var result=IntegratedCompare();
+            _=Consume(result.Changes);
+            return result;
+        });
+        Retained("Reflection Integrated Compare all",()=>
+        {
+            var result=ReflectionCompare();
+            _=Consume(result.Changes);
+            return result;
+        });
+    }
+
+    void Retained(string operation, Func<object> create)
+    {
+        // Approximate incremental live managed bytes: inputs/fixture plans
+        // already live, results retained through the second collection.
+        // Not a deterministic test or a memory-profiler measurement.
+        GC.KeepAlive(create());
+        var results = new object[8];
+        long baseline = GC.GetTotalMemory(true);
+        for (int i=0;i<results.Length;i++) results[i]=create();
+        long end = GC.GetTotalMemory(true);
+        GC.KeepAlive(results);
+        Console.WriteLine(FormattableString.Invariant(
+            $"Retained estimate | {n} | {scenario} | {operation} | {(end-baseline)/(double)results.Length:F0} B/result |"));
+    }
 
     void Report(string operation, Func<int> action)
     {
@@ -119,6 +159,18 @@ foreach (string scenario in new[] { "none", "first", "last", "all" })
         Console.WriteLine(FormattableString.Invariant(
             $"| {n} | {scenario} | {operation} | {samples.Select(s=>s.Us).Order().ElementAt(3):F3} | {samples.Select(s=>s.Bytes).Order().ElementAt(3):F0} | {samples[0].Calls:F0} | {samples[0].Result} |"));
     }
+}
+
+[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+static int Consume(IEnumerable<Change> changes)
+{
+    int count = 0;
+    foreach (var change in changes)
+    {
+        GC.KeepAlive(change);
+        count++;
+    }
+    return count;
 }
 
 static int First(InspectionNode.Group root)
