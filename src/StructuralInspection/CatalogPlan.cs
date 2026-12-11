@@ -198,11 +198,9 @@ internal sealed class CatalogPlan<TSource>
         ArgumentException.ThrowIfNullOrWhiteSpace(catalogId);
         ArgumentNullException.ThrowIfNull(extension);
         if(!groups.TryGetValue(scopeId,out var scope)||
-            scope.Kind is not (CatalogKind.Sequence or CatalogKind.KeyedSequence)||
+            scope.Kind is not (CatalogKind.Sequence or CatalogKind.KeyedSequence or CatalogKind.Map or CatalogKind.Set)||
             scope.ElementType!=typeof(TElement))
             throw new ArgumentException("Incompatible element scope.",nameof(scopeId));
-        if(scope.Steps.Any(s=>s.Scope is not null||s.Member is null))
-            throw new NotSupportedException("Nested repeated scope is not supported by this integration.");
         var elementPath=scope.Steps.Add(new(null,scopeId,scope.Kind,scope.KeyType));
         if(!groups.Values.Any(g=>g.Kind==CatalogKind.Object&&g.Steps.SequenceEqual(elementPath)))
             throw new ArgumentException("Element must be an object.",nameof(scopeId));
@@ -240,7 +238,7 @@ internal sealed class CatalogPlan<TSource>
             if(node is not InspectionNode.Group group)throw new InvalidOperationException("Catalog shape mismatch.");
             if(depth==scope.Steps.Length)
             {
-                if(group.TypedRows is not IElementSlots<TElement> slots)
+                if(group.GetElementSlots<TElement>() is not {} slots)
                     throw new NotSupportedException("Element source slots are unavailable for this collection plan.");
                 return group.MapElementViews(i=>
                 {
@@ -253,6 +251,11 @@ internal sealed class CatalogPlan<TSource>
                         j=>j==members.Length?extension.inspect(slots.GetElement(i)).MountCatalogRoot(member):obj.Children[j],
                         obj.DeclaredType!);
                 });
+            }
+            if(scope.Steps[depth].Scope is not null)
+            {
+                PreparedSelection.ValidateCollection(group,scope.Steps[depth]);
+                return group.MapElementViews(i=>Attach(group.Children[i],depth+1));
             }
             if(group.Kind!=GroupKind.Object)throw new InvalidOperationException("Expected object parent.");
             var identities=Enumerable.Range(0,group.Children.Count).Select(group.MemberIdentity).ToImmutableArray();

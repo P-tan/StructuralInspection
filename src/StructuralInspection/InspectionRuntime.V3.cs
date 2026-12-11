@@ -35,7 +35,7 @@ public static partial class InspectionRuntime
             }
             return Node.Group.DeferredSequence(segment,indexed.Count,
                 i=>ApplyScalarPolicy(inspect(indexed[i],new Segment.Index(i)),policy),
-                declaredType,policy??explicitPolicy);
+                declaredType,policy??explicitPolicy,elementSlots:new ElementSlots<T>(i=>indexed[i]));
         }
         var children = ImmutableArray.CreateBuilder<Node>(values.Count);
         foreach (var value in values)
@@ -48,7 +48,7 @@ public static partial class InspectionRuntime
     private static Node.Group InspectKeyedV3<T,K>(IEnumerable<T> values, Segment segment, Type declaredType,
         GroupKind kind, Func<T,K> key, Func<K,Segment.Key> identity, Func<T,Segment,Node> inspect,
         IInspectionEquality keyPolicy, IInspectionEquality? valuePolicy,
-        bool deferChildren=false) where K:notnull
+        bool deferChildren=false,Func<IReadOnlyList<T>,object>? createSlots=null) where K:notnull
     {
         if(deferChildren)
         {
@@ -61,7 +61,8 @@ public static partial class InspectionRuntime
             }
             var identities=keys.ToImmutable();
             return Node.Group.DeferredKeyed(segment,kind,identities,keyPolicy,
-                i=>inspect(payloads[i],identities[i]),declaredType,valuePolicy);
+                i=>inspect(payloads[i],identities[i]),declaredType,valuePolicy,
+                elementSlots:createSlots?.Invoke(payloads)??new ElementSlots<T>(i=>payloads[i]));
         }
         int capacity = values.TryGetNonEnumeratedCount(out int count) ? count : 0;
         var children = ImmutableArray.CreateBuilder<Node>(capacity);
@@ -100,7 +101,8 @@ public static partial class InspectionRuntime
         var vp = InspectionIdentity.Create(EffectiveValueComparer(value, nativeScalar));
         return InspectKeyedV3(map, segment, declaredType, ordered ? GroupKind.KeyedSequence : GroupKind.Map,
             x => x.Key, k => KeyV3(k, kp, formatter, standard),
-            (x,s) => ApplyScalarPolicy(inspect(x.Value,s),vp), kp, explicitPolicy ?? vp,deferChildren);
+            (x,s) => ApplyScalarPolicy(inspect(x.Value,s),vp), kp, explicitPolicy ?? vp,deferChildren,
+            payloads=>new ElementSlots<V>(i=>payloads[i].Value));
     }
 
     internal static Node.Group InspectSetV3<T>(BclCollectionPolicies policies, IReadOnlySet<T> values, Segment segment, Type declaredType,

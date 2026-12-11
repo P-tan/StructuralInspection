@@ -269,11 +269,13 @@ public abstract record InspectionNode
         // Known positional identity and count. Validate each slot
         // on demand rather than evaluating the entire sequence in the ctor.
         internal ITypedRows? TypedRows { get; }
+        private object? sourceSlots;
+        internal IElementSlots<T>? GetElementSlots<T>()=> (sourceSlots??TypedRows) as IElementSlots<T>;
 
         internal static Group DeferredSequence(PathSegment segment, int count,
             Func<int,InspectionNode> getChild, Type declaredType,IInspectionEquality? valuePolicy=null,
-            ITypedRows? typedRows=null)
-            => new(segment, count, getChild, declaredType,valuePolicy,typedRows);
+            ITypedRows? typedRows=null,object? elementSlots=null)
+            => new Group(segment,count,getChild,declaredType,valuePolicy,typedRows){sourceSlots=elementSlots};
 
         private Group(PathSegment segment, int count, Func<int,InspectionNode> getChild,
             Type declaredType,IInspectionEquality? valuePolicy,ITypedRows? typedRows,ImmutableArray<int> positions=default) : base(segment)
@@ -316,8 +318,9 @@ public abstract record InspectionNode
 
         internal static Group DeferredKeyed(PathSegment segment,GroupKind kind,
             ImmutableArray<PathSegment.Key> keys,IInspectionEquality policy,
-            Func<int,InspectionNode> getChild,Type declaredType,IInspectionEquality? valuePolicy,ITypedRows? typedRows=null)
-            => new(segment,kind,keys,policy,getChild,declaredType,valuePolicy,typedRows);
+            Func<int,InspectionNode> getChild,Type declaredType,IInspectionEquality? valuePolicy,ITypedRows? typedRows=null,
+            object? elementSlots=null)
+            => new Group(segment,kind,keys,policy,getChild,declaredType,valuePolicy,typedRows){sourceSlots=elementSlots};
 
         internal PathSegment.Member MemberIdentity(int index)
             => deferredMembers.IsDefault?(PathSegment.Member)Children[index].Segment:deferredMembers[index];
@@ -388,8 +391,8 @@ public abstract record InspectionNode
 
         private Group(Group original,Func<int,InspectionNode> select):base(original.Segment)
         {
-            if(original.Kind is not (GroupKind.Sequence or GroupKind.KeyedSequence))
-                throw new NotSupportedException("Only sequence probes are supported.");
+            if(original.Kind is not (GroupKind.Sequence or GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set))
+                throw new NotSupportedException("Expected repeated group.");
             if(original.metadata?.Ordering is not null)
                 throw new NotSupportedException("Priority sequence.");
             Kind=original.Kind;
@@ -397,7 +400,8 @@ public abstract record InspectionNode
             metadata=original.metadata;
             typedKeys=original.typedKeys;
             deferredKeys=original.deferredKeys;
-            keyIndex=typedKeys is null&&Kind==GroupKind.KeyedSequence?original.KeyIndex():null;
+            keyIndex=typedKeys is null&&Kind!=GroupKind.Sequence?original.KeyIndex():null;
+            sourceSlots=original.sourceSlots??original.TypedRows;
             selectedPositions=original.selectedPositions;
             Children=new(new DeferredInspectionList<InspectionNode>(original.Children.Count,i=>
             {
