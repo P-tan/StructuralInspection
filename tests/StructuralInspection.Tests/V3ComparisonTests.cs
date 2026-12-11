@@ -25,7 +25,7 @@ public sealed class V3ComparisonTests
             var b = Sequence(before);
             var a = Sequence(after);
             var result = b.Compare(a);
-            Assert.Equal(b.Diff(a).ToArray(),result.Changes.ToArray());
+            Assert.Equal(b.Compare(a).Changes.ToArray(),result.Changes.ToArray());
             Assert.Equal(!b.Equals(a),result.Root.HasChanges);
             Assert.Same(b,result.Before);
             Assert.Same(a,result.After);
@@ -72,9 +72,9 @@ public sealed class V3ComparisonTests
         var a = new Node.Group(Segment.Root.Instance,GroupKind.KeyedSequence,
             [Item("b",20),Item("a",1),Item("D",4)],policy);
         var result = b.Compare(a);
-        Assert.Equal(b.Diff(a).ToArray(),result.Changes.ToArray());
+        Assert.Equal(b.Compare(a).Changes.ToArray(),result.Changes.ToArray());
         Assert.IsType<Delta.Reordered>(result.Root.DirectChange);
-        Assert.Equal(4,result.Changes.Length);
+        Assert.Equal(4,result.Changes.Count());
         var row = Assert.Single(result.Root.Children,x => x.After?.Segment is Segment.Key { Value: "b" });
         Assert.Equal(1,row.BeforeIndex);
         Assert.Equal(0,row.AfterIndex);
@@ -101,7 +101,7 @@ public sealed class V3ComparisonTests
         var b = new Node.Group(Segment.Root.Instance,GroupKind.Object,[old]);
         var a = new Node.Group(Segment.Root.Instance,GroupKind.Object,[replacement,empty]);
         var result = b.Compare(a);
-        Assert.Equal(b.Diff(a).ToArray(),result.Changes.ToArray());
+        Assert.Equal(b.Compare(a).Changes.ToArray(),result.Changes.ToArray());
         var changed = Assert.Single(result.Root.Children,x => ReferenceEquals(x.Before,old));
         Assert.True(changed.IsBoundary);
         Assert.Same(replacement,changed.After);
@@ -131,13 +131,13 @@ public sealed class V3ComparisonTests
             values.Select((v,i) => (Node)Node.Scalar.Create(new Segment.Index(i),v,comparer)).ToImmutableArray());
         var b = Make([1,2,3]);
         var a = Make([9,2,8]);
-        var diff = b.Diff(a);
+        var diff = b.Compare(a).Changes;
         Assert.Equal(0,comparer.Calls);
         Assert.True(diff.Any());
         Assert.Equal(1,comparer.Calls);
         var result = b.Compare(a);
         Assert.Equal(4,comparer.Calls);
-        Assert.Equal(2,result.Changes.Length);
+        Assert.Equal(2,result.Changes.Count());
         Assert.True(result.Root.HasChanges);
         Assert.False(result.Root.Children[1].HasChanges);
         Assert.Equal(4,comparer.Calls);
@@ -178,7 +178,7 @@ public sealed class V3ComparisonTests
         var after=new V3CompareEntrySample(3,4);
         var result=before.Compare(after);
         var reflected=ReflectionInspection.Compare(before,after);
-        Assert.Equal(before.Diff(after).ToArray(),result.Changes.ToArray());
+        Assert.Equal(before.Compare(after).Changes.ToArray(),result.Changes.ToArray());
         Assert.Equal(result.Before,reflected.Before);
         Assert.Equal(result.After,reflected.After);
         Assert.Equal(result.Changes,reflected.Changes);

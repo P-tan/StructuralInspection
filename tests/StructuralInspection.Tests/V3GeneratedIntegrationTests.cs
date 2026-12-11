@@ -37,10 +37,10 @@ public sealed class V3GeneratedIntegrationTests
         var a=after.Inspect();
         Assert.Equal(b,ReflectionInspection.Inspect(before));
         Assert.Equal(a,ReflectionInspection.Inspect(after));
-        var expected=b.Diff(a).ToArray();
+        var expected=b.Compare(a).Changes.ToArray();
         Assert.NotEmpty(expected);
-        Assert.Equal(expected,before.Diff(after).ToArray());
-        Assert.Equal(expected,ReflectionInspection.Diff(before,after).ToArray());
+        Assert.Equal(expected,before.Compare(after).Changes.ToArray());
+        Assert.Equal(expected,ReflectionInspection.Compare(before,after).Changes.ToArray());
         Assert.Equal(expected,b.Compare(a).Changes.ToArray());
     }
 
@@ -52,7 +52,7 @@ public sealed class V3GeneratedIntegrationTests
             null,
             (v,_)=>{formatCalls++;return $"value:{v}";},null);
         var b=Assert.IsType<Node.Scalar>(schema.Inspect(1));
-        var change=Assert.IsType<Delta.Modified>(Assert.Single(schema.Diff(1,2)));
+        var change=Assert.IsType<Delta.Modified>(Assert.Single(schema.Compare(1,2).Changes));
         Assert.Equal(0,formatCalls);
         Assert.Equal("value:1",b.Formatter!(b.Value,System.Globalization.CultureInfo.InvariantCulture));
         var a=Assert.IsType<Node.Scalar>(change.After);

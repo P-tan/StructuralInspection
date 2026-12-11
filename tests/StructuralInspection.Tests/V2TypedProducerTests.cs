@@ -32,7 +32,7 @@ public sealed class V2TypedProducerTests
         Assert.Equal(Scalar.Create(Element.Create(1),"old"),map.Children[0]);
         Assert.NotEqual(ScalarMember("Optional"),ScalarMember("Label"));
 
-        var change = Assert.IsType<Modified>(Assert.Single(sample.Diff(sample with { Count=8 })));
+        var change = Assert.IsType<Modified>(Assert.Single(sample.Compare(sample with { Count=8 }).Changes));
         Assert.Equal(Scalar.Create(new Member("Count"),7),change.Before);
         Assert.Equal(Scalar.Create(new Member("Count"),8),change.After);
     }
