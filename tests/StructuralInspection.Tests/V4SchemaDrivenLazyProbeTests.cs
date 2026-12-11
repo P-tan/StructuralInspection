@@ -90,9 +90,11 @@ public sealed class V4SchemaDrivenLazyProbeTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Declared_or_configured_key_and_scalar_comparison_share_the_same_typed_value_cache(bool configured)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Declared_or_configured_key_and_scalar_comparison_share_the_same_typed_value_cache(bool configured, bool reflection)
     {
         // Isolate key reads from map/optional payload expansion.
         GenericLazyProbeRoot KeyedRoot(bool changed) => new()
@@ -112,7 +114,8 @@ public sealed class V4SchemaDrivenLazyProbeTests
         GenericLazyProbeCounter.Reset();
         var schema = Schema<GenericLazyProbeRoot>();
         var actual = SnapshotComparison.CompareDeferredForProbe(
-            schema.InspectDeferredForProbe(before, options), schema.InspectDeferredForProbe(after, options));
+            reflection ? ReflectionInspection.InspectDeferredForProbe(before, options) : schema.InspectDeferredForProbe(before, options),
+            reflection ? ReflectionInspection.InspectDeferredForProbe(after, options) : schema.InspectDeferredForProbe(after, options));
 
         var left = Assert.IsType<InspectionNode.Group>(actual.Before);
         var right = Assert.IsType<InspectionNode.Group>(actual.After);

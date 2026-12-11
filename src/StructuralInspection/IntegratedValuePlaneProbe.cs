@@ -2,7 +2,15 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
 
-namespace StructuralInspection.Generated;
+namespace StructuralInspection;
+
+internal sealed record IntegratedMember<TSource>(PathSegment.Member Name,
+    Func<bool> IsScalar, Func<IReadOnlyList<TSource>, IIntegratedColumn> CreateColumn,
+    Delegate? Getter);
+
+internal sealed record IntegratedRowPlan<TSource>(
+    Func<TSource, TraversalState, PathSegment, InspectionNode> InspectNode,
+    IntegratedMember<TSource>[] Members, IInspectionEquality? ExplicitScalarPolicy = null);
 
 // A single-side typed cache owned by the actual inspection tree. Comparisons
 // can use it without creating row or scalar nodes for equal rows. No separate
@@ -20,21 +28,24 @@ internal interface IIntegratedTypedColumn<TValue>
 
 internal sealed class IntegratedColumn<TSource,TValue> : IIntegratedColumn, IIntegratedTypedColumn<TValue>
 {
-    private readonly GeneratedPlan<TValue> plan;
+    private readonly object plan;
+    private readonly Func<TValue,TValue,bool?> equal;
     private readonly DeferredInspectionList<TValue> values;
     private readonly DeferredInspectionList<InspectionNode> nodes;
 
-    internal IntegratedColumn(PathSegment.Member name,Func<TSource,TValue> getter,
-        GeneratedPlan<TValue> plan,IReadOnlyList<TSource> rows)
+    internal IntegratedColumn(Func<TSource,TValue> getter, object plan,
+        Func<TValue,TValue,bool?> equal, Func<TValue,InspectionNode> createNode,
+        IReadOnlyList<TSource> rows)
     {
         this.plan=plan;
+        this.equal=equal;
         values=new(rows.Count,i=>getter(rows[i]));
-        nodes=new(rows.Count,i=>plan.InspectNode(values[i],new TraversalState(),name));
+        nodes=new(rows.Count,i=>createNode(values[i]));
     }
 
     public bool? TryEqual(int index,IIntegratedColumn other,int otherIndex)
         =>other is IntegratedColumn<TSource,TValue> typed && ReferenceEquals(plan,typed.plan)
-            ? plan.ScalarEquals?.Invoke(values[index],typed.values[otherIndex]) : null;
+            ? equal(values[index],typed.values[otherIndex]) : null;
     public InspectionNode Node(int index)=>nodes[index];
     public TValue Read(int index) => values[index];
 }
@@ -42,33 +53,33 @@ internal sealed class IntegratedColumn<TSource,TValue> : IIntegratedColumn, IInt
 internal sealed class IntegratedRows<T> : IIntegratedRows
 {
     private readonly IReadOnlyList<T> rows;
-    private readonly GeneratedPlan<T> plan;
+    private readonly IntegratedRowPlan<T> plan;
     private readonly TraversalState ancestry;
-    private readonly BoundGeneratedMember<T>[] members;
+    private readonly IntegratedMember<T>[] members;
     private readonly IIntegratedColumn[] columns;
     private readonly int[] order;
     private readonly ImmutableArray<PathSegment.Member> names;
     private ImmutableArray<PathSegment.Key> keys;
     private static readonly bool TrackReference=!typeof(T).IsValueType;
 
-    private IntegratedRows(IReadOnlyList<T> rows,GeneratedPlan<T> plan,
-        TraversalState ancestry,BoundGeneratedMember<T>[] members)
+    private IntegratedRows(IReadOnlyList<T> rows,IntegratedRowPlan<T> plan,
+        TraversalState ancestry,IntegratedMember<T>[] members)
     {
         this.rows=rows;
         this.plan=plan;
         this.ancestry=ancestry;
         this.members=members;
-        columns=members.Select(m=>m.IntegratedColumnFactory!(rows)).ToArray();
+        columns=members.Select(m=>m.CreateColumn(rows)).ToArray();
         order=Enumerable.Range(0,members.Length).OrderBy(i=>members[i].Name.Id,StringComparer.Ordinal).ToArray();
         names=members.Select(m=>m.Name).ToImmutableArray();
     }
 
-    internal static InspectionNode.Group? TryCreate(GeneratedPlan<T> plan,
+    internal static InspectionNode.Group? TryCreate(IntegratedRowPlan<T>? plan,
         IReadOnlyCollection<T> values,TraversalState ancestry,PathSegment segment,Type declaredType)
     {
-        var members=plan.ObjectMembers?.Invoke();
-        if(members is null || members.Length==0 ||
-            members.Any(m=>m.SupportsIntegratedColumn?.Invoke()!=true))
+        if (plan is null) return null;
+        var members=plan.Members;
+        if(members.Length==0 || members.Any(m=>!m.IsScalar()))
             return null;
         var policies=BclCollectionPolicies.Instance;
         if(policies.SequenceKind(values)!=GroupKind.Sequence ||
@@ -82,15 +93,15 @@ internal sealed class IntegratedRows<T> : IIntegratedRows
             declaredType,integratedRows:storage);
     }
 
-    internal static InspectionNode.Group? TryCreateKeyed<TKey>(GeneratedPlan<T> plan,
+    internal static InspectionNode.Group? TryCreateKeyed<TKey>(IntegratedRowPlan<T>? plan,
         IReadOnlyCollection<T> values, TraversalState ancestry, PathSegment segment, Type declaredType,
         Func<T,TKey> key, IEqualityComparer<TKey> comparer, string? policyId,
         Func<object?,CultureInfo,string?>? standard, Func<object?,CultureInfo,string?>? formatter,
         MemberInfo? directMember, Func<T,TKey>? declaredGetter) where TKey : notnull
     {
-        var members = plan.ObjectMembers?.Invoke();
-        if (members is null || members.Length == 0 ||
-            members.Any(m => m.SupportsIntegratedColumn?.Invoke() != true) ||
+        if (plan is null) return null;
+        var members = plan.Members;
+        if (members.Length == 0 || members.Any(m => !m.IsScalar()) ||
             values is not IReadOnlyList<T> rows) return null;
 
         BclCollectionPolicies.Instance.RequireDefaultSequencePolicy(values);

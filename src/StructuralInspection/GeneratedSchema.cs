@@ -211,7 +211,9 @@ public sealed class GeneratedSchema<T>
                 }
                 finally { bs.Exit(a, trackReference); }
             }
-            return new GeneratedPlan<T>(InspectNode,DiffNodes,ObjectMembers:()=>bound);
+            var rowPlan = new IntegratedRowPlan<T>(InspectNode, bound.Select(m =>
+                new IntegratedMember<T>(m.Name, m.SupportsIntegratedColumn!, m.IntegratedColumnFactory!, m.Getter)).ToArray());
+            return new GeneratedPlan<T>(InspectNode,DiffNodes,RowPlan:()=>rowPlan);
         });
     }
 }
@@ -273,7 +275,8 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
         return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),DiffMember,
             (left,right)=>new ProbeColumn<T,TValue>(resolved,getter,plan,left,right),
             ()=>plan.ScalarShape?.Invoke()==true,
-            rows=>new IntegratedColumn<T,TValue>(resolved,getter,plan,rows), getter);
+            rows=>new IntegratedColumn<T,TValue>(getter,plan,plan.ScalarEquals!,
+                value=>plan.InspectNode(value,new TraversalState(),resolved),rows), getter);
     }
 }
 
@@ -290,7 +293,7 @@ internal sealed record GeneratedPlan<T>(Func<T,TraversalState,PathSegment,Inspec
     Func<bool>? NativeScalar = null, Func<IInspectionEquality?>? ScalarPolicy = null,
     Func<T,T,bool?>? ScalarEquals = null,
     Func<bool>? ScalarShape = null,
-    Func<BoundGeneratedMember<T>[]?>? ObjectMembers = null)
+    Func<IntegratedRowPlan<T>?>? RowPlan = null)
 {
     internal bool UsesNativeScalarEquality => NativeScalar?.Invoke() ?? false;
     internal IInspectionEquality? ExplicitScalarPolicy => ScalarPolicy?.Invoke();
@@ -360,7 +363,7 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
         if(plans.Count>=4096||depth>=512)throw new NotSupportedException("Generated plan complexity limit exceeded.");
         GeneratedPlan<T>? target=null;
         var slot=new GeneratedPlan<T>((v,s,segment)=>target!.InspectNode(v,s,segment),(a,b,p,bs,as_)=>target!.DiffNodes(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy,(a,b)=>target!.ScalarEquals?.Invoke(a,b),
-            ()=>target!.ScalarShape?.Invoke()==true,()=>target!.ObjectMembers?.Invoke());
+            ()=>target!.ScalarShape?.Invoke()==true,()=>target!.RowPlan?.Invoke());
         plans.Add(key,slot);
         depth++;
         try { target=build();return slot; }

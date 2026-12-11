@@ -112,7 +112,7 @@ public static class GeneratedShapes
             (v,s,segment)=>
             {
                 var values=convert(v);
-                if(s.Deferred && IntegratedRows<T>.TryCreate(item,values,s,segment,typeof(C)) is {} optimized)
+                if(s.Deferred && IntegratedRows<T>.TryCreate(item.RowPlan?.Invoke(),values,s,segment,typeof(C)) is {} optimized)
                     return optimized;
                 return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),
                     (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred);
@@ -134,7 +134,7 @@ public static class GeneratedShapes
                 (v,s,segment) =>
                 {
                     var values = convert(v);
-                    if (s.Deferred && IntegratedRows<T>.TryCreateKeyed(item, values, s, segment, typeof(C),
+                    if (s.Deferred && IntegratedRows<T>.TryCreateKeyed(item.RowPlan?.Invoke(), values, s, segment, typeof(C),
                         key, comparer, policyId, keyFormatter, customKeyFormatter, directMember, declaredGetter) is { } optimized)
                         return optimized;
                     return InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),key,comparer,policyId,
