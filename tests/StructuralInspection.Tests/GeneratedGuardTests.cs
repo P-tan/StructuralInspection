@@ -30,10 +30,11 @@ public sealed class GeneratedGuardTests
         Assert.Equal(0,a.Reads);
         Assert.True(changes.Any());
         Assert.Equal(1,a.Reads);
-        Assert.Throws<InvalidOperationException>(()=>changes.ToArray());
-        Assert.Equal(2,a.Reads);
-        Assert.Throws<InvalidOperationException>(()=>a.Inspect());
-        Assert.Empty(a.Compare(a).Changes);
+        var failure=Assert.Throws<InvalidOperationException>(()=>changes.ToArray());
+        Assert.Same(failure,Assert.Throws<InvalidOperationException>(()=>changes.ToArray()));
+        Assert.Equal(1,a.Reads);
+        Assert.Throws<InvalidOperationException>(()=>a.Inspect().EnumerateNodes().ToArray());
+        Assert.Throws<InvalidOperationException>(()=>a.Compare(a).Changes.ToArray());
         Assert.Throws<InvalidOperationException>(()=>new V2RecursiveNode().Compare(b).Changes.ToArray());
     }
 
@@ -48,7 +49,7 @@ public sealed class GeneratedGuardTests
         Assert.Equal(ReflectionInspection.Compare(a,b).Changes.ToArray(),a.Compare(b).Changes.ToArray());
         var deep=new V2RecursiveNode();
         for(int i=0;i<300;i++)deep=new V2RecursiveNode{Children=[deep]};
-        Assert.Contains("depth",Assert.Throws<InvalidOperationException>(()=>deep.Inspect()).Message,StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("depth",Assert.Throws<InvalidOperationException>(()=>deep.Inspect().EnumerateNodes().ToArray()).Message,StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

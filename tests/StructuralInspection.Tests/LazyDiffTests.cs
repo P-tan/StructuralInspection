@@ -27,20 +27,23 @@ public sealed class LazyDiffTests
     }
 
     [Fact]
-    public void Any_stops_after_first_difference_and_disposes_both_enumerators()
+    public void Non_indexable_sources_are_captured_once_and_disposed()
     {
         var a = new Tracked(1, 2, 3);
         var b = new Tracked(9, 2, 3);
-        var diff = new LazySample(a).Compare(new LazySample(b)).Changes;
+        var comparison = new LazySample(a).Compare(new LazySample(b));
         Assert.Equal(0, a.Reads);
-        Assert.True(diff.Any());
-        Assert.Equal(1, a.Reads);
-        Assert.Equal(1, b.Reads);
+        Assert.True(comparison.HasChanges);
+        Assert.Equal(3, a.Reads);
+        Assert.Equal(3, b.Reads);
         Assert.Equal(1, a.Disposals);
         Assert.Equal(1, b.Disposals);
-        Assert.Single(diff);
-        Assert.Equal(4, a.Reads);
-        Assert.Equal(2, a.Disposals);
+        var change = Assert.Single(comparison.Changes);
+        Assert.Same(change, Assert.Single(comparison.Changes));
+        Assert.Equal(3, a.Reads);
+        Assert.Equal(3, b.Reads);
+        Assert.Equal(1, a.Disposals);
+        Assert.Equal(1, b.Disposals);
     }
 
     [Fact]
