@@ -90,3 +90,20 @@ Rendererの既存設計候補（docs/v3.1-rendering-contract.md）は、RenderOp
 - 実装着手前に、メモ化Lazyの計測（全評価/反復/部分/並列/参照保持）、カタログ生成・汎用合成、永続化準備、左右の投影可視性の契約を確認する。
 - 重要な公開契約のレビュー: (a) Group.Childrenの型/評価契約、Change/Comparisonの値等価性・例外、(b) FieldCatalogの選択と比較の接続、(c) Formatterのcontext対応、(d) 永続参照/manifestの最小公開面。型名変更だけでなく利用コード例と破壊範囲を明示してレビュー。
 - 最終的にv3.0.0実nupkgのAPI抽出とv4候補の差分、生成される全Inspect/Compare/Field Catalog署名（Diff統合の判定を含む）、全public/protectedメンバー/新規型の二次監査。ドキュメント・Skill・実行例・ApiCompat・品質ゲートを更新する。
+
+## 5. API簡素化の二次候補（2026-12-11）
+
+目的は名称だけでなく、利用コードで必要な概念・評価方式・型変換を減らすこと。以下は検証・レビュー候補であり確定APIではない。
+
+| 現行API上の観察 | v4候補 | 評価条件 |
+| --- | --- | --- |
+| CompareとDiffの分離 | Compare.Changesの遅延列挙に一本化（#160） | 短絡性能、再列挙、元ノードと差分の共有、途中放棄時リソース、保持メモリ |
+| InspectionArrayはCount/Index/値等価を公開 | 子の列挙/ランダムアクセスの必要性に合わせ維持、ChangesはIEnumerable候補 | Countが全評価を起こす対象を明示。配列にすべきでない遅延結果に配列型を強制しない |
+| IPresentationFormatter<T>.Format(T,CultureInfo)・各Formatter delegateはCultureInfoのみ、PresentationContextはCulture/UICultureを独立保持 | Formatterは一貫して(TValue,PresentationContext)を受ける候補、数値書式にCulture、翻訳にUICulture | 属性/Generator/Reflection/Scalar/Key/Field単位/Rendererの全経路で同一結果。既存CultureInfo overloadをv4で重複保持しない。Label/区切り等はUICultureが十分ならそのまま |
+| ProjectionScope.DisplayKey(kind,string? memberId) | 専用のMemberIdを使う。静的に対象型が分かるScopeで型付きselectorも検討 | KindとMemberIdの不正組合せを表現しにくくする。不要な追加型・overloadを避ける |
+| GetDisplayName/Value/Key/ChangeDisplayは投影・元ノードで入口が異なる | 共通表示解決を内部で再利用、Catalog/Renderer/GUIで同じ名称/パス/書式。元Scalarへの設定適用も評価 | 形状変更と元値の区別、左右別設定、表示衝突、同一処理の再評価回避。UI専用型や第二の表示エンジンを作らない |
+| InspectionPathは公開Create/Appendを持つがsegment生成は内部 | 動的FieldReferenceを永続選択の主入口とし、InspectionPathは元構造の参照に限定。直接path構築の必要性は具体用途で再評価 | キーComparerのないPathSegment.Keyを不用意に公開生成しない。MemberIdとFieldIdの混同防止 |
+| 設定BuilderはInspection/Projection/Presentationで別、For/Member/At等の選択軸に差 | 共通命名/意味を揃える。ただし責務に無いAtや汎用Builderは追加しない | 構成の独立再利用、型検証、Generator/Reflection、Builderの不正組合せを事前拒否 |
+
+### Compare PoCの注意
+#160は現行直接Diffのiteratorを一つ保持し、prefixを再利用する試験。Anyの最初の差分で止め、再開/並列/例外を検証する。これは内部実装候補の一つであり、独立のBefore/After取得と同じ値キャッシュを共有する実証ではない。iteratorを最後まで消費しないとDisposeが遅れる問題があるため、製品案ではメモ化ノード上の再開可能な比較状態/共有キャッシュ等も検討する。利用者にIDisposableの管理を要求する前に、リソースを持たない比較カーソルの実現性を評価する。
