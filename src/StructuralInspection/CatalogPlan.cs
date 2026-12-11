@@ -207,6 +207,32 @@ internal sealed class CatalogPlan<TSource>
         return new(definitions,groupDefinitions,input=>inspect(map(input)));
     }
 
+    // Spike: absolute IDs are independent of physical member paths.
+    // Simultaneous rename of scope IDs must update all descendant bindings.
+    internal CatalogPlan<TSource> RebindIds(IReadOnlyDictionary<string,string> ids)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        foreach(var (oldId,newId) in ids)
+        {
+            if(!fields.ContainsKey(oldId)&&!groups.ContainsKey(oldId))
+                throw new ArgumentException("Unknown original identity: "+oldId);
+            ArgumentException.ThrowIfNullOrWhiteSpace(newId);
+        }
+        string Id(string value)=>ids.TryGetValue(value,out var mapped)?mapped:value;
+        ImmutableArray<Step> Steps(ImmutableArray<Step> steps)=>steps.Select(s=>
+            s.Scope is {} scope?s with {Scope=Id(scope)}:s).ToImmutableArray();
+        var definitions=new Dictionary<string,Definition>(StringComparer.Ordinal);
+        var groupDefinitions=new Dictionary<string,GroupDefinition>(StringComparer.Ordinal);
+        foreach(var f in fields.Values)
+            definitions.Add(Id(f.Id),f with {Id=Id(f.Id),Steps=Steps(f.Steps)});
+        foreach(var g in groups.Values)
+        {
+            if(definitions.ContainsKey(Id(g.Id)))throw new ArgumentException("Duplicate field or group identity.");
+            groupDefinitions.Add(Id(g.Id),g with {Id=Id(g.Id),Steps=Steps(g.Steps)});
+        }
+        return new(definitions,groupDefinitions,inspect);
+    }
+
     // Bind explicit per-field metadata to the effective schema without
     // evaluating any source. Return a new plan; existing sessions and
     // selections remain bound to their original owner.
