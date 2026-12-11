@@ -16,13 +16,13 @@ public sealed class V4FieldComparerTests
         public string B=>b;
         public double Other=>throw new InvalidOperationException("Unselected getter.");
     }
-    private static CatalogPlan<T> Create<T>(bool reflection)
+    private static CatalogPlan<T> Create<T>(bool reflection, InspectionConfiguration? configuration = null)
     {
-        if(reflection)return ReflectionInspection.CreateCatalogPlan<T>();
+        if(reflection)return ReflectionInspection.CreateCatalogPlan<T>(configuration);
         var storage=typeof(GeneratedInspectionExtensions).GetNestedType("ConfiguredSchemas",BindingFlags.NonPublic)!;
         var descriptor=Assert.Single(storage.GetFields(BindingFlags.Static|BindingFlags.NonPublic),
             f=>f.FieldType==typeof(GeneratedSchema<T>));
-        return Assert.IsType<GeneratedSchema<T>>(descriptor.GetValue(null)).CreateCatalogPlan();
+        return Assert.IsType<GeneratedSchema<T>>(descriptor.GetValue(null)).CreateCatalogPlan(configuration);
     }
 
     [Theory]
@@ -47,6 +47,8 @@ public sealed class V4FieldComparerTests
         Assert.Equal(0,left.Reads+right.Reads);
         var read=Assert.IsType<InspectionNode.Scalar>(Assert.Single(a.Read(before)).Node);
         Assert.Same(policy,read.Policy);
+        Assert.Throws<ArgumentException>(() => plan.BindFieldComparers(
+            new Dictionary<string,IInspectionEquality> { [id] = policy }));
         Assert.Same(read,Assert.Single(a.Read(before)).Node);
         var change=Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
         Assert.Equal("B",Assert.IsType<PathSegment.Member>(change.Path.LastSegment).Id);
@@ -82,6 +84,45 @@ public sealed class V4FieldComparerTests
             Assert.Single(baseline.CheckCompatibility(manifest)));
         Assert.Throws<ArgumentException>(() => plan.CreateManifest("model",
             _ => new("text", false, comparisonId: "other"), _ => new("text", "key-v1", null, null)));
+    }
+
+    [GenerateInspection]
+    public sealed class NameModel(string name)
+    {
+        internal int Reads;
+        public string Name { get { Reads++; return name; } }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Logical_policy_overrides_domain_equality_without_changing_domain_comparison(bool reflection, bool domainFirst)
+    {
+        const string id = "auto:m:Name";
+        var builder = InspectionConfiguration.CreateBuilder();
+        builder.For<string>().Equality(StringComparer.OrdinalIgnoreCase, "fold");
+        var policy = InspectionIdentity.CreateTyped(StringComparer.Ordinal, "exact");
+        var bindings = new Dictionary<string,IInspectionEquality> { [id] = policy };
+        var plan = Create<NameModel>(reflection, builder.Build()).BindFieldComparers(bindings);
+        Assert.Throws<ArgumentException>(() => plan.BindFieldComparers(bindings));
+        var left = new NameModel("alice");
+        var right = new NameModel("Alice");
+        var before = plan.Open(left);
+        var after = plan.Open(right);
+        var name = plan.Prepare(id);
+        var logical = plan.CompareSelected(before, after, [name]);
+        var domain = plan.Compare(before, after);
+        Assert.Equal(0, left.Reads + right.Reads);
+        if (domainFirst) Assert.False(domain.HasChanges);
+        Assert.IsType<Change.Modified>(Assert.Single(logical.Changes));
+        Assert.Empty(domain.Changes);
+        Assert.Same(Assert.Single(name.Read(before)).Node,
+            Assert.Single(Assert.IsType<InspectionNode.Group>(logical.Before).Children));
+        Assert.Same(before.Root, domain.Before);
+        Assert.Equal(1, left.Reads);
+        Assert.Equal(1, right.Reads);
     }
 
     private sealed class VariantComparer : IEqualityComparer<FieldBindingValue>
