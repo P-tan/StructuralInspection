@@ -261,8 +261,8 @@ public sealed class V4TypedScalarSequenceTests
         var builder=InspectionOptions.CreateBuilder();
         builder.For<int>().Equality(comparer);
         var options=builder.Build();
-        var b=new TypedScalarRoot([1,2,3]);
-        var a=new TypedScalarRoot([11,12,4]);
+        var b=new TypedScalarRoot(new[]{1,2,3});
+        var a=new TypedScalarRoot(new[]{11,12,4});
         var comparison=reflection?ReflectionInspection.Compare(b,a,options):b.Compare(a,options);
         Assert.True(comparison.HasChanges);
         Assert.Single(comparison.Changes);
