@@ -4,16 +4,16 @@ var left = new Model(1, [new(1,1),new(2,2)], new Dictionary<string,int>(StringCo
 var right = new Model(2, [new(2,3),new(1,1)], new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["aa"] = 3 });
 var before = left.Inspect();
 var after = right.Inspect();
-var changes = left.Diff(right).ToArray();
+var changes = left.Compare(right).Changes.ToArray();
 if (changes.Length != 4 || changes.OfType<Change.Reordered>().Count() != 1 ||
-    !changes.SequenceEqual(before.Diff(after)) ||
+    !changes.SequenceEqual(before.Compare(after).Changes) ||
     !after.TryGetNode(changes[0].Path, out _) ||
     !before.EnumerateScalars().Any())
     throw new InvalidOperationException("Generated, snapshot or traversal contract failed.");
 var comparison = left.Compare(right);
 var snapshotComparison = before.Compare(after);
 if (comparison.Before != before || comparison.After != after ||
-    comparison.Changes.Count != changes.Length || !changes.SequenceEqual(comparison.Changes) ||
+    comparison.Changes.Count() != changes.Length || !changes.SequenceEqual(comparison.Changes) ||
     !ReferenceEquals(before,snapshotComparison.Before) || !ReferenceEquals(after,snapshotComparison.After) ||
     !changes.SequenceEqual(snapshotComparison.Changes))
     throw new InvalidOperationException("Comparison entry point parity failed.");
@@ -25,7 +25,7 @@ var projectedPeaks=projection.After!.Children.Single(x=>x.Origin.Node.Segment is
 var projectedBefore=projection.Before!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Peaks"});
 if(projectedPeaks.Shape!=ProjectionShape.AsList ||
     !ReferenceEquals(projectedBefore.Children.First().Source,projectedPeaks.Children.Last().Source) ||
-    projection.Changes.Count!=comparison.Changes.Count ||
+    projection.Changes.Count()!=comparison.Changes.Count() ||
     projection.Changes.Any(x=>!comparison.Changes.Any(c=>ReferenceEquals(c,x.Change))))
     throw new InvalidOperationException("Public projection contract failed.");
 var sb=PresentationOptions.CreateBuilder();
@@ -44,18 +44,13 @@ var mapEntry=projection.After!.Children.Single(x=>x.Origin.Node.Segment is PathS
 if(mapEntry.Children.First().GetDisplayValue(context,presentation)!="key:aa")
     throw new InvalidOperationException("Public key presentation failed.");
 var configured = left.Compare(right,InspectionOptions.Empty);
-if (configured.Changes != comparison.Changes)
+if (!configured.Changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Configured comparison parity failed.");
-// Concrete foreach remains allocation-free; the enumerator is our own type.
-var count=0;
-InspectionArray<Change>.Enumerator enumerator=comparison.Changes.GetEnumerator();
-while(enumerator.MoveNext())
-{
-    if(!ReferenceEquals(enumerator.Current,comparison.Changes[count++]))
-        throw new InvalidOperationException("InspectionArray enumeration mismatch.");
-}
-if(count!=comparison.Changes.Count || default(InspectionArray<Change>).GetEnumerator().MoveNext())
-    throw new InvalidOperationException("InspectionArray enumeration count/default mismatch.");
+// Comparison owns the shared event stream; repeated enumeration must retain identity.
+var cached=comparison.Changes.ToArray();
+if(!comparison.HasChanges || !cached.Zip(comparison.Changes).All(p=>ReferenceEquals(p.First,p.Second)) ||
+    cached.Length!=comparison.Changes.Count() || default(InspectionArray<Change>).GetEnumerator().MoveNext())
+    throw new InvalidOperationException("Comparison cache or InspectionArray default mismatch.");
 #if !NATIVE_AOT_PROBE
 foreach(var scopeType in new[] {typeof(PresentationTypeOptions<double>),typeof(PresentationMemberOptions<double>),
     typeof(PresentationCollectionScope<double>)})
@@ -72,14 +67,14 @@ if(typeof(ProjectedNode).GetProperty("Value") is not null ||
     typeof(ScalarChangeDisplay).GetProperty("Before")!.SetMethod is not null ||
     typeof(ScalarChangeDisplay).GetProperty("After")!.SetMethod is not null)
     throw new InvalidOperationException("Unexpected public result implementation detail.");
-if (ReflectionInspection.Compare(left,right).Changes != comparison.Changes)
+if (!ReflectionInspection.Compare(left,right).Changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Reflection comparison parity failed.");
 if (before != ReflectionInspection.Inspect(left) || after != ReflectionInspection.Inspect(right) ||
-    !changes.SequenceEqual(ReflectionInspection.Diff(left,right)))
+    !changes.SequenceEqual(ReflectionInspection.Compare(left,right).Changes))
     throw new InvalidOperationException("Reflection parity failed.");
 #endif
 var late = new Probe(2);
-var first = new Probe(1).Diff(late);
+var first = new Probe(1).Compare(late).Changes;
 if (late.Reads() != 0 || !first.Any() || late.Reads() != 1)
     throw new InvalidOperationException("Direct Diff evaluated more than the first changed member.");
 var localized = new LocalizedMethod(new(5)).Inspect().Project()!.Children.Single();

@@ -145,9 +145,10 @@ public sealed class V3ProjectionSourceTests
         Node.Group Snapshot(int value) =>
             Object(Node.Scalar.Create(new Segment.Member("Value"),value,comparer),Value("Stable",0));
         var comparison=Snapshot(1).Compare(Snapshot(2));
+        Assert.Equal(0,comparer.Calls);
+        var original=Assert.Single(comparison.Changes);
         var calls=comparer.Calls;
         Assert.True(calls>0);
-        var original=Assert.Single(comparison.Changes);
         for(int i=0;i<4;i++)
         {
             var view=ProjectionEngine.Project(comparison,i%2==0);

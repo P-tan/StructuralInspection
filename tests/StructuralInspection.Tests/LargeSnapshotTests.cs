@@ -32,17 +32,17 @@ public sealed class LargeSnapshotTests
         var a=MakeChain(depth,-1);
         var b=MakeChain(depth,-1);
         var c=MakeChain(depth,-2);
-        Assert.Empty(a.Diff(b));
+        Assert.Empty(a.Compare(b).Changes);
         var x=a.Inspect();var y=b.Inspect();
         Assert.Equal(x,y);Assert.Equal(x.GetHashCode(),y.GetHashCode());
-        var change=Assert.IsType<Modified>(Assert.Single(a.Diff(c)));
+        var change=Assert.IsType<Modified>(Assert.Single(a.Compare(c).Changes));
         Assert.Equal(depth,change.Path.Count);
         var root=change.Path.ToArray();
         for(int i=0;i<depth-1;i++)Assert.Equal("Next",Assert.IsType<Member>(root[i]).Id);
         Assert.Equal("Value",Assert.IsType<Member>(root[^1]).Id);
         Assert.Equal(-1,Assert.IsType<Scalar>(change.Before).Value);
         Assert.Equal(-2,Assert.IsType<Scalar>(change.After).Value);
-        Assert.Equal(change,Assert.Single(b.Diff(MakeChain(depth,-2))));
+        Assert.Equal(change,Assert.Single(b.Compare(MakeChain(depth,-2)).Changes));
         Assert.NotEqual(x,c.Inspect());
     }
 
@@ -93,9 +93,9 @@ public sealed class LargeSnapshotTests
         foreach(var id in bs.Except(ass))expected.Add(("Set",typeof(Removed),id),(id,null));
         foreach(var id in ass.Except(bs))expected.Add(("Set",typeof(Added),id),(null,id));
 
-        var changes=a.Diff(b).ToArray();
+        var changes=a.Compare(b).Changes.ToArray();
         Assert.Equal(expected.Count+1,changes.Length);
-        Assert.True(a.Diff(b).Any());
+        Assert.True(a.Compare(b).HasChanges);
         var reorder=Assert.Single(changes.OfType<Reordered>());
         Assert.Equal("Peaks",Assert.IsType<Member>(reorder.Path.LastSegment!).Id);
         int[] ReorderKeys(InspectionArray<Element> order)=>order.Select(x=>Assert.IsType<int>(x.Value)).ToArray();
@@ -123,10 +123,10 @@ public sealed class LargeSnapshotTests
 
         var clone=new LargeSnapshot(beforeValues.ToArray(),beforePeaks.Select(p=>p with {}).ToArray(),
             bm.Reverse().ToDictionary(p=>p.Key,p=>p.Value),bs.Reverse().ToHashSet());
-        Assert.Empty(a.Diff(clone));
+        Assert.Empty(a.Compare(clone).Changes);
         Assert.Equal(a.Inspect(),clone.Inspect());
         Assert.Equal(a.Inspect().GetHashCode(),clone.Inspect().GetHashCode());
-        var equivalent=clone.Diff(b).ToArray();
+        var equivalent=clone.Compare(b).Changes.ToArray();
         Assert.Equal(changes.Length,equivalent.Length);
         Assert.True(changes.ToHashSet().SetEquals(equivalent));
     }

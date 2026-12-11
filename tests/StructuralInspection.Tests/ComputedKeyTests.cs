@@ -20,11 +20,11 @@ public sealed class ComputedKeyTests
         var after = new GeneratedKeyRoot([new(2, null!, 25), new(1, "a", 10)], []);
         var left = before.Inspect(options);
         var right = after.Inspect(options);
-        var changes = before.Diff(after, options).ToArray();
+        var changes = before.Compare(after, options).Changes.ToArray();
         Assert.Equal(ReflectionInspection.Inspect(before, options), left);
         Assert.Equal(ReflectionInspection.Inspect(after, options), right);
-        Assert.Equal(ReflectionInspection.Diff(before, after, options).ToArray(), changes);
-        Assert.Equal(left.Diff(right).ToArray(), changes);
+        Assert.Equal(ReflectionInspection.Compare(before, after, options).Changes.ToArray(), changes);
+        Assert.Equal(left.Compare(right).Changes.ToArray(), changes);
         var reordered = Assert.IsType<Reordered>(Assert.Single(changes, x => x is Reordered));
         Assert.Equal("pair", reordered.AfterOrder[0].Policy.ExplicitId);
         Assert.Equal(typeof((int, string)), reordered.AfterOrder[0].KeyType);
@@ -42,10 +42,10 @@ public sealed class ComputedKeyTests
         var root = Assert.IsType<Group>(document.Inspect(options));
         var member = Assert.Single(root.Children, x => ((Member)x.Segment).Id == "Positional");
         Assert.Equal(typeof(string), Assert.IsType<Group>(member).KeyType);
-        Assert.Throws<ArgumentException>(() => new GeneratedKeyRoot([new(1, "a", 10), new(1, "b", 20)], []).Inspect(options));
+        Assert.Throws<ArgumentException>(() => new GeneratedKeyRoot([new(1, "a", 10), new(1, "b", 20)], []).Inspect(options).EnumerateNodes().ToArray());
         var invalid = new GeneratedKeyRoot([], [new(1, null!, 10)]);
-        Assert.Throws<ArgumentException>(() => invalid.Inspect(options));
-        Assert.Throws<ArgumentException>(() => ReflectionInspection.Inspect(invalid, options));
+        Assert.Throws<ArgumentException>(() => invalid.Inspect(options).EnumerateNodes().ToArray());
+        Assert.Throws<ArgumentException>(() => ReflectionInspection.Inspect(invalid, options).EnumerateNodes().ToArray());
         Assert.Throws<ArgumentNullException>(() => InspectionOptions.CreateBuilder().For<GeneratedKeyItem>().KeyBy<string>(null!));
     }
 }

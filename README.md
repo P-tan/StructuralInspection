@@ -12,7 +12,7 @@ using StructuralInspection;
 var before = new Document([new Peak(1, 120), new Peak(2, 200)]);
 var after = new Document([new Peak(1, 135), new Peak(3, 300)]);
 var tree = after.Inspect();
-var changes = before.Diff(after).ToArray();
+var changes = before.Compare(after).Changes.ToArray();
 
 if (tree is not InspectionNode.Group || changes.Length != 3 ||
     changes.Count(c => c is Change.Modified) != 1 ||
@@ -28,7 +28,7 @@ public sealed record Document(IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property: InspectionKey] int Id, double Area);
 ```
 
-InspectはInspectionNode、Diffは遅延評価のIEnumerable<Change>を返します。Compareは左右のスナップショットと差分を保持し、Projectによる出力構造の変更とPresentationによる再書式設定を独立して行えます。上の例ではID=2の削除、ID=1のArea変更、ID=3の追加を検出します。サンプルはCIで実際の配布パッケージに対してコンパイル・実行されます。
+Inspectはメモ化された遅延評価のInspectionNodeを返します。Compareは左右の検査結果と差分を共有し、変更有無はHasChanges、差分列挙はChanges（IEnumerable<Change>）で取得します。Projectによる出力構造の変更とPresentationによる再書式設定を独立して行えます。上の例ではID=2の削除、ID=1のArea変更、ID=3の追加を検出します。サンプルはCIで実際の配布パッケージに対してコンパイル・実行されます。
 
 ## 主な機能
 
@@ -41,7 +41,7 @@ InspectはInspectionNode、Diffは遅延評価のIEnumerable<Change>を返しま
 - アセンブリ・型の既定リソース型とキー命名規則、DisplayAttribute、.resx、カスタムFormatterによる表示の局所化。
 - Generatorによるモデル・リソース・Formatter設定のコンパイル時検証。
 
-入力は不変で非循環、Getterは副作用のないことが前提です。未知のComparerやポリモーフィズムは自動推測しません。汎用パッチ、シリアライズ、UIレンダラーは対象外です。
+入力は結果の利用中も不変で非循環、Getterと比較ポリシーは安定かつ副作用のないことが前提です。直下の構造やキーの確定時にコレクションを列挙する場合があります。非インデックス型のSequenceは一度列挙して破棄し、値Getterは必要時に評価します。Equals/GetHashCodeや完全な表示では全件評価が発生し得ます。未知のComparerやポリモーフィズムは自動推測しません。汎用パッチ、シリアライズ、UIレンダラーは対象外です。
 
 ## ドキュメント
 

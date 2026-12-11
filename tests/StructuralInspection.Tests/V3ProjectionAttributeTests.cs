@@ -26,8 +26,8 @@ public sealed class V3ProjectionAttributeTests
         var before=Inspect(left);
         var after=Inspect(right);
         var comparison=before.Compare(after);
-        Assert.Equal(3,comparison.Changes.Length);
-        Assert.Equal(left.Diff(right).ToArray(),comparison.Changes.ToArray());
+        Assert.Equal(3,comparison.Changes.Count());
+        Assert.Equal(left.Compare(right).Changes.ToArray(),comparison.Changes.ToArray());
         Assert.Equal(right.Inspect(),after);
         Assert.Equal(right.Inspect().GetHashCode(),after.GetHashCode());
         var view=ProjectionEngine.Project(after)!;

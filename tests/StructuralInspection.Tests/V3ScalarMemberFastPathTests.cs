@@ -32,22 +32,28 @@ public sealed class V3ScalarMemberFastPathTests
         var builder=InspectionOptions.CreateBuilder();
         builder.For<int>().Equality(comparer);
         var options=builder.Build();
-        var diff=reflection?ReflectionInspection.Diff(before,after,options):before.Diff(after,options);
+        var comparison=reflection?ReflectionInspection.Compare(before,after,options):before.Compare(after,options);
+        var diff=comparison.Changes;
         Assert.Equal(0,before.Reads());
         Assert.Equal(0,after.Reads());
         Assert.Equal(0,comparer.Calls);
-        Assert.True(diff.Any());
+        Assert.True(comparison.HasChanges);
         Assert.Equal(1,before.Reads());
         Assert.Equal(1,after.Reads());
         Assert.Equal(1,comparer.Calls);
         var change=Assert.IsType<Change.Modified>(Assert.Single(diff));
-        Assert.Equal(3,before.Reads());
-        Assert.Equal(3,after.Reads());
-        Assert.Equal(3,comparer.Calls);
+        Assert.Equal(2,before.Reads());
+        Assert.Equal(2,after.Reads());
+        Assert.Equal(2,comparer.Calls);
+        Assert.Same(change, diff.First());
+        Assert.True(comparison.Before.TryGetNode(change.Path,out var oldNode));
+        Assert.True(comparison.After.TryGetNode(change.Path,out var newNode));
+        Assert.Same(change.Before,oldNode);
+        Assert.Same(change.After,newNode);
         Assert.Equal("A",Assert.IsType<PathSegment.Member>(change.Path.LastSegment).Id);
         Assert.Equal(1,Assert.IsType<Node.Scalar>(change.Before).Value);
         Assert.Equal(3,Assert.IsType<Node.Scalar>(change.After).Value);
-        Assert.Equal(change,Assert.Single(before.Inspect(options).Diff(after.Inspect(options))));
-        Assert.Equal(change,Assert.Single(ReflectionInspection.Diff(before,after,options)));
+        Assert.Equal(change,Assert.Single(before.Inspect(options).Compare(after.Inspect(options)).Changes));
+        Assert.Equal(change,Assert.Single(ReflectionInspection.Compare(before,after,options).Changes));
     }
 }

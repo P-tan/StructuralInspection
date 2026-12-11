@@ -40,24 +40,27 @@ public sealed class QualityFailureTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Enumerator_failure_releases_both_operands_in_all_direct_paths(bool failBefore)
+    public void Enumerator_failure_disposes_open_sources_and_is_cached(bool failBefore)
     {
         var builder=InspectionOptions.CreateBuilder();
         builder.For<QualityFaultRoot>().Member(x=>x.Items).Include();
         var options=builder.Build();
         foreach(var backend in new Func<QualityFaultRoot,QualityFaultRoot,IEnumerable<Change>>[]{
-            (a,b)=>a.Diff(b),(a,b)=>a.Diff(b,options),(a,b)=>ReflectionInspection.Diff(a,b,options)})
+            (a,b)=>a.Compare(b).Changes,(a,b)=>a.Compare(b,options).Changes,(a,b)=>ReflectionInspection.Compare(a,b,options).Changes})
         {
             var left=new Tracked(failBefore);var right=new Tracked(!failBefore);
             var diff=backend(new(left),new(right));
             Assert.Equal(0,left.Opens);
             Assert.Equal(0,right.Opens);
-            Assert.Equal("enumerator failure",Assert.Throws<InvalidOperationException>(()=>diff.ToArray()).Message);
+            var error=Assert.Throws<InvalidOperationException>(()=>diff.ToArray());
+            Assert.Equal("enumerator failure",error.Message);
             Assert.Equal(1,left.Disposals);
-            Assert.Equal(1,right.Disposals);
-            Assert.Throws<InvalidOperationException>(()=>diff.ToArray());
-            Assert.Equal(2,left.Disposals);
-            Assert.Equal(2,right.Disposals);
+            Assert.Equal(failBefore?0:1,right.Disposals);
+            Assert.Same(error,Assert.Throws<InvalidOperationException>(()=>diff.ToArray()));
+            Assert.Equal(1,left.Opens);
+            Assert.Equal(failBefore?0:1,right.Opens);
+            Assert.Equal(1,left.Disposals);
+            Assert.Equal(failBefore?0:1,right.Disposals);
         }
     }
 
@@ -68,12 +71,14 @@ public sealed class QualityFailureTests
         builder.For<int>().Equality(new ThrowingComparer());
         var options=builder.Build();
         foreach(var backend in new Func<QualityFaultRoot,QualityFaultRoot,IEnumerable<Change>>[]{
-            (a,b)=>a.Diff(b,options),(a,b)=>ReflectionInspection.Diff(a,b,options)})
+            (a,b)=>a.Compare(b,options).Changes,(a,b)=>ReflectionInspection.Compare(a,b,options).Changes})
         {
             var left=new Tracked(false);var right=new Tracked(false);
             var diff=backend(new(left),new(right));
             Assert.Equal(0,left.Opens);
-            Assert.Equal("comparer failure",Assert.Throws<InvalidOperationException>(()=>diff.Any()).Message);
+            var error=Assert.Throws<InvalidOperationException>(()=>diff.Any());
+            Assert.Equal("comparer failure",error.Message);
+            Assert.Same(error,Assert.Throws<InvalidOperationException>(()=>diff.Any()));
             Assert.Equal(1,left.Disposals);
             Assert.Equal(1,right.Disposals);
         }
@@ -85,18 +90,19 @@ public sealed class QualityFailureTests
         var left=new Tracked(false);
         var first=new QualityFaultRoot(left);
         var second=new QualityFaultRoot(new[]{9,8,7});
-        var diff=first.Diff(second);
+        var diff=first.Compare(second).Changes;
         using var a=diff.GetEnumerator();
         using var b=diff.GetEnumerator();
         Assert.True(a.MoveNext());
         Assert.True(b.MoveNext());
-        Assert.Equal(a.Current,b.Current);
+        Assert.Same(a.Current,b.Current);
         a.Dispose();
         Assert.Equal(1,left.Disposals);
         Assert.True(b.MoveNext());
         Assert.IsType<Modified>(b.Current);
         b.Dispose();
-        Assert.Equal(2,left.Disposals);
+        Assert.Equal(1,left.Disposals);
+        Assert.Equal(1,left.Opens);
     }
 
 }

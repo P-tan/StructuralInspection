@@ -148,17 +148,17 @@ jobs:
           using static StructuralInspection.Change;
           using Member = StructuralInspection.PathSegment.Member;
           var x = new Sample(1);
-          if (x.Diff(new Sample(2)).Count() != 1) throw new Exception("diff");
+          if (x.Compare(new Sample(2)).Changes.Count() != 1) throw new Exception("diff");
           if (x.Inspect() is not Group g || ProjectionPresentation.Name(g.Children[0].Segment,PresentationContext.Current) != "Value label") throw new Exception("inspect/localization");
           var b = new Measurement(1.234567);
           var a = new Measurement(1.234568);
-          var change = b.Diff(a).Single();
+          var change = b.Compare(a).Changes.Single();
           var display = ProjectionPresentation.ChangeDisplay(change,PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture))!;
           if (!display.HasDisplayCollision || display.Before != display.After || display.Before != "1.235") throw new Exception("format collision");
           var builder = InspectionOptions.CreateBuilder();
           builder.For<Sample>().Member(v => v.Value).Ignore();
           var options = builder.Build();
-          if (x.Diff(new Sample(2),options).Any() || ((Group)x.Inspect(options)).Children.Count != 0) throw new Exception("configured generated projection");
+          if (x.Compare(new Sample(2),options).HasChanges || ((Group)x.Inspect(options)).Children.Count != 0) throw new Exception("configured generated projection");
           var presentationBuilder = PresentationOptions.CreateBuilder();
           presentationBuilder.For<Sample>().Member(v => v.Value).Formatter((v,c) => v.ToString("D3",c));
           var formatted = x.Inspect().Project()!.Children.Single();
@@ -168,25 +168,25 @@ jobs:
           var keyOptions=keyBuilder.Build();
           var ka=new KeyedRoot([new(1,2,3),new(2,3,4)]);
           var kb=new KeyedRoot([new(2,3,5),new(1,2,3)]);
-          var kd=ka.Diff(kb,keyOptions).ToArray();
+          var kd=ka.Compare(kb,keyOptions).Changes.ToArray();
           if (kd.Length != 2 || kd[1] is not Reordered order || order.AfterOrder[0].KeyType != typeof((int,int))) throw new Exception("configured generated composite key");
           var atomicBuilder=InspectionOptions.CreateBuilder();
           atomicBuilder.For<AtomicSample>().Structural();
           var atomicOptions=atomicBuilder.Build();
           var atomic=new AtomicSample(1);
-          if (atomic.Inspect() is not Scalar || atomic.Inspect(atomicOptions) is not Group || atomic.Diff(new AtomicSample(2),atomicOptions).Single().Path.Count != 1)
+          if (atomic.Inspect() is not Scalar || atomic.Inspect(atomicOptions) is not Group || atomic.Compare(new AtomicSample(2),atomicOptions).Changes.Single().Path.Count != 1)
               throw new Exception("configured structural alternative");
           var includeBuilder=InspectionOptions.CreateBuilder();
           includeBuilder.For<OptionalSample>().Member(v=>v.Hidden).Include();
           var includeOptions=includeBuilder.Build();
           var oa=new OptionalSample(1,new HiddenSample(2));
           var ob=new OptionalSample(1,new HiddenSample(3));
-          if(oa.Diff(ob).Any() || oa.Diff(ob,includeOptions).Single().Path.Count!=2 ||
-              !oa.Inspect(includeOptions).Diff(ob.Inspect(includeOptions)).SequenceEqual(oa.Diff(ob,includeOptions)))
+          if(oa.Compare(ob).HasChanges || oa.Compare(ob,includeOptions).Changes.Single().Path.Count!=2 ||
+              !oa.Inspect(includeOptions).Compare(ob.Inspect(includeOptions)).Changes.SequenceEqual(oa.Compare(ob,includeOptions).Changes))
               throw new Exception("configured ignored structural graph");
           var ra=new RecursiveSample(1,[]);
           var rb=new RecursiveSample(2,[]);
-          if(!ra.Diff(rb).Any() || ra.Inspect().Diff(rb.Inspect()).Count()!=1)
+          if(!ra.Compare(rb).HasChanges || ra.Inspect().Compare(rb.Inspect()).Changes.Count()!=1)
               throw new Exception("guarded recursive generated path");
           var localized = new ExternalRoot(new ExternalResources.LocalModel(1, ExternalResources.Mode.B));
           var ja = System.Globalization.CultureInfo.GetCultureInfo("ja-JP");

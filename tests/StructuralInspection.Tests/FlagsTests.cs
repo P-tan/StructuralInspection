@@ -71,7 +71,7 @@ public sealed class FlagsTests
         Assert.Equal(new[] { Permission.Read, Permission.Write }, group.Children.Select(c => (Permission)Assert.IsType<Scalar>(c).Value!));
         Assert.Equal(new[] { "有効", "Write label" }, group.Children.Select(c => c.Segment.RenderLabel(Ja)));
         Assert.Equal(new[] { "Enabled label", "Write label" }, group.Children.Select(c => Assert.IsType<Scalar>(c).RenderValue(En)));
-        Assert.Empty(Sample.Diff(Sample with { Flags = Permission.Alias | Permission.Write }));
+        Assert.Empty(Sample.Compare(Sample with { Flags = Permission.Alias | Permission.Write }).Changes);
         Assert.Empty(GetFlags(Sample with { Flags = Permission.None }).Children);
         Assert.Equal(2, GetFlags(Sample, "Optional").Children.Count);
         Assert.Equal(group.Children[0].Segment, Key.Create(Permission.Read));
@@ -80,7 +80,7 @@ public sealed class FlagsTests
     [Fact]
     public void Diff_emits_only_added_and_removed_bits()
     {
-        var changes = Sample.Diff(Sample with { Flags = Permission.Read | Permission.Execute });
+        var changes = Sample.Compare(Sample with { Flags = Permission.Read | Permission.Execute }).Changes;
         Assert.Collection(changes,
             change =>
             {
@@ -96,10 +96,10 @@ public sealed class FlagsTests
                 Assert.Equal(Permission.Execute, Assert.IsType<Scalar>(added.After).Value);
                  Assert.Null(added.AfterIndex);
             });
-        var nullable = Assert.IsType<Modified>(Assert.Single(Sample.Diff(Sample with { Optional = null })));
+        var nullable = Assert.IsType<Modified>(Assert.Single(Sample.Compare(Sample with { Optional = null }).Changes));
         Assert.Equal(GroupKind.Set, Assert.IsType<Group>(nullable.Before).Kind);
         Assert.Null(Assert.IsType<Scalar>(nullable.After).Value);
-        Assert.Equal(2, Sample.Diff(Sample with { Optional = Permission.None }).Count());
+        Assert.Equal(2, Sample.Compare(Sample with { Optional = Permission.None }).Changes.Count());
     }
 
     [Fact]
@@ -119,9 +119,9 @@ public sealed class FlagsTests
         }
         var setItem = Assert.Single(Assert.IsType<Group>(Child(tree, "Set")).Children);
         Assert.Equal(GroupKind.Set, Assert.IsType<Group>(setItem).Kind);
-        var change = Assert.IsType<Modified>(Assert.Single(Sample.Diff(Sample with { Atomic = Permission.None })));
+        var change = Assert.IsType<Modified>(Assert.Single(Sample.Compare(Sample with { Atomic = Permission.None }).Changes));
         Assert.Equal("No permissions", Assert.IsType<Scalar>(change.After).RenderValue(Ja));
-        var atomicNull = Assert.IsType<Modified>(Assert.Single(Sample.Diff(Sample with { AtomicOptional = null })));
+        var atomicNull = Assert.IsType<Modified>(Assert.Single(Sample.Compare(Sample with { AtomicOptional = null }).Changes));
         Assert.Equal("有効, Write label", Assert.IsType<Scalar>(atomicNull.Before).RenderValue(Ja));
         Assert.Null(Assert.IsType<Scalar>(atomicNull.After).Value);
     }
@@ -133,7 +133,7 @@ public sealed class FlagsTests
         var group = GetFlags(Sample with { Flags = Permission.Read | unknown });
         Assert.Equal(unknown, Assert.IsType<Key>(group.Children[1].Segment).Value);
         Assert.Equal("128", group.Children[1].Segment.RenderLabel(Ja));
-        var removed = Assert.Single((Sample with { Flags = Permission.Read | unknown }).Diff(Sample with { Flags = Permission.Read }));
+        var removed = Assert.Single((Sample with { Flags = Permission.Read | unknown }).Compare(Sample with { Flags = Permission.Read }).Changes);
         Assert.Equal(Key.Create(unknown), removed.Path.LastSegment!);
 
         var widths = new WidthSettings(SignedFlags.All, Signed16Flags.High, Signed32Flags.High, Signed64Flags.High, WideFlags.High);
@@ -145,6 +145,6 @@ public sealed class FlagsTests
         Assert.Equal(Signed32Flags.High, Assert.IsType<Key>(Assert.Single(Assert.IsType<Group>(Child(tree, "Signed32")).Children).Segment).Value);
         Assert.Equal(Signed64Flags.High, Assert.IsType<Key>(Assert.Single(Assert.IsType<Group>(Child(tree, "Signed64")).Children).Segment).Value);
         Assert.Equal(WideFlags.High, Assert.IsType<Key>(Assert.Single(Assert.IsType<Group>(Child(tree, "Unsigned64")).Children).Segment).Value);
-        Assert.Equal(7, widths.Diff(widths with { Signed8 = SignedFlags.High }).Count());
+        Assert.Equal(7, widths.Compare(widths with { Signed8 = SignedFlags.High }).Changes.Count());
     }
 }

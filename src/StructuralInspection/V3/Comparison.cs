@@ -1,33 +1,66 @@
 using System.Collections.Immutable;
+using System.Runtime.ExceptionServices;
 
 namespace StructuralInspection;
 
-/// <summary>元の左右のスナップショットと差分を保持する比較結果です。</summary>
+/// <summary>元の左右の検査結果とメモ化された差分を保持する比較結果です。</summary>
+/// <remarks>入力は不変かつ非循環で、未評価の値・比較ポリシーは結果の利用中も安定している必要があります。</remarks>
 [System.Diagnostics.DebuggerDisplay("{DebuggerText,nq}")]
 public sealed class Comparison
 {
-    private string DebuggerText => $"Changes = {Changes.Count}";
-    internal Comparison(InspectionNode before, InspectionNode after,
-        AlignmentNode root, ImmutableArray<Change> changes)
+    private IEnumerable<Change>? completedChanges;
+    private readonly Lazy<InspectionNode> before;
+    private readonly Lazy<InspectionNode> after;
+    private readonly Lazy<AlignmentNode> root;
+    private readonly bool shared;
+    private string DebuggerText => Volatile.Read(ref completedChanges) is { } completed
+        ? $"Changes = {completed.Count()}" : "Changes = <deferred>";
+
+    internal Comparison(Func<InspectionNode> inspectBefore, Func<InspectionNode> inspectAfter, bool shared)
     {
-        Before = before;
-        After = after;
-        Root = root;
-        Changes = new(changes);
+        this.shared = shared;
+        before = new(inspectBefore);
+        after = shared ? before : new(inspectAfter);
+        root = new(() => new AlignmentNode(Before, After, InspectionPath.Root, InspectionPath.Root, null, null));
     }
 
-    /// <summary>変更前のスナップショット。</summary>
-    public InspectionNode Before { get; }
-    /// <summary>変更後のスナップショット。</summary>
-    public InspectionNode After { get; }
-    internal AlignmentNode Root { get; }
-    /// <summary>比較によって得られた差分。元の比較順序を保持します。</summary>
-    public InspectionArray<Change> Changes { get; }
+    /// <summary>変更前の検査結果。必要時にルートを評価します。</summary>
+    public InspectionNode Before => before.Value;
+    /// <summary>変更後の検査結果。必要時にルートを評価します。</summary>
+    public InspectionNode After => after.Value;
+    internal AlignmentNode Root => root.Value;
+
+    /// <summary>最初の差分まで評価し、変更の有無を取得します。</summary>
+    public bool HasChanges => !shared && (Volatile.Read(ref completedChanges) is { } completed
+        ? completed.Any() : Root.HasChanges);
+
+    /// <summary>元の比較順序で差分を遅延列挙します。評価した差分を再利用します。</summary>
+    public IEnumerable<Change> Changes => shared ? ImmutableArray<Change>.Empty
+        : Volatile.Read(ref completedChanges) ?? EnumerateAndCache();
+
+    private IEnumerable<Change> EnumerateAndCache()
+    {
+        if (Volatile.Read(ref completedChanges) is { } completed)
+        {
+            foreach (var change in completed) yield return change;
+            yield break;
+        }
+        ImmutableArray<Change>.Builder? collected = null;
+        foreach (var change in Root.EnumerateChanges())
+        {
+            yield return change;
+            // Partial enumeration does not retain a suspended source or a
+            // buffer on the comparison itself.
+            (collected ??= ImmutableArray.CreateBuilder<Change>()).Add(change);
+        }
+        IEnumerable<Change> result = collected is null ? ImmutableArray<Change>.Empty
+            : collected.Count == collected.Capacity ? collected.MoveToImmutable() : collected.ToImmutable();
+        Interlocked.CompareExchange(ref completedChanges, result, null);
+    }
 }
 
 internal sealed class AlignmentNode(InspectionNode? before, InspectionNode? after,
-    InspectionPath? beforePath, InspectionPath? afterPath, int? beforeIndex, int? afterIndex,
-    bool isBoundary, Change? directChange, ImmutableArray<AlignmentNode> children)
+    InspectionPath? beforePath, InspectionPath? afterPath, int? beforeIndex, int? afterIndex)
 {
     internal InspectionNode? Before { get; } = before;
     internal InspectionNode? After { get; } = after;
@@ -35,10 +68,78 @@ internal sealed class AlignmentNode(InspectionNode? before, InspectionNode? afte
     internal InspectionPath? AfterPath { get; } = afterPath;
     internal int? BeforeIndex { get; } = beforeIndex;
     internal int? AfterIndex { get; } = afterIndex;
-    // An incompatible pair is not recursively matched. An added or removed
-    // subtree likewise remains intact on its existing side.
-    internal bool IsBoundary { get; } = isBoundary;
-    internal Change? DirectChange { get; } = directChange;
-    internal ImmutableArray<AlignmentNode> Children { get; } = children;
-    internal bool HasChanges { get; } = directChange is not null || children.Any(static child => child.HasChanges);
+
+    internal sealed record Expansion(bool IsBoundary, Change? DirectChange, IReadOnlyList<AlignmentNode> Children,
+        ITypedRowComparison? TypedRows = null);
+
+    // Installed only while constructing an unpublished alignment slot.
+    internal ITypedRowComparison? RowComparison { get; private set; }
+    internal int RowIndex { get; private set; }
+    internal void BindRow(ITypedRowComparison comparison,int index)
+    {
+        RowComparison=comparison;
+        RowIndex=index;
+    }
+    internal void BindScalarChange(Change? change)
+        => expansion=new(false,change,[]);
+    private Expansion? expansion;
+    private ExceptionDispatchInfo? failure;
+    private bool? hasChanges;
+
+    internal bool IsBoundary => GetExpansion().IsBoundary;
+    internal Change? DirectChange => GetExpansion().DirectChange;
+    internal IReadOnlyList<AlignmentNode> Children => GetExpansion().Children;
+
+    internal bool HasChanges
+    {
+        get
+        {
+            lock (this)
+                return hasChanges ??= EnumerateChanges().Any();
+        }
+    }
+
+    private Expansion GetExpansion()
+    {
+        var current = Volatile.Read(ref expansion);
+        if (current is not null) return current;
+        Volatile.Read(ref failure)?.Throw();
+        lock (this)
+        {
+            current = expansion;
+            if (current is not null) return current;
+            failure?.Throw();
+            try
+            {
+                current = SnapshotComparison.Expand(this);
+                Volatile.Write(ref expansion, current);
+                return current;
+            }
+            catch (Exception ex)
+            {
+                Volatile.Write(ref failure, ExceptionDispatchInfo.Capture(ex));
+                throw;
+            }
+        }
+    }
+
+    internal IEnumerable<Change> EnumerateChanges()
+    {
+        // A shared inspection has no changes; projection may still expand
+        // its children when a full view is explicitly requested.
+        if (Before is not null && ReferenceEquals(Before, After)) yield break;
+        var state = GetExpansion();
+        for (int i=0; i<state.Children.Count; i++)
+        {
+            if(state.TypedRows is {} typed && typed.SupportsRow(i))
+            {
+                for(int member=0;member<typed.MemberCount;member++)
+                    if(typed.GetChange(i,member) is {} change) yield return change;
+            }
+            else
+                foreach (var change in state.Children[i].EnumerateChanges())
+                    yield return change;
+        }
+        if (state.DirectChange is not null) yield return state.DirectChange;
+    }
 }

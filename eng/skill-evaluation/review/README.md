@@ -5,8 +5,8 @@
 | シナリオ | 選択する機能 | 必要な詳細 |
 |---|---|---|
 | 既存の等値判定で十分・単純な値比較 | 導入不要 | なし |
-| モデルを編集可能、保存前の構造的な変更有無 | 生成、Diff.Any | source-generator |
-| モデルに属性を付けられず、JIT環境で差分取得 | Reflection、Diff | reflection |
+| モデルを編集可能、保存前の構造的な変更有無 | 生成、Compare.HasChanges | source-generator |
+| モデルに属性を付けられず、JIT環境で差分取得 | Reflection、Compare.Changes | reflection |
 | 同じ要素型の複数コレクションに異なる照合キー | メンバースコープの Elements.KeyBy / Positional | inspection |
 | 取得済み元ツリーから値・相対Pathを抽出 | EnumerateScalars / TryGetNode | results |
 | 比較結果から表示のみ除外、Flatten、左右別の表示 | Project / ProjectionOptions | projection |
@@ -16,7 +16,7 @@
 | 生成時のSI診断 | 診断に従い該当設定を修正 | diagnostics と対象機能 |
 
 レビューで見つかった改善点:
-- 既存の等値判定で十分な場合の導入不要と、構造的な変更の有無を Diff.Any で調べたい場合の違いを明確化。
+- 既存の等値判定で十分な場合の導入不要と、構造的な変更の有無を Compare.HasChanges で調べたい場合の違いを明確化。
 - 取得済み InspectionNode / Comparison に対する処理は実行経路の再選択や再比較が不要と明示。
 - 細かな使い方は機能別に独立しており、全ファイルを読む必要はない。例に含まれる他機能を利用する場合のみリンク先を参照する。
 
