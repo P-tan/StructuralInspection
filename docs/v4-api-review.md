@@ -22,7 +22,7 @@ v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）�
 | --- | --- |
 | Change, Change.Added, Change.Modified, Change.Removed, Change.Reordered | 維持。元イベント4種を保持。部分ツリー値がLazyになってもイベント件数・意味を変えない。Equals/Hash/ToString/Debuggerが起こす評価を監査 |
 | CollectionPolicyChange | 維持。複数フラグを表すが型は単一の変更概念 |
-| Comparison | 維持。Before/After/ChangesのLazy評価契約を再設計。Changes.Countは必要なら全差分確定。Diff.Anyは既存短絡性を維持 |
+| Comparison | 維持。Before/After/ChangesのLazy評価契約を再設計。ChangesはIEnumerable<Change>候補。Anyは既存直接Diff.Any相当の短絡性を維持。全Alignmentや全差分を強制しない。部分列挙・反復・並列・保持メモリを検証 |
 | ComparisonRow, ComparisonRowOrder | 維持。照合Source+Role、左右深さ、Before/After順序 |
 | DisplayKeyKind | 維持。Member指定のstringをMemberIdに変更候補 |
 | GenerateInspectionAttribute | 維持。宣言生成の入口。GenerateFieldCatalogとの重複をPoCで評価 |
@@ -59,7 +59,7 @@ v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）�
 | ProjectionTraversal | 維持 |
 | ReflectionInspection | 維持。Generatorと明確に分けた入口 |
 | ScalarChangeDisplay | 維持。表示衝突の検出 |
-| SnapshotComparison | InspectionComparison候補。Lazy化でSnapshot語がEagerを誤解させない名称に。Compare/Diffのextension利用形は維持 |
+| SnapshotComparison | InspectionComparison候補。Lazy化でSnapshot語がEagerを誤解させない名称に。Compareのextension利用形は維持、公開Diffは統合候補 |
 
 設定型の命名規則: 不変の集約はConfiguration、構築はConfigurationBuilder、局所の設定コンテキストはScope。TSourceは対象/論理View型、TDeclaringはメンバー宣言型、TValueは値型、TElementは要素型、TKeyはキー型。一般配列Tはそのまま。Optionsを機械的に除去するのではなく責務に応じて改名する。
 
@@ -72,12 +72,12 @@ var configuration = InspectionConfiguration.CreateBuilder()
     .Build();
 var inspection = model.Inspect(configuration); // memoized Lazy
 var comparison = before.Compare(after, configuration);
-var changes = before.Diff(after, configuration); // IEnumerable<Change>
+var changes = comparison.Changes; // IEnumerable<Change>候補、遅延・再利用
 var projected = comparison.Project(projectionConfiguration);
 var text = projected.RenderMarkdown(context, renderConfiguration);
 ```
 
-Inspect/Compare/Diffは既存利用形を優先し、同一構成を内部で共有する。Lazy単一契約で別InspectEager/InspectViewを追加しない。比較前後の異なるProjection/Presentationは維持。遅延Compareを実現するためにChanges型変更が必要かは#159以降の検証結果で判断。ProjectionVisibilityの完全判定とCollapsed表示の枝刈りを混同しない。
+Inspect/Compareを単一の基本入口とする方向を優先する。公開DiffはCompare.Changes.Any()/列挙で現行の短絡・割当・保持メモリの利点を実質維持できる場合に廃止候補とする（#96）。内部の直接差分高速経路は必要に応じ維持する。Lazy単一契約で別InspectEager/InspectViewを追加しない。比較前後の異なるProjection/Presentationは維持。遅延Compareを実現するためにChanges型変更が必要かは#159以降の検証結果で判断。ProjectionVisibilityの完全判定とCollapsed表示の枝刈りを混同しない。
 
 Field Catalogの宣言・ID・選択・準備契約は docs/field-catalog-contract.md（#151）を正本とする。Catalogの準備済み選択を既存Inspect/Compare/取得に接続できる最小APIを評価し、選択専用比較エンジン・同じ表示規則の重複を避ける。
 
@@ -89,4 +89,4 @@ Rendererの既存設計候補（docs/v3.1-rendering-contract.md）は、RenderOp
 - #149で追加候補のFlattenWithName、SeparatorResourceKey/Type、GeneratedShapes.MemberWithSeparatorは名称変更後のスコープ/Factoryへ反映。固定文字列とculture resolverの契約を保持。生成専用APIを必要以上に増やさない。
 - 実装着手前に、メモ化Lazyの計測（全評価/反復/部分/並列/参照保持）、カタログ生成・汎用合成、永続化準備、左右の投影可視性の契約を確認する。
 - 重要な公開契約のレビュー: (a) Group.Childrenの型/評価契約、Change/Comparisonの値等価性・例外、(b) FieldCatalogの選択と比較の接続、(c) Formatterのcontext対応、(d) 永続参照/manifestの最小公開面。型名変更だけでなく利用コード例と破壊範囲を明示してレビュー。
-- 最終的にv3.0.0実nupkgのAPI抽出とv4候補の差分、生成される全Inspect/Diff/Compare/Field Catalog署名、全public/protectedメンバー/新規型の二次監査。ドキュメント・Skill・実行例・ApiCompat・品質ゲートを更新する。
+- 最終的にv3.0.0実nupkgのAPI抽出とv4候補の差分、生成される全Inspect/Compare/Field Catalog署名（Diff統合の判定を含む）、全public/protectedメンバー/新規型の二次監査。ドキュメント・Skill・実行例・ApiCompat・品質ゲートを更新する。
