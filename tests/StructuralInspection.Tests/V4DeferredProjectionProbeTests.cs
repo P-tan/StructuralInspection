@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Xunit;
 
 namespace StructuralInspection.Tests;
@@ -76,5 +77,66 @@ public sealed class V4DeferredProjectionProbeTests
             =>root.EnumerateRows().Select(row=>string.Join("|",
                 row.Depth,row.Node.Origin.Path,row.Node.Role,row.Node.Index,
                 string.Join("/",row.Node.Name.Select(part=>part.Segment.ToString())))).ToArray();
+    }
+
+    [Fact]
+    public void Hidden_added_boundary_is_not_expanded_even_for_exact_visibility()
+    {
+        int reads=0;
+        var child=InspectionNode.Group.DeferredSequence(new PathSegment.Member("Hidden"),128,
+            i=>{reads++;return InspectionNode.Scalar.Create(new PathSegment.Index(i),i);},typeof(int[]));
+        var before=new InspectionNode.Group(PathSegment.Root.Instance,GroupKind.Object,[]);
+        var after=new InspectionNode.Group(PathSegment.Root.Instance,GroupKind.Object,[child]);
+        var comparison=SnapshotComparison.CompareDeferredForProbe(before,after).Materialize();
+        int rules=0;
+        var projected=ProjectionEngine.ProjectDeferredForProbe(comparison,true,afterRules:origin=>
+        {
+            rules++;
+            return origin.Node.Segment is PathSegment.Member {Id:"Hidden"}?new(Ignore:true):new();
+        });
+        Assert.Empty(projected.After!.Children);
+        Assert.Equal(0,reads);
+        Assert.Equal(2,rules);
+        Assert.Equal(ProjectionVisibility.Hidden,Assert.Single(projected.Changes).Visibility);
+        Assert.Equal(0,reads);
+        Assert.Equal(2,rules);
+    }
+
+    [Fact]
+    public void Exact_visibility_does_not_repeat_rules_or_replace_rows()
+    {
+        static InspectionNode.Group Root(int n)=>new(PathSegment.Root.Instance,GroupKind.Object,
+            [new InspectionNode.Group(new PathSegment.Member("Group"),GroupKind.Object,
+                [InspectionNode.Scalar.Create(new PathSegment.Member("Value"),n)])]);
+        var comparison=Root(1).Compare(Root(2));
+        int beforeRules=0,afterRules=0;
+        var projected=ProjectionEngine.ProjectDeferredForProbe(comparison,true,
+            _=>{Interlocked.Increment(ref beforeRules);return new();},
+            _=>{Interlocked.Increment(ref afterRules);return new();});
+        var after=Assert.Single(Assert.Single(projected.After!.Children).Children);
+        Assert.Equal(3,afterRules);
+        Assert.Equal(ProjectionVisibility.Visible,Assert.Single(projected.Changes).Visibility);
+        Assert.Equal(3,beforeRules);
+        Assert.Equal(3,afterRules);
+        Assert.Same(after,Assert.Single(Assert.Single(projected.After.Children).Children));
+        _=projected.Changes;
+        Assert.Equal(3,afterRules);
+    }
+
+    [Fact]
+    public void Reorder_visibility_is_independent_of_side_expansion_order()
+    {
+        var policy=InspectionIdentity.CreateTyped(StringComparer.Ordinal);
+        InspectionNode.Group Root(params string[] keys)=>new(PathSegment.Root.Instance,
+            GroupKind.KeyedSequence,keys.Select(k=>
+                (InspectionNode)InspectionNode.Scalar.Create(new PathSegment.Key(k,policy),k)).ToImmutableArray(),policy);
+        var comparison=Root("a","b","c").Compare(Root("b","a","c"));
+        ProjectionRule HideC(ProjectionOrigin origin)
+            =>origin.Node.Segment is PathSegment.Key {Value:"c"}?new(Ignore:true):new();
+        var expected=ProjectionEngine.Project(comparison,true,HideC,HideC);
+        var actual=ProjectionEngine.ProjectDeferredForProbe(comparison,true,HideC,HideC);
+        _=actual.After!.Children.ToArray();
+        Assert.Equal(expected.Changes,actual.Changes);
+        Assert.Equal(ProjectionVisibility.PartiallyVisible,Assert.Single(actual.Changes).Visibility);
     }
 }

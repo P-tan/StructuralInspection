@@ -199,9 +199,9 @@ internal static class ProjectionEngine
     private static ProjectionRule Default(ProjectionOrigin origin) => ProjectionRules.Empty.Resolve(origin);
 
 
-    // Internal spike: rows and exact coverage are separate lazy operations.
-    // Coverage uses the same SourceTree and already memoized Inspection nodes,
-    // but currently repeats rendering/rule resolution in a separate pass.
+    // Internal spike: projection and exact coverage share the same
+    // rendered rows, rule resolutions and source tree. Hidden branches
+    // are registered without expanding their descendants.
     internal sealed class DeferredProjectionProbe(ProjectedNode? before,ProjectedNode? after,
         Func<InspectionArray<(Change Change,ProjectionVisibility Visibility)>> coverage)
     {
@@ -218,23 +218,101 @@ internal static class ProjectionEngine
         var tree=Build(ProjectionSource.From(comparison),changesOnly,true);
         var b=beforeRules??Default;
         var a=afterRules??Default;
-        var before=Render(tree,ProjectionSide.Before,b,null,true,deferred:true).SingleOrDefault();
-        var after=Render(tree,ProjectionSide.After,a,null,true,deferred:true).SingleOrDefault();
-        return new(before,after,Exact);
+        var session=new DeferredCoverage(comparison);
+        var before=Render(tree,ProjectionSide.Before,b,null,true,deferred:true,session:session).SingleOrDefault();
+        var after=Render(tree,ProjectionSide.After,a,null,true,deferred:true,session:session).SingleOrDefault();
+        return new(before,after,()=>session.Complete(before,after));
+    }
 
-        InspectionArray<(Change Change,ProjectionVisibility Visibility)> Exact()
+    private sealed class DeferredCoverage
+    {
+        private readonly Comparison comparison;
+        private readonly object gate=new();
+        private readonly Dictionary<Change,Coverage> coverage=new(ReferenceEqualityComparer.Instance);
+        private readonly List<(SourceTree Tree,ProjectionSide Side)> hidden=[];
+        private readonly Dictionary<Change.Reordered,(ImmutableArray<ProjectedNode> Before,
+            ImmutableArray<ProjectedNode> After)> orders=new(ReferenceEqualityComparer.Instance);
+
+        internal DeferredCoverage(Comparison comparison)
         {
-            var coverage=new Dictionary<Change,Coverage>(ReferenceEqualityComparer.Instance);
+            this.comparison=comparison;
             foreach(var change in comparison.Changes) coverage.Add(change,new());
-            _=Render(tree,ProjectionSide.Before,b,coverage,true);
-            _=Render(tree,ProjectionSide.After,a,coverage,true);
-            return new(comparison.Changes.Select(change=>
+        }
+
+        internal void MarkRow(ProjectionSource source,bool visible)
+        {
+            if(source.RelatedChange is null or Change.Reordered)return;
+            lock(gate) Mark(source,coverage,visible);
+        }
+
+        internal void HideBranch(SourceTree tree,ProjectionSide side)
+        {
+            lock(gate) hidden.Add((tree,side));
+        }
+
+        internal void Order(Change.Reordered change,ProjectionSide side,
+            ImmutableArray<ProjectedNode>.Builder rows)
+        {
+            lock(gate)
             {
-                var state=coverage[change];
-                return (change,state.Visible
-                    ? state.Hidden?ProjectionVisibility.PartiallyVisible:ProjectionVisibility.Visible
-                    : ProjectionVisibility.Hidden);
-            }).ToImmutableArray());
+                orders.TryGetValue(change,out var pair);
+                if(side==ProjectionSide.Before)pair.Before=rows.ToImmutable();
+                else pair.After=rows.ToImmutable();
+                orders[change]=pair;
+            }
+        }
+
+        internal InspectionArray<(Change Change,ProjectionVisibility Visibility)> Complete(
+            ProjectedNode? before,ProjectedNode? after)
+        {
+            // Never hold the coverage lock while forcing row evaluation.
+            // Lazy child storage serializes its own evaluation; coverage
+            // callbacks may run from another reader concurrently.
+            Force(before);
+            Force(after);
+            lock(gate)
+            {
+                foreach(var branch in hidden) MarkHidden(branch.Tree,branch.Side);
+                hidden.Clear();
+                foreach(var entry in orders)
+                {
+                    var pair=entry.Value;
+                    if(!pair.Before.IsDefault && !pair.After.IsDefault)
+                    {
+                        RecordOrder(coverage[entry.Key],ProjectionSide.Before,pair.Before.ToBuilder(),entry.Key);
+                        RecordOrder(coverage[entry.Key],ProjectionSide.After,pair.After.ToBuilder(),entry.Key);
+                    }
+                }
+                orders.Clear();
+                return new(comparison.Changes.Select(change=>
+                {
+                    var state=coverage[change];
+                    return (change,state.Visible
+                        ? state.Hidden?ProjectionVisibility.PartiallyVisible:ProjectionVisibility.Visible
+                        : ProjectionVisibility.Hidden);
+                }).ToImmutableArray());
+            }
+        }
+
+        private static void Force(ProjectedNode? row)
+        {
+            if(row is null)return;
+            foreach(var child in row.ChildArray)Force(child);
+        }
+
+        private void MarkHidden(SourceTree tree,ProjectionSide side)
+        {
+            var source=tree.Source;
+            if(Origin(source,side) is null)return;
+            Mark(source,coverage,false);
+            // Every descendant of a side-only structural boundary belongs
+            // to this event. There are no independent descendant events
+            // to mark; hidden payloads need not be expanded.
+            if(source.RelatedChange is not null &&
+                (source.IsBoundary || source.DirectChange is Change.Added or Change.Removed ||
+                 source.DirectChange is null))
+                return;
+            foreach(var child in tree.Children)MarkHidden(child,side);
         }
     }
 
@@ -301,14 +379,16 @@ internal static class ProjectionEngine
     // Empty groups remain rows so emptiness and structural events are visible.
     private static ImmutableArray<ProjectedNode> Render(SourceTree tree,ProjectionSide side,
         Func<ProjectionOrigin,ProjectionRule> rules,Dictionary<Change,Coverage>? coverage,
-        bool root,GroupKind? parentKind = null, ProjectionRule? resolved = null,bool deferred=false)
+        bool root,GroupKind? parentKind = null, ProjectionRule? resolved = null,bool deferred=false,
+        DeferredCoverage? session=null)
     {
         var origin=Origin(tree.Source,side);
         if(origin is null) return [];
         var rule=resolved??rules(origin);
         if(rule.Ignore)
         {
-            if(!deferred || coverage is not null) Hide(tree,side,coverage);
+            if(session is not null)session.HideBranch(tree,side);
+            else if(!deferred || coverage is not null) Hide(tree,side,coverage);
             return [];
         }
 
@@ -323,6 +403,7 @@ internal static class ProjectionEngine
                 // No child can be promoted. This is a display omission, not
                 // absence in the original snapshot or a new semantic delta.
                 Mark(tree.Source,coverage,false);
+                session?.MarkRow(tree.Source,false);
                 return [];
             }
         }
@@ -333,6 +414,7 @@ internal static class ProjectionEngine
         if (!isNull && rule.Shape == ProjectionShape.AsList && group?.Kind != GroupKind.KeyedSequence)
             throw new InvalidOperationException("AsList requires a keyed sequence.");
         Mark(tree.Source,coverage,true);
+        session?.MarkRow(tree.Source,true);
         if (group is null)
             return [new(tree.Source,origin,root ? [] : [new(origin.Node.Segment,"",origin)],[],null)];
         var name=root ? ImmutableArray<ProjectionNamePart>.Empty :
@@ -376,13 +458,16 @@ internal static class ProjectionEngine
             var rowsOutput=ImmutableArray.CreateBuilder<ProjectedNode>();
             foreach(var child in children)
             {
-                foreach(var row in Render(child.Tree,side,rules,coverage,false,group.Kind,child.Rule,deferred))
+                foreach(var row in Render(child.Tree,side,rules,coverage,false,group.Kind,child.Rule,deferred,session))
                     rowsOutput.Add(rule.Shape == ProjectionShape.AsEntries
                         ? Entry(row,rowsOutput.Count) : row.WithPosition(rowsOutput.Count,
                             rule.DisplayKey ?? (rule.Shape == ProjectionShape.AsList ? ListKey : row.DisplayKey)));
             }
-            if (coverage is not null && tree.Source.DirectChange is Change.Reordered reorder)
-                RecordOrder(coverage[reorder],side,rowsOutput,reorder);
+            if (tree.Source.DirectChange is Change.Reordered reorder)
+            {
+                if(coverage is not null)RecordOrder(coverage[reorder],side,rowsOutput,reorder);
+                session?.Order(reorder,side,rowsOutput);
+            }
 
             return rowsOutput;
         }
