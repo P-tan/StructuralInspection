@@ -118,6 +118,76 @@ internal sealed class CatalogPlan<TSource>
             identities,i=>ordered[i].Plan.inspect(input).MountCatalogRoot(identities[i]),typeof(TSource)));
     }
 
+    // Attach a namespace subtree beneath an existing non-repeated object.
+    // Its logical identity is independent of its placement. Repeated parents
+    // require an element mapper bound to the existing collection, not a root
+    // mapper that searches or copies the collection.
+    internal CatalogPlan<TSource> MountGroup(string parentId,string catalogId,CatalogPlan<TSource> extension)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(parentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(catalogId);
+        ArgumentNullException.ThrowIfNull(extension);
+        if(!groups.TryGetValue(parentId,out var parent)||parent.Kind!=CatalogKind.Object)
+            throw new ArgumentException("Unknown or non-object parent.",nameof(parentId));
+        if(parent.Steps.Any(step=>step.Scope is not null||step.Member is null))
+            throw new ArgumentException("Repeated parents require an element mapper.",nameof(parentId));
+
+        var member=new PathSegment.Member("catalog:"+Encode(catalogId),catalogId);
+        var path=parent.Steps.Add(new(member.Id,null,CatalogKind.Object,null));
+        // Also check physical identity, including empty groups.
+        if(fields.Values.Any(f=>StartsWith(f.Steps,path))||groups.Values.Any(g=>StartsWith(g.Steps,path)))
+            throw new ArgumentException("Occupied extension placement.",nameof(catalogId));
+
+        var definitions=new Dictionary<string,Definition>(fields,StringComparer.Ordinal);
+        var groupDefinitions=new Dictionary<string,GroupDefinition>(groups,StringComparer.Ordinal);
+        ImmutableArray<Step> MountSteps(ImmutableArray<Step> steps)=>path.AddRange(steps.Select(step=>
+            step.Scope is {} scope?step with {Scope=Qualify(catalogId,scope)}:step));
+        foreach(var definition in extension.fields.Values.OrderBy(f=>f.Id,StringComparer.Ordinal))
+        {
+            var id=Qualify(catalogId,definition.Id);
+            if(groupDefinitions.ContainsKey(id)||!definitions.TryAdd(id,definition with {Id=id,Steps=MountSteps(definition.Steps)}))
+                throw new ArgumentException("Duplicate field identity: "+id,nameof(extension));
+        }
+        foreach(var definition in extension.groups.Values.OrderBy(g=>g.Id,StringComparer.Ordinal))
+        {
+            var id=Qualify(catalogId,definition.Id);
+            if(definitions.ContainsKey(id)||!groupDefinitions.TryAdd(id,definition with {Id=id,Steps=MountSteps(definition.Steps)}))
+                throw new ArgumentException("Duplicate group identity: "+id,nameof(extension));
+        }
+
+        // Reject reusing a namespace even if its local IDs are disjoint.
+        var prefix="catalog:"+Encode(catalogId)+"/";
+        if(fields.Keys.Concat(groups.Keys).Any(id=>id.StartsWith(prefix,StringComparison.Ordinal)))
+            throw new ArgumentException("Duplicate catalog namespace.",nameof(catalogId));
+
+        return new(definitions,groupDefinitions,input=>Attach(inspect(input),0,input));
+
+        InspectionNode Attach(InspectionNode node,int depth,TSource input)
+        {
+            // The extension is absent under a null ancestor; do not evaluate
+            // its mapper to resurrect a missing base group.
+            if(node is InspectionNode.Scalar {Value:null})return node;
+            if(node is not InspectionNode.Group {Kind:GroupKind.Object} group)
+                throw new InvalidOperationException("Expected object for catalog placement.");
+            var members=Enumerable.Range(0,group.Children.Count).Select(group.MemberIdentity).ToImmutableArray();
+            if(depth==parent.Steps.Length)
+            {
+                return InspectionNode.Group.DeferredObject(group.Segment,members.Add(member),
+                    i=>i==members.Length?extension.inspect(input).MountCatalogRoot(member):group.Children[i],
+                    group.DeclaredType!);
+            }
+            int slot=-1;
+            for(int i=0;i<members.Length;i++)
+                if(members[i].Id==parent.Steps[depth].Member){slot=i;break;}
+            if(slot<0)throw new InvalidOperationException("Catalog parent missing from bound inspection.");
+            return InspectionNode.Group.DeferredObject(group.Segment,members,
+                i=>i==slot?Attach(group.Children[i],depth+1,input):group.Children[i],group.DeclaredType!);
+        }
+
+        static bool StartsWith(ImmutableArray<Step> candidate,ImmutableArray<Step> prefix)
+            =>candidate.Length>=prefix.Length&&candidate.Take(prefix.Length).SequenceEqual(prefix);
+    }
+
     // An independent logical view is a typed input adaptation of the same
     // effective plan. The mapper is invoked by Session.Root only on demand;
     // all field reads, comparisons and projections share that root.
