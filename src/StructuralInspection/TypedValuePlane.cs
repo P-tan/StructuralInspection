@@ -50,7 +50,7 @@ internal sealed class TypedColumn<TSource,TValue> : ITypedColumn,ITypedColumn<TV
 
 // Flat scalar positional rows can avoid materializing groups, alignment
 // nodes and boxed scalar values when testing equality.
-internal sealed class TypedRows<T> : ITypedRows
+internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
 {
     private readonly IReadOnlyList<T> rows;
     private readonly TypedRowPlan<T> plan;
@@ -120,6 +120,8 @@ internal sealed class TypedRows<T> : ITypedRows
         return InspectionNode.Group.DeferredKeyed(segment,storage.keys,
             storage.Row,declaredType,valuePolicy,storage);
     }
+
+    public T GetElement(int slot)=>rows[slot];
 
     private PathSegment RowSegment(int index)=>keys is null ? new PathSegment.Index(index) : keys.KeyAt(index);
     private bool Valid(T row)=>row is not null && ancestry.CanEnter(row,TrackReference);

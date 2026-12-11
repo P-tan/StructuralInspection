@@ -7,6 +7,12 @@ internal interface ITypedRows
     ITypedRowComparison? BindComparison(ITypedRows other,InspectionPath path,int count,Func<int,(int Before,int After)>? match=null);
 }
 
+// Typed access to the actual original source slot, not reconstructed values.
+internal interface IElementSlots<T>
+{
+    T GetElement(int slot);
+}
+
 internal interface ITypedRowComparison
 {
     bool IsScalarElement => false;
