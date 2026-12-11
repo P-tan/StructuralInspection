@@ -47,7 +47,13 @@ internal sealed class CatalogPlan<TSource>
         internal bool IsNumeric => CatalogNumericType.IsNumeric(BasicType);
     }
 
+    // Unlike leaf-derived metadata this includes empty groups and repeated
+    // scopes with no scalar descendants. Root metadata is retained internally.
+    internal sealed record GroupDefinition(string Id,Type Type,CatalogKind Kind,
+        ImmutableArray<Step> Steps,Type? KeyType=null,Type? ElementType=null);
+
     private readonly Dictionary<string, Definition> fields = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, GroupDefinition> groups = new(StringComparer.Ordinal);
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly Func<TSource,InspectionNode> inspect;
     internal CatalogPlan(CatalogShape root,Func<TSource,InspectionNode> inspect)
@@ -56,9 +62,11 @@ internal sealed class CatalogPlan<TSource>
         Visit(root,"",[],new HashSet<Type>());
     }
 
-    private CatalogPlan(Dictionary<string,Definition> fields,Func<TSource,InspectionNode> inspect)
+    private CatalogPlan(Dictionary<string,Definition> fields,Dictionary<string,GroupDefinition> groups,
+        Func<TSource,InspectionNode> inspect)
     {
         this.fields=fields;
+        this.groups=groups;
         this.inspect=inspect;
     }
 
@@ -82,24 +90,31 @@ internal sealed class CatalogPlan<TSource>
         if(ordered.Select(c=>c.CatalogId).Distinct(StringComparer.Ordinal).Count()!=ordered.Length)
             throw new ArgumentException("Duplicate catalog namespace.",nameof(components));
         var definitions=new Dictionary<string,Definition>(StringComparer.Ordinal);
+        var groupDefinitions=new Dictionary<string,GroupDefinition>(StringComparer.Ordinal);
         var members=ImmutableArray.CreateBuilder<PathSegment.Member>(ordered.Length);
         foreach(var (catalogId,plan) in ordered)
         {
             var member=new PathSegment.Member("catalog:"+Encode(catalogId),catalogId);
             members.Add(member);
             var prefix=new Step(member.Id,null,CatalogKind.Object,null);
+            ImmutableArray<Step> MountSteps(ImmutableArray<Step> steps)=>ImmutableArray.Create(prefix)
+                .AddRange(steps.Select(step=>step.Scope is {} scope?step with {Scope=Qualify(catalogId,scope)}:step));
+            foreach(var definition in plan.groups.Values.OrderBy(g=>g.Id,StringComparer.Ordinal))
+            {
+                var id=Qualify(catalogId,definition.Id);
+                groupDefinitions.Add(id,definition with {Id=id,Steps=MountSteps(definition.Steps)});
+            }
             foreach(var definition in plan.fields.Values.OrderBy(f=>f.Id,StringComparer.Ordinal))
             {
                 var id=Qualify(catalogId,definition.Id);
-                var steps=ImmutableArray.Create(prefix).AddRange(definition.Steps.Select(step=>
-                    step.Scope is {} scope?step with {Scope=Qualify(catalogId,scope)}:step));
+                var steps=MountSteps(definition.Steps);
                 definitions.Add(id,definition with {Id=id,Steps=steps});
             }
         }
         var identities=members.MoveToImmutable();
         // Each deferred child owns the mapped root of exactly one component.
         // Reading an original field need not invoke any extension mapper.
-        return new(definitions,input=>InspectionNode.Group.DeferredObject(PathSegment.Root.Instance,
+        return new(definitions,groupDefinitions,input=>InspectionNode.Group.DeferredObject(PathSegment.Root.Instance,
             identities,i=>ordered[i].Plan.inspect(input).MountCatalogRoot(identities[i]),typeof(TSource)));
     }
 
@@ -110,13 +125,16 @@ internal sealed class CatalogPlan<TSource>
     {
         ArgumentNullException.ThrowIfNull(map);
         var definitions=new Dictionary<string,CatalogPlan<TInput>.Definition>(StringComparer.Ordinal);
-        foreach(var definition in fields.Values)
-        {
-            var steps=definition.Steps.Select(step=>new CatalogPlan<TInput>.Step(
+        static ImmutableArray<CatalogPlan<TInput>.Step> ConvertSteps(ImmutableArray<Step> steps)
+            =>steps.Select(step=>new CatalogPlan<TInput>.Step(
                 step.Member,step.Scope,step.Kind,step.KeyType,step.MapKey)).ToImmutableArray();
-            definitions.Add(definition.Id,new(definition.Id,definition.Type,steps,definition.Variant));
-        }
-        return new(definitions,input=>inspect(map(input)));
+        foreach(var definition in fields.Values)
+            definitions.Add(definition.Id,new(definition.Id,definition.Type,ConvertSteps(definition.Steps),definition.Variant));
+        var groupDefinitions=new Dictionary<string,CatalogPlan<TInput>.GroupDefinition>(StringComparer.Ordinal);
+        foreach(var definition in groups.Values)
+            groupDefinitions.Add(definition.Id,new(definition.Id,definition.Type,definition.Kind,
+                ConvertSteps(definition.Steps),definition.KeyType,definition.ElementType));
+        return new(definitions,groupDefinitions,input=>inspect(map(input)));
     }
 
     // Bind explicit per-field metadata to the effective schema without
@@ -140,7 +158,7 @@ internal sealed class CatalogPlan<TSource>
                 throw new ArgumentException("Map keys do not accept value variants: "+id,nameof(descriptors));
             updated[id]=definition with {Variant=descriptor};
         }
-        return new(updated,inspect);
+        return new(updated,groups,inspect);
     }
 
     // Sessions bind values to the exact plan used to compile field IDs.
@@ -243,6 +261,7 @@ internal sealed class CatalogPlan<TSource>
         if(!ReferenceEquals(session.Owner,this))throw new ArgumentException("Selection and input must belong to the same catalog plan.");
     }
     internal IReadOnlyCollection<Definition> Fields => fields.Values;
+    internal IReadOnlyCollection<GroupDefinition> Groups => groups.Values;
 
     // Compile field rules once, independently of concrete row indices and keys.
     // This resolver is used only for results of this catalog; it is not a
@@ -341,6 +360,7 @@ internal sealed class CatalogPlan<TSource>
         {
             if (shape.Kind == CatalogKind.Object)
             {
+                groups.Add("auto:"+path,new("auto:"+path,shape.Type,shape.Kind,steps));
                 foreach (var member in shape.Members!)
                     Visit(member.Shape(), Append(path, "m:" + Encode(member.Identity.Id)),
                         steps.Add(new(member.Identity.Id, null, CatalogKind.Object, null)), active);
@@ -348,10 +368,12 @@ internal sealed class CatalogPlan<TSource>
             else if (shape.Kind is CatalogKind.Sequence or CatalogKind.KeyedSequence or CatalogKind.Map or CatalogKind.Set)
             {
                 string scope = "auto:" + path;
+                var element=shape.Element!();
+                groups.Add(scope,new(scope,shape.Type,shape.Kind,steps,shape.KeyType,element.Type));
                 if (shape.Kind == CatalogKind.Map)
                     Add("auto:" + Append(path, "k"), shape.KeyType!,
                         steps.Add(new(null, scope, shape.Kind, shape.KeyType, true)));
-                Visit(shape.Element!(), Append(path, "e"),
+                Visit(element, Append(path, "e"),
                     steps.Add(new(null, scope, shape.Kind, shape.KeyType)), active);
             }
             else throw new NotSupportedException("Unsupported catalog shape: " + path);
