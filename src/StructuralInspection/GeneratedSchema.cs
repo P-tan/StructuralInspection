@@ -61,37 +61,16 @@ public sealed class GeneratedSchema<T>
     /// <param name="options">比較設定。nullは既定。</param>
     public InspectionNode Inspect(T value, InspectionOptions? options = null)
         => (options is null ? defaultPlan.Value : GetPlan(options))
-            .InspectNode(value, new TraversalState(), PathSegment.Root.Instance);
-
-    /// <summary>生成専用。差分を遅延列挙します。</summary>
-    /// <param name="before">変更前。</param>
-    /// <param name="after">変更後。</param>
-    /// <param name="options">比較設定。nullは既定。</param>
-    public IEnumerable<Change> Diff(T before, T after, InspectionOptions? options = null)
-    {
-        var plan = options is null ? defaultPlan.Value : GetPlan(options);
-        return EnumerateV3();
-        IEnumerable<Change> EnumerateV3()
-        {
-            foreach (var change in plan.DiffNodes(before, after, InspectionPath.Root, new(), new()))
-                yield return change;
-        }
-    }
+            .InspectNode(value, new TraversalState(true), PathSegment.Root.Instance);
 
     /// <summary>左右のドメインオブジェクトの構造と差分を取得します。</summary>
     public Comparison Compare(T before, T after, InspectionOptions? options = null)
     {
         var plan = options is null ? defaultPlan.Value : GetPlan(options);
-        var b = plan.InspectNode(before, new TraversalState(), PathSegment.Root.Instance);
-        var a = plan.InspectNode(after, new TraversalState(), PathSegment.Root.Instance);
+        var b = plan.InspectNode(before, new TraversalState(true), PathSegment.Root.Instance);
+        var a = plan.InspectNode(after, new TraversalState(true), PathSegment.Root.Instance);
         return b.Compare(a);
     }
-
-    // Transitional internal entry point. The public v4 inspection contract
-    // will use the same bound plan after the comparison migration.
-    internal InspectionNode InspectDeferred(T value, InspectionOptions? options=null)
-        => (options is null ? defaultPlan.Value : GetPlan(options))
-            .InspectNode(value,new TraversalState(true),PathSegment.Root.Instance);
 
     private GeneratedPlan<T> GetPlan(InspectionOptions options)
     {
