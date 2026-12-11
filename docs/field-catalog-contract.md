@@ -153,6 +153,16 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 - #157 永続化PoC（CI成功、48676983470）: 型付きIDと参照/束縛のJSON往復、固定選択の追加耐性、表示名・マッピング変更、型/nullability/scope/codec/比較契約変更・削除・未知版・未知参照の拒否をテスト。JSON形状は試験用で公開契約ではない。alias/移行、自動manifest生成、未知payloadを保持する編集、一般codec、AOTは未検証。
 - 任意Getter/計算式/Comparerの意味的等価性は静的解析・manifestだけで証明不能。アプリが明示する意味契約と回帰fixture。ライブラリのAPI互換性検証とは別。
 
+### 互換性ゲートの運用候補
+
+1. アプリのリリース時に、実効Catalogからデータ非依存のManifestを出力し、公開版ごとにソース管理する。通常のビルド/テストでbaselineを再生成・上書きしない。
+2. 開発中の現行Manifestを、サポートするすべての固定baselineに対して検証する。未知版・不正Manifest、旧ID欠落、基本値/格納nullability・variant・意味ID・単位ID・反復scope/キー契約の差を明示的に診断する。固定葉選択の追加は許容する。
+3. 改名時は旧IDを固定する。既存InspectionIdは同一の親経路での改名に有効。親移動に対応する絶対FieldId、廃止ID履歴/再利用禁止、alias/明示移行、Group契約、生成時診断は後続。未知IDを表示名などから推測して読み替えない。
+4. 保存済み参照の実行fixtureも別途保持し、キーcodec/Comparer・値取得結果を検証する。意味ID/単位IDをアプリが正しく管理することが前提。Getter式・Comparer実装の意味変化をIDだけで自動証明できない。
+5. 最初はテスト時の互換性ゲートを提供する。生成経路でもコンパイル時には把握できない動的合成・設定・Reflectionがあるため、Analyzerだけで完全な互換性保証を主張しない。公開Manifest型/永続形式/エラー診断はAPIレビュー対象。
+
+製品内部の検証候補: 固定JSON baselineの版付き読み書き、決定的なID順、未知版/不明property/不整合scopeの拒否、既存InspectionIdによる改名と追加耐性、旧キーtokenの再解決、意味/単位/キー契約変更の検出を両経路で検証する。現行fixtureは公開済みアプリ契約を模したテスト用であり、v4の公開永続形式を確定しない。
+
 ## 8. Presentationとプレースホルダー
 
 既存PresentationResource/Key、IPresentationFormatter<T>、PresentationConfiguration、Culture/UICulture、Flattenと#137のRenderLabels/PathFormatを再利用する。共通ラベル/パス名、Enum/コード値の明示翻訳、グループ・列・状態ラベル、区切りをローカライズ。通常のユーザー入力文字列は翻訳しない。リソース名前空間とfallback、未知キーの診断を維持。FieldReferenceで指定する型付きFormatterの最小拡張（候補: ForField<TValue>(FieldReference).Formatter(...)）を検討。既存型/メンバー/元パス指定との優先順位、型不一致、null返却の既定fallbackを明確化。文字列コード値のUICulture依存変換を数値CultureのFormatterと区別できる設計。値取得前の型検証を可能にする。選択外/非表示の不要評価を避ける。
