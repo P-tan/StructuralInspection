@@ -107,6 +107,9 @@ internal sealed class AlignmentNode(InspectionNode? before, InspectionNode? afte
 
     internal IEnumerable<Change> EnumerateChanges()
     {
+        // A shared inspection has no changes; projection may still expand
+        // its children when a full view is explicitly requested.
+        if (Before is not null && ReferenceEquals(Before, After)) yield break;
         var state = GetExpansion();
         for (int i=0; i<state.Children.Count; i++)
             foreach (var change in state.Children[i].EnumerateChanges())
