@@ -24,6 +24,15 @@ public sealed record V3LocalizedFlattenMethod(
         SeparatorResourceType=typeof(V3FlattenResources))] V3LocalizedFlattenPump Pump);
 public sealed record V3LocalizedFlattenPump(int Flow);
 
+[GenerateInspection]
+public sealed record V3NestedLocalizedFlatten(
+    [property:ProjectionFlatten(ComposeName=true,Separator="/",SeparatorResourceKey="Join",
+        SeparatorResourceType=typeof(V3FlattenResources))] V3LocalizedFlattenMethod Method);
+
+public sealed record V3InvalidFlatten(
+    [property:ProjectionFlatten(SeparatorResourceKey="Join",SeparatorResourceType=typeof(V3FlattenResources))]
+    V3LocalizedFlattenPump Pump);
+
 public sealed class V3FlattenLocalizationTests
 {
     [Theory]
@@ -63,6 +72,23 @@ public sealed class V3FlattenLocalizationTests
         var fixedRow=Assert.Single(snapshot.Project(fixedBuilder.Build())!.Children);
         Assert.Equal("Pump!Flow",fixedRow.GetDisplayName(Context("ja")));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Nested_composition_keeps_each_separator_and_is_reusable_across_cultures(bool reflection)
+    {
+        var value=new V3NestedLocalizedFlatten(new(new(5)));
+        var snapshot=reflection?ReflectionInspection.Inspect(value):value.Inspect();
+        var row=Assert.Single(snapshot.Project()!.Children);
+        string[] languages=["ja","en","de","fr"];
+        string[] names=["MethodPumpFlow","Method Pump Flow","Method: Pump: Flow","Method/Pump/Flow"];
+        Parallel.For(0,128,i=>Assert.Equal(names[i%4],row.GetDisplayName(Context(languages[i%4]))));
+    }
+
+    [Fact]
+    public void Reflection_rejects_resource_without_name_composition()
+        => Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(new V3InvalidFlatten(new(5))));
 
     private static PresentationContext Context(string language) =>
         new(CultureInfo.InvariantCulture,CultureInfo.GetCultureInfo(language));

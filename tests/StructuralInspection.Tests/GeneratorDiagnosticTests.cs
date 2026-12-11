@@ -43,6 +43,24 @@ public sealed class GeneratorDiagnosticTests
         return diagnostics.ToArray();
     }
 
+    [Theory]
+    [InlineData("SeparatorResourceKey=\"Join\", SeparatorResourceType=typeof(Labels)")]
+    [InlineData("ComposeName=true, SeparatorResourceKey=\" \", SeparatorResourceType=typeof(Labels)")]
+    [InlineData("ComposeName=true, SeparatorResourceKey=\"Join\"")]
+    [InlineData("ComposeName=true, SeparatorResourceType=typeof(Labels)")]
+    public void Invalid_flatten_separator_resource_reports_a_diagnostic(string arguments)
+    {
+        var source = $"""
+            using StructuralInspection;
+            public static class Labels {}
+            public sealed record Inner(int Value);
+            [GenerateInspection] public sealed record Sample([property:ProjectionFlatten({{arguments}})] Inner Item);
+            """;
+        var diagnostics=RunSource(source);
+        Assert.Contains(diagnostics,d=>d.Id=="SI002"&&d.Severity==DiagnosticSeverity.Error);
+        Assert.DoesNotContain(diagnostics,d=>d.Id=="CS8785");
+    }
+
     private sealed class Resource(string path, string xml) : AdditionalText
     {
         public override string Path => path;
