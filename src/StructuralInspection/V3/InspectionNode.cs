@@ -184,6 +184,7 @@ public abstract record InspectionNode
         private readonly GroupMetadata? metadata;
         private HashSet<InspectionNode>? unordered;
         private KeyedIndex<PathSegment.Key,int>? keyIndex;
+        private readonly IKeySlots? typedKeys;
         private readonly ImmutableArray<PathSegment.Member> deferredMembers;
         private readonly ImmutableArray<PathSegment.Key> deferredKeys;
         private readonly ImmutableArray<int> selectedPositions;
@@ -313,7 +314,44 @@ public abstract record InspectionNode
             => deferredMembers.IsDefault?(PathSegment.Member)Children[index].Segment:deferredMembers[index];
 
         internal PathSegment.Key KeyIdentity(int index)
-            => deferredKeys.IsDefault?(PathSegment.Key)Children[index].Segment:deferredKeys[index];
+            => typedKeys is {} typed?typed.KeyAt(index):
+                deferredKeys.IsDefault?(PathSegment.Key)Children[index].Segment:deferredKeys[index];
+
+        internal static Group DeferredKeyed(PathSegment segment,IKeySlots keys,
+            Func<int,InspectionNode> getChild,Type declaredType,IInspectionEquality? valuePolicy,ITypedRows typedRows)
+            =>new(segment,keys,getChild,declaredType,valuePolicy,typedRows);
+
+        private Group(PathSegment segment,IKeySlots keys,Func<int,InspectionNode> getChild,
+            Type declaredType,IInspectionEquality? valuePolicy,ITypedRows typedRows):base(segment)
+        {
+            typedKeys=keys;
+            TypedRows=typedRows;
+            Kind=GroupKind.KeyedSequence;
+            DeclaredType=declaredType;
+            metadata=new(keys.Policy,valuePolicy,null);
+            Children=new(new DeferredInspectionList<InspectionNode>(keys.Count,i=>
+            {
+                var child=getChild(i);
+                if(!ReferenceEquals(keys.KeyAt(i),child.Segment) && !keys.KeyAt(i).Equals(child.Segment))
+                    throw new ArgumentException("Invalid deferred key identity.");
+                return child;
+            }));
+        }
+
+        internal KeySlotAlignment AlignKeys(Group after)
+            => typedKeys is {} before && after.typedKeys is {} current && before.TryAlign(current) is {} aligned
+                ?aligned:KeyIndex().AlignSlots(after.KeyIndex());
+
+        internal bool TryFindKey(PathSegment.Key key,out int index)
+        {
+            if(typedKeys is {} typed)
+            {
+                if(InspectionIdentity.SamePolicy(typed.Policy,key.Policy))return typed.TryFind(key.Value,out index);
+                index=-1;
+                return false;
+            }
+            return KeyIndex().TryGetValue(key,out index);
+        }
 
         internal Group SelectMembers(int[] slots,Func<int,InspectionNode> select)
         {
@@ -354,7 +392,7 @@ public abstract record InspectionNode
         internal int FindKey(object? key)
         {
             if(metadata?.Key is not {} policy)throw new InvalidOperationException("No key policy.");
-            return KeyIndex().TryGetValue(new PathSegment.Key(key,policy),out int index)?index:-1;
+            return (typedKeys is {} typed?typed.TryFind(key,out int index):KeyIndex().TryGetValue(new PathSegment.Key(key,policy),out index))?index:-1;
         }
 
         internal KeyedIndex<PathSegment.Key,int> KeyIndex()

@@ -100,12 +100,25 @@ public static class SnapshotComparison
         }
 
         bool ordered = b.Kind == GroupKind.KeyedSequence;
-        var bk = b.KeyIndex();
-        var ak = a.KeyIndex();
-        var pairs = bk.AlignSlots(ak);
-        Change? reorder = ordered && pairs.Reordered
-            ? new Change.Reordered(path,bk.SurvivingKeys(ak).ToImmutableArray(),ak.SurvivingKeys(bk).ToImmutableArray())
-            : null;
+        var pairs = b.AlignKeys(a);
+        Change? reorder=null;
+        if(ordered && pairs.Reordered)
+        {
+            // Materialize only surviving key segments, in original order.
+            var oldSlots=new bool[b.Children.Count];
+            var currentKeys=ImmutableArray.CreateBuilder<PathSegment.Key>();
+            for(int i=0;i<pairs.Count;i++)
+            {
+                var (old,current)=pairs[i];
+                if(old<0||current<0)continue;
+                oldSlots[old]=true;
+                currentKeys.Add(a.KeyIdentity(current));
+            }
+            var oldKeys=ImmutableArray.CreateBuilder<PathSegment.Key>(currentKeys.Count);
+            for(int i=0;i<oldSlots.Length;i++)
+                if(oldSlots[i])oldKeys.Add(b.KeyIdentity(i));
+            reorder=new Change.Reordered(path,oldKeys.MoveToImmutable(),currentKeys.ToImmutable());
+        }
         var keyedTyped=b.TypedRows is {} oldRows && a.TypedRows is {} newRows
             ? oldRows.BindComparison(newRows,path,pairs.Count,
                 pairs.IsIdentity?null:i=>pairs[i]) : null;
