@@ -13,6 +13,11 @@ internal interface IElementSlots<T>
     T GetElement(int slot);
 }
 
+internal sealed class ElementSlots<T>(Func<int,T> read):IElementSlots<T>
+{
+    public T GetElement(int slot)=>read(slot);
+}
+
 internal interface ITypedRowComparison
 {
     bool IsScalarElement => false;
