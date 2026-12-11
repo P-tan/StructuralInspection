@@ -298,6 +298,12 @@ public abstract record InspectionNode
         internal PathSegment.Key KeyIdentity(int index)
             => deferredKeys.IsDefault?(PathSegment.Key)Children[index].Segment:deferredKeys[index];
 
+        internal int FindKey(object? key)
+        {
+            if(metadata?.Key is not {} policy)throw new InvalidOperationException("No key policy.");
+            return KeyIndex().TryGetValue(new PathSegment.Key(key,policy),out int index)?index:-1;
+        }
+
         internal KeyedIndex<PathSegment.Key,int> KeyIndex()
         {
             var current = Volatile.Read(ref keyIndex);
