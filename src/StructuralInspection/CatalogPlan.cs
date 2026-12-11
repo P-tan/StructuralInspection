@@ -35,6 +35,8 @@ internal sealed class CatalogPlan<TSource>
     {
         internal sealed record All(string Scope) : Binding(Scope);
         internal sealed record ByIndex(string Scope, int Index) : Binding(Scope);
+        internal sealed record Filter(string Scope, string Field, Type ValueType,
+            Func<object?, bool> Test) : Binding(Scope);
         internal sealed record ByKey(string Scope, Type KeyType, object? Key) : Binding(Scope);
     }
     internal enum Status { Present, Missing, NullAncestor }
@@ -430,6 +432,43 @@ internal sealed class CatalogPlan<TSource>
             ? root : new(() => ApplyPolicies(root.Value, owner.policyFields, 0));
         internal InspectionNode Root => root.Value;
         internal InspectionNode LogicalRoot => logical.Value;
+
+        private Dictionary<InspectionNode.Group, Dictionary<Binding.Filter, DeferredInspectionList<bool>>>? filters;
+
+        internal DeferredInspectionList<bool> Matches(InspectionNode.Group group, Binding.Filter filter)
+        {
+            // Structural equality or hashing here would evaluate the unselected children.
+            var cache = LazyInitializer.EnsureInitialized(ref filters,
+                static () => new(ReferenceEqualityComparer.Instance));
+            lock (cache)
+            {
+                if (!cache.TryGetValue(group, out var tests)) cache.Add(group, tests = []);
+                if (tests.TryGetValue(filter, out var matches)) return matches;
+                var steps = Owner.fields[filter.Field].Steps;
+                int start = steps.Length - 1;
+                while (steps[start].Scope is null) start--;
+                matches = new(group.Children.Count, i => TestElement(group, i, steps, start, filter.Test));
+                tests.Add(filter, matches);
+                return matches;
+            }
+        }
+
+        private static bool TestElement(InspectionNode.Group group, int index, ImmutableArray<Step> steps,
+            int start, Func<object?, bool> test)
+        {
+            if (steps[start].MapKey) return test(group.KeyIdentity(index).Value);
+            var node = group.Children[index];
+            for (int i = start + 1; i < steps.Length; i++)
+            {
+                if (node is InspectionNode.Scalar { Value: null }) return false;
+                if (node is not InspectionNode.Group { Kind: GroupKind.Object } parent)
+                    throw new InvalidOperationException("Expected a catalog object.");
+                node = parent.Children[MemberSlot(parent, steps[i].Member!)];
+            }
+            return node is InspectionNode.Scalar scalar
+                ? test(scalar.Value)
+                : throw new InvalidOperationException("Expected a scalar predicate field.");
+        }
     }
 
     internal Session Open(TSource input)=>new(this,new(()=>inspect(input)));
@@ -455,7 +494,7 @@ internal sealed class CatalogPlan<TSource>
         private readonly PreparedSelection[] selections;
         private readonly Cursor[] cursors;
         private readonly bool hasMapKey;
-        private readonly HashSet<string>? repeatedKeyFields;
+        private readonly HashSet<string>? runtimeOverlapFields;
 
         internal PreparedBatch(CatalogPlan<TSource> owner, IReadOnlyList<PreparedSelection> selections)
         {
@@ -468,8 +507,8 @@ internal sealed class CatalogPlan<TSource>
             foreach (var group in cursors.GroupBy(c => c.Definition.Id, StringComparer.Ordinal))
             {
                 var entries = group.ToArray();
-                if (entries.Length > 1 && entries.Any(c => c.Bindings.Any(b => b is Binding.ByKey)))
-                    (repeatedKeyFields ??= new(StringComparer.Ordinal)).Add(group.Key);
+                if (entries.Length > 1 && entries.Any(c => c.Bindings.Any(b => b is Binding.ByKey or Binding.Filter)))
+                    (runtimeOverlapFields ??= new(StringComparer.Ordinal)).Add(group.Key);
                 for (int i = 1; i < entries.Length; i++)
                     for (int j = 0; j < i; j++)
                         if (entries[i].Bindings.Zip(entries[j].Bindings).All(p =>
@@ -492,10 +531,10 @@ internal sealed class CatalogPlan<TSource>
             for (int i = 0; i < selections.Length; i++)
             {
                 var id = cursors[i].Definition.Id;
-                bool checkKeys = repeatedKeyFields?.Contains(id) == true;
+                bool checkOverlap = runtimeOverlapFields?.Contains(id) == true;
                 foreach (var result in selections[i].Read(input))
                 {
-                    if (checkKeys && result.Status == Status.Present && !(seen ??= []).Add((id, result.Path)))
+                    if (checkOverlap && result.Status == Status.Present && !(seen ??= []).Add((id, result.Path)))
                         throw new ArgumentException("Overlapping field selection.");
                     yield return (i, result);
                 }
@@ -506,6 +545,8 @@ internal sealed class CatalogPlan<TSource>
         {
             owner.RequireOwner(before);
             owner.RequireOwner(after);
+            if (cursors.Any(c => c.Bindings.Any(b => b is Binding.Filter)))
+                throw new NotSupportedException("Filtered comparisons are not supported.");
             if (hasMapKey)
                 throw new NotSupportedException("Logical map-key comparison requires explicit origin metadata.");
             return new(() => Restrict(before.LogicalRoot, cursors), () => Restrict(after.LogicalRoot, cursors),
@@ -843,6 +884,9 @@ internal sealed class CatalogPlan<TSource>
             switch (binding)
             {
                 case Binding.All: break;
+                case Binding.Filter filter when fields.TryGetValue(filter.Field, out var condition) &&
+                    condition.Type == filter.ValueType && condition.Steps.LastOrDefault(s => s.Scope is not null)?.Scope == step.Scope:
+                    break;
                 case Binding.ByIndex index when step.Kind == CatalogKind.Sequence && index.Index >= 0: break;
                 case Binding.ByKey key when step.Kind != CatalogKind.Sequence && key.KeyType == step.KeyType &&
                     (key.Key is null
@@ -852,6 +896,13 @@ internal sealed class CatalogPlan<TSource>
             }
         }
         return new(this,definition,bindings.ToImmutableArray());
+    }
+
+    private static int MemberSlot(InspectionNode.Group group, string id)
+    {
+        for (int i = 0; i < group.Children.Count; i++)
+            if (group.MemberIdentity(i).Id == id) return i;
+        throw new InvalidOperationException("Catalog member missing from bound inspection.");
     }
 
     internal sealed class PreparedSelection(CatalogPlan<TSource> owner,Definition definition, ImmutableArray<Binding> bindings)
@@ -864,7 +915,7 @@ internal sealed class CatalogPlan<TSource>
 
         private IEnumerable<Result> ReadCore(Session session)
         {
-            foreach(var result in Visit(session.LogicalRoot,InspectionPath.Root,0,0))yield return result;
+            foreach(var result in Visit(session,session.LogicalRoot,InspectionPath.Root,0,0))yield return result;
         }
 
         internal Cursor CreateCursor(CatalogPlan<TSource> expected)
@@ -885,7 +936,7 @@ internal sealed class CatalogPlan<TSource>
             };
             if (!compatible || group.KeyType != step.KeyType) throw new InvalidOperationException("Collection contract mismatch.");
         }
-        private IEnumerable<Result> Visit(InspectionNode node, InspectionPath path, int stepIndex, int bindingIndex)
+        private IEnumerable<Result> Visit(Session session, InspectionNode node, InspectionPath path, int stepIndex, int bindingIndex)
         {
             if (stepIndex == definition.Steps.Length)
             {
@@ -902,15 +953,10 @@ internal sealed class CatalogPlan<TSource>
             if (step.Member is { } member)
             {
                 if (group.Kind != GroupKind.Object) throw new InvalidOperationException("Expected object.");
-                for (int i = 0; i < group.Children.Count; i++)
-                {
-                    var segment = group.MemberIdentity(i);
-                    if (segment.Id != member) continue;
-                    foreach (var result in Visit(group.Children[i], path.Append(segment), stepIndex + 1, bindingIndex))
-                        yield return result;
-                    yield break;
-                }
-                throw new InvalidOperationException("Catalog member missing from bound inspection.");
+                int slot = MemberSlot(group, member);
+                foreach (var result in Visit(session, group.Children[slot], path.Append(group.MemberIdentity(slot)), stepIndex + 1, bindingIndex))
+                    yield return result;
+                yield break;
             }
             ValidateCollection(group, step);
             var binding = bindings[bindingIndex];
@@ -926,9 +972,12 @@ internal sealed class CatalogPlan<TSource>
                 yield return new(Status.Missing, path, null);
                 yield break;
             }
+            var matches = binding is Binding.Filter filter ? session.Matches(group, filter) : null;
+            bool many = binding is Binding.All or Binding.Filter;
             bool found = false;
             for (int i = start; i < group.Children.Count; i++)
             {
+                if (matches is not null && !matches[i]) continue;
                 PathSegment identity = step.Kind == CatalogKind.Sequence ? new PathSegment.Index(i) : group.KeyIdentity(i);
                 found = true;
                 var childPath = path.Append(identity);
@@ -939,11 +988,11 @@ internal sealed class CatalogPlan<TSource>
                         key.Formatter, key.StandardFormatter),IsMapKey:true);
                 }
                 else
-                    foreach (var result in Visit(group.Children[i], childPath, stepIndex + 1, bindingIndex + 1))
+                    foreach (var result in Visit(session, group.Children[i], childPath, stepIndex + 1, bindingIndex + 1))
                         yield return result;
-                if (binding is not Binding.All) yield break;
+                if (!many) yield break;
             }
-            if (!found && binding is not Binding.All) yield return new(Status.Missing, path, null);
+            if (!found && !many) yield return new(Status.Missing, path, null);
         }
     }
 }

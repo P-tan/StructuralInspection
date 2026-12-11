@@ -1,0 +1,100 @@
+using Xunit;
+
+namespace StructuralInspection.Tests;
+
+[GenerateFieldCatalog("report")]
+public sealed partial record FilterReport(IReadOnlyList<FilterRow> Rows);
+
+public sealed class FilterRow(string name, int cost)
+{
+    private int names, costs;
+    public string Name { get { Interlocked.Increment(ref names); return name; } }
+    public int Cost { get { Interlocked.Increment(ref costs); return cost; } }
+    public int Other => throw new InvalidOperationException();
+    internal int NameReads => names;
+    internal int CostReads => costs;
+}
+
+public sealed class FieldFilterTests
+{
+    private const string Rows = "auto:m:Rows";
+    private const string Name = Rows + "/e/m:Name";
+    private const string Cost = Rows + "/e/m:Cost";
+    private static FieldCatalog<FilterReport> Create(bool reflection) => reflection
+        ? ReflectionInspection.CreateFieldCatalog<FilterReport>(new("report"))
+        : FilterReport.CreateFieldCatalog();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Partial_match_reads_only_matching_values_and_shares_decisions(bool reflection)
+    {
+        int calls = 0;
+        var catalog = Create(reflection).Plan;
+        var filter = new CatalogPlan<FilterReport>.Binding.Filter(Rows, Name, typeof(string), value =>
+        {
+            Interlocked.Increment(ref calls);
+            return ((string)value!).Contains("Pump", StringComparison.OrdinalIgnoreCase);
+        });
+        var costs = catalog.Prepare(Cost, filter);
+        var names = catalog.Prepare(Name, filter);
+        var rows = new[] { new FilterRow("Valve", 1), new FilterRow("Main pump", 2), new FilterRow("Pump B", 3) };
+        var input = catalog.Open(new(rows));
+        var values = costs.Read(input);
+        Assert.Equal(0, calls);
+        var first = values.First();
+        Assert.Equal(2, Assert.IsType<InspectionNode.Scalar>(first.Node).Value);
+        Assert.Equal(1, Assert.IsType<PathSegment.Index>(first.Path.Parent!.LastSegment).Position);
+        Assert.Equal(2, calls);
+        Assert.Equal(0, rows[2].NameReads);
+        Parallel.For(0, 10, _ =>
+        {
+            Assert.Equal(2, values.Count());
+            Assert.Equal(2, names.Read(input).Count());
+        });
+        Assert.Equal(3, calls);
+        Assert.Equal(new[] { 1, 1, 1 }, rows.Select(r => r.NameReads));
+        Assert.Equal(new[] { 0, 1, 1 }, rows.Select(r => r.CostReads));
+        Assert.Empty(costs.Read(catalog.Open(new([new FilterRow("Valve", 7)]))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Map_key_predicate_uses_actual_keys_and_rejects_unrelated_fields(bool reflection)
+    {
+        var catalog = (reflection ? ReflectionInspection.CreateFieldCatalog<InventoryCatalog>(new("inventory"))
+            : InventoryCatalog.CreateFieldCatalog()).Plan;
+        const string prices = "auto:m:Prices";
+        var filter = new CatalogPlan<InventoryCatalog>.Binding.Filter(prices, prices + "/k", typeof(string),
+            key => ((string)key!).StartsWith("Pump", StringComparison.Ordinal));
+        var selection = catalog.Prepare(prices + "/e", filter);
+        var input = new InventoryCatalog(new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Pump1"] = 12, ["pump2"] = 30, ["Other"] = 15
+        });
+        var value = Assert.Single(selection.Read(catalog.Open(input)));
+        Assert.Equal(12, Assert.IsType<InspectionNode.Scalar>(value.Node).Value);
+        Assert.Equal("Pump1", Assert.IsType<PathSegment.Key>(value.Path.LastSegment).Value);
+        Assert.Throws<ArgumentException>(() => catalog.Prepare(prices + "/e", filter with { Field = "auto:m:Names/e" }));
+        Assert.Throws<ArgumentException>(() => catalog.Prepare(prices + "/e", filter with { ValueType = typeof(int) }));
+    }
+
+    [Fact]
+    public void Predicate_failure_is_memoized_without_reading_the_payload()
+    {
+        int calls = 0;
+        var catalog = Create(false).Plan;
+        var filter = new CatalogPlan<FilterReport>.Binding.Filter(Rows, Name, typeof(string), _ =>
+        {
+            calls++;
+            throw new FormatException();
+        });
+        var row = new FilterRow("Pump", 10);
+        var results = catalog.Prepare(Cost, filter).Read(catalog.Open(new([row])));
+        var error = Assert.Throws<FormatException>(() => results.First());
+        Assert.Same(error, Assert.Throws<FormatException>(() => results.First()));
+        Assert.Equal(1, calls);
+        Assert.Equal(0, row.CostReads);
+    }
+}
