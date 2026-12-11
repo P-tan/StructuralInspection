@@ -9,6 +9,19 @@ namespace StructuralInspection.Tests;
 
 public sealed class GeneratorDiagnosticTests
 {
+    [Theory]
+    [InlineData("[GenerateFieldCatalog(\"id\")] public record Model(int Value);", "partial")]
+    [InlineData("[GenerateFieldCatalog(\" \")] public partial record Model(int Value);", "catalog ID")]
+    [InlineData("[GenerateFieldCatalog(\"id\")] public partial record Model(int CreateFieldCatalog);", "CreateFieldCatalog")]
+    [InlineData("[GenerateFieldCatalog(\"id\")] public partial record Model([property: FieldId(\" \")] int Value);", "FieldId")]
+    [InlineData("public class Outer { [GenerateFieldCatalog(\"id\")] public partial record Model(int Value); }", "partial")]
+    public void Invalid_catalog_declarations_are_diagnosed(string model, string expected)
+    {
+        var diagnostic = Assert.Single(RunSource("using StructuralInspection; " + model));
+        Assert.Equal("SI001", diagnostic.Id);
+        Assert.Contains(expected, diagnostic.GetMessage());
+    }
+
     private static Diagnostic[] Run(string property, params AdditionalText[] resources)
         => RunCase(property, false, resources);
 
