@@ -59,6 +59,12 @@ GetChildren は直下の子（Scalar は空）。EnumerateNodes / EnumerateScala
 
 Change.Reordered は残存キーの相対順序の変化であり、挿入・削除を移動に見立てたパッチではありません。Object / Map / Set の等価性は順序に依存しません。変更の Path は論理アドレス、左右の実際のパスは投影の Source から取得します。
 
+### 差分集計
+
+`comparison.Changes.Count(c => c.Path.StartsWith(prefix))` で、指定した部分木の根を含むイベント数が得られます。ルートは `InspectionPath.Root` です。追加・削除した部分木を展開してもイベントは各1件、並べ替えは対象コレクションの1件、比較ポリシーの変更は Modified の付随情報です。祖先と子の集計値を足すと重複します。
+
+種類別には [パッケージで検証する集計例](../skills/structuralinspection/references/results.md#元の差分を種類別部分木別に数える) を参照してください。表示範囲を調べるには `view.Changes.Count(x => x.Visibility == ProjectionVisibility.PartiallyVisible)` のように投影後の元イベントを数えます。
+
 ## 2. 比較・投影・表示設定の分離
 
 固定の契約はモデル上の属性（InspectionKey / InspectionIgnore / InspectionAtomic / InspectionStructural / InspectionId、ProjectionIgnore / ProjectionFlatten / ProjectionAsList、Display / DisplayFormat / PresentationFormatter / PresentationResource / PresentationResourceKey）を第一選択とします。モデルを編集できる場合は原則として属性ベースの Source Generator 経路を使用し、同じ契約を Builder に重複記述しません。以下の Options は、属性で表現できない条件、実行時の選択、画面別の上書き、変更できないモデルのために使用します。属性の適用条件と宣言的な実行例は [Agent Skill の機能別リファレンス](../skills/structuralinspection/SKILL.md) を参照してください。

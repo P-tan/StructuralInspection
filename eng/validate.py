@@ -201,7 +201,7 @@ def validate_skill(archive):
                     f"Broken packaged Skill link: {name} -> {link}")
     examples = []
     expected_counts = {"source-generator.md": 1, "reflection.md": 1, "inspection.md": 1, "projection.md": 1,
-                       "presentation.md": 2, "localization.md": 1}
+                       "presentation.md": 2, "localization.md": 1, "results.md": 1}
     require(not re.findall(r"^\x60\x60\x60csharp\n(.*?)^\x60\x60\x60\s*$", skill, re.M | re.S),
             "Entry-point Skill must defer full examples to capability references")
     for name in SKILL_REFERENCES:
