@@ -36,10 +36,10 @@ public static class ReflectionInspection
             !typeof(T).IsValueType && ReferenceEquals(before, after));
     }
 
-    internal static CatalogPlan<T> CreateCatalogPlan<T>(InspectionOptions? options=null)
+    internal static CatalogPlan<T> CreateCatalogPlan<T>(InspectionOptions? options=null,IEnumerable<CatalogVariantDescriptor>? variants=null)
     {
         var plan=GetPlan<T>(options??InspectionOptions.Empty);
-        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance));
+        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance),variants);
     }
 
     private static ReflectionPlan GetPlan<T>(InspectionOptions options)
