@@ -35,7 +35,8 @@ public static class GeneratedShapes
 
     private static GeneratedPlan<C> Collection<C>(
         Func<C,TraversalState,PathSegment,InspectionNode> inspectV3,
-        Func<C,C,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> diffV3)
+        Func<C,C,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> diffV3,
+        Func<CatalogShape>? catalog = null)
     {
         bool track=!typeof(C).IsValueType;
         InspectionNode InspectNode(C value, TraversalState state, PathSegment segment)
@@ -66,7 +67,7 @@ public static class GeneratedShapes
             }
             finally { bs.Exit(a, track); }
         }
-        return new(InspectNode,DiffNodes);
+        return new(InspectNode,DiffNodes,Catalog:catalog);
     }
 
     /// <summary>生成専用。Flags enumの構造スキーマを作成します。</summary>
@@ -119,7 +120,8 @@ public static class GeneratedShapes
             },
             (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));
+                (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
+            ()=>new(typeof(C),CatalogKind.Sequence,Element:item.DescribeCatalog));
         public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
             Func<object?,CultureInfo,string?>? standardFormatter, MemberInfo? directMember = null) where K:notnull
         {
@@ -142,7 +144,8 @@ public static class GeneratedShapes
                 },
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,key,comparer,policyId,
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),keyFormatter,customKeyFormatter));
+                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),keyFormatter,customKeyFormatter),
+                ()=>new(typeof(C),CatalogKind.KeyedSequence,KeyType:typeof(K),Element:item.DescribeCatalog));
     }
 
     /// <summary>生成専用。位置照合のシーケンススキーマを作成します。</summary>
@@ -206,7 +209,8 @@ public static class GeneratedShapes
                     item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffMapV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter));
+                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter),
+                ()=>new(typeof(C),CatalogKind.Map,KeyType:typeof(K),Element:item.DescribeCatalog));
         });
 
     /// <summary>生成専用。集合のスキーマを構築します。</summary>
@@ -227,7 +231,8 @@ public static class GeneratedShapes
                     item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffSetV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.ExplicitScalarPolicy,formatter,customFormatter));
+                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.ExplicitScalarPolicy,formatter,customFormatter),
+                ()=>new(typeof(C),CatalogKind.Set,KeyType:typeof(T),Element:item.DescribeCatalog));
         });
 
 }

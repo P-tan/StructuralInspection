@@ -108,6 +108,9 @@ public sealed class GeneratedSchema<T>
         => (options is null ? defaultPlan.Value : GetPlan(options))
             .InspectNode(value,new TraversalState(true),PathSegment.Root.Instance);
 
+    internal CatalogShape DescribeEffectiveCatalogForProbe(InspectionOptions? options = null)
+        => (options is null ? defaultPlan.Value : GetPlan(options)).DescribeCatalog();
+
     private GeneratedPlan<T> GetPlan(InspectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -137,7 +140,8 @@ public sealed class GeneratedSchema<T>
                     var segment = path.LastSegment ?? PathSegment.Root.Instance;
                     return new Change[] { new Change.Modified(path, InspectScalarNode(a, bs, segment), InspectScalarNode(b, as_, segment)) };
                 }
-                return new GeneratedPlan<T>(InspectScalarNode,DiffScalarNodes,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null,ScalarEquals,ScalarShape:static ()=>true);
+                return new GeneratedPlan<T>(InspectScalarNode,DiffScalarNodes,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null,ScalarEquals,ScalarShape:static ()=>true,
+                    Catalog:static ()=>new(typeof(T),CatalogKind.Scalar));
             }
             if(scalar&&decomposition is Decomposition.Structural)
             {
@@ -213,7 +217,9 @@ public sealed class GeneratedSchema<T>
             }
             var rowPlan = new IntegratedRowPlan<T>(InspectNode, bound.Select(m =>
                 new IntegratedMember<T>(m.Name, m.SupportsIntegratedColumn!, m.IntegratedColumnFactory!, m.Getter)).ToArray());
-            return new GeneratedPlan<T>(InspectNode,DiffNodes,RowPlan:()=>rowPlan);
+            return new GeneratedPlan<T>(InspectNode,DiffNodes,RowPlan:()=>rowPlan,
+                Catalog:()=>new(typeof(T),CatalogKind.Object,
+                    bound.Select(m=>new CatalogMember(m.Name.Id,m.Catalog!)).ToArray()));
         });
     }
 }
@@ -276,7 +282,7 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
             (left,right)=>new ProbeColumn<T,TValue>(resolved,getter,plan,left,right),
             ()=>plan.ScalarShape?.Invoke()==true,
             rows=>new IntegratedColumn<T,TValue>(getter,plan,plan.ScalarEquals!,
-                value=>plan.InspectNode(value,new TraversalState(),resolved),rows), getter);
+                value=>plan.InspectNode(value,new TraversalState(),resolved),rows), getter, plan.DescribeCatalog);
     }
 }
 
@@ -286,15 +292,16 @@ internal sealed record BoundGeneratedMember<T>(PathSegment.Member Name,
     Func<IReadOnlyList<T>,IReadOnlyList<T>,IProbeColumn>? ProbeColumnFactory = null,
     Func<bool>? SupportsIntegratedColumn = null,
     Func<IReadOnlyList<T>,IIntegratedColumn>? IntegratedColumnFactory = null,
-    Delegate? Getter = null);
+    Delegate? Getter = null, Func<CatalogShape>? Catalog = null);
 
 internal sealed record GeneratedPlan<T>(Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
     Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,
     Func<bool>? NativeScalar = null, Func<IInspectionEquality?>? ScalarPolicy = null,
     Func<T,T,bool?>? ScalarEquals = null,
     Func<bool>? ScalarShape = null,
-    Func<IntegratedRowPlan<T>?>? RowPlan = null)
+    Func<IntegratedRowPlan<T>?>? RowPlan = null, Func<CatalogShape>? Catalog = null)
 {
+    internal CatalogShape DescribeCatalog() => Catalog?.Invoke() ?? new(typeof(T),CatalogKind.Unsupported);
     internal bool UsesNativeScalarEquality => NativeScalar?.Invoke() ?? false;
     internal IInspectionEquality? ExplicitScalarPolicy => ScalarPolicy?.Invoke();
 }
@@ -363,7 +370,7 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
         if(plans.Count>=4096||depth>=512)throw new NotSupportedException("Generated plan complexity limit exceeded.");
         GeneratedPlan<T>? target=null;
         var slot=new GeneratedPlan<T>((v,s,segment)=>target!.InspectNode(v,s,segment),(a,b,p,bs,as_)=>target!.DiffNodes(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy,(a,b)=>target!.ScalarEquals?.Invoke(a,b),
-            ()=>target!.ScalarShape?.Invoke()==true,()=>target!.RowPlan?.Invoke());
+            ()=>target!.ScalarShape?.Invoke()==true,()=>target!.RowPlan?.Invoke(),()=>target!.DescribeCatalog());
         plans.Add(key,slot);
         depth++;
         try { target=build();return slot; }
