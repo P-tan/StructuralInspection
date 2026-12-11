@@ -37,8 +37,18 @@ public sealed class V3GeneratedIntegrationTests
         var a=after.Inspect();
         Assert.Equal(b,ReflectionInspection.Inspect(before));
         Assert.Equal(a,ReflectionInspection.Inspect(after));
-        var expected=b.Compare(a).Changes.ToArray();
+        // Keep an independent transition oracle while the old direct
+        // kernels are still present. Do not compare the unified engine
+        // with itself as a substitute for v3 compatibility.
+        var storage=typeof(GeneratedInspectionExtensions).GetNestedType("ConfiguredSchemas",System.Reflection.BindingFlags.NonPublic)!;
+        var field=Assert.Single(storage.GetFields(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic),
+            f=>f.FieldType==typeof(GeneratedSchema<V3GeneratedIntegrationModel>));
+        var schema=Assert.IsType<GeneratedSchema<V3GeneratedIntegrationModel>>(field.GetValue(null));
+        var generatedPlan=schema.Bind(new GeneratedPlanContext(InspectionOptions.Empty),default);
+        var reflectionPlan=new ReflectionPlanBuilder(InspectionOptions.Empty).Build(typeof(V3GeneratedIntegrationModel));
+        var expected=generatedPlan.DiffNodes(before,after,InspectionPath.Root,new TraversalState(),new TraversalState()).ToArray();
         Assert.NotEmpty(expected);
+        Assert.Equal(expected,reflectionPlan.DiffNodes(before,after,InspectionPath.Root,new TraversalState(),new TraversalState()).ToArray());
         Assert.Equal(expected,before.Compare(after).Changes.ToArray());
         Assert.Equal(expected,ReflectionInspection.Compare(before,after).Changes.ToArray());
         Assert.Equal(expected,b.Compare(a).Changes.ToArray());
