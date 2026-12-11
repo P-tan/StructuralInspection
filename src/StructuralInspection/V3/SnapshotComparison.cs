@@ -2,167 +2,74 @@ using System.Collections.Immutable;
 
 namespace StructuralInspection;
 
-// Snapshot Diff and full comparison share identity matching, policy boundaries
-// and change creation. Diff does not build an alignment tree.
-/// <summary>取得済みルートスナップショットの比較操作。</summary>
+/// <summary>取得済みルートの比較操作。</summary>
 public static class SnapshotComparison
 {
-    /// <summary>取得済みルート同士の差分を遅延列挙します。元のGetterは実行しません。</summary>
-    /// <param name="before">変更前のルート。</param>
-    /// <param name="after">変更後のルート。</param>
-    public static IEnumerable<Change> Diff(this InspectionNode before, InspectionNode after)
-    {
-        ValidateRoots(before, after);
-        return DiffCore(before, after, InspectionPath.Root);
-    }
-
-    /// <summary>取得済みのルートスナップショットを比較します。</summary>
-    /// <remarks>元のスナップショットを再利用し、ドメインオブジェクトを再評価しません。</remarks>
+    /// <summary>取得済みの左右の検査結果を比較します。</summary>
+    /// <remarks>元のノードを再利用し、未評価の値と差分は必要時に評価します。</remarks>
     public static Comparison Compare(this InspectionNode before, InspectionNode after)
-    {
-        ValidateRoots(before, after);
-        var changes = ImmutableArray.CreateBuilder<Change>();
-        var root = Align(before, after, InspectionPath.Root, InspectionPath.Root,
-            null, null, changes);
-        return new(before, after, root, changes.ToImmutable());
-    }
-
-    private static void ValidateRoots(InspectionNode before, InspectionNode after)
     {
         ArgumentNullException.ThrowIfNull(before);
         ArgumentNullException.ThrowIfNull(after);
         if (!before.Segment.IsRoot || !after.Segment.IsRoot)
-            throw new ArgumentException("Snapshot comparison requires root nodes.");
+            throw new ArgumentException("Comparison requires root nodes.");
+        return new(before, after, new(before, after, InspectionPath.Root, InspectionPath.Root, null, null));
     }
 
-    private static bool CompatibleGroups(InspectionNode before, InspectionNode after)
-        => before is InspectionNode.Group b && after is InspectionNode.Group a &&
-            b.GetPolicyChanges(a) == CollectionPolicyChange.None;
-
-    private static Change.Modified? CompareBoundary(InspectionNode before, InspectionNode after, InspectionPath path)
-        => before.ContentEquals(after) ? null : new Change.Modified(path, before, after);
-
-    private static IEnumerable<Change> DiffCore(InspectionNode before, InspectionNode after, InspectionPath path)
+    internal static AlignmentNode.Expansion Expand(AlignmentNode parent)
     {
-        if (ReferenceEquals(before, after)) yield break;
-        if (!CompatibleGroups(before, after))
-        {
-            if (CompareBoundary(before, after, path) is { } change) yield return change;
-            yield break;
-        }
-
-        foreach (var match in MatchChildren((InspectionNode.Group)before, (InspectionNode.Group)after, path))
-        {
-            if (match.Reorder is { } reorder)
-            {
-                yield return reorder;
-                continue;
-            }
-            if (match.Before is null)
-            {
-                var node = match.After!;
-                yield return new Change.Added(path.Append(node.Segment), node, match.AfterIndex);
-            }
-            else if (match.After is null)
-            {
-                yield return new Change.Removed(path.Append(match.Before.Segment), match.Before, match.BeforeIndex);
-            }
-            else if (!ReferenceEquals(match.Before, match.After))
-            {
-                foreach (var change in DiffCore(match.Before, match.After, path.Append(match.After.Segment)))
-                    yield return change;
-            }
-        }
-    }
-
-    // A complete comparison is deliberately eager initially. It retains the
-    // existing snapshots and the single set of changes; no domain data is read.
-    private static AlignmentNode Align(InspectionNode? before, InspectionNode? after,
-        InspectionPath? beforePath, InspectionPath? afterPath, int? beforeIndex, int? afterIndex,
-        ImmutableArray<Change>.Builder changes)
-    {
-        var path = afterPath ?? beforePath!;
-        Change? direct = null;
-        bool boundary = false;
-        ImmutableArray<AlignmentNode> children = [];
+        var before = parent.Before;
+        var after = parent.After;
+        var path = parent.AfterPath ?? parent.BeforePath!;
         if (before is null)
-            direct = new Change.Added(path, after!, afterIndex);
-        else if (after is null)
-            direct = new Change.Removed(path, before, beforeIndex);
-        else if (!CompatibleGroups(before, after))
+            return new(false, new Change.Added(path, after!, parent.AfterIndex), []);
+        if (after is null)
+            return new(false, new Change.Removed(path, before, parent.BeforeIndex), []);
+        if (before is not InspectionNode.Group b || after is not InspectionNode.Group a ||
+            b.GetPolicyChanges(a) != CollectionPolicyChange.None)
+            return new(before is InspectionNode.Group || after is InspectionNode.Group,
+                before.ContentEquals(after) ? null : new Change.Modified(path, before, after), []);
+
+        AlignmentNode Child(InspectionNode? old, InspectionNode? current, int? oldIndex = null, int? currentIndex = null)
+            => new(old, current,
+                old is null ? null : parent.BeforePath!.Append(old.Segment),
+                current is null ? null : parent.AfterPath!.Append(current.Segment),
+                oldIndex, currentIndex);
+
+        if (b.Kind == GroupKind.Sequence)
         {
-            direct = CompareBoundary(before, after, path);
-            boundary = before is InspectionNode.Group || after is InspectionNode.Group;
-        }
-        else
-        {
-            var rows = ImmutableArray.CreateBuilder<AlignmentNode>();
-            foreach (var match in MatchChildren((InspectionNode.Group)before, (InspectionNode.Group)after, path))
+            int count = Math.Max(b.Children.Count, a.Children.Count);
+            return new(false, null, new DeferredInspectionList<AlignmentNode>(count, i =>
             {
-                if (match.Reorder is { } reorder)
-                {
-                    direct = reorder;
-                    continue;
-                }
-                rows.Add(Align(match.Before, match.After,
-                    match.Before is null ? null : beforePath!.Append(match.Before.Segment),
-                    match.After is null ? null : afterPath!.Append(match.After.Segment),
-                    match.BeforeIndex, match.AfterIndex, changes));
-            }
-            children = rows.ToImmutable();
+                bool hasBefore = i < b.Children.Count, hasAfter = i < a.Children.Count;
+                return Child(hasBefore ? b.Children[i] : null, hasAfter ? a.Children[i] : null,
+                    hasBefore ? i : null, hasAfter ? i : null);
+            }));
         }
-        if (direct is not null) changes.Add(direct);
-        return new(before, after, beforePath, afterPath, beforeIndex, afterIndex, boundary, direct, children);
-    }
 
-    // Indices are semantic positions, not display row numbers.
-    // Emit relative reorder after the child changes.
-    private readonly record struct Match(InspectionNode? Before, InspectionNode? After,
-        int? BeforeIndex = null, int? AfterIndex = null, Change.Reordered? Reorder = null);
-
-    private static IEnumerable<Match> MatchChildren(InspectionNode.Group before, InspectionNode.Group after, InspectionPath path)
-        => before.Kind switch
+        if (b.Kind == GroupKind.Object)
         {
-            GroupKind.Object => MatchObject(before, after),
-            GroupKind.Sequence => MatchSequence(before, after),
-            GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set => MatchKeyed(before, after, path),
-            _ => throw new InvalidOperationException("Unknown group kind.")
-        };
-
-    private static IEnumerable<Match> MatchObject(InspectionNode.Group before, InspectionNode.Group after)
-    {
-        var b = before.Children.ToDictionary(x => ((PathSegment.Member)x.Segment).Id, StringComparer.Ordinal);
-        var a = after.Children.ToDictionary(x => ((PathSegment.Member)x.Segment).Id, StringComparer.Ordinal);
-        foreach (var id in b.Keys.Union(a.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
-        {
-            b.TryGetValue(id, out var old);
-            a.TryGetValue(id, out var current);
-            yield return new(old, current);
+            var bi = Enumerable.Range(0,b.Children.Count).ToDictionary(i=>b.MemberIdentity(i).Id,StringComparer.Ordinal);
+            var ai = Enumerable.Range(0,a.Children.Count).ToDictionary(i=>a.MemberIdentity(i).Id,StringComparer.Ordinal);
+            var ids = bi.Keys.Union(ai.Keys,StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            return new(false,null,new DeferredInspectionList<AlignmentNode>(ids.Length,i=>
+                Child(bi.TryGetValue(ids[i],out int old)?b.Children[old]:null,
+                    ai.TryGetValue(ids[i],out int current)?a.Children[current]:null)));
         }
-    }
 
-    private static IEnumerable<Match> MatchSequence(InspectionNode.Group before, InspectionNode.Group after)
-    {
-        int common = Math.Min(before.Children.Length, after.Children.Length);
-        for (int i = 0; i < common; i++)
-            yield return new(before.Children[i], after.Children[i], i, i);
-        for (int i = common; i < before.Children.Length; i++)
-            yield return new(before.Children[i], null, i);
-        for (int i = common; i < after.Children.Length; i++)
-            yield return new(null, after.Children[i], null, i);
-    }
-
-    private static IEnumerable<Match> MatchKeyed(InspectionNode.Group before, InspectionNode.Group after, InspectionPath path)
-    {
-        bool ordered = before.Kind == GroupKind.KeyedSequence;
-        var comparer = EqualityComparer<PathSegment.Key>.Default;
-        var b = KeyedIndex<PathSegment.Key, InspectionNode>.Create(before.Children, x => (PathSegment.Key)x.Segment, comparer);
-        var a = KeyedIndex<PathSegment.Key, InspectionNode>.Create(after.Children, x => (PathSegment.Key)x.Segment, comparer);
-        foreach (var match in b.MatchWith(a))
-            yield return new(match.Before?.Value, match.After?.Value,
-                ordered ? match.Before?.Position : null, ordered ? match.After?.Position : null);
-        if (ordered && b.HasRelativeReorder(a))
-            yield return new(null, null, Reorder: new Change.Reordered(path,
-                b.SurvivingKeys(a).ToImmutableArray(), a.SurvivingKeys(b).ToImmutableArray()));
+        bool ordered = b.Kind == GroupKind.KeyedSequence;
+        var bk = b.KeyIndex();
+        var ak = a.KeyIndex();
+        var pairs = bk.MatchWith(ak).ToArray();
+        Change? reorder = ordered && bk.HasRelativeReorder(ak)
+            ? new Change.Reordered(path,bk.SurvivingKeys(ak).ToImmutableArray(),ak.SurvivingKeys(bk).ToImmutableArray())
+            : null;
+        return new(false,reorder,new DeferredInspectionList<AlignmentNode>(pairs.Length,i=>
+        {
+            var pair = pairs[i];
+            return Child(pair.Before is {} old ? b.Children[old.Value] : null,
+                pair.After is {} current ? a.Children[current.Value] : null,
+                ordered ? pair.Before?.Position : null, ordered ? pair.After?.Position : null);
+        }));
     }
 }
