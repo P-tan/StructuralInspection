@@ -8,6 +8,10 @@
 
 `[GenerateFieldCatalog("method")]` は partial 型に静的な `CreateFieldCatalog()` を生成する。入れ子の外側も partial にする。単独で指定した場合は Inspect / Compare を生成しない。入力インスタンスを用意せずに Fields を親から順に走査できる。参照は CatalogId と FieldId の組。比較用 ID を維持する改名には InspectionId、論理項目の旧 ID だけを固定する場合は FieldId 属性を使う。
 
+### 計算項目
+
+モデルに計算用メンバーを追加せずに済むよう、計算項目を持つ View に GenerateFieldCatalog を付ける。View 単独なら `view.MapSource<Order>(order => new Report(order))`、既存のオブジェクトのルートに追加するなら `orders.Extend(view, order => new Report(order))` を使う。追加する View には独自のカタログ ID を与える。各 FieldReference は元のカタログ ID を維持する。変換は遅延実行されるため、安定した読み取り専用の入力を使う。
+
 ## 生成経路の実行例
 
 独立 Program.cs（implicit usings 有効）。ピークを ID で照合し、型付きの変更前後の値を得る。表示設定が不要なら Projection / Presentation を使う必要はない。

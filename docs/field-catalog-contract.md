@@ -65,9 +65,9 @@ v4 で公開する識別子は CatalogId、カタログ内の FieldId、完全�
 - 自動IDは利用箇所の安定Member ID列から導出。親移動で自動IDが変わる場合、以前のIDを明示保持。グループ移動をすべて自動互換とはしない。繰り返しスコープ変更は別契約。明示IDの再利用禁止、廃止/alias/移行はレビュー。
 - 永続参照を実行時InspectionPathと混同しない。キー比較ポリシーを含む実行時PathSegmentは直接シリアライズしない。
 
-### 定義取得の公開面と拡張候補
+### 定義取得と View の公開面
 
-次のうち Extend は設計案。定義の検索・表示までを先行する。
+次は定義の取得と View の合成に関係する署名の抜粋。選択については第6節を参照。
 TSourceはカタログが値取得・論理比較に受け取る入力ルート型（ドメイン型またはView型）であり、個別Fieldの値型ではない。ExtendのTViewは拡張入力型、Func<TSource,TView>で変換し、合成結果はFieldCatalog<TSource>のまま。カタログ取得は元データ不要。型名は概念の単数形を基本とする（MethodView/FluidicsView/FieldDefinition等）。複数インスタンスを表すコレクションプロパティ/変数は複数形（Fields/Peaks等）。単一の集約概念はFieldCatalogのように単数形とする。v4では既存型の合理的な非互換改名をレビューの上許容する（#153）。
 ```csharp
 public sealed record CatalogId
@@ -93,6 +93,7 @@ public sealed class FieldCatalog<TSource>
     public CatalogId Id { get; }
     public IReadOnlyList<FieldDefinition> Fields { get; }
     public bool TryGetField(FieldReference reference, out FieldDefinition? field);
+    public FieldCatalog<TInput> MapSource<TInput>(Func<TInput, TSource> map);
     public FieldCatalog<TSource> Extend<TView>(
         FieldCatalog<TView> extension, Func<TSource, TView> map);
 }
@@ -111,7 +112,11 @@ public sealed class FieldDefinition
 兄弟メンバーは比較用 ID の序数順。繰り返しは要素の定義を一度だけ含み、Map はキー、要素の順。明示 ID は指定した定義のみに作用し、親子関係を ID の文字列から復元しない。宣言型、実効設定、衝突の有無は入力を読む前に確定する。[使用例](usage.md#カタログ識別子)を参照。
 
 
-## 4. プラグイン合成（レビュー案）
+## 4. 独立 View と追加合成
+
+`MapSource` で別の入力型から View に変換する。定義や参照は維持し、変換は入力セッションの評価時に一度実行する。`Extend` はオブジェクトのルートに別カタログを追加する。元のフィールドの Path を保つ。追加側の Path の先頭には識別用の親を付け、入力側と追加側の完全修飾参照はそのまま使う。識別用の親は物理的な配置であり、論理項目の定義には含めない。内部 ID の符号化は保存形式ではない。同じ名前空間を二度含む合成は拒否する。[使用例](usage.md#計算項目の-view)を参照。
+
+### グループ・要素ごとの配置（レビュー案）
 
 Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。既存定義と比較契約を変更しない。拡張の宣言型カタログは独立 namespace。既存Groupへの配置は [FieldParent("analysis-method", "auto:m:Pump")] 候補（完全修飾参照）。未解決の外部親は単独拡張定義では依存として保持し、最終合成で検証。循環、重複、非Group親、繰り返しスコープ不一致、依存欠損は診断。合成順に依存するID生成は禁止。依存順合成を初期候補とし、未知親への暫定不正カタログを通常利用させない。根からのmapperだけで任意要素への束縛を推定しない。
 既存繰り返しの要素への追加は型付き要素mapper＋元のscope/Identity共有を必要とする。具体署名はPoCと次回レビューで決定。ルートExtendでこの機能を装わない。プラグイン除去による未解決IDは明示。プラグイン自身と合成結果のmanifestを検証。
