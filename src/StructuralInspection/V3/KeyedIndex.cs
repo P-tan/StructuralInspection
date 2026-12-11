@@ -40,6 +40,8 @@ internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
         return false;
     }
 
+    internal TKey KeyAt(int position)=>order[position];
+
     internal readonly record struct Entry(TKey Key, TValue Value, int Position);
     internal readonly record struct Match(Entry? Before, Entry? After);
 
@@ -49,26 +51,7 @@ internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
         return new(order[position], value, position);
     }
 
-    // A compact position-only alignment. For the common same-order case,
-    // the identity mapping is implicit: no pair array or key rehashing.
-    internal sealed class SlotAlignment(int afterCount,int[]? beforeForAfter,int[] removed,bool reordered)
-    {
-        internal int Count=>checked(removed.Length+afterCount);
-        internal bool Reordered=>reordered;
-        internal bool IsIdentity=>beforeForAfter is null && removed.Length==0;
-        internal (int Before,int After) this[int slot]
-        {
-            get
-            {
-                if((uint)slot>=(uint)Count)throw new ArgumentOutOfRangeException(nameof(slot));
-                if(slot<removed.Length)return(removed[slot],-1);
-                int current=slot-removed.Length;
-                return(beforeForAfter is null?current:beforeForAfter[current],current);
-            }
-        }
-    }
-
-    internal SlotAlignment AlignSlots(KeyedIndex<TKey,TValue> after)
+    internal KeySlotAlignment AlignSlots(KeyedIndex<TKey,TValue> after)
     {
         int[]? mapping=null;
         int matched=0,previous=-1;
@@ -129,3 +112,23 @@ internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
                 yield return key;
     }
 }
+
+// A compact position-only alignment. For the common same-order case,
+// the identity mapping is implicit: no pair array or key rehashing.
+internal sealed class KeySlotAlignment(int afterCount,int[]? beforeForAfter,int[] removed,bool reordered)
+{
+    internal int Count=>checked(removed.Length+afterCount);
+    internal bool Reordered=>reordered;
+    internal bool IsIdentity=>beforeForAfter is null && removed.Length==0;
+    internal (int Before,int After) this[int slot]
+    {
+        get
+        {
+            if((uint)slot>=(uint)Count)throw new ArgumentOutOfRangeException(nameof(slot));
+            if(slot<removed.Length)return(removed[slot],-1);
+            int current=slot-removed.Length;
+            return(beforeForAfter is null?current:beforeForAfter[current],current);
+        }
+    }
+}
+

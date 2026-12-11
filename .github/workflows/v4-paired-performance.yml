@@ -6,6 +6,8 @@ on:
       - '.github/workflows/v4-paired-performance.yml'
       - 'src/StructuralInspection/V3/TypedScalarSequence.cs'
       - 'src/StructuralInspection/V3/KeyedIndex.cs'
+      - 'src/StructuralInspection/V3/TypedKeySlots.cs'
+      - 'src/StructuralInspection/TypedValuePlane.cs'
   workflow_dispatch:
     inputs:
       baseline_commit:
