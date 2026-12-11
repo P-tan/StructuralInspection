@@ -283,6 +283,21 @@ public sealed record Row([property: InspectionKey] int Id, string Name, decimal 
 
 `Where<TValue>` の関数に渡るのは指定した項目の宣言型の値です。例の `code` は string です。`WhereDisplayValue` の関数に渡るのは翻訳・書式化した項目の表示値です。項目の見出しや HTML のタグは含みません。任意の文字列を自動翻訳する機能はありません。同じ判定を複数の項目に使うときは同じ `RepeatBinding` を渡します。遅延評価のため、判定には結果が安定した関数を使います。関数は保存できません。
 
+### 選択した金額の差分を集計して出力する
+
+上の例で `var change = ...` の行を次の処理に置き換えます。行の照合には元の ID を使います。変更後の名前は「バルブ」ですが、変更前に「ポンプ」と一致するため、金額の変更 100 → 120 を 1 件として数えます。
+
+```csharp
+var comparison = selected.Compare(before, after);
+int modified = comparison.Changes.OfType<Change.Modified>().Count();
+var view = comparison.Project();
+int hidden = view.Changes.Count(c => c.Visibility == ProjectionVisibility.Hidden);
+string markdown = view.RenderMarkdown(context);
+string html = view.RenderHtml(context);
+```
+
+非表示にした項目の変更は集計に残ります。集計からも外す項目は `Prepare` の選択から外します。同じ比較結果を使えば、集計後に 2 形式で出力しても入力の Getter と検索条件を再実行しません。[リビジョンを集計に含めて表示から隠す実行例](../skills/structuralinspection/references/results.md#元の差分を種類別部分木別に数える)も参照してください。
+
 ### 辞書のキーを比較する
 
 大文字小文字を区別しない辞書が `{ A: 10, B: 20 }` から `{ a: 15, C: 30 }` に変わる例です。キーのみの選択では B の削除と C の追加の 2 件です。値も選択すると、対応する A と a の値の変更を合わせて 3 件です。C の追加は 1 件で、`AsEntries` ではキー C と値 30 を別の行に表示できます。キーの表記が同じかどうかは辞書の照合規則に従います。
