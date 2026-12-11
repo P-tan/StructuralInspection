@@ -128,3 +128,9 @@ public sealed record Report(IReadOnlyDictionary<string,int> Values);
 
 
 多言語化は [localization.md](localization.md)。投影の構造・表示位置は [projection.md](projection.md)。
+
+## Markdown と HTML
+
+`comparison.RenderMarkdown(context)` は変更部分だけを左右の列に出力する。全件は `comparison.Project(changesOnly: false).RenderHtml(context)`。単一の構造は `snapshot.RenderMarkdown(context)` で階層リストになる。HTML は断片として返す。既存の ProjectedNode / ProjectedComparison は再利用でき、`view.WriteMarkdown(writer, context)` と `view.WriteHtml(writer, context)` は呼び出し元の TextWriter に書き込む。
+
+最後の引数に RenderConfiguration を渡す。Layout は RenderLayout.Flat / Tree / Grouped、ValueLayout は ComparisonValueLayout.SideBySide / Inline、ChangedSubtrees は SubtreeExpansion.Collapsed / Expanded / DepthLimited。Presentation と左右別の BeforePresentation / AfterPresentation で表示を指定する。Labels は見出しや状態、PathFormat は表示パス書式を UI カルチャから解決する。元の差分件数は Comparison.Changes から取る。

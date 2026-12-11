@@ -1,3 +1,13 @@
+StructuralInspection.CatalogId constructor public instance   (None value:System.String[NotNull/NotNull])
+StructuralInspection.CatalogId method public instance   <Clone>$ () -> StructuralInspection.CatalogId[NotNull/NotNull]
+StructuralInspection.CatalogId method public instance   get_Value () -> System.String[NotNull/NotNull]
+StructuralInspection.CatalogId method public instance virtual  Equals (None obj:System.Object[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.CatalogId method public instance virtual  GetHashCode () -> System.Int32[NotNull/NotNull]
+StructuralInspection.CatalogId method public instance virtual  ToString () -> System.String[NotNull/NotNull]
+StructuralInspection.CatalogId method public instance virtual final Equals (None other:StructuralInspection.CatalogId[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.CatalogId method public static   op_Equality (None left:StructuralInspection.CatalogId[Nullable/Nullable], None right:StructuralInspection.CatalogId[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.CatalogId method public static   op_Inequality (None left:StructuralInspection.CatalogId[Nullable/Nullable], None right:StructuralInspection.CatalogId[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.CatalogId property Value () : System.String[NotNull/Unknown] accessors=get_Value:public instance
 StructuralInspection.Change constructor protected instance   (None original:StructuralInspection.Change[NotNull/NotNull])
 StructuralInspection.Change method protected instance virtual  PrintMembers (None builder:System.Text.StringBuilder[NotNull/NotNull]) -> System.Boolean[NotNull/NotNull]
 StructuralInspection.Change method protected instance virtual  get_EqualityContract () -> System.Type[NotNull/NotNull]
@@ -98,11 +108,35 @@ StructuralInspection.ComparisonRow property BeforeDepth () : System.Nullable`1<S
 StructuralInspection.ComparisonRowOrder field Public, SpecialName, RTSpecialName value__ : System.Int32[NotNull/NotNull]
 StructuralInspection.ComparisonRowOrder field Public, Static, Literal, HasDefault After : StructuralInspection.ComparisonRowOrder[NotNull/NotNull] 0
 StructuralInspection.ComparisonRowOrder field Public, Static, Literal, HasDefault Before : StructuralInspection.ComparisonRowOrder[NotNull/NotNull] 1
+StructuralInspection.ComparisonValueLayout+Inline constructor public instance   ()
+StructuralInspection.ComparisonValueLayout+SideBySide constructor public instance   ()
 StructuralInspection.DisplayKeyKind field Public, SpecialName, RTSpecialName value__ : System.Int32[NotNull/NotNull]
 StructuralInspection.DisplayKeyKind field Public, Static, Literal, HasDefault Identity : StructuralInspection.DisplayKeyKind[NotNull/NotNull] 0
 StructuralInspection.DisplayKeyKind field Public, Static, Literal, HasDefault Member : StructuralInspection.DisplayKeyKind[NotNull/NotNull] 3
 StructuralInspection.DisplayKeyKind field Public, Static, Literal, HasDefault ProjectedIndex : StructuralInspection.DisplayKeyKind[NotNull/NotNull] 2
 StructuralInspection.DisplayKeyKind field Public, Static, Literal, HasDefault SourceIndex : StructuralInspection.DisplayKeyKind[NotNull/NotNull] 1
+StructuralInspection.FieldId constructor public instance   (None value:System.String[NotNull/NotNull])
+StructuralInspection.FieldId method public instance   <Clone>$ () -> StructuralInspection.FieldId[NotNull/NotNull]
+StructuralInspection.FieldId method public instance   get_Value () -> System.String[NotNull/NotNull]
+StructuralInspection.FieldId method public instance virtual  Equals (None obj:System.Object[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.FieldId method public instance virtual  GetHashCode () -> System.Int32[NotNull/NotNull]
+StructuralInspection.FieldId method public instance virtual  ToString () -> System.String[NotNull/NotNull]
+StructuralInspection.FieldId method public instance virtual final Equals (None other:StructuralInspection.FieldId[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.FieldId method public static   op_Equality (None left:StructuralInspection.FieldId[Nullable/Nullable], None right:StructuralInspection.FieldId[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.FieldId method public static   op_Inequality (None left:StructuralInspection.FieldId[Nullable/Nullable], None right:StructuralInspection.FieldId[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.FieldId property Value () : System.String[NotNull/Unknown] accessors=get_Value:public instance
+StructuralInspection.FieldReference constructor public instance   (None catalogId:StructuralInspection.CatalogId[NotNull/NotNull], None fieldId:StructuralInspection.FieldId[NotNull/NotNull])
+StructuralInspection.FieldReference method public instance   <Clone>$ () -> StructuralInspection.FieldReference[NotNull/NotNull]
+StructuralInspection.FieldReference method public instance   get_CatalogId () -> StructuralInspection.CatalogId[NotNull/NotNull]
+StructuralInspection.FieldReference method public instance   get_FieldId () -> StructuralInspection.FieldId[NotNull/NotNull]
+StructuralInspection.FieldReference method public instance virtual  Equals (None obj:System.Object[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.FieldReference method public instance virtual  GetHashCode () -> System.Int32[NotNull/NotNull]
+StructuralInspection.FieldReference method public instance virtual  ToString () -> System.String[NotNull/NotNull]
+StructuralInspection.FieldReference method public instance virtual final Equals (None other:StructuralInspection.FieldReference[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.FieldReference method public static   op_Equality (None left:StructuralInspection.FieldReference[Nullable/Nullable], None right:StructuralInspection.FieldReference[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.FieldReference method public static   op_Inequality (None left:StructuralInspection.FieldReference[Nullable/Nullable], None right:StructuralInspection.FieldReference[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.FieldReference property CatalogId () : StructuralInspection.CatalogId[NotNull/Unknown] accessors=get_CatalogId:public instance
+StructuralInspection.FieldReference property FieldId () : StructuralInspection.FieldId[NotNull/Unknown] accessors=get_FieldId:public instance
 StructuralInspection.GenerateInspectionAttribute constructor public instance   ()
 StructuralInspection.Generated.GeneratedMember`1<T> method public static   CreateTValue:None: (None name:StructuralInspection.PathSegment+Member[NotNull/NotNull], None getter:System.Func`2<T,TValue>[NotNull/NotNull]<T[Nullable/Nullable],TValue[Nullable/Nullable]>, None schema:System.Func`1<StructuralInspection.Generated.GeneratedSchema`1<TValue>>[NotNull/NotNull]<StructuralInspection.Generated.GeneratedSchema`1<TValue>[NotNull/NotNull]<TValue[Nullable/Nullable]>>, Optional, HasDefault ignored:System.Boolean[NotNull/NotNull]=False, Optional, HasDefault field:System.Boolean[NotNull/NotNull]=False, Optional, HasDefault keyFormatter:System.Func`3<System.Object,System.Globalization.CultureInfo,System.String>[Nullable/Nullable]<System.Object[Nullable/Nullable],System.Globalization.CultureInfo[NotNull/NotNull],System.String[Nullable/Nullable]>=null) -> StructuralInspection.Generated.GeneratedMember`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>
 StructuralInspection.Generated.GeneratedSchemaFactory method public static   FlagsT:NotNullableValueTypeConstraint, DefaultConstructorConstraint:System.Enum,System.ValueType (None bits:System.Func`2<T,System.UInt64>[NotNull/NotNull]<T[NotNull/NotNull],System.UInt64[NotNull/NotNull]>, None fromBits:System.Func`2<System.UInt64,T>[NotNull/NotNull]<System.UInt64[NotNull/NotNull],T[NotNull/NotNull]>, None formatter:System.Func`3<System.Object,System.Globalization.CultureInfo,System.String>[Nullable/Nullable]<System.Object[Nullable/Nullable],System.Globalization.CultureInfo[NotNull/NotNull],System.String[Nullable/Nullable]>) -> StructuralInspection.Generated.GeneratedSchema`1<T>[NotNull/NotNull]<T[NotNull/NotNull]>
@@ -124,6 +158,12 @@ StructuralInspection.GroupKind field Public, Static, Literal, HasDefault Map : S
 StructuralInspection.GroupKind field Public, Static, Literal, HasDefault Object : StructuralInspection.GroupKind[NotNull/NotNull] 0
 StructuralInspection.GroupKind field Public, Static, Literal, HasDefault Sequence : StructuralInspection.GroupKind[NotNull/NotNull] 1
 StructuralInspection.GroupKind field Public, Static, Literal, HasDefault Set : StructuralInspection.GroupKind[NotNull/NotNull] 4
+StructuralInspection.HtmlRendering method public static   RenderHtml (None source:StructuralInspection.Comparison[NotNull/NotNull], Optional, HasDefault context:StructuralInspection.PresentationContext[Nullable/Nullable]=null, Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.String[NotNull/NotNull]
+StructuralInspection.HtmlRendering method public static   RenderHtml (None source:StructuralInspection.InspectionNode[NotNull/NotNull], Optional, HasDefault context:StructuralInspection.PresentationContext[Nullable/Nullable]=null, Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.String[NotNull/NotNull]
+StructuralInspection.HtmlRendering method public static   RenderHtml (None source:StructuralInspection.ProjectedComparison[NotNull/NotNull], Optional, HasDefault context:StructuralInspection.PresentationContext[Nullable/Nullable]=null, Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.String[NotNull/NotNull]
+StructuralInspection.HtmlRendering method public static   RenderHtml (None source:StructuralInspection.ProjectedNode[NotNull/NotNull], Optional, HasDefault context:StructuralInspection.PresentationContext[Nullable/Nullable]=null, Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.String[NotNull/NotNull]
+StructuralInspection.HtmlRendering method public static   WriteHtml (None source:StructuralInspection.ProjectedComparison[NotNull/NotNull], None writer:System.IO.TextWriter[NotNull/NotNull], None context:StructuralInspection.PresentationContext[NotNull/NotNull], Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.Void[NotNull/NotNull]
+StructuralInspection.HtmlRendering method public static   WriteHtml (None source:StructuralInspection.ProjectedNode[NotNull/NotNull], None writer:System.IO.TextWriter[NotNull/NotNull], None context:StructuralInspection.PresentationContext[NotNull/NotNull], Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.Void[NotNull/NotNull]
 StructuralInspection.IPresentationFormatter`1<T> method public static abstract  Format (None value:T[Nullable/Nullable], None culture:System.Globalization.CultureInfo[NotNull/NotNull]) -> System.String[Nullable/Nullable]
 StructuralInspection.InspectionArray`1+Enumerator<T> method public instance   MoveNext () -> System.Boolean[NotNull/NotNull]
 StructuralInspection.InspectionArray`1+Enumerator<T> method public instance   get_Current () -> T[Nullable/Nullable]
@@ -240,6 +280,23 @@ StructuralInspection.InspectionTypeScope`1<T> method public instance   KeyTKey:N
 StructuralInspection.InspectionTypeScope`1<T> method public instance   MemberTValue:None: (None selector:System.Linq.Expressions.Expression`1<System.Func`2<T,TValue>>[NotNull/NotNull]<System.Func`2<T,TValue>[NotNull/NotNull]<T[Nullable/Nullable],TValue[Nullable/Nullable]>>) -> StructuralInspection.InspectionMemberScope`2<T,TValue>[NotNull/NotNull]<T[Nullable/Nullable],TValue[Nullable/Nullable]>
 StructuralInspection.InspectionTypeScope`1<T> method public instance   Positional () -> StructuralInspection.InspectionTypeScope`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>
 StructuralInspection.InspectionTypeScope`1<T> method public instance   Structural () -> StructuralInspection.InspectionTypeScope`1<T>[NotNull/NotNull]<T[Nullable/Nullable]>
+StructuralInspection.MarkdownRendering method public static   RenderMarkdown (None source:StructuralInspection.Comparison[NotNull/NotNull], Optional, HasDefault context:StructuralInspection.PresentationContext[Nullable/Nullable]=null, Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.String[NotNull/NotNull]
+StructuralInspection.MarkdownRendering method public static   RenderMarkdown (None source:StructuralInspection.InspectionNode[NotNull/NotNull], Optional, HasDefault context:StructuralInspection.PresentationContext[Nullable/Nullable]=null, Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.String[NotNull/NotNull]
+StructuralInspection.MarkdownRendering method public static   RenderMarkdown (None source:StructuralInspection.ProjectedComparison[NotNull/NotNull], Optional, HasDefault context:StructuralInspection.PresentationContext[Nullable/Nullable]=null, Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.String[NotNull/NotNull]
+StructuralInspection.MarkdownRendering method public static   RenderMarkdown (None source:StructuralInspection.ProjectedNode[NotNull/NotNull], Optional, HasDefault context:StructuralInspection.PresentationContext[Nullable/Nullable]=null, Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.String[NotNull/NotNull]
+StructuralInspection.MarkdownRendering method public static   WriteMarkdown (None source:StructuralInspection.ProjectedComparison[NotNull/NotNull], None writer:System.IO.TextWriter[NotNull/NotNull], None context:StructuralInspection.PresentationContext[NotNull/NotNull], Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.Void[NotNull/NotNull]
+StructuralInspection.MarkdownRendering method public static   WriteMarkdown (None source:StructuralInspection.ProjectedNode[NotNull/NotNull], None writer:System.IO.TextWriter[NotNull/NotNull], None context:StructuralInspection.PresentationContext[NotNull/NotNull], Optional, HasDefault configuration:StructuralInspection.RenderConfiguration[Nullable/Nullable]=null) -> System.Void[NotNull/NotNull]
+StructuralInspection.PathFormatConfiguration constructor public instance   ()
+StructuralInspection.PathFormatConfiguration method public instance   get_SegmentPrefix () -> System.String[NotNull/NotNull]
+StructuralInspection.PathFormatConfiguration method public instance   get_SegmentSuffix () -> System.String[NotNull/NotNull]
+StructuralInspection.PathFormatConfiguration method public instance   get_Separator () -> System.String[NotNull/NotNull]
+StructuralInspection.PathFormatConfiguration method public instance   set_SegmentPrefix (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.PathFormatConfiguration method public instance   set_SegmentSuffix (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.PathFormatConfiguration method public instance   set_Separator (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.PathFormatConfiguration method public static   FromCulture (None uiCulture:System.Globalization.CultureInfo[NotNull/NotNull], Optional, HasDefault resourceResolver:System.Func`3<System.String,System.Globalization.CultureInfo,System.String>[Nullable/Nullable]<System.String[NotNull/NotNull],System.Globalization.CultureInfo[NotNull/NotNull],System.String[Nullable/Nullable]>=null) -> StructuralInspection.PathFormatConfiguration[NotNull/NotNull]
+StructuralInspection.PathFormatConfiguration property SegmentPrefix () : System.String[NotNull/NotNull] accessors=get_SegmentPrefix:public instance  ;set_SegmentPrefix:public instance
+StructuralInspection.PathFormatConfiguration property SegmentSuffix () : System.String[NotNull/NotNull] accessors=get_SegmentSuffix:public instance  ;set_SegmentSuffix:public instance
+StructuralInspection.PathFormatConfiguration property Separator () : System.String[NotNull/NotNull] accessors=get_Separator:public instance  ;set_Separator:public instance
 StructuralInspection.PathSegment constructor protected instance   (None original:StructuralInspection.PathSegment[NotNull/NotNull])
 StructuralInspection.PathSegment method protected instance virtual  PrintMembers (None builder:System.Text.StringBuilder[NotNull/NotNull]) -> System.Boolean[NotNull/NotNull]
 StructuralInspection.PathSegment method protected instance virtual  get_EqualityContract () -> System.Type[NotNull/NotNull]
@@ -473,6 +530,142 @@ StructuralInspection.ProjectionVisibility field Public, Static, Literal, HasDefa
 StructuralInspection.ProjectionVisibility field Public, Static, Literal, HasDefault Visible : StructuralInspection.ProjectionVisibility[NotNull/NotNull] 2
 StructuralInspection.ReflectionInspection method public static   CompareT:None: (None before:T[Nullable/Nullable], None after:T[Nullable/Nullable], Optional, HasDefault options:StructuralInspection.InspectionConfiguration[Nullable/Nullable]=null) -> StructuralInspection.Comparison[NotNull/NotNull]
 StructuralInspection.ReflectionInspection method public static   InspectT:None: (None value:T[Nullable/Nullable], Optional, HasDefault options:StructuralInspection.InspectionConfiguration[Nullable/Nullable]=null) -> StructuralInspection.InspectionNode[NotNull/NotNull]
+StructuralInspection.RenderConfiguration constructor public instance   ()
+StructuralInspection.RenderConfiguration method public instance   get_AfterPresentation () -> StructuralInspection.PresentationConfiguration[Nullable/Nullable]
+StructuralInspection.RenderConfiguration method public instance   get_BeforePresentation () -> StructuralInspection.PresentationConfiguration[Nullable/Nullable]
+StructuralInspection.RenderConfiguration method public instance   get_ChangedSubtrees () -> StructuralInspection.SubtreeExpansion[Nullable/Nullable]
+StructuralInspection.RenderConfiguration method public instance   get_Labels () -> System.Func`2<System.Globalization.CultureInfo,StructuralInspection.RenderLabelSet>[Nullable/Nullable]<System.Globalization.CultureInfo[NotNull/NotNull],StructuralInspection.RenderLabelSet[NotNull/NotNull]>
+StructuralInspection.RenderConfiguration method public instance   get_Layout () -> StructuralInspection.RenderLayout[Nullable/Nullable]
+StructuralInspection.RenderConfiguration method public instance   get_PathFormat () -> System.Func`2<System.Globalization.CultureInfo,StructuralInspection.PathFormatConfiguration>[Nullable/Nullable]<System.Globalization.CultureInfo[NotNull/NotNull],StructuralInspection.PathFormatConfiguration[NotNull/NotNull]>
+StructuralInspection.RenderConfiguration method public instance   get_Presentation () -> StructuralInspection.PresentationConfiguration[Nullable/Nullable]
+StructuralInspection.RenderConfiguration method public instance   get_RowOrder () -> StructuralInspection.ComparisonRowOrder[NotNull/NotNull]
+StructuralInspection.RenderConfiguration method public instance   get_ValueLayout () -> StructuralInspection.ComparisonValueLayout[Nullable/Nullable]
+StructuralInspection.RenderConfiguration method public instance   set_AfterPresentation (None value:StructuralInspection.PresentationConfiguration[Nullable/Nullable]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderConfiguration method public instance   set_BeforePresentation (None value:StructuralInspection.PresentationConfiguration[Nullable/Nullable]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderConfiguration method public instance   set_ChangedSubtrees (None value:StructuralInspection.SubtreeExpansion[Nullable/Nullable]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderConfiguration method public instance   set_Labels (None value:System.Func`2<System.Globalization.CultureInfo,StructuralInspection.RenderLabelSet>[Nullable/Nullable]<System.Globalization.CultureInfo[NotNull/NotNull],StructuralInspection.RenderLabelSet[NotNull/NotNull]>) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderConfiguration method public instance   set_Layout (None value:StructuralInspection.RenderLayout[Nullable/Nullable]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderConfiguration method public instance   set_PathFormat (None value:System.Func`2<System.Globalization.CultureInfo,StructuralInspection.PathFormatConfiguration>[Nullable/Nullable]<System.Globalization.CultureInfo[NotNull/NotNull],StructuralInspection.PathFormatConfiguration[NotNull/NotNull]>) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderConfiguration method public instance   set_Presentation (None value:StructuralInspection.PresentationConfiguration[Nullable/Nullable]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderConfiguration method public instance   set_RowOrder (None value:StructuralInspection.ComparisonRowOrder[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderConfiguration method public instance   set_ValueLayout (None value:StructuralInspection.ComparisonValueLayout[Nullable/Nullable]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderConfiguration property AfterPresentation () : StructuralInspection.PresentationConfiguration[Nullable/Nullable] accessors=get_AfterPresentation:public instance  ;set_AfterPresentation:public instance
+StructuralInspection.RenderConfiguration property BeforePresentation () : StructuralInspection.PresentationConfiguration[Nullable/Nullable] accessors=get_BeforePresentation:public instance  ;set_BeforePresentation:public instance
+StructuralInspection.RenderConfiguration property ChangedSubtrees () : StructuralInspection.SubtreeExpansion[Nullable/Nullable] accessors=get_ChangedSubtrees:public instance  ;set_ChangedSubtrees:public instance
+StructuralInspection.RenderConfiguration property Labels () : System.Func`2<System.Globalization.CultureInfo,StructuralInspection.RenderLabelSet>[Nullable/Nullable]<System.Globalization.CultureInfo[NotNull/NotNull],StructuralInspection.RenderLabelSet[NotNull/NotNull]> accessors=get_Labels:public instance  ;set_Labels:public instance
+StructuralInspection.RenderConfiguration property Layout () : StructuralInspection.RenderLayout[Nullable/Nullable] accessors=get_Layout:public instance  ;set_Layout:public instance
+StructuralInspection.RenderConfiguration property PathFormat () : System.Func`2<System.Globalization.CultureInfo,StructuralInspection.PathFormatConfiguration>[Nullable/Nullable]<System.Globalization.CultureInfo[NotNull/NotNull],StructuralInspection.PathFormatConfiguration[NotNull/NotNull]> accessors=get_PathFormat:public instance  ;set_PathFormat:public instance
+StructuralInspection.RenderConfiguration property Presentation () : StructuralInspection.PresentationConfiguration[Nullable/Nullable] accessors=get_Presentation:public instance  ;set_Presentation:public instance
+StructuralInspection.RenderConfiguration property RowOrder () : StructuralInspection.ComparisonRowOrder[NotNull/NotNull] accessors=get_RowOrder:public instance  ;set_RowOrder:public instance
+StructuralInspection.RenderConfiguration property ValueLayout () : StructuralInspection.ComparisonValueLayout[Nullable/Nullable] accessors=get_ValueLayout:public instance  ;set_ValueLayout:public instance
+StructuralInspection.RenderLabelSet constructor public instance   ()
+StructuralInspection.RenderLabelSet method public instance   <Clone>$ () -> StructuralInspection.RenderLabelSet[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Added () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_After () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Before () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Change () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Collapsed () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_CollapsedEventsFormat () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_DisplayCollision () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_EmptyGroup () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_EmptyString () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Group () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Hidden () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_HiddenChangesFormat () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_InlineSeparator () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Item () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Key () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Missing () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Modified () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_NoChanges () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_NoVisibleRows () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_NotProjected () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Null () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_OtherPathFormat () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_PartiallyVisibleChangesFormat () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_PathTransitionFormat () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Removed () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Reordered () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Root () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Unchanged () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_UnrepresentedChangesFormat () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   get_Value () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Added (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_After (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Before (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Change (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Collapsed (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_CollapsedEventsFormat (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_DisplayCollision (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_EmptyGroup (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_EmptyString (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Group (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Hidden (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_HiddenChangesFormat (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_InlineSeparator (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Item (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Key (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Missing (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Modified (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_NoChanges (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_NoVisibleRows (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_NotProjected (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Null (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_OtherPathFormat (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_PartiallyVisibleChangesFormat (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_PathTransitionFormat (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Removed (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Reordered (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Root (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Unchanged (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_UnrepresentedChangesFormat (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance   set_Value (None value:System.String[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance virtual  Equals (None obj:System.Object[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance virtual  GetHashCode () -> System.Int32[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance virtual  ToString () -> System.String[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public instance virtual final Equals (None other:StructuralInspection.RenderLabelSet[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public static   FromCulture (None uiCulture:System.Globalization.CultureInfo[NotNull/NotNull], Optional, HasDefault resourceResolver:System.Func`3<System.String,System.Globalization.CultureInfo,System.String>[Nullable/Nullable]<System.String[NotNull/NotNull],System.Globalization.CultureInfo[NotNull/NotNull],System.String[Nullable/Nullable]>=null) -> StructuralInspection.RenderLabelSet[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public static   op_Equality (None left:StructuralInspection.RenderLabelSet[Nullable/Nullable], None right:StructuralInspection.RenderLabelSet[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.RenderLabelSet method public static   op_Inequality (None left:StructuralInspection.RenderLabelSet[Nullable/Nullable], None right:StructuralInspection.RenderLabelSet[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.RenderLabelSet property Added () : System.String[NotNull/NotNull] accessors=get_Added:public instance  ;set_Added:public instance
+StructuralInspection.RenderLabelSet property After () : System.String[NotNull/NotNull] accessors=get_After:public instance  ;set_After:public instance
+StructuralInspection.RenderLabelSet property Before () : System.String[NotNull/NotNull] accessors=get_Before:public instance  ;set_Before:public instance
+StructuralInspection.RenderLabelSet property Change () : System.String[NotNull/NotNull] accessors=get_Change:public instance  ;set_Change:public instance
+StructuralInspection.RenderLabelSet property Collapsed () : System.String[NotNull/NotNull] accessors=get_Collapsed:public instance  ;set_Collapsed:public instance
+StructuralInspection.RenderLabelSet property CollapsedEventsFormat () : System.String[NotNull/NotNull] accessors=get_CollapsedEventsFormat:public instance  ;set_CollapsedEventsFormat:public instance
+StructuralInspection.RenderLabelSet property DisplayCollision () : System.String[NotNull/NotNull] accessors=get_DisplayCollision:public instance  ;set_DisplayCollision:public instance
+StructuralInspection.RenderLabelSet property EmptyGroup () : System.String[NotNull/NotNull] accessors=get_EmptyGroup:public instance  ;set_EmptyGroup:public instance
+StructuralInspection.RenderLabelSet property EmptyString () : System.String[NotNull/NotNull] accessors=get_EmptyString:public instance  ;set_EmptyString:public instance
+StructuralInspection.RenderLabelSet property Group () : System.String[NotNull/NotNull] accessors=get_Group:public instance  ;set_Group:public instance
+StructuralInspection.RenderLabelSet property Hidden () : System.String[NotNull/NotNull] accessors=get_Hidden:public instance  ;set_Hidden:public instance
+StructuralInspection.RenderLabelSet property HiddenChangesFormat () : System.String[NotNull/NotNull] accessors=get_HiddenChangesFormat:public instance  ;set_HiddenChangesFormat:public instance
+StructuralInspection.RenderLabelSet property InlineSeparator () : System.String[NotNull/NotNull] accessors=get_InlineSeparator:public instance  ;set_InlineSeparator:public instance
+StructuralInspection.RenderLabelSet property Item () : System.String[NotNull/NotNull] accessors=get_Item:public instance  ;set_Item:public instance
+StructuralInspection.RenderLabelSet property Key () : System.String[NotNull/NotNull] accessors=get_Key:public instance  ;set_Key:public instance
+StructuralInspection.RenderLabelSet property Missing () : System.String[NotNull/NotNull] accessors=get_Missing:public instance  ;set_Missing:public instance
+StructuralInspection.RenderLabelSet property Modified () : System.String[NotNull/NotNull] accessors=get_Modified:public instance  ;set_Modified:public instance
+StructuralInspection.RenderLabelSet property NoChanges () : System.String[NotNull/NotNull] accessors=get_NoChanges:public instance  ;set_NoChanges:public instance
+StructuralInspection.RenderLabelSet property NoVisibleRows () : System.String[NotNull/NotNull] accessors=get_NoVisibleRows:public instance  ;set_NoVisibleRows:public instance
+StructuralInspection.RenderLabelSet property NotProjected () : System.String[NotNull/NotNull] accessors=get_NotProjected:public instance  ;set_NotProjected:public instance
+StructuralInspection.RenderLabelSet property Null () : System.String[NotNull/NotNull] accessors=get_Null:public instance  ;set_Null:public instance
+StructuralInspection.RenderLabelSet property OtherPathFormat () : System.String[NotNull/NotNull] accessors=get_OtherPathFormat:public instance  ;set_OtherPathFormat:public instance
+StructuralInspection.RenderLabelSet property PartiallyVisibleChangesFormat () : System.String[NotNull/NotNull] accessors=get_PartiallyVisibleChangesFormat:public instance  ;set_PartiallyVisibleChangesFormat:public instance
+StructuralInspection.RenderLabelSet property PathTransitionFormat () : System.String[NotNull/NotNull] accessors=get_PathTransitionFormat:public instance  ;set_PathTransitionFormat:public instance
+StructuralInspection.RenderLabelSet property Removed () : System.String[NotNull/NotNull] accessors=get_Removed:public instance  ;set_Removed:public instance
+StructuralInspection.RenderLabelSet property Reordered () : System.String[NotNull/NotNull] accessors=get_Reordered:public instance  ;set_Reordered:public instance
+StructuralInspection.RenderLabelSet property Root () : System.String[NotNull/NotNull] accessors=get_Root:public instance  ;set_Root:public instance
+StructuralInspection.RenderLabelSet property Unchanged () : System.String[NotNull/NotNull] accessors=get_Unchanged:public instance  ;set_Unchanged:public instance
+StructuralInspection.RenderLabelSet property UnrepresentedChangesFormat () : System.String[NotNull/NotNull] accessors=get_UnrepresentedChangesFormat:public instance  ;set_UnrepresentedChangesFormat:public instance
+StructuralInspection.RenderLabelSet property Value () : System.String[NotNull/NotNull] accessors=get_Value:public instance  ;set_Value:public instance
+StructuralInspection.RenderLayout+Flat constructor public instance   ()
+StructuralInspection.RenderLayout+Flat method public instance   get_UseFullPath () -> System.Boolean[NotNull/NotNull]
+StructuralInspection.RenderLayout+Flat method public instance   set_UseFullPath (None value:System.Boolean[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLayout+Flat property UseFullPath () : System.Boolean[NotNull/NotNull] accessors=get_UseFullPath:public instance  ;set_UseFullPath:public instance
+StructuralInspection.RenderLayout+Grouped constructor public instance   ()
+StructuralInspection.RenderLayout+Grouped method public instance   get_Depth () -> System.Int32[NotNull/NotNull]
+StructuralInspection.RenderLayout+Grouped method public instance   set_Depth (None value:System.Int32[NotNull/NotNull]) -> System.Void[NotNull/NotNull]
+StructuralInspection.RenderLayout+Grouped property Depth () : System.Int32[NotNull/NotNull] accessors=get_Depth:public instance  ;set_Depth:public instance
+StructuralInspection.RenderLayout+Tree constructor public instance   ()
 StructuralInspection.ScalarChangeDisplay method public instance   <Clone>$ () -> StructuralInspection.ScalarChangeDisplay[NotNull/NotNull]
 StructuralInspection.ScalarChangeDisplay method public instance   get_After () -> System.String[NotNull/NotNull]
 StructuralInspection.ScalarChangeDisplay method public instance   get_Before () -> System.String[NotNull/NotNull]
@@ -486,6 +679,12 @@ StructuralInspection.ScalarChangeDisplay method public static   op_Inequality (N
 StructuralInspection.ScalarChangeDisplay property After () : System.String[NotNull/Unknown] accessors=get_After:public instance
 StructuralInspection.ScalarChangeDisplay property Before () : System.String[NotNull/Unknown] accessors=get_Before:public instance
 StructuralInspection.ScalarChangeDisplay property HasDisplayCollision () : System.Boolean[NotNull/Unknown] accessors=get_HasDisplayCollision:public instance
+StructuralInspection.SubtreeExpansion+Collapsed constructor public instance   ()
+StructuralInspection.SubtreeExpansion+DepthLimited constructor public instance   (None maxDepth:System.Int32[NotNull/NotNull])
+StructuralInspection.SubtreeExpansion+DepthLimited method public instance   get_MaxDepth () -> System.Int32[NotNull/NotNull]
+StructuralInspection.SubtreeExpansion+DepthLimited property MaxDepth () : System.Int32[NotNull/Unknown] accessors=get_MaxDepth:public instance
+StructuralInspection.SubtreeExpansion+Expanded constructor public instance   ()
+type StructuralInspection.CatalogId sealed class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.CatalogId>
 type StructuralInspection.Change abstract class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.Change>
 type StructuralInspection.Change+Added sealed class base=StructuralInspection.Change interfaces=System.IEquatable`1<StructuralInspection.Change+Added>;System.IEquatable`1<StructuralInspection.Change>
 type StructuralInspection.Change+Modified sealed class base=StructuralInspection.Change interfaces=System.IEquatable`1<StructuralInspection.Change+Modified>;System.IEquatable`1<StructuralInspection.Change>
@@ -495,12 +694,18 @@ type StructuralInspection.CollectionPolicyChange enum base=System.Enum interface
 type StructuralInspection.Comparison sealed class base=System.Object interfaces=
 type StructuralInspection.ComparisonRow sealed class base=System.Object interfaces=
 type StructuralInspection.ComparisonRowOrder enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
+type StructuralInspection.ComparisonValueLayout abstract class base=System.Object interfaces=
+type StructuralInspection.ComparisonValueLayout+Inline sealed class base=StructuralInspection.ComparisonValueLayout interfaces=
+type StructuralInspection.ComparisonValueLayout+SideBySide sealed class base=StructuralInspection.ComparisonValueLayout interfaces=
 type StructuralInspection.DisplayKeyKind enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
+type StructuralInspection.FieldId sealed class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.FieldId>
+type StructuralInspection.FieldReference sealed class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.FieldReference>
 type StructuralInspection.GenerateInspectionAttribute sealed class base=System.Attribute interfaces=
 type StructuralInspection.Generated.GeneratedMember`1<T> abstract class base=System.Object interfaces= T:None:
 type StructuralInspection.Generated.GeneratedSchemaFactory static class base=System.Object interfaces=
 type StructuralInspection.Generated.GeneratedSchema`1<T> sealed class base=System.Object interfaces= T:None:
 type StructuralInspection.GroupKind enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
+type StructuralInspection.HtmlRendering static class base=System.Object interfaces=
 type StructuralInspection.IPresentationFormatter`1<T> interface base=- interfaces= T:None:
 type StructuralInspection.InspectionArray`1+Enumerator<T> struct base=System.ValueType interfaces= T:None:
 type StructuralInspection.InspectionArray`1<T> struct base=System.ValueType interfaces=System.Collections.Generic.IEnumerable`1<T>;System.Collections.Generic.IReadOnlyCollection`1<T>;System.Collections.Generic.IReadOnlyList`1<T>;System.Collections.IEnumerable;System.IEquatable`1<StructuralInspection.InspectionArray`1<T>> T:None:
@@ -521,6 +726,8 @@ type StructuralInspection.InspectionRuntime static class base=System.Object inte
 type StructuralInspection.InspectionStructuralAttribute sealed class base=System.Attribute interfaces=
 type StructuralInspection.InspectionTraversal static class base=System.Object interfaces=
 type StructuralInspection.InspectionTypeScope`1<T> sealed class base=System.Object interfaces= T:None:
+type StructuralInspection.MarkdownRendering static class base=System.Object interfaces=
+type StructuralInspection.PathFormatConfiguration sealed class base=System.Object interfaces=
 type StructuralInspection.PathSegment abstract class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.PathSegment>
 type StructuralInspection.PathSegment+Index sealed class base=StructuralInspection.PathSegment interfaces=System.IEquatable`1<StructuralInspection.PathSegment+Index>;System.IEquatable`1<StructuralInspection.PathSegment>
 type StructuralInspection.PathSegment+Key sealed class base=StructuralInspection.PathSegment interfaces=System.IEquatable`1<StructuralInspection.PathSegment+Key>;System.IEquatable`1<StructuralInspection.PathSegment>
@@ -555,4 +762,14 @@ type StructuralInspection.ProjectionTraversal static class base=System.Object in
 type StructuralInspection.ProjectionTypeScope`1<T> sealed class base=StructuralInspection.ProjectionScope interfaces= T:None:
 type StructuralInspection.ProjectionVisibility enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
 type StructuralInspection.ReflectionInspection static class base=System.Object interfaces=
+type StructuralInspection.RenderConfiguration sealed class base=System.Object interfaces=
+type StructuralInspection.RenderLabelSet sealed class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.RenderLabelSet>
+type StructuralInspection.RenderLayout abstract class base=System.Object interfaces=
+type StructuralInspection.RenderLayout+Flat sealed class base=StructuralInspection.RenderLayout interfaces=
+type StructuralInspection.RenderLayout+Grouped sealed class base=StructuralInspection.RenderLayout interfaces=
+type StructuralInspection.RenderLayout+Tree sealed class base=StructuralInspection.RenderLayout interfaces=
 type StructuralInspection.ScalarChangeDisplay sealed class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.ScalarChangeDisplay>
+type StructuralInspection.SubtreeExpansion abstract class base=System.Object interfaces=
+type StructuralInspection.SubtreeExpansion+Collapsed sealed class base=StructuralInspection.SubtreeExpansion interfaces=
+type StructuralInspection.SubtreeExpansion+DepthLimited sealed class base=StructuralInspection.SubtreeExpansion interfaces=
+type StructuralInspection.SubtreeExpansion+Expanded sealed class base=StructuralInspection.SubtreeExpansion interfaces=

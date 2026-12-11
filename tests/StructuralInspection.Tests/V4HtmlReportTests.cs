@@ -8,6 +8,14 @@ namespace StructuralInspection.Tests;
 
 public sealed class V4HtmlReportTests
 {
+    private static RenderLayout Layout(string name) => name switch
+    {
+        "Tree" => new RenderLayout.Tree(),
+        "Grouped" => new RenderLayout.Grouped(),
+        "Flat" => new RenderLayout.Flat(),
+        _ => throw new ArgumentOutOfRangeException(nameof(name))
+    };
+
     private static readonly PresentationContext Context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
     private static Node.Group Root(string value) => new(Segment.Root.Instance, GroupKind.Object,
         [new Node.Group(new Segment.Member("<Outer>"), GroupKind.Object,
@@ -24,8 +32,7 @@ public sealed class V4HtmlReportTests
     public void Single_structure_preserves_nesting_and_escapes_values(string layout)
     {
         using var writer = new StringWriter();
-        TableRenderer.Write(Root("one\n<script>two</script>").Project()!,
-            new HtmlReportWriter(writer), Context, layout: Enum.Parse<RenderLayout>(layout));
+        Root("one\n<script>two</script>").Project()!.WriteHtml(writer, Context, new() { Layout = Layout(layout) });
         var result = Read(writer);
         Assert.Empty(result.Descendants("script"));
         Assert.Single(result.Descendants("br"));
@@ -56,8 +63,12 @@ public sealed class V4HtmlReportTests
     {
         var comparison = Root("<before>").Compare(Root("&after")).Project(changesOnly: false);
         using var writer = new StringWriter();
-        TableRenderer.Write(comparison, new HtmlReportWriter(writer), Context, layout: Enum.Parse<RenderLayout>(layout),
-            inline: inline, resolve: (key, _) => key == "RenderLabels.Modified" ? "<b>changed</b>" : null);
+        comparison.WriteHtml(writer, Context, new()
+        {
+            Layout = Layout(layout),
+            ValueLayout = inline ? new ComparisonValueLayout.Inline() : new ComparisonValueLayout.SideBySide(),
+            Labels = _ => new() { Modified = "<b>changed</b>" }
+        });
         var result = Read(writer);
         Assert.Empty(result.Descendants("b"));
         var changed = Assert.Single(result.Descendants("tr"), row => row.Value.Contains("<b>changed</b>"));

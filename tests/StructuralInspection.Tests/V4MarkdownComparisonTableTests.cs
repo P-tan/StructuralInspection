@@ -13,7 +13,17 @@ public sealed class V4MarkdownComparisonTableTests
     private static string Render(ProjectedComparison view,PresentationConfiguration? before=null,PresentationConfiguration? after=null,int? depth=0)
     {
         using var writer=new StringWriter(CultureInfo.InvariantCulture){NewLine="\n"};
-        TableRenderer.Write(view,new MarkdownReportWriter(writer),Context,before,after,depth);
+        view.WriteMarkdown(writer, Context, new()
+        {
+            BeforePresentation = before,
+            AfterPresentation = after,
+            ChangedSubtrees = depth switch
+            {
+                null => new SubtreeExpansion.Expanded(),
+                0 => new SubtreeExpansion.Collapsed(),
+                _ => new SubtreeExpansion.DepthLimited(depth.Value)
+            }
+        });
         writer.Write("");
         return writer.ToString();
     }
@@ -76,8 +86,9 @@ public sealed class V4MarkdownComparisonTableTests
         var context = new PresentationContext(CultureInfo.GetCultureInfo("fr-FR"), CultureInfo.GetCultureInfo("ja-JP"));
         using var writer = new StringWriter(CultureInfo.InvariantCulture);
         var keys = new HashSet<string>();
-        TableRenderer.Write(view.Project(projection.Build(), null), new MarkdownReportWriter(writer), context,
-            resolve: (key, culture) =>
+        view.Project(projection.Build(), null).WriteMarkdown(writer, context, new()
+        {
+            Labels = ui => RenderLabelSet.FromCulture(ui, (key, culture) =>
             {
                 Assert.True(keys.Add(key));
                 Assert.Equal("ja-JP", culture.Name);
@@ -88,7 +99,8 @@ public sealed class V4MarkdownComparisonTableTests
                     "RenderLabels.PartiallyVisibleChangesFormat" => "一部表示 | {0:F1}",
                     _ => null
                 };
-            });
+            })
+        });
         var text = writer.ToString();
         Assert.StartsWith("| &#60;項目&#62;&#124; | 変更前 | 変更後 | 差分 |", text);
         Assert.Contains("*&#42;未投影&#42;*", text);
@@ -106,8 +118,8 @@ public sealed class V4MarkdownComparisonTableTests
     {
         using var writer = new StringWriter(CultureInfo.InvariantCulture);
         var view = Root().Compare(Root()).Project();
-        Assert.Throws<FormatException>(() => TableRenderer.Write(view, new MarkdownReportWriter(writer), Context,
-            resolve: (id, _) => id == key ? text : null));
+        Assert.Throws<FormatException>(() => view.WriteMarkdown(writer, Context,
+            new() { Labels = ui => RenderLabelSet.FromCulture(ui, (id, _) => id == key ? text : null) }));
         Assert.Empty(writer.ToString());
     }
 }

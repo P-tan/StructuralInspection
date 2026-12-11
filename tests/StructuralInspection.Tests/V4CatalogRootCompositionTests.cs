@@ -38,7 +38,7 @@ public sealed class V4CatalogRootCompositionTests
     private const string Base="method";
     private const string Extension="metrics/追加";
     private const string Area="auto:m:Area";
-    private static string Id(string catalogId,string fieldId)=>CatalogPlan<MappedViewInput>.Qualify(catalogId,fieldId);
+    private static string Id(string catalogId,string fieldId)=>CatalogPlan<MappedViewInput>.Qualify(new FieldReference(new(catalogId), new(fieldId)));
     private static MappedViewInput Input(double flow,double area)=>new(flow,3,[new("x",area)]);
 
     [Theory]
