@@ -57,6 +57,33 @@ public sealed class V4FieldComparerTests
         Assert.Equal(CatalogPlan<Model>.Status.Missing,Assert.Single(a.Read(plan.Open(new([new("X","a","b")])))).Status);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Manifest_uses_explicit_field_policy_without_reading_the_source(bool reflection)
+    {
+        const string id = "auto:m:Rows/e/m:A";
+        var original = Create<Model>(reflection);
+        var plan = original.BindFieldComparers(new Dictionary<string,IInspectionEquality>
+        {
+            [id] = InspectionIdentity.CreateTyped(StringComparer.OrdinalIgnoreCase, "fold-v1"),
+            ["auto:m:Rows/e/m:B"] = InspectionIdentity.CreateTyped(StringComparer.Ordinal)
+        });
+        var mapped = plan.MapSource<int>(_ => throw new InvalidOperationException("Unexpected mapper."));
+        var manifest = mapped.CreateManifest("model", _ => new("text", false),
+            _ => new("text", "key-v1", null, null));
+        var field = Assert.Single(manifest.Fields, f => f.Id == id);
+        Assert.Equal("fold-v1", field.Value.ComparisonId);
+        Assert.Equal("key-v1", Assert.Single(field.Scopes).Key!.ComparisonId);
+        Assert.All(manifest.Fields.Where(f => f.Id != id), f => Assert.Null(f.Value.ComparisonId));
+        var baseline = original.CreateManifest("model", _ => new("text", false),
+            _ => new("text", "key-v1", null, null));
+        Assert.Equal(new CatalogManifest.Difference(CatalogManifest.DifferenceKind.ValueContract, id),
+            Assert.Single(baseline.CheckCompatibility(manifest)));
+        Assert.Throws<ArgumentException>(() => plan.CreateManifest("model",
+            _ => new("text", false, comparisonId: "other"), _ => new("text", "key-v1", null, null)));
+    }
+
     private sealed class VariantComparer : IEqualityComparer<FieldBindingValue>
     {
         public bool Equals(FieldBindingValue? x,FieldBindingValue? y)
@@ -80,6 +107,13 @@ public sealed class V4FieldComparerTests
         var plan=original.BindVariants(new Dictionary<string,CatalogVariantDescriptor>{{id,
             CatalogVariantDescriptor.Create<FieldBindingValue?,double?>(new("double-v1",true,["value-v1","text-v1"],true))}})
             .BindFieldComparers(new Dictionary<string,IInspectionEquality>{{id,InspectionIdentity.CreateTyped(new VariantComparer(),"bucket-v1")}});
+        var manifest = plan.CreateManifest("model", _ => new("text", false),
+            _ => new("string", "ordinal", null, null));
+        var contract = Assert.Single(manifest.Fields, f => f.Id == id).Value;
+        Assert.Equal("bucket-v1", contract.ComparisonId);
+        Assert.Equal("double-v1", contract.Id);
+        Assert.True(contract.StorageNullable);
+        Assert.Equal(["text-v1", "value-v1"], contract.VariantContracts.ToArray());
         var selection=plan.Prepare(id);
         bool Changed(FieldBindingValue? a,FieldBindingValue? b)=>plan.CompareSelected(plan.Open(new(a)),plan.Open(new(b)),[selection]).HasChanges;
         Assert.False(Changed(new FieldBindingValue.Number(1.1),new FieldBindingValue.Number(1.9)));

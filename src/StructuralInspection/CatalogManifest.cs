@@ -14,7 +14,15 @@ internal sealed record CatalogValueContract
     internal string? MeaningId {get;}
     internal string? UnitId {get;}
     // Null means undeclared, not necessarily the default comparer.
-    internal string? ComparisonId {get;}
+    internal string? ComparisonId
+    {
+        get;
+        init
+        {
+            if (value is not null) ArgumentException.ThrowIfNullOrWhiteSpace(value);
+            field = value;
+        }
+    }
     // Stable semantic IDs describe allowed value cases and their payload
     // contracts, not CLR subtype names or presentation labels.
     internal InspectionArray<string> VariantContracts {get;}
@@ -28,7 +36,6 @@ internal sealed record CatalogValueContract
         if(unitId is not null)ArgumentException.ThrowIfNullOrWhiteSpace(unitId);
         MeaningId=meaningId;
         UnitId=unitId;
-        if(comparisonId is not null)ArgumentException.ThrowIfNullOrWhiteSpace(comparisonId);
         ComparisonId=comparisonId;
         var variants=(variantContracts??["value-v1"]).ToImmutableArray();
         if(variants.IsEmpty)throw new ArgumentException("At least one value variant is required.",nameof(variantContracts));
