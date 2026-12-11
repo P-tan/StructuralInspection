@@ -48,6 +48,9 @@ internal static class MarkdownComparisonTable
                 writer.WriteLine($"| {MarkdownCellEncoding.Escape(name)} | {Cell(pair.Before)} | {Cell(pair.After)} | {MarkdownCellEncoding.Escape(status)} |");
             }
         }
+        // A blank line terminates the GFM table before the footer paragraphs.
+        if(rows.Length>0&&(omitted.Count>0||summary.Hidden>0||summary.Partial>0||summary.UnrepresentedVisible>0))
+            writer.WriteLine();
         if(omitted.Count>0)Note("Collapsed events",omitted.Count);
         if(summary.Hidden>0)Note("Hidden changes",summary.Hidden);
         if(summary.Partial>0)Note("Partially visible changes",summary.Partial);
