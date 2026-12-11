@@ -64,9 +64,27 @@ if (view.Changes.Count(x => x.Visibility == ProjectionVisibility.Hidden) != 1 ||
     view.Changes.Count != 5)
     throw new InvalidOperationException("Unexpected event visibility.");
 
-[GenerateInspection]
-public sealed record Report(IReadOnlyList<Row> Rows, int Revision);
+var catalog = Report.CreateFieldCatalog();
+var scope = new FieldReference(catalog.Id, new("auto:m:Rows"));
+var value = new FieldReference(catalog.Id, new("auto:m:Rows/e/m:Value"));
+var revision = new FieldReference(catalog.Id, new("auto:m:Revision"));
+var selected = catalog.Prepare(new FieldSelection(value, RepeatBinding.ByKey(scope, 2)),
+    new FieldSelection(revision));
+var result = selected.Compare(before, after);
+var report = result.Project(builder.Build());
+if (CountChanges(result, InspectionPath.Root) != (0, 0, 2, 0) ||
+    report.Changes.Count(x => x.Visibility == ProjectionVisibility.Hidden) != 1)
+    throw new InvalidOperationException("Unexpected selected events.");
+var context = PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture);
+foreach (var output in new[] { report.RenderMarkdown(context), report.RenderHtml(context) })
+    if (!output.Contains("20") || !output.Contains("21") || !output.Contains("Hidden changes: 1"))
+        throw new InvalidOperationException("Unexpected selected report.");
+
+[GenerateInspection, GenerateFieldCatalog("report")]
+public sealed partial record Report(IReadOnlyList<Row> Rows, int Revision);
 public sealed record Row([property: InspectionKey] int Id, int Value);
 ```
+
+後半は ID 2 の値と Revision だけを選ぶ。比較の対象は 20 → 21 とリビジョンの変更の 2 件。投影で Revision を非表示にしても、両形式に非表示の差分 1 件が注記される。集計と出力は同じ Comparison を使う。
 
 親と子の合計をさらに足すと子のイベントが重複する。Modified の PolicyChanges は付随情報として扱う。左右非対称の投影では `ProjectedComparison.Changes` の Visibility から Visible / PartiallyVisible / Hidden を数える。
