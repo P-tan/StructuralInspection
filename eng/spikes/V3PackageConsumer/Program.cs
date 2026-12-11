@@ -15,6 +15,15 @@ if (selected.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } |
     selected.Read(right).Single() is not FieldValue.Present { Scalar.Value: 3 } ||
     selected.Compare(left, right).Changes.Single() is not Change.Modified)
     throw new InvalidOperationException("Selected field read or comparison failed.");
+var view = ModelReport.CreateFieldCatalog();
+var reportField = new FieldSelection(new(view.Id, new("auto:m:DoubleId")));
+var independent = view.MapSource<Model>(model => new ModelReport(model)).Prepare(reportField);
+var extended = catalog.Extend(view, model => new ModelReport(model))
+    .Prepare(new FieldSelection(fixedField.Reference), reportField);
+if (independent.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } ||
+    extended.Read(right).Last() is not FieldValue.Present { Scalar.Value: 4 } ||
+    extended.Compare(left, right).Changes.Count() != 2)
+    throw new InvalidOperationException("View mapping or extension failed.");
 var before = left.Inspect();
 var after = right.Inspect();
 var changes = left.Compare(right).Changes.ToArray();
@@ -151,4 +160,11 @@ public static class LocalizedResources
         public override string? GetString(string name,System.Globalization.CultureInfo? culture)
             => name=="Join" ? culture?.TwoLetterISOLanguageName=="ja" ? "" : " " : null;
     }
+}
+
+
+[GenerateFieldCatalog("report")]
+public sealed partial class ModelReport(Model source)
+{
+    public int DoubleId => source.Id * 2;
 }
