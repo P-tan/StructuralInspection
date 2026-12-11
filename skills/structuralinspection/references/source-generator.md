@@ -31,6 +31,10 @@ if (!catalog.TryGetField(reference, out var area) || area.ValueType != typeof(do
 var before = new Method([new Peak(7, 12.3), new Peak(8, 20)]);
 var after = new Method([new Peak(7, 13.5), new Peak(8, 20)]);
 var peaks = new FieldReference(catalog.Id, new FieldId("auto:m:Peaks"));
+if (!catalog.TryGetField(peaks, out var list) ||
+    list.Repetition is not { Kind: GroupKind.KeyedSequence } repeat ||
+    repeat.ElementType != typeof(Peak) || repeat.KeyType != typeof(int))
+    throw new InvalidOperationException("Unexpected repeat metadata.");
 var selected = catalog.Prepare(new FieldSelection(reference, RepeatBinding.ByKey(peaks, 7)));
 if (selected.Read(after).Single() is not FieldValue.Present { Scalar.Value: 13.5d } ||
     selected.Compare(before, after).Changes.Single() is not Change.Modified)

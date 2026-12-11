@@ -212,6 +212,8 @@ public sealed record Peak([property: FieldId("area")] double Area);
 
 ```csharp
 var peaks = new FieldReference(catalog.Id, new FieldId("auto:m:Peaks"));
+if (catalog.TryGetField(peaks, out var list) && list.Repetition is { } repeat)
+    Console.WriteLine($"{repeat.Kind} / {repeat.ElementType.Name} / {repeat.KeyType?.Name}");
 var selection = catalog.Prepare(new FieldSelection(area, RepeatBinding.ByIndex(peaks, 0)));
 var before = new Method([new Peak(10)]);
 var after = new Method([new Peak(20)]);
@@ -221,6 +223,15 @@ if (values.Single() is FieldValue.Present present)
 var changed = selection.Compare(before, after);
 Console.WriteLine(changed.RenderMarkdown());
 ```
+
+選択画面では、入力データを開く前に `FieldDefinition.Repetition` を調べられます。通常項目では null です。上の例では `Kind` が `Sequence`、`ElementType` が `Peak`、`KeyType` が null なので、位置で指定できます。設定でキーを指定すると、その型が反映されます。
+
+| Kind | ElementType | KeyType | 個別指定 |
+|---|---|---|---|
+| Sequence | 要素型 | null | ByIndex |
+| KeyedSequence | 要素型 | キーの宣言型 | ByKey |
+| Map | 値の型 | 辞書のキー型 | ByKey |
+| Set | 要素型 | 要素型 | ByKey |
 
 `Prepare` は同じカタログの単一値を 1 件以上受け取ります。項目、繰り返しの範囲と順序、キー型、重複を確認し、不正な指定は例外で返します。入力を読む前に確認できるため、同じ `PreparedFieldSelection<TSource>` を複数の入力に使えます。
 

@@ -31,6 +31,33 @@ public enum FieldKind
     Repeated
 }
 
+/// <summary>入力値なしで参照できる繰り返し項目の実効定義です。</summary>
+public sealed class FieldRepetition
+{
+    internal FieldRepetition(CatalogKind kind, Type elementType, Type? keyType)
+    {
+        Kind = kind switch
+        {
+            CatalogKind.Sequence => GroupKind.Sequence,
+            CatalogKind.KeyedSequence => GroupKind.KeyedSequence,
+            CatalogKind.Map => GroupKind.Map,
+            CatalogKind.Set => GroupKind.Set,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind))
+        };
+        ElementType = elementType;
+        KeyType = keyType;
+    }
+
+    /// <summary>実効スキーマの列、キー付き列、辞書、集合の種別です。</summary>
+    public GroupKind Kind { get; }
+
+    /// <summary>要素の宣言型です。辞書では値の型です。</summary>
+    public Type ElementType { get; }
+
+    /// <summary>照合キーの宣言型です。位置で照合する列では null、集合では要素型です。</summary>
+    public Type? KeyType { get; }
+}
+
 /// <summary>入力値や出現位置に依存しない論理項目の定義です。</summary>
 public sealed class FieldDefinition
 {
@@ -38,12 +65,13 @@ public sealed class FieldDefinition
     private readonly bool mapKey;
 
     internal FieldDefinition(FieldReference reference, FieldReference? parent, FieldKind kind,
-        Type? valueType, PathSegment.Member? member, bool mapKey)
+        Type? valueType, PathSegment.Member? member, bool mapKey, FieldRepetition? repetition)
     {
         Reference = reference;
         Parent = parent;
         Kind = kind;
         ValueType = valueType;
+        Repetition = repetition;
         this.member = member;
         this.mapKey = mapKey;
     }
@@ -59,6 +87,9 @@ public sealed class FieldDefinition
 
     /// <summary>単一値の宣言型です。グループと繰り返しでは null です。</summary>
     public Type? ValueType { get; }
+
+    /// <summary>繰り返しの要素型とキーの定義です。単一値や通常のグループでは null です。</summary>
+    public FieldRepetition? Repetition { get; }
 
     /// <summary>指定した UI カルチャで既定の表示名を取得します。</summary>
     public string GetDisplayName(PresentationContext context)
@@ -158,10 +189,10 @@ internal sealed class CatalogMetadata(CatalogId id)
     internal List<FieldDefinition> Fields { get; } = [];
 
     internal FieldReference Add(string localId, FieldReference? parent, FieldKind kind,
-        Type? valueType, PathSegment.Member? member, bool mapKey = false)
+        Type? valueType, PathSegment.Member? member, bool mapKey = false, FieldRepetition? repetition = null)
     {
         var reference = new FieldReference(id, new FieldId(localId));
-        Fields.Add(new(reference, parent, kind, valueType, member, mapKey));
+        Fields.Add(new(reference, parent, kind, valueType, member, mapKey, repetition));
         return reference;
     }
 }
