@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-baseline=df30e847e83b625880810cf7da89ccc991d2a375
+baseline="${BASELINE_COMMIT:-df30e847e83b625880810cf7da89ccc991d2a375}"
+baseline_generation="${BASELINE_GENERATION:-V3}"
+case "$baseline_generation" in V3|V4) ;; *) echo "Unsupported baseline generation" >&2; exit 1;; esac
+git -C "$root" rev-parse --verify "$baseline^{commit}" >/dev/null
+echo "Baseline API generation: $baseline_generation"
 work="$(mktemp -d)"
 trap 'git -C "$root" worktree remove --force "$work/v3" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 git -C "$root" worktree add --detach "$work/v3" "$baseline" >&2
@@ -9,7 +13,7 @@ echo "Baseline commit: $baseline"
 echo "Candidate commit: $(git -C "$root" rev-parse HEAD)"
 echo "SDK: $(dotnet --version)"
 for version in v3 v4; do
-    if [[ "$version" == v3 ]]; then src="$work/v3"; define="V3"; else src="$root"; define="V4"; fi
+    if [[ "$version" == v3 ]]; then src="$work/v3"; define="$baseline_generation"; else src="$root"; define="V4"; fi
     dir="$work/consumer-$version"
     mkdir -p "$dir"
     cp "$root/benchmarks/V4PairedComparison/Program.cs" "$dir/"
@@ -36,7 +40,9 @@ for size in 4096 16384; do
     if [[ "$size" == 4096 ]]; then order=(v3 v4 v4 v3); else order=(v4 v3 v3 v4); fi
     for version in "${order[@]}"; do
         echo
-        echo "## $version (N=$size)"
+        label="$version"
+        if [[ "$version" == v3 && "$baseline_generation" == V4 ]]; then label=v4-baseline; fi
+        echo "## $label (N=$size)"
         dotnet "$work/consumer-$version/bin/Release/net10.0/Consumer.dll" "$size"
     done
 done

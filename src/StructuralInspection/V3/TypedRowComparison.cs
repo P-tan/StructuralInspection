@@ -16,3 +16,10 @@ internal interface ITypedRowComparison
     Change? GetChange(int index,int orderedMember);
 }
 
+
+// Optional bulk traversal of matched positional scalar elements.
+internal interface IScalarRangeComparison
+{
+    int MatchedCount { get; }
+    IEnumerable<Change> EnumerateMatchedChanges();
+}
