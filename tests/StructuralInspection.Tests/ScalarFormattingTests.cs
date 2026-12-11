@@ -49,7 +49,7 @@ public sealed class ScalarFormattingTests
         Assert.Equal("#1",pair.Segment.RenderLabel(Culture));
         Assert.Equal("1,235 mg/L",Assert.IsType<Scalar>(pair).RenderValue(Culture));
         Assert.Equal("missing",Assert.IsType<Scalar>(tree.Children[5]).RenderValue(Culture));
-        var changes=a.Diff(Make(1.234568)).ToArray();
+        var changes=a.Compare(Make(1.234568)).Changes.ToArray();
         Assert.Equal(5,changes.Length);
         var area=Assert.IsType<Modified>(changes.Single(x=>x.Path.LastSegment is Member m && m.Id == "Area"));
         var display=ProjectionPresentation.ChangeDisplay(area,PresentationContext.ForCulture(Culture))!;
@@ -70,13 +70,13 @@ public sealed class ScalarFormattingTests
         Assert.Equal(b,double.Parse(y.RenderValue(Culture),Culture));
         var custom=new Scalar(root,a,InspectionEquality<double>.Default,static (_,_)=>"same");
         Assert.Equal(x,custom); Assert.Equal(x.GetHashCode(),custom.GetHashCode());
-        var change=Assert.Single(custom.Diff(new Scalar(root,b,InspectionEquality<double>.Default,static (_,_)=>"same")));
+        var change=Assert.Single(custom.Compare(new Scalar(root,b,InspectionEquality<double>.Default,static (_,_)=>"same")).Changes);
         Assert.True(ProjectionPresentation.ChangeDisplay(change,PresentationContext.ForCulture(Culture))!.HasDisplayCollision);
         Assert.Equal("same",ProjectionPresentation.ChangeDisplay(change,PresentationContext.ForCulture(Culture))!.Before);
         var dt=new DateTime(2020,1,2,3,4,5,DateTimeKind.Utc).AddTicks(1);
         Assert.Equal(dt.ToString("O",Culture),Scalar.Create(root,dt).RenderValue(Culture));
         Assert.Equal("(null)",Scalar.Create<object?>(root,null).RenderValue(Culture));
-        var ambiguous=Assert.Single(Scalar.Create(root,new Collision(1)).Diff(Scalar.Create(root,new Collision(2))));
+        var ambiguous=Assert.Single(Scalar.Create(root,new Collision(1)).Compare(Scalar.Create(root,new Collision(2))).Changes);
         Assert.True(ProjectionPresentation.ChangeDisplay(ambiguous,PresentationContext.ForCulture(Culture))!.HasDisplayCollision);
     }
 
