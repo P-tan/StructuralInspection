@@ -185,6 +185,27 @@ view.WriteMarkdown(Console.Out, context, report);
 
 `var area = new FieldReference(new CatalogId("method"), new FieldId("area"));` は所属と項目を組み合わせます。大文字小文字と Unicode 表現を保持して比較します。構築時は各 ID の null、空、空白だけの値を拒否します。カタログ上の存在確認は別の操作です。
 
+v4 開発版では項目の定義を入力値なしで取得できます。
+
+```csharp
+using StructuralInspection;
+
+var catalog = Method.CreateFieldCatalog();
+var area = new FieldReference(catalog.Id, new FieldId("area"));
+if (catalog.TryGetField(area, out var field))
+    Console.WriteLine(field.GetDisplayName(PresentationContext.Current));
+
+[GenerateFieldCatalog("method")]
+public sealed partial record Method(IReadOnlyList<Peak> Peaks);
+public sealed record Peak([property: FieldId("area")] double Area);
+```
+
+`Fields` は親が先に現れる読み取り専用一覧です。この例では繰り返し `auto:m:Peaks`、要素グループ `auto:m:Peaks/e`、単一値 `area` の順になります。親は `Parent` で取得します。存在しない ID や別カタログの参照には `TryGetField` が false を返します。
+
+`FieldId` を省略した場合は `auto:m:Peaks/e/m:Area` になります。改名時に比較用 ID も保つには `InspectionId` を指定します。親の移動時は旧 ID を `FieldId` に明記して個別に固定できます。子の自動 ID は元の比較用 ID 列から生成されるため、移動する子も個別に確認してください。同じ明示 ID を含む型を複数箇所で再利用すると重複エラーになります。
+
+明示的な Reflection では `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"))` を使います。どちらの入口も任意の `InspectionConfiguration` を受け取り、実効設定の対象だけを列挙します。再帰する定義は構築時に拒否します。選択や値取得の公開契約は検討中です。
+
 ### デバッガ上の確認
 
 InspectionNode、InspectionPath、InspectionArray、Change、Comparison、ProjectedNode、ProjectedComparison、ComparisonRow等のデバッガ表示では、既存の比較用ID・パス・種別・件数・安全なScalar値のプレビューを表示する。任意の型は型名を表示し、必要に応じValueを展開して確認する。長い文字列・深いパスは省略する。通常のToString、比較、Projection、Presentationは変更しない。暗黙のデバッグ表示でユーザーFormatterや任意オブジェクトのToStringを呼ばない。Visual Studio等での表示方法はデバッガに依存する。

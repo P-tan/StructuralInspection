@@ -1,5 +1,12 @@
 using StructuralInspection;
 
+var catalog = Model.CreateFieldCatalog();
+if (!catalog.TryGetField(new(new("model"), new("auto:m:Peaks/e/m:Value")), out var peakValue) ||
+    peakValue.Parent?.FieldId.Value != "auto:m:Peaks/e" || peakValue.ValueType != typeof(int) ||
+    !catalog.TryGetField(new(catalog.Id, new("fixed")), out var fixedField) ||
+    fixedField.GetDisplayName(PresentationContext.Current) != "Id")
+    throw new InvalidOperationException("Generated field catalog contract failed.");
+
 var left = new Model(1, [new(1,1),new(2,2)], new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["AA"] = 2 });
 var right = new Model(2, [new(2,3),new(1,1)], new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["aa"] = 3 });
 var before = left.Inspect();
@@ -112,8 +119,8 @@ if (dynamicRow.GetDisplayName(ja)!="Pump・Flow" || dynamicRow.GetDisplayName(en
     throw new InvalidOperationException("Dynamic localized flatten failed.");
 Console.WriteLine("Independent v3 consumer passed.");
 
-[GenerateInspection]
-public sealed record Model(int Id, IReadOnlyList<Peak> Peaks, IReadOnlyDictionary<string,int> Map);
+[GenerateInspection, GenerateFieldCatalog("model")]
+public sealed partial record Model([property:FieldId("fixed")] int Id, IReadOnlyList<Peak> Peaks, IReadOnlyDictionary<string,int> Map);
 public sealed record Peak([property:InspectionKey] int Key, int Value);
 
 [GenerateInspection]

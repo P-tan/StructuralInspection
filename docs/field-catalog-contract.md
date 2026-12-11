@@ -33,7 +33,7 @@ Field の明示比較 ID は値の互換性契約に含める。アプリが宣�
 
 ## 3. 宣言・完全修飾ID（APIレビュー1）
 
-推奨: 属性2種類＋既存属性の再利用。名前は候補。
+v4 の定義取得には GenerateFieldCatalog、FieldId と既存属性を使う。
 ```csharp
 [GenerateFieldCatalog("analysis-method")]
 public sealed partial record Method(PumpSetting Pump, IReadOnlyList<Peak> Peaks);
@@ -57,15 +57,17 @@ TotalVolumeの式は例示（固定60分の仮定）。直接方式と独立方�
 
 ### ID
 
-v4 で公開する識別子は CatalogId、カタログ内の FieldId、完全修飾参照 FieldReference の3型。移行・合成時にもローカル ID と名前空間を区別する。いずれも不変の sealed record で、文字列からの暗黙変換は設けない。自動 ID の文法と永続形式は別途レビューする。
+v4 で公開する識別子は CatalogId、カタログ内の FieldId、完全修飾参照 FieldReference の3型。移行・合成時にもローカル ID と名前空間を区別する。いずれも不変の sealed record で、文字列からの暗黙変換は設けない。自動 ID の文法は承認済み。保存形式・明示移行は別途レビューする。
 
 - 完全修飾IDは (CatalogId, FieldId)。Ordinal、非空、明示名前空間。表示文字列・型名・現在値・位置・GetHashCode・ToStringをIDにしない。合成後も所属名前空間を維持。
 - 明示FieldIdはカタログ内絶対ID。Groupと繰り返しも同じ規則。再利用型を複数配置して明示IDが衝突する場合はエラー。相対InspectionIdを推奨。
-- 自動ID文法候補: `auto:` + slash区切りのタグ付きセグメント（`m:`+member ID、`e`=要素定義、`k`=mapキー定義）。member IDはUTF-8 percent encoding、非予約文字集合[A-Za-z0-9._~-]のみ非エスケープ、16進大文字、正規化なし。例 `auto:m:Peaks/e/m:Area`。空/ルートの扱いと不正UTF-16は生成診断。自動と明示の衝突を拒否するが、旧自動IDの明示固定は許容（同一ID文字列として扱いauto接頭辞を予約禁止にしない）。文法確定前の提案。
+- 自動ID文法: `auto:` + slash区切りのタグ付きセグメント（`m:`+member ID、`e`=要素定義、`k`=mapキー定義）。member IDはUTF-8 percent encoding、非予約文字集合[A-Za-z0-9._~-]のみ非エスケープ、16進大文字、正規化なし。例 `auto:m:Peaks/e/m:Area`。オブジェクトの仮想ルートは一覧から除く。単一値・繰り返しのルートは `auto:`。空白だけのIDと不正なUTF-16は生成診断の対象。自動と明示の衝突を拒否するが、旧自動IDの明示固定は許容（同一ID文字列として扱いauto接頭辞を予約禁止にしない）。
 - 自動IDは利用箇所の安定Member ID列から導出。親移動で自動IDが変わる場合、以前のIDを明示保持。グループ移動をすべて自動互換とはしない。繰り返しスコープ変更は別契約。明示IDの再利用禁止、廃止/alias/移行はレビュー。
 - 永続参照を実行時InspectionPathと混同しない。キー比較ポリシーを含む実行時PathSegmentは直接シリアライズしない。
 
-### 最小公開面候補（骨格）
+### 定義取得の公開面と拡張候補
+
+次のうち Extend は設計案。定義の検索・表示までを先行する。
 TSourceはカタログが値取得・論理比較に受け取る入力ルート型（ドメイン型またはView型）であり、個別Fieldの値型ではない。ExtendのTViewは拡張入力型、Func<TSource,TView>で変換し、合成結果はFieldCatalog<TSource>のまま。カタログ取得は元データ不要。型名は概念の単数形を基本とする（MethodView/FluidicsView/FieldDefinition等）。複数インスタンスを表すコレクションプロパティ/変数は複数形（Fields/Peaks等）。単一の集約概念はFieldCatalogのように単数形とする。v4では既存型の合理的な非互換改名をレビューの上許容する（#153）。
 ```csharp
 public sealed record CatalogId
@@ -104,7 +106,10 @@ public sealed class FieldDefinition
 }
 ```
 概念シグネチャ（ctor本体省略）。CatalogId/FieldIdは独立した不変ドメイン値型（sealed record classとし、値等価性・Ordinal・null/空白拒否・get-onlyでwithによる不正状態導入を防止）。FieldReferenceも両IDの非null検証・値等価性を保証。stringとの暗黙変換は設けない。属性引数にはC#の制約上stringを使い、生成/Reflection時に検証して型付きIDへ変換する。永続表現は型のCLR名ではなく既存の文字列値と参照構造。TryGetFieldにはNotNullWhenを付与。前回のstring Id/ParentIdでは拡張先を一意に指せないため修正。FieldKindは後続variant追加の扱いを文書化。ValueTypeはScalarの宣言型。Repeatedの詳細は次節で追加検討。ルートの仮想Groupは一覧に含めない。Fieldsは不変定義の決定的な親先行順、親参照でツリー/フラット双方を構築。可変builder、Getter、内部索引、重複UI DTOは公開しない。フルパス表示は既存Presentation/PathFormatの再利用を優先し、カタログ固有の別書式を作らない。具体GetDisplayPathはRendererと共通化できる形を後で確定。
-取得: partial型に静的FieldCatalog<TSource> FieldCatalogを生成する候補。partial制約・generic/nested型・名前衝突・生成時アクセス可能性をPoC。既存GenerateInspectionにpartialを要求しない。Reflection明示経路も検討。再帰型は無制限展開不可、有限スキーマ/atomic/明示展開制限をPoC（黙って欠落させない）。root scalar/collectionもPoC。
+取得には `[GenerateFieldCatalog("method")]` を付けた partial 型の `Method.CreateFieldCatalog(options)`、または `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"), options)` を使う。options はいずれも省略可能。型引数のないアクセス可能な型を対象にし、外側の型も partial が必要。GenerateInspection は独立して指定でき、単独なら partial は不要。両属性を指定しても同じ生成スキーマを使う。再帰型を無制限に展開せず、カタログ構築時に拒否する。
+
+兄弟メンバーは比較用 ID の序数順。繰り返しは要素の定義を一度だけ含み、Map はキー、要素の順。明示 ID は指定した定義のみに作用し、親子関係を ID の文字列から復元しない。宣言型、実効設定、衝突の有無は入力を読む前に確定する。[使用例](usage.md#カタログ識別子)を参照。
+
 
 ## 4. プラグイン合成（レビュー案）
 

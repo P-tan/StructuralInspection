@@ -153,7 +153,7 @@ var projected = comparison.Project();
 ```
 
 公開面を確定する前に判断が必要な点:
-- Field Catalog生成入口をGenerateInspectionと統合するか、独立GenerateFieldCatalogを置くか。独立View・拡張ViewとGeneratorの生成量を考慮。
+- Field Catalog 生成入口は独立した GenerateFieldCatalog と partial 型の CreateFieldCatalog() に決定。生成専用 GeneratedSchema の取得メソッドと GeneratedMember.Create の fieldId 引数を追加。共有スキーマにより両属性指定時の重複を避ける。定義取得の範囲は [契約](field-catalog-contract.md) を参照。
 - Field参照の定義IDと具体インスタンス束縛、元Pathと論理Pathの区別、選択計画とsessionの公開要否。固定選択の実行に必要な操作だけを公開。
 - 通常Tをそのまま扱い、代替値が必要な項目だけFieldValue<T>候補またはアプリ独自型を使う。基本型、格納型、数値カテゴリ、null/許容variant契約の明示。型付き基本値Comparer/Formatterを既存契約へ合成。
 - FormatterはPresentationContext全体を受ける方式を優先評価する。数値Cultureとコード翻訳UICultureの分離、Field ID単位の型検証と優先順位、元Scalar/投影/Rendererの同一結果を検証。
