@@ -176,6 +176,52 @@ public sealed class V4CatalogSelectionIntegrationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Sparse_positional_comparison_preserves_original_indices_and_skips_unselected_rows(bool reflection)
+    {
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<CatalogSelectionRow>().Positional();
+        var options=builder.Build();
+        var catalog=Catalog(options,reflection);
+        const string scope="auto:m:Rows";
+        var plan=catalog.Prepare(scope+"/e/m:Area",new CatalogSelectionProbe.Binding.ByIndex(scope,2));
+        var second=catalog.Prepare(scope+"/e/m:Area",new CatalogSelectionProbe.Binding.ByIndex(scope,4));
+        CatalogSelectionCounts.Reset();
+        var before=new CatalogSelectionRoot
+        {
+            Buckets=new Dictionary<string,CatalogSelectionBucket>(),
+            Rows=[new("0",0),new("1",1),new("2",2),new("3",3),new("4",4)]
+        };
+        var after=new CatalogSelectionRoot
+        {
+            Buckets=new Dictionary<string,CatalogSelectionBucket>(),
+            Rows=[new("0",0),new("1",1),new("2",20)]
+        };
+        var left=Inspect(before,options,reflection);
+        var right=Inspect(after,options,reflection);
+        var actual=CatalogSelectionProbe.PreparedSelection.CompareSelected(left,right,[plan,second]);
+        var changes=actual.Changes.ToArray();
+        Assert.Equal(2,changes.Length);
+        var modified=Assert.IsType<Change.Modified>(changes[0]);
+        Assert.Equal(2,Assert.IsType<PathSegment.Index>(modified.Path.Parent!.LastSegment).Position);
+        var removed=Assert.IsType<Change.Removed>(changes[1]);
+        Assert.Equal(4,Assert.IsType<PathSegment.Index>(removed.Path.LastSegment).Position);
+        var source=Assert.Single(ProjectionSource.From(actual.ProjectionRoot).EnumerateChildren(false));
+        var rows=source.EnumerateChildren(false).ToArray();
+        Assert.Equal(2,rows[0].BeforeIndex);
+        Assert.Equal(2,rows[0].AfterIndex);
+        Assert.Equal(4,rows[1].BeforeIndex);
+        Assert.Null(rows[1].AfterIndex);
+        Assert.Equal(changes,actual.Before.Diff(actual.After).ToArray());
+        Assert.Equal(changes,actual.Materialize().Changes.ToArray());
+        _=ProjectionEngine.ProjectDeferredForProbe(actual,false).Changes;
+        Assert.Equal(3,CatalogSelectionCounts.Areas);
+        Assert.Equal(0,CatalogSelectionCounts.Keys+CatalogSelectionCounts.Other);
+        Assert.Equal(CatalogSelectionProbe.Status.Missing,Assert.Single(second.Read(right)).Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Effective_options_change_the_catalog_without_reading_values(bool reflection)
     {
         CatalogSelectionCounts.Reset();

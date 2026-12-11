@@ -114,9 +114,6 @@ internal sealed class CatalogSelectionProbe
         {
             if (selections.Count == 0) throw new ArgumentException("No selected fields.");
             var cursors = selections.Select(s => s.InitialCursor()).ToArray();
-            foreach (var cursor in cursors)
-                if (cursor.Bindings.Any(b => b is Binding.ByIndex))
-                    throw new NotSupportedException("Sparse positional logical comparison requires an explicit origin contract.");
             // Reject overlapping selection of the same field when an All
             // binding or exactly equal binding already covers that scope.
             for (int i = 0; i < cursors.Length; i++)
@@ -180,8 +177,12 @@ internal sealed class CatalogSelectionProbe
             var specific = new Dictionary<int, List<Cursor>>();
             foreach (var cursor in cursors)
             {
-                if (cursor.Binding is not Binding.ByKey key) continue;
-                int index = group.FindKeyForProbe(key.Key);
+                int index = cursor.Binding switch
+                {
+                    Binding.ByKey key => group.FindKeyForProbe(key.Key),
+                    Binding.ByIndex position => position.Index < group.Children.Count ? position.Index : -1,
+                    _ => -1
+                };
                 if (index < 0) continue;
                 if (!specific.TryGetValue(index, out var selected)) specific.Add(index, selected = []);
                 selected.Add(cursor);

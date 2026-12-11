@@ -141,8 +141,33 @@ public static class SnapshotComparison
         }
     }
 
+    private static IEnumerable<(int Before, int After)> MatchSelectedPositions(InspectionNode.Group before, InspectionNode.Group after)
+    {
+        int b = 0, a = 0;
+        while (b < before.Children.Count || a < after.Children.Count)
+        {
+            if (a == after.Children.Count || b < before.Children.Count &&
+                before.OriginalPosition(b) < after.OriginalPosition(a))
+                yield return (b++, -1);
+            else if (b == before.Children.Count || after.OriginalPosition(a) < before.OriginalPosition(b))
+                yield return (-1, a++);
+            else
+                yield return (b++, a++);
+        }
+    }
+
+    private static Match PositionMatch(InspectionNode.Group before, InspectionNode.Group after, int b, int a)
+        => new(b < 0 ? null : before.Children[b], a < 0 ? null : after.Children[a],
+            b < 0 ? null : before.OriginalPosition(b), a < 0 ? null : after.OriginalPosition(a));
+
     private static IEnumerable<Match> MatchSequence(InspectionNode.Group before, InspectionNode.Group after)
     {
+        if (before.HasSelectedPositions || after.HasSelectedPositions)
+        {
+            foreach (var pair in MatchSelectedPositions(before, after))
+                yield return PositionMatch(before, after, pair.Before, pair.After);
+            yield break;
+        }
         int common = Math.Min(before.Children.Length, after.Children.Length);
         for (int i = 0; i < common; i++)
             yield return new(before.Children[i], after.Children[i], i, i);
@@ -160,7 +185,8 @@ public static class SnapshotComparison
         var a = KeyedIndex<PathSegment.Key, InspectionNode>.Create(after.Children, x => (PathSegment.Key)x.Segment, comparer);
         foreach (var match in b.MatchWith(a))
             yield return new(match.Before?.Value, match.After?.Value,
-                ordered ? match.Before?.Position : null, ordered ? match.After?.Position : null);
+                ordered && match.Before is { } old ? before.OriginalPosition(old.Position) : null,
+                ordered && match.After is { } current ? after.OriginalPosition(current.Position) : null);
         if (ordered && b.HasRelativeReorder(a))
             yield return new(null, null, Reorder: new Change.Reordered(path,
                 b.SurvivingKeys(a).ToImmutableArray(), a.SurvivingKeys(b).ToImmutableArray()));
@@ -358,6 +384,12 @@ public static class SnapshotComparison
 
             if (b.Kind == GroupKind.Sequence)
             {
+                if (b.HasSelectedPositions || a.HasSelectedPositions)
+                {
+                    var positions = MatchSelectedPositions(b, a).ToArray();
+                    return new(false, null, new DeferredInspectionList<DeferredAlignment>(positions.Length, i =>
+                        Child(PositionMatch(b, a, positions[i].Before, positions[i].After))));
+                }
                 int count = Math.Max(b.Children.Count, a.Children.Count);
                 var oldRows = b.IntegratedRowsForProbe;
                 var currentRows = a.IntegratedRowsForProbe;
@@ -409,7 +441,8 @@ public static class SnapshotComparison
                 var pair=pairs[i];
                 var child = Child(new(pair.Before is {} old?b.Children[old.Value]:null,
                     pair.After is {} current?a.Children[current.Value]:null,
-                    ordered?pair.Before?.Position:null,ordered?pair.After?.Position:null));
+                    ordered && pair.Before is { } bp ? b.OriginalPosition(bp.Position) : null,
+                    ordered && pair.After is { } ap ? a.OriginalPosition(ap.Position) : null));
                 if (keyedFast is not null && keyedFast.SupportsRow(i))
                 {
                     child.rowComparison = keyedFast;
