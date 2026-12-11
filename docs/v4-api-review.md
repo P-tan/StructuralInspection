@@ -4,7 +4,7 @@
 
 ## 根拠と監査範囲
 
-v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）の集合差: 削除0、追加16行。ComparisonRow / ComparisonRowOrder / ProjectionTraversalの3型および対応シグネチャの追加。mainのtype行は67型（nested/生成専用含む）。これらはリポジトリ内の公開API記録であり、今回実パッケージから独立抽出した結果ではない。#149 Flattenローカライズの未マージAPI、#137 Renderer、#151 Catalog、#159 Lazyの候補は別枠。最終監査で安定版実nupkg・生成コード・v4最終パッケージを照合する。
+v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）の集合差: 削除0、追加16行。ComparisonRow / ComparisonRowOrder / ProjectionTraversalの3型および対応シグネチャの追加。mainのtype行は70型（nested/生成専用含む）。これらはリポジトリ内の公開API記録であり、今回実パッケージから独立抽出した結果ではない。#149 Flattenローカライズの未マージAPI、#137 Renderer、#151 Catalog、#159 Lazyの候補は別枠。最終監査で安定版実nupkg・生成コード・v4最終パッケージを照合する。
 
 ## 1. 統合方針
 
@@ -14,7 +14,7 @@ v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）�
 - 既存公開済みv3の契約・タグは変更しない。v4の不要な互換alias/Obsoleteは残さない。v4の安定版以降は同一major互換性CI。
 - AOTは費用対効果による対応目標。Generatorは静的診断・型安全・性能のため優先。
 
-## 2. 全公開型の一次レビュー（mainの67型）
+## 2. 全公開型の一次レビュー（mainの70型）
 
 以下は型単位の候補。メンバーの最終署名・nullability・生成コードとの整合はPoC後に二次監査。
 
