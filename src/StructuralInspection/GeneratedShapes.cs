@@ -42,8 +42,7 @@ public static class GeneratedShapes
                 Shape:asList ? ProjectionShape.AsList : null,SeparatorProvider:flatten ? separatorProvider : null);
 
     private static GeneratedPlan<C> Collection<C>(
-        Func<C,TraversalState,PathSegment,InspectionNode> inspectV3,
-        Func<C,C,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> diffV3)
+        Func<C,TraversalState,PathSegment,InspectionNode> inspectV3)
     {
         bool track=!typeof(C).IsValueType;
         InspectionNode InspectNode(C value, TraversalState state, PathSegment segment)
@@ -53,28 +52,7 @@ public static class GeneratedShapes
             try { return inspectV3!(value, state.ForkForChild(), segment); }
             finally { state.Exit(value, track); }
         }
-        IEnumerable<Change> DiffNodes(C a, C b, InspectionPath path, TraversalState bs, TraversalState as_)
-        {
-            if (track && ReferenceEquals(a, b)) yield break;
-            if (a is null || b is null)
-            {
-                if (a is not null || b is not null)
-                {
-                    var segment = path.LastSegment ?? PathSegment.Root.Instance;
-                    yield return new Change.Modified(path, InspectNode(a, bs, segment), InspectNode(b, as_, segment));
-                }
-                yield break;
-            }
-            bs.Enter(a, track);
-            try
-            {
-                as_.Enter(b, track);
-                try { foreach (var change in diffV3!(a, b, path, bs, as_)) yield return change; }
-                finally { as_.Exit(b, track); }
-            }
-            finally { bs.Exit(a, track); }
-        }
-        return new(InspectNode,DiffNodes);
+        return new(InspectNode);
     }
 
     /// <summary>生成専用。Flags enumの構造スキーマを作成します。</summary>
@@ -85,8 +63,7 @@ public static class GeneratedShapes
     public static GeneratedSchema<T> Flags<T>(Func<T,ulong> bits, Func<ulong,T> fromBits,
         Func<object?,CultureInfo,string?>? formatter) where T:struct,Enum
         => GeneratedSchema<T>.FromBinder((_,_)=>new(
-            (v,_,s)=>InspectionRuntime.InspectFlagsV3(bits(v),fromBits,formatter,s),
-            (a,b,p,_,_)=>InspectionRuntime.DiffFlagsV3(bits(a),bits(b),fromBits,formatter,p)));
+            (v,_,s)=>InspectionRuntime.InspectFlagsV3(bits(v),fromBits,formatter,s)));
 
     /// <summary>生成専用。Nullableの構造スキーマを作成します。</summary>
     /// <typeparam name="T">値型。</typeparam>
@@ -97,19 +74,7 @@ public static class GeneratedShapes
             var plan=schema().Bind(context,default);
             InspectionNode InspectNode(T? v, TraversalState state, PathSegment segment)
                 => v.HasValue ? plan.InspectNode(v.Value, state, segment) : InspectionNode.Scalar.Create(segment, v);
-            IEnumerable<Change> DiffNodes(T? a, T? b, InspectionPath path, TraversalState bs, TraversalState as_)
-            {
-                if (a.HasValue && b.HasValue)
-                {
-                    foreach (var change in plan.DiffNodes(a.Value, b.Value, path, bs, as_)) yield return change;
-                }
-                else if (a.HasValue != b.HasValue)
-                {
-                    var segment = path.LastSegment ?? PathSegment.Root.Instance;
-                    yield return new Change.Modified(path, InspectNode(a, bs, segment), InspectNode(b, as_, segment));
-                }
-            }
-            return new(InspectNode,DiffNodes);
+            return new(InspectNode);
         });
 
     private sealed class SequenceFactory<C,T>(Func<C,IReadOnlyCollection<T>> convert,GeneratedPlan<T> item,
@@ -125,10 +90,7 @@ public static class GeneratedShapes
                 return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),
                     (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred,
                     item.IsScalar?.Invoke()==true ? item.ScalarEquals : null,item);
-            },
-            (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
-                (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));
+            });
         public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
             Func<object?,CultureInfo,string?>? standardFormatter,MemberInfo? directMember=null) where K:notnull
         {
@@ -147,10 +109,7 @@ public static class GeneratedShapes
                         comparer,policyId,keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy,directMember,declaredGetter) is {} optimized) return optimized;
                     return InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),key,comparer,policyId,
                         (x,q)=>item.InspectNode(x,s.ForkForChild(),q),keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy,s.Deferred);
-                },
-                (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,key,comparer,policyId,
-                    (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),keyFormatter,customKeyFormatter));
+                });
     }
 
     /// <summary>生成専用。位置照合のシーケンススキーマを作成します。</summary>
@@ -211,10 +170,7 @@ public static class GeneratedShapes
             var item=schema().Bind(context,default);
             return Collection<C>(
                 (v,s,segment)=>InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
-                    item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred),
-                (a,b,p,bs,as_)=>InspectionRuntime.DiffMapV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
-                    (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter));
+                    item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred));
         });
 
     /// <summary>生成専用。集合のスキーマを構築します。</summary>
@@ -232,10 +188,7 @@ public static class GeneratedShapes
             var item=schema().Bind(context,default);
             return Collection<C>(
                 (v,s,segment)=>InspectionRuntime.InspectSetV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
-                    item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred),
-                (a,b,p,bs,as_)=>InspectionRuntime.DiffSetV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
-                    (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.ExplicitScalarPolicy,formatter,customFormatter));
+                    item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred));
         });
 
 }

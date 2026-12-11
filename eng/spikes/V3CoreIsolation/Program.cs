@@ -31,10 +31,11 @@ var keys = StringComparer.OrdinalIgnoreCase;
 var left = new Dictionary<string,int>(keys) { ["A"] = 1 };
 var right = new Dictionary<string,int>(keys) { ["a"] = 2 };
 InspectionNode InspectInt(int v,PathSegment s) => InspectionNode.Scalar.Create(s,v);
-IEnumerable<Change> NoFallback(int x,int y,InspectionPath path) =>
-    throw new InvalidOperationException("Unexpected structural fallback.");
-var mapChange = InspectionRuntime.DiffMapV3(policies,left,right,InspectionPath.Root,
-    left.GetType(),InspectInt,InspectInt,NoFallback,true,null,null,null).Single();
+var leftMap=InspectionRuntime.InspectMapV3(policies,left,PathSegment.Root.Instance,left.GetType(),
+    InspectInt,true,null,null,null,true);
+var rightMap=InspectionRuntime.InspectMapV3(policies,right,PathSegment.Root.Instance,right.GetType(),
+    InspectInt,true,null,null,null,true);
+var mapChange=leftMap.Compare(rightMap).Changes.Single();
 if (mapChange is not Change.Modified { Before.Segment: PathSegment.Key { Value: "A" },
     After.Segment: PathSegment.Key { Value: "a" } })
     throw new InvalidOperationException("Direct BCL map comparer or original spelling was lost.");
@@ -44,6 +45,9 @@ InspectionNode Read(int value,PathSegment s)
     if (++read > 2) throw new InvalidOperationException("Read beyond first change.");
     return InspectInt(value,s);
 }
-if (!InspectionRuntime.DiffSequenceV3<int>(policies,new[]{1,2,3},new[]{4,5,6},
-    InspectionPath.Root,typeof(int[]),Read,Read,NoFallback,true,null).Any() || read != 2)
-    throw new InvalidOperationException("Direct sequence Diff did not short-circuit.");
+var leftSeq=InspectionRuntime.InspectSequenceV3(policies,new[]{1,2,3},PathSegment.Root.Instance,
+    typeof(int[]),Read,true,null,true);
+var rightSeq=InspectionRuntime.InspectSequenceV3(policies,new[]{4,5,6},PathSegment.Root.Instance,
+    typeof(int[]),Read,true,null,true);
+if(!leftSeq.Compare(rightSeq).HasChanges || read!=2)
+    throw new InvalidOperationException("Sequence Compare did not short-circuit.");
