@@ -1,7 +1,7 @@
 # Field Catalog・永続選択・論理表示契約（設計レビュー案）
 
 2026-12-11 / v4.0設計 / #150、#96、#137、#135、#153。次期安定版はv4.0（ユーザー決定）。v3の公開済み資産は維持し、v4の非互換変更は理由と影響をレビューする。
-本書は実装前の設計正本候補。現行v3の実装済み仕様ではない。合意済み要件と推奨する具体APIを区別する。コード例は未コンパイル。公開型・実装時期はレビューとPoC後に確定する。API設計原則・検証・配布方針は AGENTS.md に従う。
+本書はv4の設計レビュー案。v3の公開済み契約ではなく、公開APIは未確定。合意済み要件と推奨する具体APIを区別する。コード例は未コンパイル。公開型・実装時期はレビューとPoC後に確定する。API設計原則・検証・配布方針は AGENTS.md に従う。
 
 ## 1. 合意済み要件とスコープ
 
@@ -161,16 +161,22 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 2026-12-11 更新: #167（CI成功）で実生成スキーマのmetadataから自動ID、親先行定義、繰り返しscope、Mapキー定義を構築し、strict UTF-8 percent encoding、重複・再帰拒否を試験。正式な明示ID・生成entry point・構成済みスキーマ・再帰方針は未確定。#169/#170（CI成功）で既存型付きgetter/ScalarEquals/Scalar node生成の再利用と生値キャッシュの有効性を限定flat rowで検証。#171は実効生成planと汎用Lazy Inspection/Compareの統合試験（CI未確定）。Catalogの準備済み選択は独自の評価エンジンを構築せず、この実効スキーマと値取得・identity cacheを共用する設計を第一候補とする。
 
-既存GeneratedSchema<T>/GeneratedMember<T>は型付きgetter/schemaを保持するが、collection binder等のメタデータ分離は未実証。新規公開DSLを先行せず、宣言メタデータと値評価の分離、直接/独立/拡張Viewで共通の内部定義、ID索引・親子・scopeの検証、選択計画（prefix等）、遅延Getter/既存比較/Presentationの再利用を試す。内部索引・キャッシュ・型消去アクセサーを公開しない。Getterの安定性/純粋性、immutable、例外時期、元データ保持寿命、反復評価・並行、循環/重複キーの妥当性を規定。View生成が全計算/全コピーしない前提。全件比較には選択外値も必要な場合があり、任意計算/集計をLazy化だけで省略できない。v3既存リリースのmaterialized契約は維持。v4はimmutable入力・メモ化Lazy Inspection一本化を基本とし、Compare一本化も#96の性能検証後に判断。
+既存GeneratedSchema<T>/GeneratedMember<T>は型付きgetter/schemaを保持するが、collection binder等のメタデータ分離は未実証。新規公開DSLを先行せず、宣言メタデータと値評価の分離、直接/独立/拡張Viewで共通の内部定義、ID索引・親子・scopeの検証、選択計画（prefix等）、遅延Getter/既存比較/Presentationの再利用を試す。内部索引・キャッシュ・型消去アクセサーを公開しない。Getterの安定性/純粋性、immutable、例外時期、元データ保持寿命、反復評価・並行、循環/重複キーの妥当性を規定。View生成が全計算/全コピーしない前提。全件比較には選択外値も必要な場合があり、任意計算/集計をLazy化だけで省略できない。v3既存リリースのmaterialized契約は維持。v4はimmutable入力・メモ化Lazy Inspection一本化を基本とし、Compare一本化は#96で承認され、#178/#179でmainに統合済み。
 検証: 直接/独立/拡張、旧設定と新catalog、未知ID/版、日英独、同名ラベル、特殊文字、繰り返し/ネスト/null/空/欠損、キーの型/Comparer/codec、計算の相殺、型不一致、Reflectionと低コストな範囲のAOT、getter/formatter呼出数、初期/部分/全件/反復/保持メモリ。#96で全体走査強制の箇所を調べる。
 
 ### 統合検証結果（2026-12-11、#175）
 
 - 48716039413までの必須CI成功。実効Plan由来の静的葉定義・準備済み選択を生成/Reflectionで共通化。元Lazy InspectionのメンバーID・キー索引・Scalarノードを共有し、論理比較は選択済み部分木を既存比較/Projectionへ渡す。元ドメイン比較のChangeと別の集合で、選択外をHiddenとみなさない。複数選択の共通prefix、Allと具体指定の重複、実Comparerで同値のキー選択重複を検証。
 - 48715181587の増分GC保持量概算（8192 flat rows、入力は共通に保持）: 無変更Eager 7.14 MB / Lazy 0.339 MB、全変更7.54 MB / 3.11 MB、初期化1.27 KB、先頭差分短絡16.4 KB。キャッシュ済み8192イベント実走査17.05 µs/32 B/Getter0。単一fixtureであり、密差分初回・先頭Anyの速度劣化、キー付き/混合構造の保持量は別評価。厳密プロファイリングではない。
-- 7798cb74、5779f302、7ca27f9a（CI未確定）: 固定ByIndex選択は元位置を保持する疎な論理Sequence内部表現で照合し、通常のSequence構築は連続Index契約を維持。キー付き部分集合でも元位置を保持。Mapの論理entryはキーk・値eの合成メンバーを持つ（候補、ドメインPathとは区別）。値ノードのsegmentだけを変更する浅いコピーは許容、下位ノード/評価結果を共有する。TryGetNodeは実キー/元位置/メンバーIDでアクセスし選択外の値を評価しない。
+- 7798cb74、5779f302、7ca27f9a（必須CI成功）: 固定ByIndex選択は元位置を保持する疎な論理Sequence内部表現で照合し、通常のSequence構築は連続Index契約を維持。キー付き部分集合でも元位置を保持。Mapの論理entryはキーk・値eの合成メンバーを持つ（候補、ドメインPathとは区別）。値ノードのsegmentだけを変更する浅いコピーは許容、下位ノード/評価結果を共有する。TryGetNodeは実キー/元位置/メンバーIDでアクセスし選択外の値を評価しない。
 - 未解決: Mapの論理k/eと既存AsEntriesの表示重複防止、元Pathと論理Pathの明示的な由来、Field ID Formatter、完全修飾IDと独立/要素View合成、再帰/Nullable/Flags、永続codec/manifest、複数選択の欠損診断・順序・静的検証。現状の内部実装は製品APIではなく、公開契約はレビューで確定。#175はmainへ直接マージしない。
 - 次の製品化では既存の比較・投影契約を保持する最小内部構成を抽出し、独立試験用の旧比較エンジン・重複fixtureを製品コードに持ち込まない。既存v3資産の変更・v4公開を行わない。
+
+### 製品実装への移行
+
+- #178/#179: v4.0.0-alpha.1のLazy Inspection/Compareをmainへ統合。型付き位置・キー・Scalar比較と共有キャッシュ。#180で旧直接比較カーネルを撤去。全必須CI成功。
+- #181: 実効生成/Reflection planのmetadataから葉・scopeをコンパイルする内部CatalogPlanと、入力ごとのLazy sessionを接続。準備済み選択は同一planのsessionに限定し、別plan/任意rootの混用を拒否する。ドメイン比較と選択取得は同一root・値・キー索引を共有。Mapキーは元パスとroleで区別する。Mapキーの合成Scalarは元値の再取得を伴わない。All/ByIndex/ByKey、欠損/null ancestor、不正scope、設定による形状変更をテスト。CI未確認。
+- 次工程: 選択済み論理比較とProjectionの元パス/論理パス・元位置保持、Map AsEntriesの重複回避、複数選択の統合。独立/拡張View、永続互換性、Nullable/Flags/再帰は公開契約とともに整理する。
 
 ## 10. レビュー順・完了条件
 

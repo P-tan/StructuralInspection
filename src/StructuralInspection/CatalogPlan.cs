@@ -197,7 +197,7 @@ internal sealed class CatalogPlan<TSource>
             for (int i = start; i < group.Children.Count; i++)
             {
                 PathSegment identity = step.Kind == CatalogKind.Sequence ? new PathSegment.Index(i) : group.KeyIdentity(i);
-                 found = true;
+                found = true;
                 var childPath = path.Append(identity);
                 if (step.MapKey)
                 {
