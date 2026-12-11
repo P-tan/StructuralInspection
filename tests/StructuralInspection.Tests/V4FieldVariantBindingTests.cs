@@ -10,6 +10,8 @@ public abstract record FieldBindingValue
     private FieldBindingValue() { }
     public sealed record Number(double? Data):FieldBindingValue;
     public sealed record Text(string Data):FieldBindingValue;
+    public sealed record Unavailable : FieldBindingValue;
+    public sealed record Error(string Code) : FieldBindingValue;
 }
 
 [GenerateInspection]
