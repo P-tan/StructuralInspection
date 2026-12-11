@@ -137,7 +137,7 @@ public sealed class GeneratedSchema<T>
                     var segment = path.LastSegment ?? PathSegment.Root.Instance;
                     return new Change[] { new Change.Modified(path, InspectScalarNode(a, bs, segment), InspectScalarNode(b, as_, segment)) };
                 }
-                return new GeneratedPlan<T>(InspectScalarNode,DiffScalarNodes,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null,ScalarEquals);
+                return new GeneratedPlan<T>(InspectScalarNode,DiffScalarNodes,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null,ScalarEquals,ScalarShape:static ()=>true);
             }
             if(scalar&&decomposition is Decomposition.Structural)
             {
@@ -211,7 +211,7 @@ public sealed class GeneratedSchema<T>
                 }
                 finally { bs.Exit(a, trackReference); }
             }
-            return new GeneratedPlan<T>(InspectNode,DiffNodes);
+            return new GeneratedPlan<T>(InspectNode,DiffNodes,ObjectMembers:()=>bound);
         });
     }
 }
@@ -271,19 +271,25 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
             return plan.DiffNodes(before,after,path,bs,as_);
         }
         return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),DiffMember,
-            (left,right)=>new ProbeColumn<T,TValue>(resolved,getter,plan,left,right));
+            (left,right)=>new ProbeColumn<T,TValue>(resolved,getter,plan,left,right),
+            ()=>plan.ScalarShape?.Invoke()==true,
+            rows=>new IntegratedColumn<T,TValue>(resolved,getter,plan,rows));
     }
 }
 
 internal sealed record BoundGeneratedMember<T>(PathSegment.Member Name,
     Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
     Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,
-    Func<IReadOnlyList<T>,IReadOnlyList<T>,IProbeColumn>? ProbeColumnFactory = null);
+    Func<IReadOnlyList<T>,IReadOnlyList<T>,IProbeColumn>? ProbeColumnFactory = null,
+    Func<bool>? SupportsIntegratedColumn = null,
+    Func<IReadOnlyList<T>,IIntegratedColumn>? IntegratedColumnFactory = null);
 
 internal sealed record GeneratedPlan<T>(Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
     Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,
     Func<bool>? NativeScalar = null, Func<IInspectionEquality?>? ScalarPolicy = null,
-    Func<T,T,bool?>? ScalarEquals = null)
+    Func<T,T,bool?>? ScalarEquals = null,
+    Func<bool>? ScalarShape = null,
+    Func<BoundGeneratedMember<T>[]?>? ObjectMembers = null)
 {
     internal bool UsesNativeScalarEquality => NativeScalar?.Invoke() ?? false;
     internal IInspectionEquality? ExplicitScalarPolicy => ScalarPolicy?.Invoke();
@@ -352,7 +358,8 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
         if(plans.TryGetValue(key,out var existing))return (GeneratedPlan<T>)existing;
         if(plans.Count>=4096||depth>=512)throw new NotSupportedException("Generated plan complexity limit exceeded.");
         GeneratedPlan<T>? target=null;
-        var slot=new GeneratedPlan<T>((v,s,segment)=>target!.InspectNode(v,s,segment),(a,b,p,bs,as_)=>target!.DiffNodes(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy,(a,b)=>target!.ScalarEquals?.Invoke(a,b));
+        var slot=new GeneratedPlan<T>((v,s,segment)=>target!.InspectNode(v,s,segment),(a,b,p,bs,as_)=>target!.DiffNodes(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy,(a,b)=>target!.ScalarEquals?.Invoke(a,b),
+            ()=>target!.ScalarShape?.Invoke()==true,()=>target!.ObjectMembers?.Invoke());
         plans.Add(key,slot);
         depth++;
         try { target=build();return slot; }

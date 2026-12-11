@@ -185,6 +185,7 @@ public abstract record InspectionNode
         private HashSet<InspectionNode>? unordered;
         private readonly ImmutableArray<PathSegment.Member> deferredMembers;
         private readonly ImmutableArray<PathSegment.Key> deferredKeys;
+        internal Generated.IIntegratedRows? IntegratedRowsForProbe { get; }
 
         internal Group(PathSegment segment, GroupKind kind, ImmutableArray<InspectionNode> children,
             IInspectionEquality? keyPolicy = null, IInspectionEquality? valuePolicy = null,
@@ -242,15 +243,17 @@ public abstract record InspectionNode
         // Spike-only: known positional identity and count. Validate each slot
         // on demand rather than evaluating the entire sequence in the ctor.
         internal static Group DeferredSequence(PathSegment segment, int count,
-            Func<int,InspectionNode> getChild, Type declaredType,IInspectionEquality? valuePolicy=null)
-            => new(segment, count, getChild, declaredType,valuePolicy);
+            Func<int,InspectionNode> getChild, Type declaredType,IInspectionEquality? valuePolicy=null,
+            Generated.IIntegratedRows? integratedRows=null)
+            => new(segment, count, getChild, declaredType,valuePolicy,integratedRows);
 
         private Group(PathSegment segment, int count, Func<int,InspectionNode> getChild,
-            Type declaredType,IInspectionEquality? valuePolicy) : base(segment)
+            Type declaredType,IInspectionEquality? valuePolicy,Generated.IIntegratedRows? integratedRows) : base(segment)
         {
             Kind = GroupKind.Sequence;
             DeclaredType = declaredType;
             metadata=valuePolicy is null?null:new(null,valuePolicy,null);
+            IntegratedRowsForProbe=integratedRows;
             Children = new(new DeferredInspectionList<InspectionNode>(count, i =>
             {
                 var child = getChild(i);

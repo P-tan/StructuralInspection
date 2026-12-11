@@ -76,6 +76,8 @@ internal sealed class TraversalState
         return fork;
     }
 
+    internal bool CanEnterForProbe(object value,bool trackReference)
+        => depth<MaxDepth && (!trackReference || !active.Contains(value));
     internal void Enter(object value,bool trackReference)
     {
         if(depth>=MaxDepth)throw new InvalidOperationException("Inspection depth limit exceeded.");

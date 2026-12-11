@@ -207,7 +207,7 @@ public static class SnapshotComparison
         private Expansion? expansion;
 
         private sealed record Expansion(bool Boundary, Change? Direct,
-            IReadOnlyList<DeferredAlignment> Children);
+            IReadOnlyList<DeferredAlignment> Children,Func<int,bool>? SkipEqualChild=null);
 
         internal DeferredAlignment(InspectionNode? before, InspectionNode? after,
             InspectionPath? beforePath, InspectionPath? afterPath,
@@ -260,6 +260,11 @@ public static class SnapshotComparison
             if (b.Kind == GroupKind.Sequence)
             {
                 int count = Math.Max(b.Children.Count, a.Children.Count);
+                var oldRows=b.IntegratedRowsForProbe;
+                var currentRows=a.IntegratedRowsForProbe;
+                DeferredInspectionList<bool>? equal = oldRows is not null && currentRows is not null
+                    ? new(Math.Min(b.Children.Count,a.Children.Count),i=>oldRows.TryEqual(i,currentRows,i)==true)
+                    : null;
                 return new(false, null, new DeferredInspectionList<DeferredAlignment>(count, i =>
                 {
                     bool hasBefore = i < b.Children.Count;
@@ -267,7 +272,7 @@ public static class SnapshotComparison
                     return Child(new(hasBefore ? b.Children[i] : null,
                         hasAfter ? a.Children[i] : null,
                         hasBefore ? i : null, hasAfter ? i : null));
-                }));
+                }),equal is null?null:i=>i<equal.Count && equal[i]);
             }
 
             if(b.Kind==GroupKind.Object)
@@ -305,9 +310,12 @@ public static class SnapshotComparison
         internal IEnumerable<Change> EnumerateChanges()
         {
             var state = GetExpansion();
-            foreach (var child in state.Children)
-                foreach (var change in child.EnumerateChanges())
+            for(int i=0;i<state.Children.Count;i++)
+            {
+                if(state.SkipEqualChild?.Invoke(i)==true)continue;
+                foreach(var change in state.Children[i].EnumerateChanges())
                     yield return change;
+            }
             if (state.Direct is not null) yield return state.Direct;
         }
 

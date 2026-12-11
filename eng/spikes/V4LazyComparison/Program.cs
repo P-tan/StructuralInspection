@@ -41,6 +41,19 @@ foreach (string scenario in new[] { "none", "first", "last", "all" })
        !eager.Before.Equals(genericCached.Before) || !eager.After.Equals(genericCached.After) ||
        BenchCounter.Reads!=2*n)
         throw new InvalidOperationException("Generic bound column mismatch.");
+    var generatedStorage=typeof(GeneratedInspectionExtensions).GetNestedType("ConfiguredSchemas",
+        System.Reflection.BindingFlags.NonPublic)!;
+    var actualSchema=(GeneratedSchema<BenchRoot>)generatedStorage.GetFields(
+        System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)
+        .Single(f=>f.FieldType==typeof(GeneratedSchema<BenchRoot>)).GetValue(null)!;
+    SnapshotComparison.DeferredComparisonProbe IntegratedCompare()=>SnapshotComparison.CompareDeferredForProbe(
+        actualSchema.InspectDeferredForProbe(before),actualSchema.InspectDeferredForProbe(after));
+    var integratedCached=IntegratedCompare();
+    BenchCounter.Reads=0;
+    if(!expected.SequenceEqual(integratedCached.Changes) ||
+       !eager.Before.Equals(integratedCached.Before) || !eager.After.Equals(integratedCached.After) ||
+       BenchCounter.Reads!=2*n)
+        throw new InvalidOperationException("Integrated generated comparison mismatch.");
     var leftCached = builder.Build(before);
     _ = leftCached.GetHashCode();
 
@@ -63,6 +76,9 @@ foreach (string scenario in new[] { "none", "first", "last", "all" })
     Report("Generic Compare Any",()=>GenericCompare().Changes.Any()?1:0);
     Report("Generic Compare all",()=>GenericCompare().Changes.Count());
     Report("Generic Compare cached all",()=>genericCached.Changes.Count());
+    Report("Integrated Compare Any",()=>IntegratedCompare().Changes.Any()?1:0);
+    Report("Integrated Compare all",()=>IntegratedCompare().Changes.Count());
+    Report("Integrated Compare cached all",()=>integratedCached.Changes.Count());
 
     void Report(string operation, Func<int> action)
     {
