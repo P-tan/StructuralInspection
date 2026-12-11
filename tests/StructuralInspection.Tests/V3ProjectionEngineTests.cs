@@ -49,7 +49,7 @@ public sealed class V3ProjectionEngineTests
         Assert.Equal(new[]{ProjectionVisibility.Visible,ProjectionVisibility.PartiallyVisible},projected.Changes.Select(x=>x.Visibility).ToArray());
         var hidden=ProjectionEngine.Project(comparison,true,HideBoth,HideBoth);
         Assert.All(hidden.Changes,x=>Assert.Equal(ProjectionVisibility.Hidden,x.Visibility));
-        Assert.Same(comparison.Changes[0],hidden.Changes[0].Change);
+        Assert.Same(comparison.Changes.ElementAt(0),hidden.Changes.ElementAt(0).Change);
         Assert.Equal(3,ProjectionEngine.Project(comparison,false).After!.ChildArray.Length);
     }
 

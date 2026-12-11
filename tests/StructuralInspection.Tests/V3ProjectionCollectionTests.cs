@@ -80,7 +80,7 @@ public sealed class V3ProjectionCollectionTests
     {
         var comparison = List("ABC").Compare(List("Dba"));
         var view = ProjectionEngine.Project(comparison,true,AsList,AsList);
-        Assert.Equal(3,view.Changes.Length);
+        Assert.Equal(3,view.Changes.Count());
         Assert.All(view.Changes, item => Assert.Equal(ProjectionVisibility.Visible,item.Visibility));
         var b = view.Before!.ChildArray;
         var a = view.After!.ChildArray;
