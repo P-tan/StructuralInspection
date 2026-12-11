@@ -1,7 +1,6 @@
 namespace StructuralInspection;
 
-// One typed identity index and matching algorithm for the direct and snapshot
-// paths. No InspectionNode, Path, Change, boxing of keys, or payload creation
+// One typed identity index and matching algorithm for inspection and comparison. No InspectionNode, Path, Change, boxing of keys, or payload creation
 // is required by the index. Both original key spellings remain accessible.
 internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
 {

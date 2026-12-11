@@ -214,3 +214,8 @@ Generatorのビルド時実行は通常のテストプロセスのカバレッ�
 #114の[CI 48317056207](https://github.com/P-tan/StructuralInspection/actions/runs/48317056207)では、直接Diffの代表Negate変異をソースに直接適用し、コンパイルでき、既存テストが失敗することを確認。Strykerの直接Diffの76 CompileErrorすべての原因を確定したわけではない。実行可能な重点変異52/54、残存2件は位置一意性に基づく等価変異。未実行領域を含め100%の検出を主張しない。PBT・有限照合・例示テスト・Dafnyの保証範囲は維持する。
 
 独立Skill評価の実現性は[CI 48331695184](https://github.com/P-tan/StructuralInspection/actions/runs/48331695184)で確認。CLI既定モデルの初稿はSkillあり8/8、Native AOT7/7成功、なし0/8（未実装）。各1回、実モデル・費用未確認、対照群にAPIメタデータを与えない限定試験。GPT-6 Lunaは明示モデル選択不可。基本・高度課題の正解実装は[CI 48343966896](https://github.com/P-tan/StructuralInspection/actions/runs/48343966896)で8/8・9/9およびAOT成功。最新Skillは[CI 48421531745](https://github.com/P-tan/StructuralInspection/actions/runs/48421531745) で7同梱例と追加Reflection課題が両TFMで成功。[高度課題のauto試験](../eng/skill-evaluation/review/advanced-auto-pilot.md) はSkillあり機能8/8・属性0/1・AOT8/8、なしコンパイル失敗。各1回、実モデル・消費credits・自律参照選択は未検証。固定書式の属性優先を明確化する文書修正後の独立評価は未実施。
+
+
+## v4 比較カーネル統合後の監査
+
+#178 / #179 の統合により公開 Compare とメモ化した Alignment が比較の唯一の製品経路となった。旧直接 Diff カーネルを削除し、移行オラクルは複合 fixture のイベント種類・順序・元値・残存キー順序の明示的期待値に置き換える。Dafny・有限照合・PBT・既存回帰・独立 Core/Package/Native AOT consumer を維持する。任意 Stryker 監査の対象範囲を現行 Compare のルート検証、Alignment の差分列挙、KeyedIndex の相対順、Projection の可視性に更新。旧監査の Mutation Score は履歴であり、v4 の検証結果ではない。今回の監査スコープ変更後の Stryker 実行結果は未確定。
