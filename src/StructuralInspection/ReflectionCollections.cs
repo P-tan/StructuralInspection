@@ -152,9 +152,15 @@ internal sealed partial class ReflectionPlanBuilder
             {
                 var standard=standardFormatter;
                 var custom=ReflectionPresentation.Formatter(collectionMember,PresentationFormatTarget.Key,typeof(K));
+                var rowPlan=new Lazy<TypedRowPlan<T>?>(()=>item.CreateRowPlan<T>());
                 return new ReflectionCollectionPlan<IEnumerable<T>>(type,nullNode,
-                (v,s,segment)=>InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,v,segment,type,key,comparer,policyId,
-                    (x,q)=>item.InspectNode(x,s.ForkForChild(),q),standard,custom,item.ExplicitScalarPolicy,s.Deferred),
+                (v,s,segment)=>
+                {
+                    if(s.Deferred && TypedRows<T>.TryCreateKeyed(rowPlan.Value,v,s,segment,type,key,comparer,policyId,
+                        standard,custom,item.ExplicitScalarPolicy) is {} optimized) return optimized;
+                    return InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,v,segment,type,key,comparer,policyId,
+                        (x,q)=>item.InspectNode(x,s.ForkForChild(),q),standard,custom,item.ExplicitScalarPolicy,s.Deferred);
+                },
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,a,b,p,key,comparer,policyId,
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),standard,custom));

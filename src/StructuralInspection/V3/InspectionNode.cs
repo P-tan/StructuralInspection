@@ -289,8 +289,8 @@ public abstract record InspectionNode
 
         internal static Group DeferredKeyed(PathSegment segment,GroupKind kind,
             ImmutableArray<PathSegment.Key> keys,IInspectionEquality policy,
-            Func<int,InspectionNode> getChild,Type declaredType,IInspectionEquality? valuePolicy)
-            => new(segment,kind,keys,policy,getChild,declaredType,valuePolicy);
+            Func<int,InspectionNode> getChild,Type declaredType,IInspectionEquality? valuePolicy,ITypedRows? typedRows=null)
+            => new(segment,kind,keys,policy,getChild,declaredType,valuePolicy,typedRows);
 
         internal PathSegment.Member MemberIdentity(int index)
             => deferredMembers.IsDefault?(PathSegment.Member)Children[index].Segment:deferredMembers[index];
@@ -309,8 +309,9 @@ public abstract record InspectionNode
 
         private Group(PathSegment segment,GroupKind kind,ImmutableArray<PathSegment.Key> keys,
             IInspectionEquality policy,Func<int,InspectionNode> getChild,Type declaredType,
-            IInspectionEquality? valuePolicy) : base(segment)
+            IInspectionEquality? valuePolicy,ITypedRows? typedRows) : base(segment)
         {
+            TypedRows=typedRows;
             if(kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set) || keys.IsDefault)
                 throw new ArgumentException("Invalid keyed group.");
             foreach(var key in keys)
