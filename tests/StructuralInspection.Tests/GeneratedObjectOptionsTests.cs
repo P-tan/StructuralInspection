@@ -113,6 +113,6 @@ public sealed class GeneratedObjectOptionsTests
         Assert.Equal(expected,Assert.Single(before.Compare(after,options).Changes));
         Assert.Equal(expected,Assert.Single(ReflectionInspection.Compare(before,after,options).Changes));
         Assert.Empty(((GeneratedOptionRoot)null!).Compare(null!,options).Changes);
-        Assert.Empty(ReflectionInspection.Diff<GeneratedOptionRoot>(null!,null!,options));
+        Assert.Empty(ReflectionInspection.Compare<GeneratedOptionRoot>(null!,null!,options).Changes);
     }
 }

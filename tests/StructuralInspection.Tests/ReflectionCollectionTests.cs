@@ -82,7 +82,7 @@ public sealed class ReflectionCollectionTests
     {
         var a=new Tracked(1,2,3);
         var b=new Tracked(4,2,5);
-        var changes=ReflectionInspection.Diff<IReadOnlyCollection<int>>(a,b);
+        var changes=ReflectionInspection.Compare<IReadOnlyCollection<int>>(a,b).Changes;
         Assert.Equal(0,a.Reads);
         Assert.True(changes.Any());
         Assert.Equal(1,a.Reads);

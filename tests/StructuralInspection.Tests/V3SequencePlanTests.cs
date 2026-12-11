@@ -72,7 +72,7 @@ public sealed class V3SequencePlanTests
         int reads=0,disposals=0;
         var before=new TrackedItems(new Item(1),()=>reads++,()=>disposals++);
         var after=new TrackedItems(new Item(2),()=>reads++,()=>disposals++);
-        var changes=reflection?ReflectionInspection.Diff<IReadOnlyCollection<Item>>(before,after):
+        var changes=reflection?ReflectionInspection.Compare<IReadOnlyCollection<Item>>(before,after).Changes:
             schema.Compare(before,after).Changes;
         Assert.Equal(0,reads);
         Assert.True(changes.Any());
