@@ -41,19 +41,20 @@ internal sealed class CatalogPlan<TSource>
     // A map key and its value can share a domain path; role disambiguates them.
     internal sealed record Result(Status Status, InspectionPath Path, InspectionNode? Node,bool IsMapKey=false);
     internal sealed record Step(string? Member, string? Scope, CatalogKind Kind, Type? KeyType, bool MapKey = false);
-    internal sealed record Definition(string Id, Type Type, ImmutableArray<Step> Steps)
+    internal sealed record Definition(string Id, Type Type, ImmutableArray<Step> Steps,CatalogVariantDescriptor? Variant=null)
     {
-        // Ordinary scalar fields use their declared type. A variant-aware
-        // descriptor may supply a different basic type in a later revision.
-        internal bool IsNumeric => CatalogNumericType.IsNumeric(Type);
+        internal Type BasicType => Variant?.BasicType??Type;
+        internal bool IsNumeric => CatalogNumericType.IsNumeric(BasicType);
     }
 
     private readonly Dictionary<string, Definition> fields = new(StringComparer.Ordinal);
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly Func<TSource,InspectionNode> inspect;
-    internal CatalogPlan(CatalogShape root,Func<TSource,InspectionNode> inspect)
+    private readonly Dictionary<Type,CatalogVariantDescriptor> variants;
+    internal CatalogPlan(CatalogShape root,Func<TSource,InspectionNode> inspect,IEnumerable<CatalogVariantDescriptor>? variants=null)
     {
         this.inspect=inspect;
+        this.variants=(variants??[]).ToDictionary(v=>v.StorageType);
         Visit(root,"",[],new HashSet<Type>());
     }
 
@@ -185,7 +186,7 @@ internal sealed class CatalogPlan<TSource>
                 }
                 repeated.Add(scope);
             }
-            var value=valueContract(definition)??throw new ArgumentException("Missing value contract.");
+            var value=definition.Variant?.Contract??valueContract(definition)??throw new ArgumentException("Missing value contract.");
             result.Add(new(definition.Id,value,repeated.ToImmutable()));
         }
         return new(catalogId,result.MoveToImmutable());
@@ -236,7 +237,8 @@ internal sealed class CatalogPlan<TSource>
     }
     private void Add(string id, Type type, ImmutableArray<Step> steps)
     {
-        if (!fields.TryAdd(id, new(id, type, steps))) throw new ArgumentException("Duplicate field: " + id);
+        var variant=steps.Length>0&&steps[^1].MapKey?null:variants.GetValueOrDefault(type);
+        if (!fields.TryAdd(id, new(id, type, steps,variant))) throw new ArgumentException("Duplicate field: " + id);
     }
     // Persistent references are decoded once, while preparing a plan.
     // A token does not carry a CLR type name or define key equality.
