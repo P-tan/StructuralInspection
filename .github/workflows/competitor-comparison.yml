@@ -46,7 +46,7 @@ jobs:
             echo "v4 candidate $(git rev-parse HEAD)"
             dotnet "$RUNNER_TEMP/consumer-v3/bin/Release/net10.0/CompetitorComparison.dll" --si-only
             dotnet "$RUNNER_TEMP/consumer-v4/bin/Release/net10.0/CompetitorComparison.dll"
-            dotnet "$RUNNER_TEMP/consumer-v4/bin/Release/net10.0/CompetitorComparison.dll" --si-only --reverse
+            dotnet "$RUNNER_TEMP/consumer-v4/bin/Release/net10.0/CompetitorComparison.dll" --reverse
             dotnet "$RUNNER_TEMP/consumer-v3/bin/Release/net10.0/CompetitorComparison.dll" --si-only --reverse
           } | tee competitor-results/results.md
           cat competitor-results/results.md >> "$GITHUB_STEP_SUMMARY"
