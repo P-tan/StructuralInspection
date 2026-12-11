@@ -237,6 +237,26 @@ public abstract record InspectionNode
                 ? null : new(keyPolicy, valuePolicy, orderingPolicy);
         }
 
+        // Spike-only: known positional identity and count. Validate each slot
+        // on demand rather than evaluating the entire sequence in the ctor.
+        internal static Group DeferredSequence(PathSegment segment, int count,
+            Func<int,InspectionNode> getChild, Type declaredType)
+            => new(segment, count, getChild, declaredType);
+
+        private Group(PathSegment segment, int count, Func<int,InspectionNode> getChild,
+            Type declaredType) : base(segment)
+        {
+            Kind = GroupKind.Sequence;
+            DeclaredType = declaredType;
+            Children = new(new DeferredInspectionList<InspectionNode>(count, i =>
+            {
+                var child = getChild(i);
+                if (child is null || child.Segment is not PathSegment.Index index || index.Position != i)
+                    throw new ArgumentException("Invalid deferred sequence identity.");
+                return child;
+            }));
+        }
+
         internal CollectionPolicyChange GetPolicyChanges(Group other)
         {
             var result = Kind == other.Kind ? CollectionPolicyChange.None : CollectionPolicyChange.Domain;
