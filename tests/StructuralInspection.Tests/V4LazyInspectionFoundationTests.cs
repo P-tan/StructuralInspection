@@ -39,7 +39,7 @@ public sealed class V4LazyInspectionFoundationTests
     }
 
     private static InspectionNode InspectDeferred<T>(T input, bool reflection, InspectionOptions? options=null)
-        => reflection ? ReflectionInspection.InspectDeferred(input,options) : Schema<T>().InspectDeferred(input,options);
+        => reflection ? ReflectionInspection.Inspect(input,options) : Schema<T>().Inspect(input,options);
 
     [Theory]
     [InlineData(false)]
@@ -50,6 +50,7 @@ public sealed class V4LazyInspectionFoundationTests
             new Dictionary<string,LazyFoundationRow>(StringComparer.OrdinalIgnoreCase){["M"]=new("m",3)},
             new HashSet<string?>(StringComparer.OrdinalIgnoreCase){null,"A"}, [1,2,3], new("o",4));
         var expected=input.Inspect();
+        _=expected.EnumerateNodes().ToArray();
         LazyFoundationCounts.Reads=0;
         var actual=InspectDeferred(input,reflection);
         Assert.Equal(0,LazyFoundationCounts.Reads);
