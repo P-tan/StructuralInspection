@@ -198,9 +198,12 @@ public abstract record FieldValue<T>
 ### 製品実装への移行
 
 - #178/#179: v4.0.0-alpha.1のLazy Inspection/Compareをmainへ統合。型付き位置・キー・Scalar比較と共有キャッシュ。#180で旧直接比較カーネルを撤去。全必須CI成功。
-- #181: 実効生成/Reflection planのmetadataから葉・scopeをコンパイルする内部CatalogPlanと、入力ごとのLazy sessionを接続。準備済み選択は同一planのsessionに限定し、別plan/任意rootの混用を拒否する。ドメイン比較と選択取得は同一root・値・キー索引を共有。Mapキーは元パスとroleで区別する。Mapキーの合成Scalarは元値の再取得を伴わない。All/ByIndex/ByKey、欠損/null ancestor、不正scope、設定による形状変更をテスト。CI未確認。
+- #181: 実効生成/Reflection planのmetadataから葉・scopeをコンパイルする内部CatalogPlanと、入力ごとのLazy sessionを接続。準備済み選択は同一planのsessionに限定し、別plan/任意rootの混用を拒否する。ドメイン比較と選択取得は同一root・値・キー索引を共有。Mapキーは元パスとroleで区別する。Mapキーの合成Scalarは元値の再取得を伴わない。All/ByIndex/ByKey、欠損/null ancestor、不正scope、設定による形状変更をテスト。全必須CI成功・main統合済み。
 - #183 選択済み論理部分木比較、#189 Nullable構造、#191 永続キー参照、#192 実効CatalogのManifest候補は必須CI成功・main統合済み。
-- 次工程: Map AsEntriesの重複回避と元Path/論理Path、独立/拡張View、永続互換性・明示ID、#193 基本型と値バリアント、Flags/再帰を整理する。
+- #195（CI成功、48776489587、未マージ）: アプリ所有atomic直和の比較・型付きComparer・表示衝突・6状態・ノード共有を両経路で検証。
+- #196（CI成功、48776826628）: 通常Scalarのデータ取得前の数値型分類をmain統合。#197（CI成功、48777542541）: 内部Manifestへ順序独立の許容バリアント意味契約を追加、main統合。基本型/nullable/許容バリアント変更を保守的に検出する（最終公開互換性ポリシーではない）。
+- #198（CI成功、48779127384、未マージ）: 独自ドメイン型の明示adapterを生成/Reflectionの実効Catalogへ接続し、格納型・基本型・数値カテゴリの静的取得、Manifest自動接続、既存Presentationの型付き基本値Formatterへの合成を検証。6状態の比較、表示衝突、Getter例外、数値Formatterのfallbackを確認。型単位登録/Mapキー除外/契約優先は検証用。公開型や登録APIは未確定。
+- 次工程: Culture/UICultureの分離、基本値nullと格納nullの独立契約、Field ID Formatter、型付きComparerの接続、反復scopeの欠損、Map AsEntriesの重複回避と元Path/論理Path、独立/拡張View、永続互換性・明示ID、Flags/再帰、性能検証と公開APIレビュー。
 
 ## 10. レビュー順・完了条件
 
