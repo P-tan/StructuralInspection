@@ -13,7 +13,7 @@ public sealed class V4MarkdownComparisonTableTests
     private static string Render(ProjectedComparison view,PresentationConfiguration? before=null,PresentationConfiguration? after=null,int? depth=0)
     {
         using var writer=new StringWriter(CultureInfo.InvariantCulture){NewLine="\n"};
-        MarkdownComparisonTable.Write(view,writer,Context,before,after,depth);
+        TableRenderer.Write(view,new MarkdownReportWriter(writer),Context,before,after,depth);
         writer.Write("");
         return writer.ToString();
     }
@@ -76,7 +76,7 @@ public sealed class V4MarkdownComparisonTableTests
         var context = new PresentationContext(CultureInfo.GetCultureInfo("fr-FR"), CultureInfo.GetCultureInfo("ja-JP"));
         using var writer = new StringWriter(CultureInfo.InvariantCulture);
         var keys = new HashSet<string>();
-        MarkdownComparisonTable.Write(view.Project(projection.Build(), null), writer, context,
+        TableRenderer.Write(view.Project(projection.Build(), null), new MarkdownReportWriter(writer), context,
             resolve: (key, culture) =>
             {
                 Assert.True(keys.Add(key));
@@ -106,7 +106,7 @@ public sealed class V4MarkdownComparisonTableTests
     {
         using var writer = new StringWriter(CultureInfo.InvariantCulture);
         var view = Root().Compare(Root()).Project();
-        Assert.Throws<FormatException>(() => MarkdownComparisonTable.Write(view, writer, Context,
+        Assert.Throws<FormatException>(() => TableRenderer.Write(view, new MarkdownReportWriter(writer), Context,
             resolve: (id, _) => id == key ? text : null));
         Assert.Empty(writer.ToString());
     }
