@@ -294,5 +294,51 @@ public sealed class V4TypedScalarSequenceTests
 }
 
 
+
+public sealed class V4DeferredChangeListTests
+{
+    [Fact]
+    public void Concurrent_slots_cache_null_events_and_failures_once()
+    {
+        var calls=new int[130];
+        var failure=new InvalidOperationException("cached failure");
+        var cache=new DeferredChangeList(calls.Length,i=>
+        {
+            Interlocked.Increment(ref calls[i]);
+            if(i==64)throw failure;
+            if(i%2==0)return null;
+            var segment=new PathSegment.Index(i);
+            return new Change.Modified(InspectionPath.Root.Append(segment),
+                InspectionNode.Scalar.Create(segment,i),InspectionNode.Scalar.Create(segment,-i));
+        });
+        Parallel.For(0,16,_=>
+        {
+            for(int i=0;i<calls.Length;i++)
+            {
+                if(i==64)Assert.Same(failure,Assert.Throws<InvalidOperationException>(()=>cache[i]));
+                else if(i%2==0)Assert.Null(cache[i]);
+                else Assert.Same(cache[i],cache[i]);
+            }
+        });
+        Assert.All(calls,n=>Assert.Equal(1,n));
+        Assert.False(cache.HoldsFactory);
+    }
+
+    [Fact]
+    public void Partial_access_does_not_evaluate_the_rest_of_a_page()
+    {
+        var calls=new int[128];
+        var cache=new DeferredChangeList(calls.Length,i=>
+        {
+            calls[i]++;
+            return null;
+        });
+        Assert.Null(cache[65]);
+        Assert.Null(cache[65]);
+        Assert.Equal(1,calls.Sum());
+        Assert.True(cache.HoldsFactory);
+    }
+}
+
 [GenerateInspection]
 public sealed record TypedDoubleRoot(IReadOnlyList<double> Values);

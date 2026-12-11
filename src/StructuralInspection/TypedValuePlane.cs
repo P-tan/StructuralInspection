@@ -143,7 +143,7 @@ internal sealed class TypedRows<T> : ITypedRows
         private readonly TypedRows<T> before,after;
         private readonly int count;
         private readonly Func<int,(int Before,int After)>? match;
-        private readonly DeferredInspectionList<Change?>[] changes;
+        private readonly DeferredChangeList[] changes;
 
         internal RowComparison(TypedRows<T> before,TypedRows<T> after,InspectionPath path,int count,
             Func<int,(int Before,int After)>? match)
@@ -152,7 +152,7 @@ internal sealed class TypedRows<T> : ITypedRows
             this.after=after;
             this.count=count;
             this.match=match;
-            changes=before.order.Select(column=>new DeferredInspectionList<Change?>(count,index=>
+            changes=before.order.Select(column=>new DeferredChangeList(count,index=>
             {
                 var left=before.columns[column];
                 var right=after.columns[column];
