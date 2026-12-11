@@ -520,6 +520,24 @@ internal sealed class CatalogPlan<TSource>
     internal IReadOnlyCollection<Definition> Fields => fields.Values;
     internal IReadOnlyCollection<GroupDefinition> Groups => groups.Values;
 
+    internal CatalogPlan<TSource> BindVariantComparer<TStorage, TBasic>(string fieldId,
+        Func<TStorage, (bool IsValue, TBasic Value)> extract, IEqualityComparer<TBasic> basic,
+        IEqualityComparer<TStorage> other, string? comparisonId = null)
+    {
+        ArgumentNullException.ThrowIfNull(extract);
+        ArgumentNullException.ThrowIfNull(basic);
+        ArgumentNullException.ThrowIfNull(other);
+        if (!fields.TryGetValue(fieldId, out var field) || field.Variant is not { } descriptor ||
+            descriptor.StorageType != typeof(TStorage) || descriptor.BasicType != typeof(TBasic))
+            throw new ArgumentException("Variant comparer type mismatch.", nameof(fieldId));
+
+        var comparer = new CatalogVariantComparer<TStorage, TBasic>(extract, basic, other);
+        return BindFieldComparers(new Dictionary<string, IInspectionEquality>
+        {
+            [fieldId] = InspectionIdentity.CreateTyped(comparer, comparisonId)
+        });
+    }
+
     internal CatalogPlan<TSource> BindFieldComparers(IReadOnlyDictionary<string,IInspectionEquality> comparers)
     {
         ArgumentNullException.ThrowIfNull(comparers);

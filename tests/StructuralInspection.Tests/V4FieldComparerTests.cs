@@ -125,6 +125,54 @@ public sealed class V4FieldComparerTests
         Assert.Equal(1, right.Reads);
     }
 
+    private sealed class BucketComparer : IEqualityComparer<double?>
+    {
+        internal int Calls;
+        public bool Equals(double? x, double? y)
+        {
+            Calls++;
+            return Math.Floor(x!.Value) == Math.Floor(y!.Value);
+        }
+        public int GetHashCode(double? value) => Math.Floor(value!.Value).GetHashCode();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Basic_comparer_applies_only_to_present_values_of_the_bound_variant(bool reflection)
+    {
+        const string id = "auto:m:Area";
+        var descriptor = CatalogVariantDescriptor.Create<FieldBindingValue?,double?>(
+            new("double-v1", true, ["value-v1", "text-v1"], true));
+        var original = Create<FieldBindingRoot>(reflection).BindVariants(
+            new Dictionary<string,CatalogVariantDescriptor> { [id] = descriptor });
+        var basic = new BucketComparer();
+        var other = EqualityComparer<FieldBindingValue?>.Default;
+        static (bool, double?) Extract(FieldBindingValue? value) =>
+            value is FieldBindingValue.Number number ? (true, number.Data) : (false, null);
+        var plan = original.BindVariantComparer<FieldBindingValue?,double?>(id, Extract, basic, other, "bucket-v1");
+        var selection = plan.Prepare(id);
+        Comparison Compare(FieldBindingValue? a, FieldBindingValue? b) =>
+            plan.CompareSelected(plan.Open(new(a)), plan.Open(new(b)), [selection]);
+        var equal = Compare(new FieldBindingValue.Number(1.1), new FieldBindingValue.Number(1.9));
+        Assert.False(equal.HasChanges);
+        Assert.Empty(equal.Changes);
+        Assert.Equal(equal.Before.GetHashCode(), equal.After.GetHashCode());
+        Assert.True(Compare(new FieldBindingValue.Number(1.1), new FieldBindingValue.Number(2)).HasChanges);
+        Assert.Equal(2, basic.Calls);
+        Assert.True(Compare(null, new FieldBindingValue.Number(null)).HasChanges);
+        Assert.False(Compare(new FieldBindingValue.Number(null), new FieldBindingValue.Number(null)).HasChanges);
+        Assert.True(Compare(new FieldBindingValue.Number(null), new FieldBindingValue.Number(0)).HasChanges);
+        Assert.True(Compare(new FieldBindingValue.Number(1), new FieldBindingValue.Text("1")).HasChanges);
+        Assert.False(Compare(new FieldBindingValue.Text("x"), new FieldBindingValue.Text("x")).HasChanges);
+        Assert.True(Compare(new FieldBindingValue.Text("x"), new FieldBindingValue.Text("y")).HasChanges);
+        Assert.Equal(2, basic.Calls);
+        Assert.Throws<ArgumentException>(() => original.BindVariantComparer<FieldBindingValue?,string>(
+            id, _ => (true, "unused"), StringComparer.Ordinal, other));
+        Assert.Throws<ArgumentException>(() => plan.BindVariantComparer<FieldBindingValue?,double?>(
+            id, Extract, basic, other));
+    }
+
     private sealed class VariantComparer : IEqualityComparer<FieldBindingValue>
     {
         public bool Equals(FieldBindingValue? x,FieldBindingValue? y)
