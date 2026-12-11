@@ -102,20 +102,20 @@ public static class SnapshotComparison
         bool ordered = b.Kind == GroupKind.KeyedSequence;
         var bk = b.KeyIndex();
         var ak = a.KeyIndex();
-        var pairs = bk.MatchWith(ak).ToArray();
-        Change? reorder = ordered && bk.HasRelativeReorder(ak)
+        var pairs = bk.AlignSlots(ak);
+        Change? reorder = ordered && pairs.Reordered
             ? new Change.Reordered(path,bk.SurvivingKeys(ak).ToImmutableArray(),ak.SurvivingKeys(bk).ToImmutableArray())
             : null;
         var keyedTyped=b.TypedRows is {} oldRows && a.TypedRows is {} newRows
-            ? oldRows.BindComparison(newRows,path,pairs.Length,
-                i=>(pairs[i].Before?.Value??-1,pairs[i].After?.Value??-1)) : null;
-        return new(false,reorder,new DeferredInspectionList<AlignmentNode>(pairs.Length,i=>
+            ? oldRows.BindComparison(newRows,path,pairs.Count,
+                pairs.IsIdentity?null:i=>pairs[i]) : null;
+        return new(false,reorder,new DeferredInspectionList<AlignmentNode>(pairs.Count,i=>
         {
-            var pair = pairs[i];
-            var child=Child(pair.Before is {} old ? b.Children[old.Value] : null,
-                pair.After is {} current ? a.Children[current.Value] : null,
-                ordered && pair.Before is {} bp ? b.OriginalPosition(bp.Position) : null,
-                ordered && pair.After is {} ap ? a.OriginalPosition(ap.Position) : null);
+            var (old,current) = pairs[i];
+            var child=Child(old>=0?b.Children[old]:null,
+                current>=0?a.Children[current]:null,
+                ordered && old>=0 ? b.OriginalPosition(old) : null,
+                ordered && current>=0 ? a.OriginalPosition(current) : null);
             if(keyedTyped is not null && keyedTyped.SupportsRow(i)) child.BindRow(keyedTyped,i);
             return child;
         }),keyedTyped);

@@ -51,6 +51,12 @@ public sealed class V3KeyedIndexTests
             Assert.Equal(!bCommon.SequenceEqual(aCommon), before.HasRelativeReorder(after));
             Assert.Equal(bCommon, before.SurvivingKeys(after).ToArray());
             Assert.Equal(aCommon, after.SurvivingKeys(before).ToArray());
+            var compact=before.AlignSlots(after);
+            Assert.Equal(!bCommon.SequenceEqual(aCommon),compact.Reordered);
+            var expected=b.Select((key,i)=>(key,i)).Where(x=>!a.Contains(x.key))
+                .Select(x=>(x.i,-1)).Concat(a.Select((key,i)=>(Array.IndexOf(b,key),i))).ToArray();
+            Assert.Equal(expected,Enumerable.Range(0,compact.Count).Select(i=>compact[i]).ToArray());
+            Assert.Equal(b.SequenceEqual(a),compact.IsIdentity);
             var rows = before.MatchWith(after).ToArray();
             Assert.Equal(b.Except(a).Concat(a), rows.Select(x => x.After?.Key ?? x.Before!.Value.Key));
             Assert.Equal(b.Length, rows.Count(x => x.Before.HasValue));
@@ -64,4 +70,17 @@ public sealed class V3KeyedIndexTests
         Assert.Throws<ArgumentException>(() => Index("a", "A"));
         Assert.Throws<ArgumentException>(() => Index("a", null!));
     }
+
+    [Fact]
+    public void Same_order_comparison_preserves_key_aliases_without_a_pair_array()
+    {
+        var before=Index("a","B","c");
+        var after=Index("A","b","C");
+        var alignment=before.AlignSlots(after);
+        Assert.True(alignment.IsIdentity);
+        Assert.False(alignment.Reordered);
+        Assert.Equal(new[]{(0,0),(1,1),(2,2)},Enumerable.Range(0,alignment.Count).Select(i=>alignment[i]));
+        Assert.Equal(new[]{"A","b","C"},before.MatchWith(after).Select(x=>x.After!.Value.Key));
+    }
+
 }
