@@ -7,8 +7,7 @@ namespace StructuralInspection;
 // enumeration or getter execution occurs while constructing this plan.
 internal sealed class ReflectionCollectionPlan<TCollection>(
     Type declaredType, Func<PathSegment,InspectionNode> nullNode,
-    Func<TCollection,TraversalState,PathSegment,InspectionNode> inspectV3,
-    Func<TCollection,TCollection,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> diffV3)
+    Func<TCollection,TraversalState,PathSegment,InspectionNode> inspectV3)
     : ReflectionPlan
 {
     private readonly bool trackReference=!declaredType.IsValueType;
@@ -21,29 +20,6 @@ internal sealed class ReflectionCollectionPlan<TCollection>(
         finally { state.Exit(value, trackReference); }
     }
 
-    internal override IEnumerable<Change> DiffNodes(object? before, object? after, InspectionPath path,
-        TraversalState bs, TraversalState as_)
-    {
-        if (ReferenceEquals(before, after)) yield break;
-        if (before is null || after is null)
-        {
-            var segment = path.LastSegment ?? PathSegment.Root.Instance;
-            yield return new Change.Modified(path, InspectNode(before, bs, segment), InspectNode(after, as_, segment));
-            yield break;
-        }
-        bs.Enter(before, trackReference);
-        try
-        {
-            as_.Enter(after, trackReference);
-            try
-            {
-                foreach (var change in diffV3((TCollection)before, (TCollection)after, path, bs, as_))
-                    yield return change;
-            }
-            finally { as_.Exit(after, trackReference); }
-        }
-        finally { bs.Exit(before, trackReference); }
-    }
 
 
 }
@@ -63,9 +39,6 @@ internal sealed class ReflectionFlagsPlan<T> : ReflectionPlan where T:struct,Enu
     private readonly Func<object?,CultureInfo,string?>? formatter=ReflectionPresentation.EnumFormatter(typeof(T));
     internal override InspectionNode InspectNode(object? value,TraversalState state,PathSegment segment)
         => InspectionRuntime.InspectFlagsV3(Bits((T)value!),FromBits,formatter,segment);
-    internal override IEnumerable<Change> DiffNodes(object? before,object? after,InspectionPath path,
-        TraversalState bs,TraversalState as_)
-        => InspectionRuntime.DiffFlagsV3(Bits((T)before!),Bits((T)after!),FromBits,formatter,path);
 
 }
 
@@ -125,10 +98,7 @@ internal sealed partial class ReflectionPlanBuilder
                 return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,v,segment,type,
                     (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred,
                     scalarPlan.Value is {} scalar ? scalar.TypedEquals : null,item);
-            },
-            (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(BclCollectionPolicies.Instance,a,b,p,type,
-                (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));
+            });
     }
 
     private sealed class ReflectionKeyAccessors<T> : IKeyAccessorSource<T>
@@ -163,10 +133,7 @@ internal sealed partial class ReflectionPlanBuilder
                         standard,custom,item.ExplicitScalarPolicy,directMember) is {} optimized) return optimized;
                     return InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,v,segment,type,key,comparer,policyId,
                         (x,q)=>item.InspectNode(x,s.ForkForChild(),q),standard,custom,item.ExplicitScalarPolicy,s.Deferred);
-                },
-                (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,a,b,p,key,comparer,policyId,
-                    (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                    (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),standard,custom));
+                });
             }
     }
 
@@ -187,10 +154,7 @@ internal sealed partial class ReflectionPlanBuilder
         var custom=ReflectionPresentation.Formatter(member,PresentationFormatTarget.Key,typeof(K));
         return new ReflectionCollectionPlan<IReadOnlyDictionary<K,V>>(type,nullNode,
             (v,s,segment)=>InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,v,segment,type,(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
-                item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,standard,custom,s.Deferred),
-            (a,b,p,bs,as_)=>InspectionRuntime.DiffMapV3(BclCollectionPolicies.Instance,a,b,p,type,
-                (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,standard,custom));
+                item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,standard,custom,s.Deferred));
     }
 
     private static ReflectionPlan SetPlan<T>(Type type,Func<PathSegment,InspectionNode> nullNode,ReflectionPlan item,MemberInfo? member)
@@ -199,10 +163,7 @@ internal sealed partial class ReflectionPlanBuilder
         var custom=ReflectionPresentation.Formatter(member,PresentationFormatTarget.Key,typeof(T));
         return new ReflectionCollectionPlan<IReadOnlySet<T>>(type,nullNode,
             (v,s,segment)=>InspectionRuntime.InspectSetV3(BclCollectionPolicies.Instance,v,segment,type,(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
-                item.ExplicitScalarPolicy,standard,custom,s.Deferred),
-            (a,b,p,bs,as_)=>InspectionRuntime.DiffSetV3(BclCollectionPolicies.Instance,a,b,p,type,
-                (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
-                (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.ExplicitScalarPolicy,standard,custom));
+                item.ExplicitScalarPolicy,standard,custom,s.Deferred));
     }
 
 }
