@@ -33,7 +33,7 @@ public sealed class DecompositionOptionsTests
         var b=a with { A=new(2,2),B=new(4,4) };
         var before=Assert.IsType<Group>(a.Inspect());
         Assert.All(before.Children,x=>Assert.IsType<Scalar>(x));
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<V2AtomicOptionsPayload>().Structural();
         builder.For<V2AtomicOptionsRoot>().Member(x=>x.B).Structural();
         var options=builder.Build();
@@ -58,7 +58,7 @@ public sealed class DecompositionOptionsTests
     public void Member_atomic_option_takes_precedence_over_type_structural_option()
     {
         var a=new V2AtomicOptionsRoot(new(1,2),new(3,4),new object());
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<V2AtomicOptionsPayload>().Structural();
         builder.For<V2AtomicOptionsRoot>().Member(x=>x.A).Atomic();
         var options=builder.Build();
@@ -71,7 +71,7 @@ public sealed class DecompositionOptionsTests
     {
         var a=new V2AtomicRoot(1,2);
         var b=new V2AtomicRoot(3,2);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<V2AtomicRoot>().Structural().Member(x=>x.Y).Ignore();
         var options=builder.Build();
         Assert.IsType<Scalar>(a.Inspect());
@@ -86,7 +86,7 @@ public sealed class DecompositionOptionsTests
     public void Unavailable_structural_alternative_never_invalidates_default_atomic_generation()
     {
         var a=new V2AtomicOptionsRoot(new(1,2),new(3,4),new object());
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<V2AtomicOptionsRoot>().Member(x=>x.Unavailable).Structural();
         var options=builder.Build();
         Assert.Throws<NotSupportedException>(()=>a.Inspect(options));
@@ -100,7 +100,7 @@ public sealed class DecompositionOptionsTests
     {
         var a=new V2AtomicKeyRoot([new(1,10),new(2,20)]);
         var b=new V2AtomicKeyRoot([new(2,21),new(1,10)]);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<V2AtomicOptionsPayload>().Key(x=>x.X);
         var options=builder.Build();
         var changes=a.Compare(b,options).Changes.ToArray();
@@ -113,7 +113,7 @@ public sealed class DecompositionOptionsTests
     public void Scalar_equality_cannot_be_combined_with_structural_decomposition()
     {
         var a=new V2AtomicRoot(1,2);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<V2AtomicRoot>().Structural().Equality(EqualityComparer<V2AtomicRoot>.Default);
         var options=builder.Build();
         Assert.Throws<InvalidOperationException>(()=>a.Inspect(options));

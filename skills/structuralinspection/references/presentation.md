@@ -10,17 +10,17 @@
 | DisplayFormat(DataFormatString="{0:F3}", NullDisplayText="—") | Scalarメンバー | 複合書式（引数0）とnullの表示。コレクション自体に付けず、要素/キーには下記Formatterを選ぶ。 |
 | PresentationFormatter(typeof(MyFormatter), Target=PresentationFormatTarget.Element) | プロパティ・フィールド | 宣言型に厳密に一致する型付きカスタム書式。TargetはValue（既定）/ Element / Key。対象が存在すること。 |
 
-**書式が固定のモデルでは、キー・要素の書式も属性で宣言する。** 例えば辞書メンバーに PresentationFormatter を Target=Key と Target=Element でそれぞれ指定し、対応する IPresentationFormatter<string> / IPresentationFormatter<int> などを実装する。AsEntries のように ProjectionOptions が必要でも、書式まで Builder に移す必要はない。
+**書式が固定のモデルでは、キー・要素の書式も属性で宣言する。** 例えば辞書メンバーに PresentationFormatter を Target=Key と Target=Element でそれぞれ指定し、対応する IPresentationFormatter<string> / IPresentationFormatter<int> などを実装する。AsEntries のように ProjectionConfiguration が必要でも、書式まで Builder に移す必要はない。
 
-特定の元Pathだけを動的に上書きする場合、属性で宣言済みの既定書式を Builder に再登録しない。例えば `var b = PresentationOptions.CreateBuilder(); b.At(valueCell.Origin.Path).Formatter<int>((v,c) => v.ToString("D4",c));` として Build すれば、他の値・キーには属性由来の既定書式が残る。UseDefaults(false) は使用しない。
+特定の元Pathだけを動的に上書きする場合、属性で宣言済みの既定書式を Builder に再登録しない。例えば `var b = PresentationConfiguration.CreateBuilder(); b.At(valueCell.Origin.Path).Formatter<int>((v,c) => v.ToString("D4",c));` として Build すれば、他の値・キーには属性由来の既定書式が残る。UseDefaults(false) は使用しない。
 
 ## 操作と動的設定
 
-`PresentationOptions.CreateBuilder()` は For<T>() / Member / At(元Path) の DisplayName / Label / Formatter、コレクションメンバーの Elements<T>() / Keys<T>() の Formatter。型付きスコープでは Formatter の型を固定する。型スコープの Formatter は同じ宣言型の値・キーに適用。元Pathの At(path) だけは Formatter<T> / KeyFormatter<T> / UseDefaultKeyFormatter を提供する。指定した宣言型が対象の元ノード・キーと一致する必要がある。該当ノードがない場合、誤った型設定が未検証になる。Projection と Presentation は元Path > メンバー > 型 > 属性 > 既定を軸別に適用。コレクションスコープは直下の元要素・キーに限定される。同一軸の競合は避ける。UseDefaults(false) は宣言的既定の無効化。個別の UseDefaultLabel / UseDefaultFormatter / UseDefaultKeyFormatter も使える。
+`PresentationConfiguration.CreateBuilder()` は For<T>() / Member / At(元Path) の DisplayName / Label / Formatter、コレクションメンバーの Elements<T>() / Keys<T>() の Formatter。型付きスコープでは Formatter の型を固定する。型スコープの Formatter は同じ宣言型の値・キーに適用。元Pathの At(path) だけは Formatter<T> / KeyFormatter<T> / UseDefaultKeyFormatter を提供する。指定した宣言型が対象の元ノード・キーと一致する必要がある。該当ノードがない場合、誤った型設定が未検証になる。Projection と Presentation は元Path > メンバー > 型 > 属性 > 既定を軸別に適用。コレクションスコープは直下の元要素・キーに限定される。同一軸の競合は避ける。UseDefaults(false) は宣言的既定の無効化。個別の UseDefaultLabel / UseDefaultFormatter / UseDefaultKeyFormatter も使える。
 
 Culture は数値・日時等、UICulture はリソースの選択。PresentationContext.ForCulture は両方を設定する。Display / DisplayFormat / PresentationFormatter / IPresentationFormatter<T> / PresentationResource / PresentationResourceKey を使用可能。PresentationFormatTarget は Value / Element / Key。既定の数値表示は精度を保持する。書式で同じ文字列になっても値や差分を変更しない。GetChangeDisplay の HasDisplayCollision を利用側で扱い、自動的に異なる書式へ変更しない。ProjectedNode.GetDisplayName(context,options) は string、GetDisplayValue / GetDisplayKey は string?、GetChangeDisplay は ScalarChangeDisplay?（Before / After / HasDisplayCollision）。非Scalar行では値やScalar差分表示が得られない場合がある。元の Scalar 値は row.Origin.Node を InspectionNode.Scalar としてパターンマッチし、Value から取得する。Change.GetChangeDisplay(context) は既定書式だけを使う。型別 Formatter が null を返す場合は既定書式を使用する。
 
-PresentationContext.Current は呼び出し時のカルチャを取得する。PresentationOptions.Empty または null は既定設定。Path > メンバー > 型 > 属性 > 既定を軸別に解決。単一元ノードの既定表示には `segment.GetDisplayName(context)` / `scalar.GetDisplayValue(context)`。左右で異なる表示設定を使うときは `row.GetChangeDisplay(context, beforeOptions: ..., afterOptions: ...)`。Change.GetChangeDisplay(context) は既定書式による表示。ScalarChangeDisplay の Before / After は表示文字列、HasDisplayCollision は異なる元値が同じ文字列となる場合の通知。比較結果は変更しない。
+PresentationContext.Current は呼び出し時のカルチャを取得する。PresentationConfiguration.Empty または null は既定設定。Path > メンバー > 型 > 属性 > 既定を軸別に解決。単一元ノードの既定表示には `segment.GetDisplayName(context)` / `scalar.GetDisplayValue(context)`。左右で異なる表示設定を使うときは `row.GetChangeDisplay(context, beforeOptions: ..., afterOptions: ...)`。Change.GetChangeDisplay(context) は既定書式による表示。ScalarChangeDisplay の Before / After は表示文字列、HasDisplayCollision は異なる元値が同じ文字列となる場合の通知。比較結果は変更しない。
 
 ### 属性だけの実行例：構造展開・表示位置・型付き書式
 
@@ -99,12 +99,12 @@ if (comparison.Changes.Count() != 1 ||
     change.After.Segment is not PathSegment.Key { Value: "a" })
     throw new InvalidOperationException("Map key identity failed.");
 
-var pb = ProjectionOptions.CreateBuilder();
+var pb = ProjectionConfiguration.CreateBuilder();
 pb.For<Report>().Member(x => x.Values).AsEntries();
 var view = comparison.Project(pb.Build(), changesOnly: false);
 var entry = view.After!.Children.Single().Children.Single();
 var cells = entry.Children.ToArray();
-var sb = PresentationOptions.CreateBuilder();
+var sb = PresentationConfiguration.CreateBuilder();
 sb.For<Report>().Member(x => x.Values).Keys<string>().Formatter((v,_) => "key:" + v);
 sb.For<Report>().Member(x => x.Values).Elements<int>().Formatter((v,c) => v.ToString("D3",c));
 var presentation = sb.Build();

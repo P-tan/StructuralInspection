@@ -33,7 +33,7 @@ Inspectはメモ化された遅延評価のInspectionNodeを返します。Compa
 ## 主な機能
 
 - 宣言型に基づくclass、struct、interface、Scalar、Nullable、辞書、集合、順序付きコレクションの構造展開。
-- 不変InspectionOptionsによるメンバー選択・型付き比較・単一/複合キー設定。
+- 不変InspectionConfigurationによるメンバー選択・型付き比較・単一/複合キー設定。
 - 明示的なReflectionInspectionと生成経路、取得済みInspectionNodeの比較。
 - IDによる要素照合、追加・削除・変更・並べ替えの検出。
 - 対応するBCLコレクションのComparerと型付き等価性ドメインの保持。

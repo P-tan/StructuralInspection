@@ -23,7 +23,7 @@ public sealed class V3ObjectPlanTests
     [Fact]
     public void Bound_generated_and_reflection_plans_produce_v3_nodes_and_equal_changes()
     {
-        var builder = InspectionOptions.CreateBuilder();
+        var builder = InspectionConfiguration.CreateBuilder();
         builder.For<string>().Equality(StringComparer.OrdinalIgnoreCase);
         var options = builder.Build();
         Model before = new("ABC", new(1)), after = new("abc", new(2));

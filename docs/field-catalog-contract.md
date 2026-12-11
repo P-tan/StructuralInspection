@@ -104,7 +104,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 ### 合成PoCと構成境界
 #165: 型付きgeneric root catalogと単一repeat element catalogの不変合成、外部親参照、重複・循環・非Group親、選択検証、入力ごとの評価sessionにおけるmapper共有を試験。定義・準備段階でmapperを実行しない。既存repeatのキー取得とComparerを所有者に集約し、拡張で再照合しない。CI成功（48688512354）。ネスト/All、正式欠損型、自動生成、既存比較統合、並列/メモ化、性能は未検証。
-既存InspectionOptionsにはIgnore/Include、Atomic/Structural、KeyBy等の形状・意味論を変える設定がある。静的カタログと任意の実行時構成を混ぜるとField ID/Kind/scope/key契約が実際の実行と不一致になり得る。初期設計候補はカタログが宣言・合成時に確定した論理スキーマを保持し、準備済み選択はそのカタログに拘束すること。Presentation/Projection設定は表示層として適用可能。形状・キー契約を変える構成を任意に後付けして同一カタログIDの意味を変えない。必要なら明示的な構成済みカタログ生成とmanifest検証を検討し、実行時構成の具体受入範囲はPoCとAPIレビューで決定する。
+既存InspectionConfigurationにはIgnore/Include、Atomic/Structural、KeyBy等の形状・意味論を変える設定がある。静的カタログと任意の実行時構成を混ぜるとField ID/Kind/scope/key契約が実際の実行と不一致になり得る。初期設計候補はカタログが宣言・合成時に確定した論理スキーマを保持し、準備済み選択はそのカタログに拘束すること。Presentation/Projection設定は表示層として適用可能。形状・キー契約を変える構成を任意に後付けして同一カタログIDの意味を変えない。必要なら明示的な構成済みカタログ生成とmanifest検証を検討し、実行時構成の具体受入範囲はPoCとAPIレビューで決定する。
 
 ## 5. 繰り返しと選択（APIレビュー2）
 
@@ -141,7 +141,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 - 動的UI/永続選択の検証と解決はカタログ/選択設定ごとに一括実施。未知Field/Scope、束縛不足/過剰/順序/種別、codec不正、型不一致等の診断を返す。無視しない。プログラマーの明らかな引数契約違反は例外、内部不変条件はassert（公開入力の検証をassertのみにしない）。警告は有効な設定の注意に限る。
 - 正常な設定だけから不変の検証済み計画を構築し、型付きキーをdecode済みの値として保持、選択経路・Getter・比較/書式定義を解決。計画を複数の入力に再利用し、静的設定検証・decodeを各データ/要素で反復しない。カタログや設定の変更時に再構築。元データ/コレクションの状態はキャッシュしない。実データに依存するキー不在、重複キー、循環、Comparer契約・Getter例外は必要に応じ実行時に評価。検証済み計画はデータの妥当性まで保証しない。正式出力は設定不正を既定拒否、欠損は区別。計画の公開型や取得APIは実測で必要性を確認。
 - #154（CI成功）: 既存Generatorでの論理View/計算値比較、手書き定義fixtureからの一回だけのキーdecode、Dictionaryの実Comparerによるlookup、未選択Getterの回避、未知参照と欠損の区別。
-- #155（CI成功）: 既存生成済みスキーマに内部記述子を追加し、値なしに宣言メンバー・Scalar/Object・4種類のコレクションの種別/要素型/キー型を探索。テスト用Reflectionでprivate生成領域を参照した限定PoC。実際の自動カタログ生成、動的InspectionOptions・Nullable/Flags/再帰・Reflection経路は未検証。
+- #155（CI成功）: 既存生成済みスキーマに内部記述子を追加し、値なしに宣言メンバー・Scalar/Object・4種類のコレクションの種別/要素型/キー型を探索。テスト用Reflectionでprivate生成領域を参照した限定PoC。実際の自動カタログ生成、動的InspectionConfiguration・Nullable/Flags/再帰・Reflection経路は未検証。
 - #156（CI成功）: 手書きの二階層選択計画（外側Map ByKey、内側KeyedSequence ByKey/All）、型付き要素mapper、null/欠損/空、訪問scopeの重複キー拒否と、明示的に組み立てた論理Viewの変更/追加/順序変更のGenerator/Reflection/実体化比較の一致。汎用合成・外側All・任意ネスト・遅延比較/性能は未実証。キー一意性を保証するため訪問済みKeyedSequenceは全キー走査が必要になる場合がある。値Getterの枝刈りとキー/入力検証の省略は区別する。
 
 ## 7. 永続互換性
@@ -155,7 +155,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 ## 8. Presentationとプレースホルダー
 
-既存PresentationResource/Key、IPresentationFormatter<T>、PresentationOptions、Culture/UICulture、Flattenと#137のRenderLabels/PathFormatを再利用する。共通ラベル/パス名、Enum/コード値の明示翻訳、グループ・列・状態ラベル、区切りをローカライズ。通常のユーザー入力文字列は翻訳しない。リソース名前空間とfallback、未知キーの診断を維持。FieldReferenceで指定する型付きFormatterの最小拡張（候補: ForField<TValue>(FieldReference).Formatter(...)）を検討。既存型/メンバー/元パス指定との優先順位、型不一致、null返却の既定fallbackを明確化。文字列コード値のUICulture依存変換を数値CultureのFormatterと区別できる設計。値取得前の型検証を可能にする。選択外/非表示の不要評価を避ける。
+既存PresentationResource/Key、IPresentationFormatter<T>、PresentationConfiguration、Culture/UICulture、Flattenと#137のRenderLabels/PathFormatを再利用する。共通ラベル/パス名、Enum/コード値の明示翻訳、グループ・列・状態ラベル、区切りをローカライズ。通常のユーザー入力文字列は翻訳しない。リソース名前空間とfallback、未知キーの診断を維持。FieldReferenceで指定する型付きFormatterの最小拡張（候補: ForField<TValue>(FieldReference).Formatter(...)）を検討。既存型/メンバー/元パス指定との優先順位、型不一致、null返却の既定fallbackを明確化。文字列コード値のUICulture依存変換を数値CultureのFormatterと区別できる設計。値取得前の型検証を可能にする。選択外/非表示の不要評価を避ける。
 丸め・桁数・グループ継承・書式設定の永続化はアプリが実効Formatterへ変換する。専用NumericFormat/Fixed/FollowDefaults/Formatter registryは導入しない。レポートと差分に同じ実効Formatterを渡すことを既定とし、元値と等価性を変えずDisplayCollisionを保持。
 プレースホルダーはアプリ管理のグローバル一意ID（UUID等）と人間用別名、FieldReference+scope束縛、取得対象（Name/Value/Before/After/Change/部分木）、アプリ書式設定の対応。Field IDと配置IDを分離。同一Fieldの複数配置と同一Placeholderの複数参照可。同ID異定義を拒否。単一値と複数値/部分木を区別。ライブラリは参照解決・値/書式/差分取得と検証を提供し、テンプレート構文や配置・マクロ実行は提供しない。新規Placeholder型の必要性は実装例から判断。
 

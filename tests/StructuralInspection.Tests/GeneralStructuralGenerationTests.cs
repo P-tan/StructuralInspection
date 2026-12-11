@@ -73,7 +73,7 @@ public sealed class GeneralStructuralGenerationTests
         var changes=a.Compare(b).Changes.ToArray();
         Assert.Collection(changes,c=>Assert.IsType<Modified>(c),c=>Assert.IsType<Reordered>(c));
         Assert.Equal(changes,ReflectionInspection.Compare(a,b).Changes.ToArray());
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<V2FieldKeyItem>().Member(x=>x.Id).Include();
         builder.For<V2FieldKeyItem>().Member(x=>x.Area).Ignore();
         var options=builder.Build();
@@ -87,7 +87,7 @@ public sealed class GeneralStructuralGenerationTests
         var a=new V2OrdinaryRoot(new V2OrdinaryDerived{IgnoredField=1},new(1),new V2InterfaceImplementation(1,"a",1));
         var b=a with {Derived=new V2OrdinaryDerived{IgnoredField=2}};
         Assert.Empty(a.Compare(b).Changes);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<V2OrdinaryDerived>().Member(x=>x.IgnoredField).Include();
         var options=builder.Build();
         var change=Assert.IsType<Modified>(Assert.Single(a.Compare(b,options).Changes));

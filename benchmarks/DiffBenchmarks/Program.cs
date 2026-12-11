@@ -43,7 +43,7 @@ var plainA=new MetadataRoot(values);
 var plainB=new MetadataRoot(changed);
 var formattedA=new FormattedMetadataRoot(values);
 var formattedB=new FormattedMetadataRoot(changed);
-var builder=InspectionOptions.CreateBuilder();
+var builder=InspectionConfiguration.CreateBuilder();
 builder.For<int>().Equality(policy);
 var options=builder.Build();
 MeasureMetadata("default",()=>plainA.Inspect(),()=>plainA.Compare(plainB).Changes);

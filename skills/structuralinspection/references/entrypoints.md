@@ -25,4 +25,4 @@
 
 options は省略可能。明示指定する T は比較したい宣言型。左右は同じ宣言型・比較設定で評価する。取得済みの左右ルートも Compare 可能。Inspect はメモ化された遅延ツリーを返し、Compare は左右の元ツリーと差分を共有する。HasChanges は最初の差分まで短絡し、Changes の部分列挙・再列挙は評価済みノードと差分を再利用する。キー付き比較はキー照合の準備が必要であり、非インデックス型の元コレクションは一度列挙・破棄して保持する。入力は評価完了まで不変でなければならない。評価中に発生する例外もメモ化する。
 
-各経路の実装例は [source-generator.md](source-generator.md) または [reflection.md](reflection.md) のうち、選んだ経路だけを参照する。比較設定は [inspection.md](inspection.md)、結果の利用は [results.md](results.md)。生成コード専用の StructuralInspection.Generated の GeneratedSchema / GeneratedShapes / GeneratedMember および InspectionRuntime を利用側から直接構築・呼出ししない。
+各経路の実装例は [source-generator.md](source-generator.md) または [reflection.md](reflection.md) のうち、選んだ経路だけを参照する。比較設定は [inspection.md](inspection.md)、結果の利用は [results.md](results.md)。生成コード専用の StructuralInspection.Generated の GeneratedSchema / GeneratedSchemaFactory / GeneratedMember および InspectionRuntime を利用側から直接構築・呼出ししない。

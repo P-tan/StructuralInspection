@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace StructuralInspection;
 
 /// <summary>取得済みルートの比較操作。</summary>
-public static class SnapshotComparison
+public static class InspectionComparison
 {
     /// <summary>取得済みの左右の検査結果を比較します。</summary>
     /// <remarks>元のノードを再利用し、未評価の値と差分は必要時に評価します。</remarks>

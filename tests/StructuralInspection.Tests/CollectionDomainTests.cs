@@ -67,7 +67,7 @@ public sealed class CollectionDomainTests
         Assert.Throws<NotSupportedException>(()=>new ErasedSequence(new ValueSet<int>([1])).Inspect().EnumerateNodes().ToArray());
         Assert.Throws<NotSupportedException>(()=>new ErasedSequence([1]).Compare(new ErasedSequence(new HashSet<int>{1})).Changes.ToArray());
         var erased = new ErasedPriority(new ValuePriorityQueue<int,int>([(1,1)]));
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<(int,int)>().Atomic();
         var options=builder.Build();
         Assert.Equal(new ErasedPriority([(1,1)]).Inspect(options),erased.Inspect(options));
@@ -81,7 +81,7 @@ public sealed class CollectionDomainTests
         var a=new PolicyList(new ValueArray<string>([],p));
         var b=new PolicyList(ValueArray<string>.Empty);
         Assert.Empty(a.Compare(b).Changes); // erased sequence does not inherit a hidden native comparer
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<string>().Equality(p);
         var options=builder.Build();
         Assert.Empty(new PolicyList(new ValueArray<string>(["A"],p)).Compare(new PolicyList(["a"]),options).Changes);
@@ -102,7 +102,7 @@ public sealed class CollectionDomainTests
         IReadOnlyCollection<(int,int)> first = new ValuePriorityQueue<int,int>([]);
         var a=new ErasedPriority(first);
         var b=new ErasedPriority([]);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<(int,int)>().Atomic();
         var options=builder.Build();
         Assert.Empty(a.Compare(b,options).Changes);

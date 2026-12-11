@@ -27,7 +27,7 @@ public sealed class V3SpecialCollectionPlanTests
     {
         static ulong ToBits(Bits v)=>unchecked((byte)v);
         static Bits FromBits(ulong v)=>unchecked((Bits)(sbyte)v);
-        var schema=GeneratedShapes.Flags<Bits>(
+        var schema=GeneratedSchemaFactory.Flags<Bits>(
             ToBits,FromBits,null);
         Verify(schema,Bits.A|Bits.High,Bits.B|(Bits)4);
         Verify(schema,(Bits)0,Bits.High);
@@ -48,7 +48,7 @@ public sealed class V3SpecialCollectionPlanTests
             new ValuePriorityQueue<string,string>([("a","p")],comparer,comparer,comparer);
         IReadOnlyCollection<(string Element,string Priority)> right =
             new ValuePriorityQueue<string,string>([("A","p")],comparer,comparer,comparer);
-        var options = InspectionOptions.CreateBuilder();
+        var options = InspectionConfiguration.CreateBuilder();
         options.For<(string Element,string Priority)>().Atomic();
         Assert.Single(ReflectionInspection.Compare(left,right,options.Build()).Changes);
     }

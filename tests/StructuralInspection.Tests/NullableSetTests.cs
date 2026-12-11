@@ -91,7 +91,7 @@ public sealed class NullableSetTests
         Assert.Throws<ArgumentException>(()=>new Group(root,GroupKind.KeyedSequence,[child],policy));
         var other=Element.Create("other");
         Assert.Throws<ArgumentException>(()=>new Reordered(Root,[key,other],[other,key]));
-        var schema=StructuralInspection.Generated.GeneratedShapes.KeyedSequence<string[],string,string>(
+        var schema=StructuralInspection.Generated.GeneratedSchemaFactory.KeyedSequence<string[],string,string>(
             x=>x,()=>StructuralInspection.Generated.GeneratedSchema<string>.Scalar(null,null,null),x=>x);
         Assert.Throws<ArgumentException>(()=>schema.Inspect([null!]));
     }

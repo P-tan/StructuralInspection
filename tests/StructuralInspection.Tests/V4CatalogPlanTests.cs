@@ -35,7 +35,7 @@ public sealed class V4CatalogPlanTests
         return Assert.IsType<GeneratedSchema<CatalogPlanRoot>>(descriptor.GetValue(null));
     }
 
-    private static CatalogPlan<CatalogPlanRoot> Create(bool reflection,InspectionOptions? options=null)
+    private static CatalogPlan<CatalogPlanRoot> Create(bool reflection,InspectionConfiguration? options=null)
         => reflection?ReflectionInspection.CreateCatalogPlan<CatalogPlanRoot>(options):Schema().CreateCatalogPlan(options);
 
     private static CatalogPlanRoot Root(int area)=>new()
@@ -54,7 +54,7 @@ public sealed class V4CatalogPlanTests
     public void Nested_selection_reuses_the_exact_bound_lazy_plan_and_domain_comparison(bool reflection)
     {
         CatalogPlanCounts.Reset();
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<CatalogPlanRow>().Key(x=>x.Id,StringComparer.OrdinalIgnoreCase,"case");
         var catalog=Create(reflection,builder.Build());
         const string outer="auto:m:Buckets";
@@ -120,7 +120,7 @@ public sealed class V4CatalogPlanTests
     public void Effective_configuration_controls_fields_and_scope_before_values_are_read(bool reflection)
     {
         CatalogPlanCounts.Reset();
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<CatalogPlanRow>().Positional();
         builder.For<CatalogPlanRow>().Member(x=>x.Other).Ignore();
         var catalog=Create(reflection,builder.Build());
@@ -158,7 +158,7 @@ public sealed class V4CatalogPlanTests
     [InlineData(true)]
     public void Selected_comparison_preserves_sparse_positions_and_original_nodes(bool reflection)
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<CatalogPlanRow>().Positional();
         var catalog=Create(reflection,builder.Build());
         const string scope="auto:m:Rows";
@@ -207,7 +207,7 @@ public sealed class V4CatalogPlanTests
     public void Persistent_tokens_decode_once_and_use_actual_key_comparer(bool reflection)
     {
         CatalogPlanCounts.Reset();
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<CatalogPlanRow>().Key(x=>x.Id,StringComparer.OrdinalIgnoreCase,"case");
         var catalog=Create(reflection,builder.Build());
         const string outer="auto:m:Buckets";
@@ -257,7 +257,7 @@ public sealed class V4CatalogPlanTests
         Assert.Empty(before.CheckCompatibility(original.CreateManifest("method",Value,Key)));
         Assert.Equal(CatalogManifest.DifferenceKind.CatalogIdentity,
             Assert.Single(before.CheckCompatibility(original.CreateManifest("other",Value,Key))).Kind);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<CatalogPlanRow>().Member(x=>x.Other).Ignore();
         var smaller=Create(reflection,builder.Build()).CreateManifest("method",Value,Key);
         var removed=before.CheckCompatibility(smaller);

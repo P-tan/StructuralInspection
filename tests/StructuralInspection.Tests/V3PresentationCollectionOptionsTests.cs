@@ -22,7 +22,7 @@ public sealed class V3PresentationCollectionOptionsTests
         var snapshot=reflection?ReflectionInspection.Inspect(data):data.Inspect();
         var projection=ProjectionEngine.Project(snapshot,o=>o.Node.Segment is PathSegment.Member {Id:"Map"}
             ?new(Shape:ProjectionShape.AsEntries):new())!;
-        var builder=PresentationOptions.CreateBuilder();
+        var builder=PresentationConfiguration.CreateBuilder();
         builder.For<int>().Formatter((v,c)=>v.ToString("D2",c));
         builder.For<V3PresentationCollections>().Member(x=>x.Map).Elements<int>().Formatter((v,c)=>v.ToString("D4",c));
         builder.For<V3PresentationCollections>().Member(x=>x.Map).Keys<string>().Formatter((v,_)=>"map:"+v);
@@ -54,7 +54,7 @@ public sealed class V3PresentationCollectionOptionsTests
         var projection=ProjectionEngine.Project(snapshot,o=>o.Node.Segment is PathSegment.Member {Id:"Map"}
             ?new(Shape:ProjectionShape.AsEntries):new())!;
         var entry=Assert.Single(projection.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Map"}).Children);
-        var builder=PresentationOptions.CreateBuilder();
+        var builder=PresentationConfiguration.CreateBuilder();
         var member=builder.For<V3PresentationCollections>().Member(x=>x.Map);
         int calls=0;
         if(key)
@@ -72,7 +72,7 @@ public sealed class V3PresentationCollectionOptionsTests
     [InlineData(true)]
     public void Collection_formatter_rules_reject_conflicts_without_mutating_snapshot(bool key)
     {
-        var builder=PresentationOptions.CreateBuilder();
+        var builder=PresentationConfiguration.CreateBuilder();
         var member=builder.For<V3PresentationCollections>().Member(x=>x.Map);
         if(key) Verify(member.Keys<string>(),"A","first:A");
         else Verify(member.Elements<int>(),7,"first:7");

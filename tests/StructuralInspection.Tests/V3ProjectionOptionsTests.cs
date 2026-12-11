@@ -8,7 +8,7 @@ public sealed class V3ProjectionOptionsTests
     public void Builder_snapshots_are_independent_and_each_scope_overrides_only_its_axis()
     {
         var snapshot=new V3AttributeMethod(1,new(254,4),[new(7,10)],3).Inspect();
-        var builder=ProjectionOptions.CreateBuilder();
+        var builder=ProjectionConfiguration.CreateBuilder();
         builder.For<int>().Ignore();
         builder.For<V3AttributeMethod>().Member(x=>x.InternalId).Include();
         builder.For<V3AttributeMethod>().Member(x=>x.Priority).Include().Order(null);
@@ -35,7 +35,7 @@ public sealed class V3ProjectionOptionsTests
     [Fact]
     public void Equal_repeated_rules_are_idempotent_and_conflicting_axes_are_rejected()
     {
-        var builder=ProjectionOptions.CreateBuilder();
+        var builder=ProjectionConfiguration.CreateBuilder();
         var scope=builder.For<V3AttributeMethod>().Member(x=>x.Detector);
         scope.Flatten(composeName:true,separator:"/").Flatten(composeName:true,separator:"/");
         scope.Order(null).Order(null);
@@ -55,7 +55,7 @@ public sealed class V3ProjectionOptionsTests
         var before=new V3AttributeMethod(1,null,[new(7,10)],3);
         var after=new V3AttributeMethod(2,new(254,4),[new(7,11)],3);
         var comparison=before.Compare(after);
-        var builder=ProjectionOptions.CreateBuilder();
+        var builder=ProjectionConfiguration.CreateBuilder();
         builder.For<V3AttributeMethod>().Member(x=>x.InternalId).Include();
         builder.For<V3AttributeMethod>().Member(x=>x.Peaks).OriginalShape().DisplayKey(DisplayKeyKind.Identity);
         var options=builder.Build();

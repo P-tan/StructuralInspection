@@ -65,24 +65,24 @@ Change.Reordered は残存キーの相対順序の変化であり、挿入・削
 
 | 設定型 | 対象 | 再利用 |
 | --- | --- | --- |
-| InspectionOptions | 比較対象、展開、等価性、Identity | Inspect / Compare |
-| ProjectionOptions | 除外、Flatten、順序、表示形状、表示キー取得元 | Project |
-| PresentationOptions | 表示名、Formatter、属性由来書式の上書き | GetDisplayName / Value / Key / ChangeDisplay |
+| InspectionConfiguration | 比較対象、展開、等価性、Identity | Inspect / Compare |
+| ProjectionConfiguration | 除外、Flatten、順序、表示形状、表示キー取得元 | Project |
+| PresentationConfiguration | 表示名、Formatter、属性由来書式の上書き | GetDisplayName / Value / Key / ChangeDisplay |
 
 すべて CreateBuilder / Build で独立した不変設定を生成します。Builder は構築中のみ使用し、安定した純粋なコールバックを持つ設定を再利用します。
 
 ```csharp
-var ib = InspectionOptions.CreateBuilder();
+var ib = InspectionConfiguration.CreateBuilder();
 ib.For<Method>().Member(x => x.InternalId).Ignore();
 ib.For<Peak>().Key(x => x.Id);
 var inspection = ib.Build();
 
-var pb = ProjectionOptions.CreateBuilder();
+var pb = ProjectionConfiguration.CreateBuilder();
 pb.For<Method>().Member(x => x.Peaks).AsList();
 pb.For<Peak>().Member(x => x.Id).Include();
 var projection = pb.Build();
 
-var sb = PresentationOptions.CreateBuilder();
+var sb = PresentationConfiguration.CreateBuilder();
 sb.For<double>().Formatter((v, c) => v.ToString("F3", c));
 sb.For<Peak>().Member(x => x.Area).DisplayName("面積");
 var presentation = sb.Build();
@@ -96,9 +96,9 @@ foreach (var row in view.After!.Children)
     Console.WriteLine(row.GetDisplayName(context, presentation));
 ```
 
-InspectionIgnore または InspectionOptions.Ignore により取得されなかったデータは、後段で再表示できません。ProjectionIgnore は比較対象を維持するので、後段で Include できます。表示順や表示ラベルは比較用 ID を変更しません。
+InspectionIgnore または InspectionConfiguration.Ignore により取得されなかったデータは、後段で再表示できません。ProjectionIgnore は比較対象を維持するので、後段で Include できます。表示順や表示ラベルは比較用 ID を変更しません。
 
-InspectionOptions はメンバー規則 > 宣言型規則 > メンバー属性 > 型属性 > 既定値。Identity はコレクションメンバーの Elements<T> > 要素型の設定 > InspectionKey > 位置。Key は直接のメンバー指定、KeyBy は任意の安定した計算済みキーを指定します。キーの非null・一意性、Comparer の整合性が必要です。
+InspectionConfiguration はメンバー規則 > 宣言型規則 > メンバー属性 > 型属性 > 既定値。Identity はコレクションメンバーの Elements<T> > 要素型の設定 > InspectionKey > 位置。Key は直接のメンバー指定、KeyBy は任意の安定した計算済みキーを指定します。キーの非null・一意性、Comparer の整合性が必要です。
 
 ## 3. 投影と比較表示
 
@@ -119,7 +119,7 @@ ProjectedNode.Children は IEnumerable<ProjectedNode> です。内部の格納�
 - Order(int?) は表示順を設定し、null は既定順への解除。属性の静的順序は Display.Order。
 - DisplayKey(DisplayKeyKind.Member, memberId) は元の直接 Scalar メンバーの比較用 ID を指定する。非表示メンバーも元スナップショットに存在すれば利用可能。Identity / SourceIndex / ProjectedIndex も指定可能。
 
-ProjectionOptions は元 Path > 宣言メンバー > 宣言型 > 属性 > 既定値を軸別に解決します。同一軸の矛盾する設定は拒否します。UseDefaults(false) で属性由来の投影設定を無効化します。
+ProjectionConfiguration は元 Path > 宣言メンバー > 宣言型 > 属性 > 既定値を軸別に解決します。同一軸の矛盾する設定は拒否します。UseDefaults(false) で属性由来の投影設定を無効化します。
 
 ProjectedComparison.Changes には元の全 Change と Visibility（Visible / PartiallyVisible / Hidden）を保持します。非表示と欠損を混同しないでください。再投影しても元 Change は変更されません。
 

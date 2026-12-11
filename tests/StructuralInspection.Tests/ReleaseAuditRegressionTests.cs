@@ -55,7 +55,7 @@ public sealed class ReleaseAuditRegressionTests
     {
         var a=new InheritedAuditRoot([new AuditDerived{Id=1,Value=10},new AuditDerived{Id=2,Value=20}]);
         var b=new InheritedAuditRoot([new AuditDerived{Id=2,Value=21},new AuditDerived{Id=1,Value=10}]);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<AuditDerived>().Member(x=>x.Id).Ignore();
         builder.For<AuditDerived>().Key(x=>x.Id);
         var options=builder.Build();

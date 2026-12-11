@@ -122,7 +122,7 @@ Rendererの既存設計候補（docs/v3.1-rendering-contract.md）は、RenderOp
 
 ## 7. mainの公開面と次の統合レビュー（2026-12-11、#193）
 
-基準: main 96f7102a（#197統合後）。docs/v3-public-api-candidate.txt は559行、type行70（nested/生成専用含む）。これはCIで照合する公開API記録であり、リリース済み実nupkgの独立抽出ではない。#178/#179で実装したCompare一本化・ChangesのIEnumerable化・HasChangesは現在の公開契約に反映済み。InspectionOptions/ProjectionOptions/PresentationOptionsの現行名は維持中。Configuration/Scopeへの改名、型付きID、PresentationContextを受けるFormatterは未確定。Catalog/Rendererは公開型としてまだ含まれない。
+基準: main 96f7102a（#197統合後）。docs/v3-public-api-candidate.txt は559行、type行70（nested/生成専用含む）。これはCIで照合する公開API記録であり、リリース済み実nupkgの独立抽出ではない。#178/#179で実装したCompare一本化・ChangesのIEnumerable化・HasChangesは現在の公開契約に反映済み。この基準時点ではInspectionOptions/ProjectionOptions/PresentationOptionsの名称を維持していた。後続の改名は§8を参照。型付きID、PresentationContextを受けるFormatterは未確定。Catalog/Rendererは公開型としてまだ含まれない。
 
 | 領域 | mainで実装済み | 追加公開面のレビュー候補 |
 | --- | --- | --- |
@@ -160,3 +160,17 @@ var projected = comparison.Project();
 - RendererのMarkdown/HTML、設定名、ラベル集合、public/protected inventoryの実パッケージ照合。丸め設定・保存・UI・テンプレートはアプリ責務のまま。
 
 公開型名・署名・意味論は最終レビューで承認する。内部PoCの成功を公開契約の承認とみなさない。v4安定版・タグ・パッケージ配布は別承認。
+
+
+## 8. 改名の先行実装とField優先（2026-12-11、ユーザー合意）
+
+§2の具体名のうち次の17型の改名を先行する。既存v3リリースは変更しない。v4開発版では互換aliasを残さず、Generator/runtime・public API inventory・パッケージHarness・利用例・Skillを同時更新する。旧版そのものを測定するベンチマークと歴史資料は旧名を保持する。
+
+- InspectionConfiguration / InspectionConfigurationBuilder / InspectionTypeScope / InspectionMemberScope / InspectionElementScope
+- ProjectionConfiguration / ProjectionConfigurationBuilder / ProjectionTypeScope / ProjectionScope
+- PresentationConfiguration / PresentationConfigurationBuilder / PresentationTypeScope / PresentationMemberScope / PresentationScope
+- GeneratedSchemaFactory / ProjectionTransform / InspectionComparison
+
+改名のみを対象とし、メソッド・ジェネリック型パラメータ・比較意味論・型付きID導入・FormatterのContext変更は別レビューとする。型名の置換で生成コードに必要な契約を同時更新し、CIの実アセンブリAPI照合を省略しない。
+
+Field Catalogの完成を優先する。メモ化は同一評価結果をGUI・比較・レポート等の複数データシンクで共有する利点があるため、既存のメモ化Lazy契約を維持する。アプリの長期キャッシュは別責務。命名更新後、Field Catalogの統合公開契約・実装に戻る。

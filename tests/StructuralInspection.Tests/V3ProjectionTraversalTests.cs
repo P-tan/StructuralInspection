@@ -95,7 +95,7 @@ public sealed class V3ProjectionTraversalTests
     public void Hidden_side_is_not_a_missing_original()
     {
         var comparison = new V3PresentationSample(1.01).Compare(new V3PresentationSample(1.02));
-        var builder = ProjectionOptions.CreateBuilder();
+        var builder = ProjectionConfiguration.CreateBuilder();
         builder.For<V3PresentationSample>().Member(x => x.Signal).Ignore();
         var view = comparison.Project(builder.Build(), null);
         var row = Assert.Single(view.EnumerateRows(), x => x.AfterDepth == 1);
@@ -111,7 +111,7 @@ public sealed class V3ProjectionTraversalTests
         var b = new V3PresentationCollections(new Dictionary<string, int> { ["A"] = 1 }, [], []);
         var a = new V3PresentationCollections(new Dictionary<string, int> { ["A"] = 2 }, [], []);
         var comparison = b.Compare(a);
-        var builder = ProjectionOptions.CreateBuilder();
+        var builder = ProjectionConfiguration.CreateBuilder();
         builder.For<V3PresentationCollections>().Member(x => x.Map).AsEntries();
         var view = comparison.Project(null, builder.Build());
         var rows = view.EnumerateRows().ToArray();
