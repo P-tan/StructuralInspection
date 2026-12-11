@@ -181,7 +181,8 @@ public sealed class V4TypedScalarSequenceTests
 
     private sealed class ModuloComparer : IEqualityComparer<int>
     {
-        public bool Equals(int x,int y)=>x%10==y%10;
+        internal int Calls;
+        public bool Equals(int x,int y){Interlocked.Increment(ref Calls);return x%10==y%10;}
         public int GetHashCode(int x)=>x%10;
     }
 
@@ -220,4 +221,78 @@ public sealed class V4TypedScalarSequenceTests
             Assert.Equal(1,right.Reads(i));
         }
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Immutable_array_blocks_preserve_sparse_and_length_changes(bool reflection)
+    {
+        var left=Enumerable.Range(0,1030).ToArray();
+        var right=left.Take(1028).ToArray();
+        right[255]=-1;right[256]=-2;right[1027]=-3;
+        var b=new TypedScalarRoot(left);
+        var a=new TypedScalarRoot(right);
+        var comparison=reflection?ReflectionInspection.Compare(b,a):b.Compare(a);
+        Assert.True(comparison.HasChanges);
+        var changes=comparison.Changes.ToArray();
+        Assert.Equal(new[]{255,256,1027,1028,1029},changes.Select(x=>Assert.IsType<PathSegment.Index>(x.Path.LastSegment).Position));
+        Assert.Equal(3,changes.OfType<Change.Modified>().Count());
+        Assert.Equal(2,changes.OfType<Change.Removed>().Count());
+        Parallel.For(0,16,_=>Assert.True(changes.Zip(comparison.Changes).All(x=>ReferenceEquals(x.First,x.Second))));
+        foreach(var change in changes.OfType<Change.Modified>())
+        {
+            Assert.True(comparison.Before.TryGetNode(change.Path,out var old));
+            Assert.True(comparison.After.TryGetNode(change.Path,out var current));
+            Assert.Same(change.Before,old);Assert.Same(change.After,current);
+        }
+        var projection=comparison.Project(changesOnly:false);
+        foreach(var change in changes)Assert.Contains(projection.Changes,x=>ReferenceEquals(x.Change,change));
+        var equal=new TypedScalarRoot((int[])left.Clone());
+        var noChanges=reflection?ReflectionInspection.Compare(b,equal):b.Compare(equal);
+        Assert.False(noChanges.HasChanges);Assert.Empty(noChanges.Changes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Array_custom_equality_is_not_bypassed(bool reflection)
+    {
+        var comparer=new ModuloComparer();
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<int>().Equality(comparer);
+        var options=builder.Build();
+        var b=new TypedScalarRoot(new[]{1,2,3});
+        var a=new TypedScalarRoot(new[]{11,12,4});
+        var comparison=reflection?ReflectionInspection.Compare(b,a,options):b.Compare(a,options);
+        Assert.True(comparison.HasChanges);
+        Assert.Single(comparison.Changes);
+        Assert.Equal(3,comparer.Calls);
+        _=comparison.Project(changesOnly:false).Changes;
+        Assert.Equal(3,comparer.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Floating_point_array_equality_is_not_bitwise(bool reflection)
+    {
+        var left=new double[600];
+        var right=new double[600];
+        left[0]=-0d;
+        left[300]=double.NaN;
+        right[300]=BitConverter.Int64BitsToDouble(unchecked((long)0x7ff8000000000001UL));
+        right[599]=double.PositiveInfinity;
+        var b=new TypedDoubleRoot(left);
+        var a=new TypedDoubleRoot(right);
+        var comparison=reflection?ReflectionInspection.Compare(b,a):b.Compare(a);
+        var change=Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
+        Assert.Equal(599,Assert.IsType<PathSegment.Index>(change.Path.LastSegment).Position);
+        Assert.Equal(0d,Assert.IsType<InspectionNode.Scalar>(change.Before).Value);
+        Assert.Equal(double.PositiveInfinity,Assert.IsType<InspectionNode.Scalar>(change.After).Value);
+    }
+
 }
+
+
+[GenerateInspection]
+public sealed record TypedDoubleRoot(IReadOnlyList<double> Values);

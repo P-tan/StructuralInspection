@@ -129,7 +129,13 @@ internal sealed class AlignmentNode(InspectionNode? before, InspectionNode? afte
         // its children when a full view is explicitly requested.
         if (Before is not null && ReferenceEquals(Before, After)) yield break;
         var state = GetExpansion();
-        for (int i=0; i<state.Children.Count; i++)
+        int start=0;
+        if(state.TypedRows is IScalarRangeComparison range)
+        {
+            foreach(var change in range.EnumerateMatchedChanges())yield return change;
+            start=range.MatchedCount;
+        }
+        for (int i=start; i<state.Children.Count; i++)
         {
             if(state.TypedRows is {} typed && typed.SupportsRow(i))
             {
