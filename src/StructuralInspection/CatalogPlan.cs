@@ -41,7 +41,8 @@ internal sealed class CatalogPlan<TSource>
     // A map key and its value can share a domain path; role disambiguates them.
     internal sealed record Result(Status Status, InspectionPath Path, InspectionNode? Node,bool IsMapKey=false);
     internal sealed record Step(string? Member, string? Scope, CatalogKind Kind, Type? KeyType, bool MapKey = false);
-    internal sealed record Definition(string Id, Type Type, ImmutableArray<Step> Steps,CatalogVariantDescriptor? Variant=null)
+    internal sealed record Definition(string Id, Type Type, ImmutableArray<Step> Steps,
+        CatalogVariantDescriptor? Variant=null, string? ComparisonId=null)
     {
         internal Type BasicType => Variant?.BasicType??Type;
         internal bool IsNumeric => CatalogNumericType.IsNumeric(BasicType);
@@ -219,7 +220,7 @@ internal sealed class CatalogPlan<TSource>
         foreach(var f in extension.fields.Values)
         {
             string id=Qualify(catalogId,f.Id);
-            if(groupDefinitions.ContainsKey(id)||!definitions.TryAdd(id,new(id,f.Type,MountSteps(f.Steps),f.Variant)))
+            if(groupDefinitions.ContainsKey(id)||!definitions.TryAdd(id,new(id,f.Type,MountSteps(f.Steps),f.Variant,f.ComparisonId)))
                 throw new ArgumentException("Duplicate field identity.");
         }
         foreach(var g in extension.groups.Values)
@@ -349,7 +350,7 @@ internal sealed class CatalogPlan<TSource>
             =>steps.Select(step=>new CatalogPlan<TInput>.Step(
                 step.Member,step.Scope,step.Kind,step.KeyType,step.MapKey)).ToImmutableArray();
         foreach(var definition in fields.Values)
-            definitions.Add(definition.Id,new(definition.Id,definition.Type,ConvertSteps(definition.Steps),definition.Variant));
+            definitions.Add(definition.Id,new(definition.Id,definition.Type,ConvertSteps(definition.Steps),definition.Variant,definition.ComparisonId));
         var groupDefinitions=new Dictionary<string,CatalogPlan<TInput>.GroupDefinition>(StringComparer.Ordinal);
         foreach(var definition in groups.Values)
             groupDefinitions.Add(definition.Id,new(definition.Id,definition.Type,definition.Kind,
@@ -530,7 +531,10 @@ internal sealed class CatalogPlan<TSource>
         // Snapshot caller data; resolve declared paths once. Each session
         // materializes the policy-bound scalar only when requested.
         var rules=bound.ToArray();
-        return new(fields,groups,input=>Apply(inspect(input),rules,0));
+        var definitions = new Dictionary<string,Definition>(fields, StringComparer.Ordinal);
+        foreach (var (field, policy) in rules)
+            definitions[field.Id] = field with { ComparisonId = policy.ExplicitId };
+        return new(definitions,groups,input=>Apply(inspect(input),rules,0));
 
         static InspectionNode Apply(InspectionNode node,
             (Definition Field,IInspectionEquality Policy)[] rules,int depth)
@@ -625,6 +629,12 @@ internal sealed class CatalogPlan<TSource>
                 repeated.Add(scope);
             }
             var value=definition.Variant?.Contract??valueContract(definition)??throw new ArgumentException("Missing value contract.");
+            if (definition.ComparisonId is { } comparisonId)
+            {
+                if (value.ComparisonId is not null && value.ComparisonId != comparisonId)
+                    throw new ArgumentException($"Conflicting comparison contracts for field '{definition.Id}'.");
+                value = value with { ComparisonId = comparisonId };
+            }
             result.Add(new(definition.Id,value,repeated.ToImmutable()));
         }
         return new(catalogId,result.MoveToImmutable());
