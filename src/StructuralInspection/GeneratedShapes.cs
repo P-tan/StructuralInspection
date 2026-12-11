@@ -116,8 +116,14 @@ public static class GeneratedShapes
         : IKeyPlanFactory<T,GeneratedPlan<C>>
     {
         public GeneratedPlan<C> Positional()=>Collection<C>(
-            (v,s,segment)=>InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),
-                (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred),
+            (v,s,segment)=>
+            {
+                var values=convert(v);
+                if (s.Deferred && TypedRows<T>.TryCreate(item.RowPlan?.Invoke(),values,s,segment,typeof(C)) is {} optimized)
+                    return optimized;
+                return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),
+                    (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred);
+            },
             (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));

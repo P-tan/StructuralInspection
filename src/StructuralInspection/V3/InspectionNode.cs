@@ -242,13 +242,17 @@ public abstract record InspectionNode
 
         // Known positional identity and count. Validate each slot
         // on demand rather than evaluating the entire sequence in the ctor.
+        internal ITypedRows? TypedRows { get; }
+
         internal static Group DeferredSequence(PathSegment segment, int count,
-            Func<int,InspectionNode> getChild, Type declaredType,IInspectionEquality? valuePolicy=null)
-            => new(segment, count, getChild, declaredType,valuePolicy);
+            Func<int,InspectionNode> getChild, Type declaredType,IInspectionEquality? valuePolicy=null,
+            ITypedRows? typedRows=null)
+            => new(segment, count, getChild, declaredType,valuePolicy,typedRows);
 
         private Group(PathSegment segment, int count, Func<int,InspectionNode> getChild,
-            Type declaredType,IInspectionEquality? valuePolicy) : base(segment)
+            Type declaredType,IInspectionEquality? valuePolicy,ITypedRows? typedRows) : base(segment)
         {
+            TypedRows=typedRows;
             Kind = GroupKind.Sequence;
             DeclaredType = declaredType;
             metadata=valuePolicy is null?null:new(null,valuePolicy,null);
