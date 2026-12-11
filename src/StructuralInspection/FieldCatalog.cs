@@ -97,6 +97,11 @@ public sealed class FieldCatalog<TSource>
     /// <summary>仮想ルートを除く定義を親が先に現れる順序で取得します。</summary>
     public IReadOnlyList<FieldDefinition> Fields { get; }
 
+    /// <summary>選択対象、繰り返しの順序と型、指定の重複を入力値を読まずに確認します。</summary>
+    /// <remarks>入力のキー比較規則に依存する重複は実際の値の取得時に判定します。</remarks>
+    public PreparedFieldSelection<TSource> Prepare(params FieldSelection[] selections)
+        => new(this, selections);
+
     /// <summary>完全修飾参照に一致する定義を探します。未知の参照では false を返します。</summary>
     public bool TryGetField(FieldReference reference, [NotNullWhen(true)] out FieldDefinition? field)
         => index.TryGetValue(reference, out field);
