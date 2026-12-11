@@ -84,7 +84,7 @@ internal static class V2AotProbe
         Require(k1.Equals(k2) && k1.GetHashCode() == k2.GetHashCode(), "Typed key semantic policy");
 
         // Actual options API: metadata-only selector registration and snapshot creation.
-        var builder = StructuralInspection.InspectionOptions.CreateBuilder();
+        var builder = StructuralInspection.InspectionConfiguration.CreateBuilder();
         builder.For<Sample>().Member(x => x.Id).Ignore();
         var firstOptions = builder.Build();
         builder.For<Sample>().KeyBy(x => (x.Name, x.Id), new KeyComparer(), "tuple-v1");
