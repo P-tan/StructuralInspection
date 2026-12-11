@@ -149,8 +149,9 @@ public static class ProjectionPresentation
             _ => null
         };
 
-    private static string ValueAt(InspectionNode.Scalar scalar,ProjectionOrigin origin,
+    internal static string ValueAt(InspectionNode.Scalar scalar,ProjectionOrigin origin,
         PresentationContext context,PresentationRules? rules) =>
+        rules?.FieldFormatter?.Invoke(origin,context) ??
         Format(scalar.Value,scalar.Formatter,scalar.StandardFormatter,context,rules?.Resolve(origin));
 
     // Unlike Change.Path, a matched source preserves the actual path on each
