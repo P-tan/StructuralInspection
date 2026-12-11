@@ -149,7 +149,7 @@ public sealed class FieldSelectionTests
     }
 
     [Fact]
-    public void Invalid_selections_and_map_key_comparison_are_rejected()
+    public void Invalid_selections_are_rejected_and_equal_key_sets_have_no_changes()
     {
         var catalog = SelectionInput.CreateFieldCatalog();
         Assert.Throws<ArgumentException>(() => catalog.Prepare());
@@ -162,6 +162,6 @@ public sealed class FieldSelectionTests
         var result = Assert.IsType<FieldValue.Present>(Assert.Single(keys.Read(Input())));
         Assert.True(result.IsMapKey);
         Assert.Equal("A", result.Scalar.Value);
-        Assert.Throws<NotSupportedException>(() => keys.Compare(Input(), Input()));
+        Assert.False(keys.Compare(Input(), Input()).HasChanges);
     }
 }

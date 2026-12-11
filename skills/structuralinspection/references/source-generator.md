@@ -8,6 +8,10 @@
 
 `[GenerateFieldCatalog("method")]` は partial 型に静的な `CreateFieldCatalog()` を生成する。入れ子の外側も partial にする。単独で指定した場合は Inspect / Compare を生成しない。入力インスタンスを用意せずに Fields を親から順に走査できる。参照は CatalogId と FieldId の組。比較用 ID を維持する改名には InspectionId、論理項目の旧 ID だけを固定する場合は FieldId 属性を使う。
 
+### 条件検索
+
+UI の翻訳済みの値や表示書式に合わせて検索する場合は WhereDisplayValue に同じ PresentationContext と PresentationConfiguration を渡す。元の数値や状態を判定する場合は Where<TValue> を使う。どちらも対象範囲と判定用の項目を指定し、取得する項目は別に指定できる。Read は対象の入力だけを絞り込む。Compare は前後の一方でも一致すれば同じ行の両側を比較する。辞書のキーだけならキーの増減、キーと値の両方なら各エントリの追加や削除を一度だけ数える。
+
 ### 計算項目
 
 モデルに計算用メンバーを追加せずに済むよう、計算項目を持つ View に GenerateFieldCatalog を付ける。View 単独なら `view.MapSource<Order>(order => new Report(order))`、既存のオブジェクトのルートに追加するなら `orders.Extend(view, order => new Report(order))` を使う。追加する View には独自のカタログ ID を与える。各 FieldReference は元のカタログ ID を維持する。変換は遅延実行されるため、安定した読み取り専用の入力を使う。
@@ -31,6 +35,15 @@ var selected = catalog.Prepare(new FieldSelection(reference, RepeatBinding.ByKey
 if (selected.Read(after).Single() is not FieldValue.Present { Scalar.Value: 13.5d } ||
     selected.Compare(before, after).Changes.Single() is not Change.Modified)
     throw new InvalidOperationException("Unexpected field selection.");
+
+var formatted = catalog.Prepare(new FieldSelection(reference, RepeatBinding.WhereDisplayValue(
+    peaks, reference, PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture),
+    value => value.Contains("13.5", StringComparison.Ordinal))));
+var raw = catalog.Prepare(new FieldSelection(reference,
+    RepeatBinding.Where<double>(peaks, reference, area => area > 13)));
+if (formatted.Read(before).Any() || formatted.Compare(before, after).Changes.Single() is not Change.Modified ||
+    raw.Read(after).Count() != 2)
+    throw new InvalidOperationException("Unexpected predicate selection.");
 
 var snapshot = after.Inspect();
 var changes = before.Compare(after).Changes.ToArray();
