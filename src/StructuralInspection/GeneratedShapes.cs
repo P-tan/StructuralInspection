@@ -42,7 +42,7 @@ public static class GeneratedShapes
                 Shape:asList ? ProjectionShape.AsList : null,SeparatorProvider:flatten ? separatorProvider : null);
 
     private static GeneratedPlan<C> Collection<C>(
-        Func<C,TraversalState,PathSegment,InspectionNode> inspectV3)
+        Func<C,TraversalState,PathSegment,InspectionNode> inspectV3,Func<CatalogShape> catalog)
     {
         bool track=!typeof(C).IsValueType;
         InspectionNode InspectNode(C value, TraversalState state, PathSegment segment)
@@ -52,7 +52,7 @@ public static class GeneratedShapes
             try { return inspectV3!(value, state.ForkForChild(), segment); }
             finally { state.Exit(value, track); }
         }
-        return new(InspectNode);
+        return new(InspectNode,Catalog:catalog);
     }
 
     /// <summary>生成専用。Flags enumの構造スキーマを作成します。</summary>
@@ -90,7 +90,7 @@ public static class GeneratedShapes
                 return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),
                     (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred,
                     item.IsScalar?.Invoke()==true ? item.ScalarEquals : null,item);
-            });
+            },()=>new(typeof(C),CatalogKind.Sequence,Element:item.DescribeCatalog));
         public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
             Func<object?,CultureInfo,string?>? standardFormatter,MemberInfo? directMember=null) where K:notnull
         {
@@ -109,7 +109,7 @@ public static class GeneratedShapes
                         comparer,policyId,keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy,directMember,declaredGetter) is {} optimized) return optimized;
                     return InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),key,comparer,policyId,
                         (x,q)=>item.InspectNode(x,s.ForkForChild(),q),keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy,s.Deferred);
-                });
+                },()=>new(typeof(C),CatalogKind.KeyedSequence,KeyType:typeof(K),Element:item.DescribeCatalog));
     }
 
     /// <summary>生成専用。位置照合のシーケンススキーマを作成します。</summary>
@@ -170,7 +170,8 @@ public static class GeneratedShapes
             var item=schema().Bind(context,default);
             return Collection<C>(
                 (v,s,segment)=>InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
-                    item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred));
+                    item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred),
+                ()=>new(typeof(C),CatalogKind.Map,KeyType:typeof(K),Element:item.DescribeCatalog));
         });
 
     /// <summary>生成専用。集合のスキーマを構築します。</summary>
@@ -188,7 +189,8 @@ public static class GeneratedShapes
             var item=schema().Bind(context,default);
             return Collection<C>(
                 (v,s,segment)=>InspectionRuntime.InspectSetV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
-                    item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred));
+                    item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred),
+                ()=>new(typeof(C),CatalogKind.Set,KeyType:typeof(T),Element:item.DescribeCatalog));
         });
 
 }

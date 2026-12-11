@@ -7,10 +7,11 @@ namespace StructuralInspection;
 // enumeration or getter execution occurs while constructing this plan.
 internal sealed class ReflectionCollectionPlan<TCollection>(
     Type declaredType, Func<PathSegment,InspectionNode> nullNode,
-    Func<TCollection,TraversalState,PathSegment,InspectionNode> inspectV3)
+    Func<TCollection,TraversalState,PathSegment,InspectionNode> inspectV3,Func<CatalogShape> catalog)
     : ReflectionPlan
 {
     private readonly bool trackReference=!declaredType.IsValueType;
+    internal override CatalogShape DescribeCatalog()=>catalog();
 
     internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
     {
@@ -98,7 +99,7 @@ internal sealed partial class ReflectionPlanBuilder
                 return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,v,segment,type,
                     (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred,
                     scalarPlan.Value is {} scalar ? scalar.TypedEquals : null,item);
-            });
+            },()=>new(type,CatalogKind.Sequence,Element:item.DescribeCatalog));
     }
 
     private sealed class ReflectionKeyAccessors<T> : IKeyAccessorSource<T>
@@ -133,7 +134,7 @@ internal sealed partial class ReflectionPlanBuilder
                         standard,custom,item.ExplicitScalarPolicy,directMember) is {} optimized) return optimized;
                     return InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,v,segment,type,key,comparer,policyId,
                         (x,q)=>item.InspectNode(x,s.ForkForChild(),q),standard,custom,item.ExplicitScalarPolicy,s.Deferred);
-                });
+                },()=>new(type,CatalogKind.KeyedSequence,KeyType:typeof(K),Element:item.DescribeCatalog));
             }
     }
 
@@ -154,7 +155,8 @@ internal sealed partial class ReflectionPlanBuilder
         var custom=ReflectionPresentation.Formatter(member,PresentationFormatTarget.Key,typeof(K));
         return new ReflectionCollectionPlan<IReadOnlyDictionary<K,V>>(type,nullNode,
             (v,s,segment)=>InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,v,segment,type,(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
-                item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,standard,custom,s.Deferred));
+                item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,standard,custom,s.Deferred),
+            ()=>new(type,CatalogKind.Map,KeyType:typeof(K),Element:item.DescribeCatalog));
     }
 
     private static ReflectionPlan SetPlan<T>(Type type,Func<PathSegment,InspectionNode> nullNode,ReflectionPlan item,MemberInfo? member)
@@ -163,7 +165,8 @@ internal sealed partial class ReflectionPlanBuilder
         var custom=ReflectionPresentation.Formatter(member,PresentationFormatTarget.Key,typeof(T));
         return new ReflectionCollectionPlan<IReadOnlySet<T>>(type,nullNode,
             (v,s,segment)=>InspectionRuntime.InspectSetV3(BclCollectionPolicies.Instance,v,segment,type,(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
-                item.ExplicitScalarPolicy,standard,custom,s.Deferred));
+                item.ExplicitScalarPolicy,standard,custom,s.Deferred),
+            ()=>new(type,CatalogKind.Set,KeyType:typeof(T),Element:item.DescribeCatalog));
     }
 
 }
