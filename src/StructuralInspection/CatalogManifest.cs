@@ -11,15 +11,21 @@ internal sealed record CatalogValueContract
     // distinct for explicit value variants. For an ordinary scalar they coincide.
     internal bool Nullable {get;}
     internal bool StorageNullable {get;}
+    internal string? MeaningId {get;}
+    internal string? UnitId {get;}
     // Stable semantic IDs describe allowed value cases and their payload
     // contracts, not CLR subtype names or presentation labels.
     internal InspectionArray<string> VariantContracts {get;}
-    internal CatalogValueContract(string id,bool nullable,IEnumerable<string>? variantContracts=null,bool? storageNullable=null)
+    internal CatalogValueContract(string id,bool nullable,IEnumerable<string>? variantContracts=null,bool? storageNullable=null,string? meaningId=null,string? unitId=null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         Id=id;
         Nullable=nullable;
         StorageNullable=storageNullable??nullable;
+        if(meaningId is not null)ArgumentException.ThrowIfNullOrWhiteSpace(meaningId);
+        if(unitId is not null)ArgumentException.ThrowIfNullOrWhiteSpace(unitId);
+        MeaningId=meaningId;
+        UnitId=unitId;
         var variants=(variantContracts??["value-v1"]).ToImmutableArray();
         if(variants.IsEmpty)throw new ArgumentException("At least one value variant is required.",nameof(variantContracts));
         foreach(var variant in variants)ArgumentException.ThrowIfNullOrWhiteSpace(variant,nameof(variantContracts));
