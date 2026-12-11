@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using StructuralInspection.Generated;
 using Xunit;
@@ -212,5 +213,66 @@ public sealed class V4FieldComparerTests
         Assert.False(Changed(new FieldBindingValue.Text("x"),new FieldBindingValue.Text("x")));
         Assert.True(Changed(new FieldBindingValue.Text("x"),new FieldBindingValue.Text("y")));
         Assert.Throws<ArgumentException>(()=>plan.BindFieldComparers(new Dictionary<string,IInspectionEquality>{{id,InspectionIdentity.CreateTyped<double?>()}}));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Reports_share_logical_changes_and_keep_non_numeric_cases_out_of_numeric_formatting(bool reflection)
+    {
+        const string id = "auto:m:Area";
+        var descriptor = CatalogVariantDescriptor.Create<FieldBindingValue?,double?>(
+            new("double-v1", true, ["value-v1", "text-v1", "unavailable-v1", "error-v1"], true));
+        static (bool, double?) Extract(FieldBindingValue? value) =>
+            value is FieldBindingValue.Number number ? (true, number.Data) : (false, null);
+        var plan = Create<FieldBindingRoot>(reflection)
+            .BindVariants(new Dictionary<string,CatalogVariantDescriptor> { [id] = descriptor })
+            .BindVariantComparer<FieldBindingValue?,double?>(id, Extract, EqualityComparer<double?>.Default,
+                EqualityComparer<FieldBindingValue?>.Default, "exact-v1");
+        int numericCalls = 0;
+        var formatter = CatalogFieldFormatter.VariantValue<FieldBindingValue?,double?>(descriptor, Extract,
+            (value, context) =>
+            {
+                numericCalls++;
+                return value?.ToString("F1", context.Culture) ?? "value-null";
+            },
+            (value, context) => value switch
+            {
+                null => "storage-null",
+                FieldBindingValue.Text text => text.Data,
+                FieldBindingValue.Unavailable => context.UICulture.TwoLetterISOLanguageName == "ja" ? "対象外" : "N/A",
+                FieldBindingValue.Error error => error.Code,
+                _ => throw new InvalidOperationException("Numeric value routed to the wrong formatter.")
+            });
+        var settings = new RenderConfiguration
+        {
+            Presentation = plan.BindFieldFormatters(new Dictionary<string,CatalogFieldFormatter> { [id] = formatter })
+        };
+        var context = new PresentationContext(CultureInfo.GetCultureInfo("fr-FR"), CultureInfo.GetCultureInfo("ja-JP"));
+        var selection = plan.Prepare(id);
+        void Check(FieldBindingValue? left, FieldBindingValue? right, int numericPerOutput, string marker, bool collision)
+        {
+            numericCalls = 0;
+            var before = new FieldBindingRoot(left);
+            var after = new FieldBindingRoot(right);
+            var comparison = plan.CompareSelected(plan.Open(before), plan.Open(after), [selection]);
+            var change = Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
+            var view = comparison.Project();
+            Assert.Equal(0, numericCalls);
+            foreach (var result in new[] { view.RenderMarkdown(context, settings), view.RenderHtml(context, settings) })
+            {
+                Assert.Contains(marker, result);
+                Assert.Equal(collision, result.Contains("表示値一致", StringComparison.Ordinal));
+            }
+            Assert.Equal(numericPerOutput * 2, numericCalls);
+            Assert.Same(change, Assert.Single(view.Changes).Change);
+            Assert.Equal(1, before.Reads);
+            Assert.Equal(1, after.Reads);
+        }
+        Check(new FieldBindingValue.Number(1.21), new FieldBindingValue.Number(1.22), 2, "1,2", true);
+        Check(new FieldBindingValue.Number(1.2), new FieldBindingValue.Text("1,2"), 1, "1,2", true);
+        Check(new FieldBindingValue.Unavailable(), new FieldBindingValue.Text("対象外"), 0, "対象外", true);
+        Check(new FieldBindingValue.Error("E01"), new FieldBindingValue.Text("E01"), 0, "E01", true);
+        Check(new FieldBindingValue.Number(null), null, 1, "storage-null", false);
     }
 }
