@@ -41,7 +41,7 @@ public sealed class DecompositionOptionsTests
         var bt=b.Inspect(options);
         Assert.Equal(ReflectionInspection.Inspect(a,options),at);
         Assert.Equal(ReflectionInspection.Inspect(b,options),bt);
-        var changes=a.Diff(b,options).ToArray();
+        var changes=a.Compare(b,options).Changes.ToArray();
         Assert.Equal(2,changes.Length);
         Assert.All(changes,c=>
         {
@@ -49,9 +49,9 @@ public sealed class DecompositionOptionsTests
             Assert.Equal(2,c.Path.Count);
             Assert.Equal("X",Assert.IsType<Member>(c.Path.LastSegment!).Id);
         });
-        Assert.Equal(changes,ReflectionInspection.Diff(a,b,options).ToArray());
-        Assert.Equal(changes,at.Diff(bt).ToArray());
-        Assert.All(a.Diff(b),c=>Assert.Single(c.Path));
+        Assert.Equal(changes,ReflectionInspection.Compare(a,b,options).Changes.ToArray());
+        Assert.Equal(changes,at.Compare(bt).Changes.ToArray());
+        Assert.All(a.Compare(b).Changes,c=>Assert.Single(c.Path));
     }
 
     [Fact]
@@ -78,8 +78,8 @@ public sealed class DecompositionOptionsTests
         var group=Assert.IsType<Group>(a.Inspect(options));
         Assert.Single(group.Children);
         Assert.Equal(group,ReflectionInspection.Inspect(a,options));
-        Assert.Equal(a.Diff(b,options).ToArray(),ReflectionInspection.Diff(a,b,options).ToArray());
-        Assert.Equal("X",Assert.IsType<Member>(Assert.Single(a.Diff(b,options)).Path.LastSegment!).Id);
+        Assert.Equal(a.Compare(b,options).Changes.ToArray(),ReflectionInspection.Compare(a,b,options).Changes.ToArray());
+        Assert.Equal("X",Assert.IsType<Member>(Assert.Single(a.Compare(b,options).Changes).Path.LastSegment!).Id);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class DecompositionOptionsTests
         builder.For<V2AtomicOptionsRoot>().Member(x=>x.Unavailable).Structural();
         var options=builder.Build();
         Assert.Throws<NotSupportedException>(()=>a.Inspect(options));
-        Assert.Throws<NotSupportedException>(()=>a.Diff(a,options));
+        Assert.Throws<NotSupportedException>(()=>a.Compare(a,options).Changes);
         Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Inspect(a,options));
         Assert.IsType<Group>(a.Inspect());
     }
@@ -103,10 +103,10 @@ public sealed class DecompositionOptionsTests
         var builder=InspectionOptions.CreateBuilder();
         builder.For<V2AtomicOptionsPayload>().Key(x=>x.X);
         var options=builder.Build();
-        var changes=a.Diff(b,options).ToArray();
+        var changes=a.Compare(b,options).Changes.ToArray();
         Assert.Collection(changes,c=>Assert.IsType<Modified>(c),c=>Assert.IsType<Reordered>(c));
-        Assert.Equal(changes,ReflectionInspection.Diff(a,b,options).ToArray());
-        Assert.Equal(changes,a.Inspect(options).Diff(b.Inspect(options)).ToArray());
+        Assert.Equal(changes,ReflectionInspection.Compare(a,b,options).Changes.ToArray());
+        Assert.Equal(changes,a.Inspect(options).Compare(b.Inspect(options)).Changes.ToArray());
     }
 
     [Fact]

@@ -54,15 +54,15 @@ public sealed class GeneralStructuralGenerationTests
             new(9),new V2InterfaceImplementation(5,"d",10));
         Assert.Equal(ReflectionInspection.Inspect(a),a.Inspect());
         Assert.Equal(ReflectionInspection.Inspect(b),b.Inspect());
-        var changes=a.Diff(b).ToArray();
-        Assert.Equal(changes,ReflectionInspection.Diff(a,b).ToArray());
-        Assert.Equal(changes,a.Inspect().Diff(b.Inspect()).ToArray());
+        var changes=a.Compare(b).Changes.ToArray();
+        Assert.Equal(changes,ReflectionInspection.Compare(a,b).Changes.ToArray());
+        Assert.Equal(changes,a.Inspect().Compare(b.Inspect()).Changes.ToArray());
         Assert.Equal(6,changes.Length);
         V2OrdinaryBase left=a.Derived,right=b.Derived;
         Assert.Equal(ReflectionInspection.Inspect(left),left.Inspect());
-        Assert.Single(left.Diff(right));
+        Assert.Single(left.Compare(right).Changes);
         Assert.Equal(ReflectionInspection.Inspect(a.Interface),a.Interface.Inspect());
-        Assert.Single(a.Interface.Diff(b.Interface));
+        Assert.Single(a.Interface.Compare(b.Interface).Changes);
     }
 
     [Fact]
@@ -70,15 +70,15 @@ public sealed class GeneralStructuralGenerationTests
     {
         var a=new V2FieldKeyRoot([new(1,10),new(2,20)]);
         var b=new V2FieldKeyRoot([new(2,21),new(1,10)]);
-        var changes=a.Diff(b).ToArray();
+        var changes=a.Compare(b).Changes.ToArray();
         Assert.Collection(changes,c=>Assert.IsType<Modified>(c),c=>Assert.IsType<Reordered>(c));
-        Assert.Equal(changes,ReflectionInspection.Diff(a,b).ToArray());
+        Assert.Equal(changes,ReflectionInspection.Compare(a,b).Changes.ToArray());
         var builder=InspectionOptions.CreateBuilder();
         builder.For<V2FieldKeyItem>().Member(x=>x.Id).Include();
         builder.For<V2FieldKeyItem>().Member(x=>x.Area).Ignore();
         var options=builder.Build();
         Assert.Equal(ReflectionInspection.Inspect(a,options),a.Inspect(options));
-        Assert.IsType<Reordered>(Assert.Single(a.Diff(b,options)));
+        Assert.IsType<Reordered>(Assert.Single(a.Compare(b,options).Changes));
     }
 
     [Fact]
@@ -86,12 +86,12 @@ public sealed class GeneralStructuralGenerationTests
     {
         var a=new V2OrdinaryRoot(new V2OrdinaryDerived{IgnoredField=1},new(1),new V2InterfaceImplementation(1,"a",1));
         var b=a with {Derived=new V2OrdinaryDerived{IgnoredField=2}};
-        Assert.Empty(a.Diff(b));
+        Assert.Empty(a.Compare(b).Changes);
         var builder=InspectionOptions.CreateBuilder();
         builder.For<V2OrdinaryDerived>().Member(x=>x.IgnoredField).Include();
         var options=builder.Build();
-        var change=Assert.IsType<Modified>(Assert.Single(a.Diff(b,options)));
+        var change=Assert.IsType<Modified>(Assert.Single(a.Compare(b,options).Changes));
         Assert.Equal("IgnoredField",Assert.IsType<Member>(change.Path.LastSegment!).Id);
-        Assert.Equal(change,Assert.Single(ReflectionInspection.Diff(a,b,options)));
+        Assert.Equal(change,Assert.Single(ReflectionInspection.Compare(a,b,options).Changes));
     }
 }
