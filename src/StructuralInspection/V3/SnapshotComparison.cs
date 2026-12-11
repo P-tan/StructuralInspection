@@ -382,11 +382,8 @@ public static class SnapshotComparison
 
             // Index identity without touching the corresponding child value.
             bool ordered=b.Kind==GroupKind.KeyedSequence;
-            var comparer=EqualityComparer<PathSegment.Key>.Default;
-            var bk=KeyedIndex<PathSegment.Key,int>.Create(
-                Enumerable.Range(0,b.Children.Count),b.KeyIdentityForProbe,comparer);
-            var ak=KeyedIndex<PathSegment.Key,int>.Create(
-                Enumerable.Range(0,a.Children.Count),a.KeyIdentityForProbe,comparer);
+            var bk=b.KeyIndexForProbe();
+            var ak=a.KeyIndexForProbe();
             var pairs=bk.MatchWith(ak).ToArray();
             Change? reorder=ordered && bk.HasRelativeReorder(ak)
                 ? new Change.Reordered(path,bk.SurvivingKeys(ak).ToImmutableArray(),

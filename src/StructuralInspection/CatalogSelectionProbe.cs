@@ -139,21 +139,22 @@ internal sealed class CatalogSelectionProbe
             if (!compatible || group.KeyType != step.KeyType) throw new InvalidOperationException("Collection contract mismatch.");
             var binding = bindings[bindingIndex];
             // ByIndex can address the selected child directly.
-            int start = binding is Binding.ByIndex index ? index.Index : 0;
+            int start = binding switch
+            {
+                Binding.ByIndex index => index.Index,
+                Binding.ByKey key => group.FindKeyForProbe(key.Key),
+                _ => 0
+            };
+            if (start < 0)
+            {
+                yield return new(Status.Missing, path, null);
+                yield break;
+            }
             bool found = false;
             for (int i = start; i < group.Children.Count; i++)
             {
                 PathSegment identity = step.Kind == CatalogKind.Sequence ? new PathSegment.Index(i) : group.KeyIdentityForProbe(i);
-                bool selected = binding switch
-                {
-                    Binding.All => true,
-                    Binding.ByIndex => true,
-                    Binding.ByKey key => identity is PathSegment.Key actual &&
-                        InspectionIdentity.KeyEqual(actual.Policy, actual.Value, key.Key),
-                    _ => false
-                };
-                if (!selected) continue;
-                found = true;
+                 found = true;
                 var childPath = path.Append(identity);
                 if (step.MapKey)
                 {

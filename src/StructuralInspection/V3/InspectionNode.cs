@@ -200,6 +200,7 @@ public abstract record InspectionNode
         internal Type? DeclaredType { get; }
         private readonly GroupMetadata? metadata;
         private HashSet<InspectionNode>? unordered;
+        private KeyedIndex<PathSegment.Key,int>? keyIndex;
         private readonly ImmutableArray<PathSegment.Member> deferredMembers;
         private readonly ImmutableArray<PathSegment.Key> deferredKeys;
         internal IIntegratedRows? IntegratedRowsForProbe { get; }
@@ -320,6 +321,21 @@ public abstract record InspectionNode
         internal PathSegment.Key KeyIdentityForProbe(int index)
             => deferredKeys.IsDefault?(PathSegment.Key)Children[index].Segment:deferredKeys[index];
 
+        internal KeyedIndex<PathSegment.Key,int> KeyIndexForProbe()
+        {
+            var current = Volatile.Read(ref keyIndex);
+            if (current is not null) return current;
+            var created = KeyedIndex<PathSegment.Key,int>.Create(Enumerable.Range(0,Children.Count),
+                KeyIdentityForProbe, EqualityComparer<PathSegment.Key>.Default);
+            return Interlocked.CompareExchange(ref keyIndex, created, null) ?? created;
+        }
+
+        internal int FindKeyForProbe(object? key)
+        {
+            if (metadata?.Key is not { } policy) throw new InvalidOperationException("No key policy.");
+            return KeyIndexForProbe().TryGetValue(new PathSegment.Key(key, policy), out int index) ? index : -1;
+        }
+
         private Group(PathSegment segment,GroupKind kind,ImmutableArray<PathSegment.Key> keys,
             IInspectionEquality policy,Func<int,InspectionNode> getChild,Type declaredType,
             IInspectionEquality? valuePolicy, IIntegratedRows? integratedRows) : base(segment)
@@ -327,11 +343,13 @@ public abstract record InspectionNode
             IntegratedRowsForProbe = integratedRows;
             if(kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set) || keys.IsDefault)
                 throw new ArgumentException("Invalid keyed group.");
-            var unique=new HashSet<PathSegment.Key>();
             foreach(var key in keys)
                 if((kind!=GroupKind.Set && key.Value is null) ||
-                    !InspectionIdentity.SamePolicy(policy,key.Policy) || !unique.Add(key))
-                    throw new ArgumentException("Invalid or duplicate key.");
+                    !InspectionIdentity.SamePolicy(policy,key.Policy))
+                    throw new ArgumentException("Invalid key.");
+            // The index enforces uniqueness and is reused by lookup and comparison.
+            keyIndex = KeyedIndex<PathSegment.Key,int>.Create(Enumerable.Range(0,keys.Length),
+                i=>keys[i], EqualityComparer<PathSegment.Key>.Default);
             Kind=kind;
             DeclaredType=declaredType;
             deferredKeys=keys;
