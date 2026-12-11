@@ -16,9 +16,9 @@ public sealed class V3KeyedPlanTests
         var a=schema.Inspect(after,options);
         Assert.Equal(b,ReflectionInspection.Inspect(before,options));
         Assert.Equal(a,ReflectionInspection.Inspect(after,options));
-        var expected=b.Diff(a).ToArray();
-        Assert.Equal(expected,schema.Diff(before,after,options).ToArray());
-        Assert.Equal(expected,ReflectionInspection.Diff(before,after,options).ToArray());
+        var expected=b.Compare(a).Changes.ToArray();
+        Assert.Equal(expected,schema.Compare(before,after,options).Changes.ToArray());
+        Assert.Equal(expected,ReflectionInspection.Compare(before,after,options).Changes.ToArray());
     }
 
     [Fact]
@@ -28,7 +28,7 @@ public sealed class V3KeyedPlanTests
         var b=new OrderedDictionary<string,string>(StringComparer.OrdinalIgnoreCase) { ["A"]="one", ["B"]="two" };
         var a=new OrderedDictionary<string,string>(StringComparer.OrdinalIgnoreCase) { ["b"]="two", ["a"]="new" };
         Verify(schema,b,a);
-        var changes=schema.Diff(b,a).ToArray();
+        var changes=schema.Compare(b,a).Changes.ToArray();
         Assert.Collection(changes,
             c=> {
                 var m=Assert.IsType<Delta.Modified>(c);
@@ -46,7 +46,7 @@ public sealed class V3KeyedPlanTests
         var b=new HashSet<string?>(StringComparer.OrdinalIgnoreCase) { null,"A","gone" };
         var a=new HashSet<string?>(StringComparer.OrdinalIgnoreCase) { null,"a","new" };
         Verify(schema,b,a);
-        var modified=Assert.IsType<Delta.Modified>(Assert.Single(schema.Diff(b,a),x=>x is Delta.Modified));
+        var modified=Assert.IsType<Delta.Modified>(Assert.Single(schema.Compare(b,a).Changes,x=>x is Delta.Modified));
         Assert.Equal("A",Assert.IsType<Node.Scalar>(modified.Before).Value);
         Assert.Equal("a",Assert.IsType<Node.Scalar>(modified.After).Value);
         Verify(schema,b,new HashSet<string?>(b,StringComparer.Ordinal));
