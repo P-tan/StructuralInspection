@@ -41,8 +41,8 @@ public sealed class V4GeneralElementSlotTests
         CatalogPlan<Model>.Binding[] bindings=[
             new CatalogPlan<Model>.Binding.ByKey(outer,typeof(string),"x"),
             new CatalogPlan<Model>.Binding.ByKey(inner,typeof(string),"y")];
-        var one=mounted.Prepare(CatalogPlan<Model>.Qualify("a","auto:m:Score"),bindings);
-        var two=mounted.Prepare(CatalogPlan<Model>.Qualify("b","auto:m:Score"),bindings);
+        var one=mounted.Prepare(CatalogPlan<Model>.Qualify(new FieldReference(new("a"), new("auto:m:Score"))),bindings);
+        var two=mounted.Prepare(CatalogPlan<Model>.Qualify(new FieldReference(new("b"), new("auto:m:Score"))),bindings);
         var left=mounted.Open(Input(2));var right=mounted.Open(Input(4));
         Assert.Equal(4d,Assert.IsType<InspectionNode.Scalar>(Assert.Single(one.Read(left)).Node).Value);
         Assert.Equal(1,first);Assert.Equal(0,second);
@@ -60,7 +60,7 @@ public sealed class V4GeneralElementSlotTests
         var view=Create<View>(reflection).MapSource<Row>(r=>{maps++;return new(r.Detail.Area);});
         var mounted=Create<Model>(reflection).MountElement("auto:m:Rows","extra",view);
         var source=mounted.Open(new(new Dictionary<string,Bucket>(),[null,new("x",new(3))],new HashSet<Row>()));
-        var all=mounted.Prepare(CatalogPlan<Model>.Qualify("extra","auto:m:Score"),
+        var all=mounted.Prepare(CatalogPlan<Model>.Qualify(new FieldReference(new("extra"), new("auto:m:Score"))),
             new CatalogPlan<Model>.Binding.All("auto:m:Rows"));
         var results=all.Read(source).ToArray();
         Assert.Equal(2,results.Length);
@@ -79,7 +79,7 @@ public sealed class V4GeneralElementSlotTests
         var mounted=Create<Model>(reflection).MountElement("auto:m:Set","extra",view);
         var element=new Row("x",new(4));
         var source=mounted.Open(new(new Dictionary<string,Bucket>(),[],new HashSet<Row>{element}));
-        var selection=mounted.Prepare(CatalogPlan<Model>.Qualify("extra","auto:m:Score"),
+        var selection=mounted.Prepare(CatalogPlan<Model>.Qualify(new FieldReference(new("extra"), new("auto:m:Score"))),
             new CatalogPlan<Model>.Binding.ByKey("auto:m:Set",typeof(Row),element));
         Assert.Equal(4d,Assert.IsType<InspectionNode.Scalar>(Assert.Single(selection.Read(source)).Node).Value);
         Assert.Equal(1,maps);

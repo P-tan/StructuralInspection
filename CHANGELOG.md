@@ -4,6 +4,9 @@
 
 ## 4.0.0-alpha.1
 
+- Markdown と HTML 断片の出力を追加。構造・比較とその投影から文字列を取得でき、投影済みの結果は TextWriter に直接書き込める。単一3形式と比較6形式、日英・任意リソース、元差分の可視性と書式衝突に対応。
+- 論理カタログの識別に CatalogId、FieldId、完全修飾の FieldReference を追加。
+
 - 破壊的変更: 設定集約をInspectionConfiguration/ProjectionConfiguration/PresentationConfiguration、構築型をConfigurationBuilder、局所設定型をScopeとする。GeneratedShapes→GeneratedSchemaFactory、ProjectionOperations→ProjectionTransform、SnapshotComparison→InspectionComparison。旧名aliasは設けず、生成コード・テスト・利用例・パッケージ検証を同時更新。比較・書式・メモ化の意味論は維持。
 
 - 破壊的変更: 公開Diffを廃止し、生成・Reflection・取得済みルートのCompareへ統合。Comparison.HasChangesは最初の差分まで評価し、ChangesはIEnumerable<Change>でメモ化したイベントを列挙する。

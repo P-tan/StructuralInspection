@@ -56,6 +56,9 @@ public sealed class FluidicsView(Method source)
 TotalVolumeの式は例示（固定60分の仮定）。直接方式と独立方式は同一論理カタログの代替定義であり、同時合成しない。既存InspectionId/Key/Ignore/Atomic/Structural、PresentationResource/Key/Formatter、Projection属性を再利用。Catalog生成を既存GenerateInspectionの暗黙の有効化にしない。既存InspectionIgnoreを直接方式で無断復元しない。ProjectionIgnoreは既定表示除外でありセキュリティ境界ではない。選択可否との契約をPoCで確定。
 
 ### ID
+
+v4 で公開する識別子は CatalogId、カタログ内の FieldId、完全修飾参照 FieldReference の3型。移行・合成時にもローカル ID と名前空間を区別する。いずれも不変の sealed record で、文字列からの暗黙変換は設けない。自動 ID の文法と永続形式は別途レビューする。
+
 - 完全修飾IDは (CatalogId, FieldId)。Ordinal、非空、明示名前空間。表示文字列・型名・現在値・位置・GetHashCode・ToStringをIDにしない。合成後も所属名前空間を維持。
 - 明示FieldIdはカタログ内絶対ID。Groupと繰り返しも同じ規則。再利用型を複数配置して明示IDが衝突する場合はエラー。相対InspectionIdを推奨。
 - 自動ID文法候補: `auto:` + slash区切りのタグ付きセグメント（`m:`+member ID、`e`=要素定義、`k`=mapキー定義）。member IDはUTF-8 percent encoding、非予約文字集合[A-Za-z0-9._~-]のみ非エスケープ、16進大文字、正規化なし。例 `auto:m:Peaks/e/m:Area`。空/ルートの扱いと不正UTF-16は生成診断。自動と明示の衝突を拒否するが、旧自動IDの明示固定は許容（同一ID文字列として扱いauto接頭辞を予約禁止にしない）。文法確定前の提案。
@@ -100,7 +103,7 @@ public sealed class FieldDefinition
     public string GetDisplayName(PresentationContext context);
 }
 ```
-概念シグネチャ（ctor本体省略）。CatalogId/FieldIdは独立した不変ドメイン値型（sealed record classを初期候補とし、値等価性・Ordinal・null/空白拒否・get-onlyでwithによる不正状態導入を防止）。FieldReferenceも両IDの非null検証・値等価性を保証。stringとの暗黙変換は設けない。属性引数にはC#の制約上stringを使い、生成/Reflection時に検証して型付きIDへ変換する。永続表現は型のCLR名ではなく既存の文字列値と参照構造。TryGetFieldにはNotNullWhenを付与。前回のstring Id/ParentIdでは拡張先を一意に指せないため修正。FieldKindは後続variant追加の扱いを文書化。ValueTypeはScalarの宣言型。Repeatedの詳細は次節で追加検討。ルートの仮想Groupは一覧に含めない。Fieldsは不変定義の決定的な親先行順、親参照でツリー/フラット双方を構築。可変builder、Getter、内部索引、重複UI DTOは公開しない。フルパス表示は既存Presentation/PathFormatの再利用を優先し、カタログ固有の別書式を作らない。具体GetDisplayPathはRendererと共通化できる形を後で確定。
+概念シグネチャ（ctor本体省略）。CatalogId/FieldIdは独立した不変ドメイン値型（sealed record classとし、値等価性・Ordinal・null/空白拒否・get-onlyでwithによる不正状態導入を防止）。FieldReferenceも両IDの非null検証・値等価性を保証。stringとの暗黙変換は設けない。属性引数にはC#の制約上stringを使い、生成/Reflection時に検証して型付きIDへ変換する。永続表現は型のCLR名ではなく既存の文字列値と参照構造。TryGetFieldにはNotNullWhenを付与。前回のstring Id/ParentIdでは拡張先を一意に指せないため修正。FieldKindは後続variant追加の扱いを文書化。ValueTypeはScalarの宣言型。Repeatedの詳細は次節で追加検討。ルートの仮想Groupは一覧に含めない。Fieldsは不変定義の決定的な親先行順、親参照でツリー/フラット双方を構築。可変builder、Getter、内部索引、重複UI DTOは公開しない。フルパス表示は既存Presentation/PathFormatの再利用を優先し、カタログ固有の別書式を作らない。具体GetDisplayPathはRendererと共通化できる形を後で確定。
 取得: partial型に静的FieldCatalog<TSource> FieldCatalogを生成する候補。partial制約・generic/nested型・名前衝突・生成時アクセス可能性をPoC。既存GenerateInspectionにpartialを要求しない。Reflection明示経路も検討。再帰型は無制限展開不可、有限スキーマ/atomic/明示展開制限をPoC（黙って欠落させない）。root scalar/collectionもPoC。
 
 ## 4. プラグイン合成（レビュー案）

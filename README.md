@@ -39,6 +39,7 @@ Inspectはメモ化された遅延評価のInspectionNodeを返します。Compa
 - 対応するBCLコレクションのComparerと型付き等価性ドメインの保持。
 - 型付きの値、値等価なパス、精度を保持する既定の数値表示。
 - アセンブリ・型の既定リソース型とキー命名規則、DisplayAttribute、.resx、カスタムFormatterによる表示の局所化。
+- 単一の構造と左右比較を Markdown 表・リストや HTML 断片に出力する [Renderer](docs/usage.md#markdown-と-html-への出力)。
 - Generatorによるモデル・リソース・Formatter設定のコンパイル時検証。
 
 入力は結果の利用中も不変で非循環、Getterと比較ポリシーは安定かつ副作用のないことが前提です。直下の構造やキーの確定時にコレクションを列挙する場合があります。非インデックス型のSequenceは一度列挙して破棄し、値Getterは必要時に評価します。Equals/GetHashCodeや完全な表示では全件評価が発生し得ます。未知のComparerやポリモーフィズムは自動推測しません。汎用パッチ、シリアライズ、UIレンダラーは対象外です。

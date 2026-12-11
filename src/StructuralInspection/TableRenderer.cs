@@ -1,22 +1,24 @@
-using System.Globalization;
-
 namespace StructuralInspection;
 
 internal static class TableRenderer
 {
-    internal static void Write(ProjectedNode root, ReportWriter writer, PresentationContext context,
-        PresentationConfiguration? configuration = null, RenderLayout layout = RenderLayout.Tree,
-        int groupDepth = 1, Func<string, CultureInfo, string?>? resolve = null)
+    internal static void Write(ProjectedNode? root, ReportWriter writer, PresentationContext context,
+        RenderConfiguration? configuration)
     {
-        ArgumentNullException.ThrowIfNull(root);
-        var output = new Output(writer, context, layout, groupDepth, resolve);
-        var paths = new RenderPaths(root, context, configuration, output.Labels);
+        var output = new Output(writer, context, configuration, comparison: false);
+        if (root is null)
+        {
+            writer.Note(output.Labels.NoVisibleRows);
+            return;
+        }
+        var presentation = configuration?.Presentation;
+        var paths = new RenderPaths(root, context, presentation, output.Labels, output.PathFormat);
         foreach (var (node, depth) in root.EnumerateRows())
         {
             if (depth == 0 && !node.ChildArray.IsEmpty && node.Origin.Node is InspectionNode.Group) continue;
             string name = output.Name(paths, paths[node]);
-            string value = output.Cell(RenderCell.From(node, node.Origin.Node, context, configuration));
-            if (layout == RenderLayout.Tree)
+            string value = output.Cell(RenderCell.From(node, node.Origin.Node, context, presentation));
+            if (output.Layout is RenderLayout.Tree)
                 writer.ListItem(Math.Max(0, depth - 1), name, value);
             else
                 writer.Row(name, value);
@@ -25,25 +27,30 @@ internal static class TableRenderer
     }
 
     internal static void Write(ProjectedComparison comparison, ReportWriter writer,
-        PresentationContext context, PresentationConfiguration? before = null,
-        PresentationConfiguration? after = null, int? maxDepth = 0,
-        Func<string, CultureInfo, string?>? resolve = null,
-        RenderLayout layout = RenderLayout.Flat, bool inline = false, int groupDepth = 1,
-        ComparisonRowOrder order = ComparisonRowOrder.After)
+        PresentationContext context, RenderConfiguration? configuration)
     {
         ArgumentNullException.ThrowIfNull(comparison);
-        var output = new Output(writer, context, layout, groupDepth, resolve, comparison: true, inline: inline);
+        var output = new Output(writer, context, configuration, comparison: true);
         var labels = output.Labels;
+        var before = configuration?.BeforePresentation ?? configuration?.Presentation;
+        var after = configuration?.AfterPresentation ?? configuration?.Presentation;
+        var order = configuration?.RowOrder ?? ComparisonRowOrder.After;
+        int? maxDepth = configuration?.ChangedSubtrees switch
+        {
+            SubtreeExpansion.Expanded => null,
+            SubtreeExpansion.DepthLimited limited => limited.MaxDepth,
+            _ => 0
+        };
         var selection = RenderSubtreeFilter.Select(comparison, maxDepth, order);
-        var left = new RenderPaths(comparison.Before, context, before, labels);
-        var right = new RenderPaths(comparison.After, context, after, labels);
+        var left = new RenderPaths(comparison.Before, context, before, labels, output.PathFormat);
+        var right = new RenderPaths(comparison.After, context, after, labels, output.PathFormat);
         var rows = selection.Rows.Where(r => r.BeforeDepth != 0 && r.AfterDepth != 0 ||
             r.Before?.DirectChange is not null || r.After?.DirectChange is not null ||
             r.Before?.Origin.Node is InspectionNode.Scalar || r.After?.Origin.Node is InspectionNode.Scalar).ToArray();
         var omitted = selection.OmittedEvents.ToHashSet(ReferenceEqualityComparer.Instance);
         var summary = RenderEventSummary.Create(comparison, rows);
         if (rows.Length == 0)
-            writer.Note(labels[comparison.Changes.Count == 0 ? RenderLabel.NoChanges : RenderLabel.NoVisibleRows]);
+            writer.Note(comparison.Changes.Count == 0 ? labels.NoChanges : labels.NoVisibleRows);
         foreach (var row in rows)
         {
             var b = row.Before is { } bn ? left[bn] : null;
@@ -54,77 +61,91 @@ internal static class TableRenderer
                 var bp = left.Path(b);
                 var ap = right.Path(a);
                 if (!b.SamePlacement(a) || bp != ap)
-                    transition = string.Format(context.Culture, labels[RenderLabel.PathTransitionFormat],
-                        labels[RenderLabel.Before], bp, labels[RenderLabel.After], ap);
+                    transition = string.Format(context.Culture, labels.PathTransitionFormat,
+                        labels.Before, bp, labels.After, ap);
             }
             bool useLeft = a is null || (order == ComparisonRowOrder.Before && b is not null);
-            string name = useLeft ? output.Name(left, b!, transition) : output.Name(right, a!, transition);
+            var paths = useLeft ? left : right;
+            var entry = (useLeft ? b : a)!;
+            bool secondaryOnly = useLeft != (order == ComparisonRowOrder.Before);
+            if (secondaryOnly && output.Layout is RenderLayout.Tree or RenderLayout.Grouped)
+                transition = string.Format(context.Culture, labels.OtherPathFormat,
+                    useLeft ? labels.Before : labels.After, paths.Path(entry));
+            string name = output.Name(paths, entry, transition);
             var pair = RenderCellPair.From(row, context, before, after);
             var direct = row.After?.DirectChange ?? row.Before?.DirectChange;
             var source = (row.After ?? row.Before)!;
             string status = direct switch
             {
-                Change.Added => labels[RenderLabel.Added],
-                Change.Removed => labels[RenderLabel.Removed],
-                Change.Modified => labels[RenderLabel.Modified],
-                Change.Reordered => labels[RenderLabel.Reordered],
+                Change.Added => labels.Added,
+                Change.Removed => labels.Removed,
+                Change.Modified => labels.Modified,
+                Change.Reordered => labels.Reordered,
                 _ when source.Source.RelatedChange is null && source.Role == ProjectionRole.Node
-                    => labels[RenderLabel.Unchanged],
+                    => labels.Unchanged,
                 _ => ""
             };
-            if (pair.HasDisplayCollision) status += $" ({labels[RenderLabel.DisplayCollision]})";
-            if (direct is not null && omitted.Remove(direct)) status += $" ({labels[RenderLabel.Collapsed]})";
+            if (pair.HasDisplayCollision) status += $" ({labels.DisplayCollision})";
+            if (direct is not null && omitted.Remove(direct)) status += $" ({labels.Collapsed})";
             string oldValue = output.Cell(pair.Before);
             string newValue = output.Cell(pair.After);
-            if (inline)
-                writer.Row(name, $"{oldValue} {writer.Escape(labels[RenderLabel.InlineSeparator])} {newValue}", writer.Escape(status));
+            if (output.Inline)
+                writer.Row(name, $"{oldValue} {writer.Escape(labels.InlineSeparator)} {newValue}", writer.Escape(status));
             else
                 writer.Row(name, oldValue, newValue, writer.Escape(status));
         }
         writer.End();
-        Note(RenderLabel.CollapsedEventsFormat, omitted.Count);
-        Note(RenderLabel.HiddenChangesFormat, summary.Hidden);
-        Note(RenderLabel.PartiallyVisibleChangesFormat, summary.Partial);
-        Note(RenderLabel.UnrepresentedChangesFormat, summary.UnrepresentedVisible);
+        Note(labels.CollapsedEventsFormat, omitted.Count);
+        Note(labels.HiddenChangesFormat, summary.Hidden);
+        Note(labels.PartiallyVisibleChangesFormat, summary.Partial);
+        Note(labels.UnrepresentedChangesFormat, summary.UnrepresentedVisible);
 
-        void Note(RenderLabel format, int count)
+        void Note(string format, int count)
         {
-            if (count > 0) writer.Note(string.Format(context.Culture, labels[format], count));
+            if (count > 0) writer.Note(string.Format(context.Culture, format, count));
         }
     }
 
     private sealed class Output
     {
         private readonly ReportWriter writer;
-        private readonly RenderLayout layout;
-        private readonly int groupDepth;
         private readonly bool comparison;
-        private readonly bool inline;
+        internal RenderLayout Layout { get; }
+        internal bool Inline { get; }
+        internal PathFormatConfiguration PathFormat { get; }
         private ProjectedNode? currentGroup;
         private bool started;
         internal RenderLabelSet Labels { get; }
 
-        internal Output(ReportWriter writer, PresentationContext context, RenderLayout layout, int groupDepth,
-            Func<string, CultureInfo, string?>? resolve, bool comparison = false, bool inline = false)
+        internal Output(ReportWriter writer, PresentationContext context, RenderConfiguration? configuration, bool comparison)
         {
-            ArgumentNullException.ThrowIfNull(writer);
             ArgumentNullException.ThrowIfNull(context);
-            if (!Enum.IsDefined(layout)) throw new ArgumentOutOfRangeException(nameof(layout));
-            if (layout == RenderLayout.Grouped && groupDepth < 1) throw new ArgumentOutOfRangeException(nameof(groupDepth));
             this.writer = writer;
-            this.layout = layout;
-            this.groupDepth = groupDepth;
             this.comparison = comparison;
-            this.inline = inline;
-            Labels = RenderLabelSet.FromCulture(context.UICulture, resolve);
+            Layout = configuration?.Layout ?? (comparison ? new RenderLayout.Flat() : new RenderLayout.Tree());
+            if (Layout is RenderLayout.Grouped { Depth: < 1 })
+                throw new ArgumentOutOfRangeException(nameof(configuration), "Group depth must be positive.");
+            Inline = comparison && configuration?.ValueLayout is ComparisonValueLayout.Inline;
+            if (configuration?.Labels is { } labels)
+            {
+                Labels = labels(context.UICulture) ?? throw new ArgumentException("Missing render labels.", nameof(configuration));
+                Labels.Validate();
+            }
+            else Labels = RenderLabelSet.FromCulture(context.UICulture);
+            PathFormat = configuration?.PathFormat is { } pathFormat
+                ? pathFormat(context.UICulture) ?? throw new ArgumentException("Missing path format.", nameof(configuration))
+                : new PathFormatConfiguration();
+            ArgumentNullException.ThrowIfNull(PathFormat.Separator);
+            ArgumentNullException.ThrowIfNull(PathFormat.SegmentPrefix);
+            ArgumentNullException.ThrowIfNull(PathFormat.SegmentSuffix);
         }
 
         internal string Name(RenderPaths paths, RenderPathIndex.Entry entry, string? transition = null)
         {
             int skip = 0;
-            if (layout == RenderLayout.Grouped)
+            if (Layout is RenderLayout.Grouped grouped)
             {
-                var group = RenderPaths.Group(entry, groupDepth);
+                var group = RenderPaths.Group(entry, grouped.Depth);
                 if (!ReferenceEquals(currentGroup, group.Row))
                 {
                     if (started) writer.End();
@@ -134,10 +155,10 @@ internal static class TableRenderer
                 }
                 skip = group.Depth;
             }
-            else if (!started && (comparison || layout != RenderLayout.Tree)) Header();
-            if (layout == RenderLayout.Tree) skip = entry.Depth;
+            else if (!started && (comparison || Layout is not RenderLayout.Tree)) Header();
+            if (Layout is RenderLayout.Tree or RenderLayout.Flat { UseFullPath: false }) skip = entry.Depth;
             string name = writer.Escape(transition ?? paths.Path(entry, skip));
-            if (layout == RenderLayout.Tree && comparison && entry.Depth > 1)
+            if (Layout is RenderLayout.Tree && comparison && entry.Depth > 1 && transition is null)
                 return string.Concat(Enumerable.Repeat("&#160;&#160;", entry.Depth - 1)) + name;
             return name;
         }
@@ -145,12 +166,12 @@ internal static class TableRenderer
         private void Header()
         {
             if (!comparison)
-                writer.Header(Labels[RenderLabel.Item], Labels[RenderLabel.Value]);
-            else if (inline)
-                writer.Header(Labels[RenderLabel.Item], Labels[RenderLabel.Value], Labels[RenderLabel.Change]);
+                writer.Header(Labels.Item, Labels.Value);
+            else if (Inline)
+                writer.Header(Labels.Item, Labels.Value, Labels.Change);
             else
-                writer.Header(Labels[RenderLabel.Item], Labels[RenderLabel.Before], Labels[RenderLabel.After],
-                    Labels[RenderLabel.Change]);
+                writer.Header(Labels.Item, Labels.Before, Labels.After,
+                    Labels.Change);
             started = true;
         }
 
@@ -160,15 +181,15 @@ internal static class TableRenderer
             if (cell.Kind == RenderCellKind.Value) return text;
             var label = cell.Kind switch
             {
-                RenderCellKind.Null => RenderLabel.Null,
-                RenderCellKind.EmptyString => RenderLabel.EmptyString,
-                RenderCellKind.Group => RenderLabel.Group,
-                RenderCellKind.EmptyGroup => RenderLabel.EmptyGroup,
-                RenderCellKind.Missing => RenderLabel.Missing,
-                RenderCellKind.NotProjected => RenderLabel.NotProjected,
+                RenderCellKind.Null => Labels.Null,
+                RenderCellKind.EmptyString => Labels.EmptyString,
+                RenderCellKind.Group => Labels.Group,
+                RenderCellKind.EmptyGroup => Labels.EmptyGroup,
+                RenderCellKind.Missing => Labels.Missing,
+                RenderCellKind.NotProjected => Labels.NotProjected,
                 _ => throw new InvalidOperationException("Unknown render state.")
             };
-            var state = writer.State(Labels[label]);
+            var state = writer.State(label);
             return text.Length == 0 ? state : $"{text} ({state})";
         }
     }

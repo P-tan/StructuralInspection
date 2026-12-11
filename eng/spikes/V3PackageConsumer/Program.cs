@@ -40,6 +40,29 @@ if(projectedId.GetDisplayName(context,presentation)!="ID" ||
     projectedId.GetChangeDisplay(context,presentation)?.Before!="001" ||
     projectedId.GetChangeDisplay(context,presentation)?.After!="002")
     throw new InvalidOperationException("Public presentation contract failed.");
+var fieldReference = new FieldReference(new CatalogId("method"), new FieldId("area"));
+if (fieldReference != new FieldReference(new("method"), new("area")))
+    throw new InvalidOperationException("Field reference equality failed.");
+var reportConfiguration = new RenderConfiguration
+{
+    Layout = new RenderLayout.Grouped { Depth = 1 },
+    ValueLayout = new ComparisonValueLayout.Inline(),
+    ChangedSubtrees = new SubtreeExpansion.DepthLimited(1),
+    Presentation = presentation,
+    Labels = culture => RenderLabelSet.FromCulture(culture) with { Item = "Field" },
+    PathFormat = culture => PathFormatConfiguration.FromCulture(culture)
+};
+using var markdown = new StringWriter { NewLine = "\n" };
+using var html = new StringWriter { NewLine = "\n" };
+projection.WriteMarkdown(markdown, context, reportConfiguration);
+projection.WriteHtml(html, context, reportConfiguration);
+if (markdown.ToString() != projection.RenderMarkdown(context, reportConfiguration) ||
+    html.ToString() != projection.RenderHtml(context, reportConfiguration) ||
+    !markdown.ToString().Contains("| Field | Value | Change |") ||
+    !html.ToString().Contains("<th scope=\"col\">Field</th>") ||
+    comparison.RenderMarkdown(context) != comparison.Project().RenderMarkdown(context) ||
+    before.RenderHtml(context) != before.Project()!.RenderHtml(context))
+    throw new InvalidOperationException("Renderer package contract failed.");
 var mapEntry=projection.After!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Map"}).Children.Single();
 if(mapEntry.Children.First().GetDisplayValue(context,presentation)!="key:aa")
     throw new InvalidOperationException("Public key presentation failed.");
