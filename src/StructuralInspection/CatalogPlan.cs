@@ -441,6 +441,51 @@ internal sealed class CatalogPlan<TSource>
     internal IReadOnlyCollection<Definition> Fields => fields.Values;
     internal IReadOnlyCollection<GroupDefinition> Groups => groups.Values;
 
+    // Spike: compile field IDs to physical paths once; reuse the existing
+    // typed equality policy and memoized scalar values. No key overrides.
+    internal CatalogPlan<TSource> BindFieldComparers(IReadOnlyDictionary<string,IInspectionEquality> comparers)
+    {
+        ArgumentNullException.ThrowIfNull(comparers);
+        if(comparers.Count==0)return this;
+        var bound=new List<(Definition Field,IInspectionEquality Policy)>();
+        foreach(var (id,policy) in comparers)
+        {
+            ArgumentNullException.ThrowIfNull(policy);
+            if(!fields.TryGetValue(id,out var field)||field.Type!=policy.ValueType||
+                field.Steps.Any(s=>s.MapKey))
+                throw new ArgumentException("Field value comparer contract mismatch.",nameof(comparers));
+            bound.Add((field,policy));
+        }
+        var rules=bound.ToArray();
+        return new(fields,groups,input=>Apply(inspect(input),rules,0));
+
+        static InspectionNode Apply(InspectionNode node,
+            (Definition Field,IInspectionEquality Policy)[] rules,int depth)
+        {
+            if(rules.Any(r=>r.Field.Steps.Length==depth))
+            {
+                if(rules.Length!=1||node is not InspectionNode.Scalar scalar||
+                    scalar.DeclaredType!=rules[0].Policy.ValueType)
+                    throw new InvalidOperationException("Scalar contract mismatch.");
+                return new InspectionNode.Scalar(scalar.Segment,scalar.Value,rules[0].Policy,
+                    scalar.Formatter,scalar.StandardFormatter);
+            }
+            if(node is InspectionNode.Scalar {Value:null})return node;
+            if(node is not InspectionNode.Group group)throw new InvalidOperationException("Expected group.");
+            if(group.Kind==GroupKind.Object)
+            {
+                var byMember=rules.GroupBy(r=>r.Field.Steps[depth].Member!,StringComparer.Ordinal)
+                    .ToDictionary(g=>g.Key,g=>g.ToArray(),StringComparer.Ordinal);
+                var members=Enumerable.Range(0,group.Children.Count).Select(group.MemberIdentity).ToImmutableArray();
+                return InspectionNode.Group.DeferredObject(group.Segment,members,i=>
+                    byMember.TryGetValue(members[i].Id,out var selected)
+                        ?Apply(group.Children[i],selected,depth+1):group.Children[i],group.DeclaredType!);
+            }
+            foreach(var rule in rules)PreparedSelection.ValidateCollection(group,rule.Field.Steps[depth]);
+            return group.MapElementViews(i=>Apply(group.Children[i],rules,depth+1));
+        }
+    }
+
     // Compile field rules once, independently of concrete row indices and keys.
     // This resolver is used only for results of this catalog; it is not a
     // public general-purpose configuration for unrelated inspection roots.
