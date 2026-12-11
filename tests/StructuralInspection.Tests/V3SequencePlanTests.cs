@@ -62,7 +62,7 @@ public sealed class V3SequencePlanTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Structural_sequence_short_circuits_and_disposes_both_enumerators(bool reflection)
+    public void Root_sequence_captures_non_indexable_structure_once(bool reflection)
     {
         var number=GeneratedSchema<int>.Scalar(null,null,null);
         var item=GeneratedSchema<Item>.Object(
@@ -74,13 +74,13 @@ public sealed class V3SequencePlanTests
         var after=new TrackedItems(new Item(2),()=>reads++,()=>disposals++);
         var changes=reflection?ReflectionInspection.Compare<IReadOnlyCollection<Item>>(before,after).Changes:
             schema.Compare(before,after).Changes;
-        Assert.Equal(0,reads);
-        Assert.True(changes.Any());
-        Assert.Equal(2,reads);
+        // Root collection structure is established at Compare.
+        Assert.Equal(4,reads);
         Assert.Equal(2,disposals);
         Assert.True(changes.Any());
+        Assert.Single(changes);
         Assert.Equal(4,reads);
-        Assert.Equal(4,disposals);
+        Assert.Equal(2,disposals);
     }
 
     private sealed class TrackedItems(Item first,Action read,Action disposed):IReadOnlyCollection<Item>
@@ -92,7 +92,8 @@ public sealed class V3SequencePlanTests
             {
                 read();
                 yield return first;
-                throw new InvalidOperationException("The suffix must not be read.");
+                read();
+                yield return new Item(0);
             }
             finally { disposed(); }
         }

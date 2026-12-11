@@ -67,7 +67,8 @@ public sealed class OperandSnapshotTests
         Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(cyclic,empty).Changes.ToArray());
         Assert.Equal(2,cyclic.Reads);
         var ordered=new MapNode{Children=new OrderedDictionary<int,MapNode>()};
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(ordered,cyclic).Changes.ToArray());
+        var boundary=Assert.IsType<Modified>(Assert.Single(ReflectionInspection.Compare(ordered,cyclic).Changes));
+        Assert.Throws<InvalidOperationException>(()=>boundary.After.EnumerateNodes().ToArray());
         Assert.Equal(3,cyclic.Reads);
         var valid=new MapNode{Children=new Dictionary<int,MapNode>{{1,empty}}};
         var added=Assert.IsType<Added>(Assert.Single(ReflectionInspection.Compare(empty,valid).Changes));
