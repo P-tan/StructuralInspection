@@ -19,3 +19,54 @@ GetChildren は Scalar では空。EnumerateNodes / EnumerateScalars は起点�
 詳細な比較と表示の例は [projection.md](projection.md)、キー付き比較の例は [inspection.md](inspection.md)。
 
 主要な結果型にはDebuggerDisplayによる簡易表示がある。任意型の値は型名で表示し、必要に応じValueを展開する。長いプレビューは省略される。デバッグ表示は比較・投影・書式の公開契約とは独立。
+
+## 元の差分を種類別・部分木別に数える
+
+元イベントは `Comparison.Changes` に一度ずつ現れる。表示行数は展開や省略で変わる。下の例は3つの要素のうち1つを削除し、1つを追加し、残った2つを並べ替え、1つの値を変更する。部分木のルート自身の並べ替えも数える。全件は `InspectionPath.Root` から集計できる。
+
+```csharp
+using StructuralInspection;
+
+var before = new Report([new(1, 10), new(2, 20), new(3, 30)], 1);
+var after = new Report([new(2, 21), new(1, 10), new(4, 40)], 2);
+var comparison = before.Compare(after);
+var rows = comparison.Before.EnumerateNodes()
+    .Single(x => x.Path.LastSegment is PathSegment.Member { Id: "Rows" }).Path;
+
+static (int Added, int Removed, int Modified, int Reordered) CountChanges(
+    Comparison result, InspectionPath prefix)
+{
+    int added = 0, removed = 0, modified = 0, reordered = 0;
+    foreach (var change in result.Changes)
+    {
+        if (!change.Path.StartsWith(prefix)) continue;
+        switch (change)
+        {
+            case Change.Added: added++; break;
+            case Change.Removed: removed++; break;
+            case Change.Modified: modified++; break;
+            case Change.Reordered: reordered++; break;
+            default: throw new NotSupportedException();
+        }
+    }
+    return (added, removed, modified, reordered);
+}
+
+if (CountChanges(comparison, rows) != (1, 1, 1, 1) ||
+    CountChanges(comparison, InspectionPath.Root) != (1, 1, 2, 1) ||
+    CountChanges(before.Compare(before), InspectionPath.Root) != (0, 0, 0, 0))
+    throw new InvalidOperationException("Unexpected change counts.");
+
+var builder = ProjectionConfiguration.CreateBuilder();
+builder.For<Report>().Member(x => x.Revision).Ignore();
+var view = comparison.Project(builder.Build());
+if (view.Changes.Count(x => x.Visibility == ProjectionVisibility.Hidden) != 1 ||
+    view.Changes.Count != 5)
+    throw new InvalidOperationException("Unexpected event visibility.");
+
+[GenerateInspection]
+public sealed record Report(IReadOnlyList<Row> Rows, int Revision);
+public sealed record Row([property: InspectionKey] int Id, int Value);
+```
+
+親と子の合計をさらに足すと子のイベントが重複する。Modified の PolicyChanges は付随情報として扱う。左右非対称の投影では `ProjectedComparison.Changes` の Visibility から Visible / PartiallyVisible / Hidden を数える。
