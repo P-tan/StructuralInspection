@@ -188,6 +188,76 @@ internal sealed class CatalogPlan<TSource>
             =>candidate.Length>=prefix.Length&&candidate.Take(prefix.Length).SequenceEqual(prefix);
     }
 
+    // Spike: place selected direct scalar fields of one extension root
+    // under an existing non-repeated object. The original field identity
+    // and the physical placement are deliberately independent.
+    internal CatalogPlan<TSource> MountDirectFields(string parentId,string catalogId,
+        CatalogPlan<TSource> extension,params string[] selected)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(parentId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(catalogId);
+        ArgumentNullException.ThrowIfNull(extension);
+        ArgumentNullException.ThrowIfNull(selected);
+        if(selected.Length==0||selected.Distinct(StringComparer.Ordinal).Count()!=selected.Length)
+            throw new ArgumentException("Missing or duplicate selected fields.");
+        if(!groups.TryGetValue(parentId,out var parent)||parent.Kind!=CatalogKind.Object||
+            parent.Steps.Any(s=>s.Scope is not null||s.Member is null))
+            throw new ArgumentException("Expected a non-repeated object parent.");
+        var ns="catalog:"+Encode(catalogId)+"/";
+        if(fields.Keys.Concat(groups.Keys).Any(id=>id.StartsWith(ns,StringComparison.Ordinal)))
+            throw new ArgumentException("Duplicate catalog namespace.");
+        var definitions=new Dictionary<string,Definition>(fields,StringComparer.Ordinal);
+        var mounted=selected.Select(id=>
+        {
+            if(!extension.fields.TryGetValue(id,out var f)||f.Steps.Length!=1||
+                f.Steps[0].Member is not {} original)
+                throw new ArgumentException("Expected a direct scalar field.");
+            string qualified=Qualify(catalogId,id);
+            var segment=new PathSegment.Member("field:"+Encode(qualified),original);
+            var steps=parent.Steps.Add(new(segment.Id,null,CatalogKind.Object,null));
+            if(fields.Values.Any(x=>x.Steps.Take(steps.Length).SequenceEqual(steps))||
+                groups.Values.Any(x=>x.Steps.Take(steps.Length).SequenceEqual(steps)))
+                throw new ArgumentException("Occupied direct field placement.");
+            definitions.Add(qualified,f with {Id=qualified,Steps=steps});
+            return (Original:original,Segment:segment);
+        }).ToArray();
+
+        return new(definitions,groups,input=>
+        {
+            var root=new Lazy<InspectionNode>(()=>extension.inspect(input));
+            return Attach(inspect(input),0,root);
+        });
+
+        InspectionNode Attach(InspectionNode node,int depth,Lazy<InspectionNode> source)
+        {
+            if(node is InspectionNode.Scalar {Value:null})return node;
+            if(node is not InspectionNode.Group {Kind:GroupKind.Object} obj)
+                throw new InvalidOperationException("Expected object group.");
+            var members=Enumerable.Range(0,obj.Children.Count).Select(obj.MemberIdentity).ToImmutableArray();
+            if(depth==parent.Steps.Length)
+                return InspectionNode.Group.DeferredObject(obj.Segment,
+                    members.AddRange(mounted.Select(m=>m.Segment)),
+                    i=>i<members.Length?obj.Children[i]:ReadDirect(source.Value,mounted[i-members.Length]),
+                    obj.DeclaredType!);
+            int slot=Enumerable.Range(0,members.Length).Single(i=>members[i].Id==parent.Steps[depth].Member);
+            return InspectionNode.Group.DeferredObject(obj.Segment,members,
+                i=>i==slot?Attach(obj.Children[i],depth+1,source):obj.Children[i],obj.DeclaredType!);
+        }
+
+        static InspectionNode ReadDirect(InspectionNode source,(string Original,PathSegment.Member Segment) placement)
+        {
+            if(source is not InspectionNode.Group {Kind:GroupKind.Object} group)
+                throw new InvalidOperationException("Extension mapper must provide a present object.");
+            int index=Enumerable.Range(0,group.Children.Count)
+                .Single(i=>group.MemberIdentity(i).Id==placement.Original);
+            var scalar=(InspectionNode.Scalar)group.Children[index];
+            var original=(PathSegment.Member)scalar.Segment;
+            var placed=new PathSegment.Member(placement.Segment.Id,original.OriginalName,original.DeclaringType,
+                original.Label,original.ProjectionDefaults);
+            return new InspectionNode.Scalar(placed,scalar.Value,scalar.Policy,scalar.Formatter,scalar.StandardFormatter);
+        }
+    }
+
     // An independent logical view is a typed input adaptation of the same
     // effective plan. The mapper is invoked by Session.Root only on demand;
     // all field reads, comparisons and projections share that root.
