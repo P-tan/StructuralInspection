@@ -19,7 +19,7 @@ ProjectedComparison? full=null,delta=null;
 Check("composite_identity", () => {
     cmp=Solution.Compare(left,right);
     var changes=cmp.Changes;
-    return changes.Count==4 && changes.OfType<Change.Reordered>().Count()==1 &&
+    return changes.Count()==4 && changes.OfType<Change.Reordered>().Count()==1 &&
         changes.OfType<Change.Modified>().Count()==3 &&
         changes.All(c=>c.Path.LastSegment is not PathSegment.Member { Id:"Label" }) &&
         changes.OfType<Change.Modified>().Any(c=>c.Before is InspectionNode.Scalar { Value:1.25d } &&
