@@ -187,6 +187,44 @@ internal sealed class CatalogPlan<TSource>
     }
     internal IReadOnlyCollection<Definition> Fields => fields.Values;
 
+    // Compile field rules once, independently of concrete row indices and keys.
+    // This resolver is used only for results of this catalog; it is not a
+    // public general-purpose configuration for unrelated inspection roots.
+    internal PresentationConfiguration BindFieldFormatters(
+        IReadOnlyDictionary<string,CatalogFieldFormatter> formatters,PresentationConfiguration? defaults=null)
+    {
+        ArgumentNullException.ThrowIfNull(formatters);
+        var rules=defaults?.Rules??PresentationRules.Empty;
+        if(rules.FieldFormatter is not null)throw new ArgumentException("Field formatters already bound.",nameof(defaults));
+        if(formatters.Count==0)return defaults??PresentationConfiguration.Empty;
+        var bound=new Dictionary<string,CatalogFieldFormatter>(StringComparer.Ordinal);
+        foreach(var (id,formatter) in formatters)
+        {
+            ArgumentNullException.ThrowIfNull(formatter);
+            if(!fields.TryGetValue(id,out var definition))
+                throw new ArgumentException("Unknown formatter field: "+id,nameof(formatters));
+            if(definition.Type!=formatter.StorageType||definition.BasicType!=formatter.BasicType||definition.Variant!=formatter.Variant)
+                throw new ArgumentException("Field formatter contract mismatch: "+id,nameof(formatters));
+            if(definition.Steps.Length!=0&&definition.Steps[^1].MapKey)
+                throw new ArgumentException("Map key formatting requires a key rule.",nameof(formatters));
+            string path="";
+            foreach(var step in definition.Steps)
+                path=Append(path,step.Member is {} member?"m:"+Encode(member):"e");
+            bound.Add(path,formatter);
+        }
+        return new(rules with {FieldFormatter=(origin,context)=>
+        {
+            if(origin.Node is not InspectionNode.Scalar scalar)return null;
+            string path="";
+            foreach(var segment in origin.Path)
+                path=Append(path,segment is PathSegment.Member member?"m:"+Encode(member.Id):"e");
+            if(!bound.TryGetValue(path,out var formatter))return null;
+            if(scalar.DeclaredType!=formatter.StorageType)
+                throw new InvalidOperationException("Field formatter origin type mismatch.");
+            return formatter.Format(scalar.Value,context);
+        }});
+    }
+
     // Contract identifiers are application-declared; a CLR type name or the
     // runtime hash of a comparer is not a persistent semantic identifier.
     internal CatalogManifest CreateManifest(string catalogId,

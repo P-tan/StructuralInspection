@@ -45,7 +45,8 @@ internal sealed record PresentationRules(
     ImmutableDictionary<InspectionPath,PresentationOverride> Paths,
     bool UseDefaults = true,
     ImmutableDictionary<(Type Owner,string Member),PresentationOverride>? Elements = null,
-    ImmutableDictionary<(Type Owner,string Member),PresentationOverride>? Keys = null)
+    ImmutableDictionary<(Type Owner,string Member),PresentationOverride>? Keys = null,
+    Func<ProjectionOrigin,PresentationContext,string?>? FieldFormatter = null)
 {
     internal static readonly PresentationRules Empty = new(
         ImmutableDictionary<Type,PresentationOverride>.Empty,
