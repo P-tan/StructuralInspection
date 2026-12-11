@@ -9,6 +9,26 @@ internal sealed record CatalogMember(PathSegment.Member Identity, Func<CatalogSh
 internal sealed record CatalogShape(Type Type, CatalogKind Kind,
     IReadOnlyList<CatalogMember>? Members = null, Type? KeyType = null, Func<CatalogShape>? Element = null);
 
+// A numeric category is not a promise that a particular rounding or
+// formatting operation is supported (for example, Complex and BigInteger).
+// Use CLR type identity, not names or TypeCode (which also classifies enums).
+internal static class CatalogNumericType
+{
+    internal static bool IsNumeric(Type type)
+    {
+        type=Nullable.GetUnderlyingType(type)??type;
+        return type==typeof(sbyte)||type==typeof(byte)||
+            type==typeof(short)||type==typeof(ushort)||
+            type==typeof(int)||type==typeof(uint)||
+            type==typeof(long)||type==typeof(ulong)||
+            type==typeof(nint)||type==typeof(nuint)||
+            type==typeof(Int128)||type==typeof(UInt128)||
+            type==typeof(Half)||type==typeof(float)||type==typeof(double)||
+            type==typeof(decimal)||type==typeof(System.Numerics.BigInteger)||
+            type==typeof(System.Numerics.Complex);
+    }
+}
+
 internal sealed class CatalogPlan<TSource>
 {
     internal abstract record Binding(string Scope)
@@ -21,7 +41,12 @@ internal sealed class CatalogPlan<TSource>
     // A map key and its value can share a domain path; role disambiguates them.
     internal sealed record Result(Status Status, InspectionPath Path, InspectionNode? Node,bool IsMapKey=false);
     internal sealed record Step(string? Member, string? Scope, CatalogKind Kind, Type? KeyType, bool MapKey = false);
-    internal sealed record Definition(string Id, Type Type, ImmutableArray<Step> Steps);
+    internal sealed record Definition(string Id, Type Type, ImmutableArray<Step> Steps)
+    {
+        // Ordinary scalar fields use their declared type. A variant-aware
+        // descriptor may supply a different basic type in a later revision.
+        internal bool IsNumeric => CatalogNumericType.IsNumeric(Type);
+    }
 
     private readonly Dictionary<string, Definition> fields = new(StringComparer.Ordinal);
     private static readonly UTF8Encoding Utf8 = new(false, true);
