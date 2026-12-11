@@ -4,12 +4,21 @@
 
 固定の比較・投影・表示設定はモデルの属性で宣言し、属性で表現できない条件や用途別の上書きには対応する Options を使う。positional record は `[property: ...]`。生成対象型・メンバーが対応していない場合は診断に従う。SI001 を無視して暗黙に Reflection へ切り替えない。
 
+## 項目定義だけを取得する場合
+
+`[GenerateFieldCatalog("method")]` は partial 型に静的な `CreateFieldCatalog()` を生成する。入れ子の外側も partial にする。単独で指定した場合は Inspect / Compare を生成しない。入力インスタンスを用意せずに Fields を親から順に走査できる。参照は CatalogId と FieldId の組。比較用 ID を維持する改名には InspectionId、論理項目の旧 ID だけを固定する場合は FieldId 属性を使う。
+
 ## 生成経路の実行例
 
 独立 Program.cs（implicit usings 有効）。ピークを ID で照合し、型付きの変更前後の値を得る。表示設定が不要なら Projection / Presentation を使う必要はない。
 
 ```csharp
 using StructuralInspection;
+
+var catalog = Method.CreateFieldCatalog();
+var reference = new FieldReference(catalog.Id, new FieldId("auto:m:Peaks/e/m:Area"));
+if (!catalog.TryGetField(reference, out var area) || area.ValueType != typeof(double))
+    throw new InvalidOperationException("Unexpected catalog.");
 
 var before = new Method([new Peak(7, 12.3), new Peak(8, 20)]);
 var after = new Method([new Peak(7, 13.5), new Peak(8, 20)]);
@@ -26,8 +35,8 @@ if (changes.Single() is not Change.Modified
     !changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Unexpected comparison.");
 
-[GenerateInspection]
-public sealed record Method(IReadOnlyList<Peak> Peaks);
+[GenerateInspection, GenerateFieldCatalog("method")]
+public sealed partial record Method(IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property: InspectionKey] int Id, double Area);
 ```
 

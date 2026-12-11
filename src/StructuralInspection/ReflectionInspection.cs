@@ -36,10 +36,17 @@ public static class ReflectionInspection
             !typeof(T).IsValueType && ReferenceEquals(before, after));
     }
 
-    internal static CatalogPlan<T> CreateCatalogPlan<T>(InspectionConfiguration? options=null)
+    /// <summary>入力値を読まずに宣言型の実効カタログを構築します。</summary>
+    /// <typeparam name="T">入力ルートの宣言型。</typeparam>
+    [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
+    [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
+    public static FieldCatalog<T> CreateFieldCatalog<T>(CatalogId id, InspectionConfiguration? options = null)
+        => new(id, metadata => CreateCatalogPlan<T>(options, metadata));
+
+    internal static CatalogPlan<T> CreateCatalogPlan<T>(InspectionConfiguration? options=null, CatalogMetadata? metadata=null)
     {
         var plan=GetPlan<T>(options??InspectionConfiguration.Empty);
-        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance));
+        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance),metadata);
     }
 
     private static ReflectionPlan GetPlan<T>(InspectionConfiguration options)
@@ -134,7 +141,8 @@ internal sealed class ReflectionObjectPlan(Type type,Func<PathSegment,Inspection
     private readonly ImmutableArray<PathSegment.Member> memberNames = members.Select(member => member.Name).ToImmutableArray();
 
     internal override CatalogShape DescribeCatalog()=>new(type,CatalogKind.Object,
-        v3Members.Select(m=>new CatalogMember(m.Segment,m.Member.Plan.DescribeCatalog)).ToArray());
+        v3Members.Select(m=>new CatalogMember(m.Segment,m.Member.Plan.DescribeCatalog,
+            m.Member.Member.GetCustomAttribute<FieldIdAttribute>(inherit:false)?.Id)).ToArray());
 
     internal override TypedRowPlan<TSource>? CreateRowPlan<TSource>()
     {

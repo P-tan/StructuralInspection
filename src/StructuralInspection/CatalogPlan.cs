@@ -5,7 +5,7 @@ namespace StructuralInspection;
 
 // Metadata comes from the effective bound plan, not a second evaluator.
 internal enum CatalogKind { Unsupported, Scalar, Object, Sequence, KeyedSequence, Map, Set }
-internal sealed record CatalogMember(PathSegment.Member Identity, Func<CatalogShape> Shape);
+internal sealed record CatalogMember(PathSegment.Member Identity, Func<CatalogShape> Shape, string? FieldId = null);
 internal sealed record CatalogShape(Type Type, CatalogKind Kind,
     IReadOnlyList<CatalogMember>? Members = null, Type? KeyType = null, Func<CatalogShape>? Element = null);
 
@@ -58,10 +58,10 @@ internal sealed class CatalogPlan<TSource>
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly Func<TSource,InspectionNode> inspect;
     private readonly Definition[] policyFields = [];
-    internal CatalogPlan(CatalogShape root,Func<TSource,InspectionNode> inspect)
+    internal CatalogPlan(CatalogShape root,Func<TSource,InspectionNode> inspect, CatalogMetadata? metadata = null)
     {
         this.inspect=inspect;
-        Visit(root,"",[],new HashSet<Type>());
+        Visit(root,"",[],new HashSet<Type>(),metadata);
     }
 
     private CatalogPlan(Dictionary<string,Definition> fields,Dictionary<string,GroupDefinition> groups,
@@ -674,33 +674,47 @@ internal sealed class CatalogPlan<TSource>
         return result.ToString();
     }
     private static string Append(string path, string segment) => path.Length == 0 ? segment : path + "/" + segment;
-    private void Visit(CatalogShape shape, string path, ImmutableArray<Step> steps, HashSet<Type> active)
+    private void Visit(CatalogShape shape, string path, ImmutableArray<Step> steps, HashSet<Type> active,
+        CatalogMetadata? metadata, FieldReference? parent = null, CatalogMember? origin = null)
     {
+        // Descendants keep using the relative inspection IDs, even when this definition is pinned.
+        string id = origin?.FieldId ?? "auto:" + path;
+        if (origin?.FieldId is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(id);
+            _ = Utf8.GetByteCount(id);
+        }
         if (shape.Kind == CatalogKind.Scalar)
         {
-            Add("auto:" + path, shape.Type, steps);
+            Add(id, shape.Type, steps);
+            metadata?.Add(id, parent, FieldKind.Scalar, shape.Type, origin?.Identity);
             return;
         }
         if (!active.Add(shape.Type)) throw new NotSupportedException("Recursive catalog path: " + path);
         try
         {
+            if (fields.ContainsKey(id)) throw new ArgumentException("Duplicate field or group identity: " + id);
             if (shape.Kind == CatalogKind.Object)
             {
-                groups.Add("auto:"+path,new("auto:"+path,shape.Type,shape.Kind,steps));
-                foreach (var member in shape.Members!)
+                groups.Add(id, new(id, shape.Type, shape.Kind, steps));
+                var group = steps.IsEmpty ? null : metadata?.Add(id, parent, FieldKind.Group, null, origin?.Identity);
+                foreach (var member in shape.Members!.OrderBy(m => m.Identity.Id, StringComparer.Ordinal))
                     Visit(member.Shape(), Append(path, "m:" + Encode(member.Identity.Id)),
-                        steps.Add(new(member.Identity.Id, null, CatalogKind.Object, null)), active);
+                        steps.Add(new(member.Identity.Id, null, CatalogKind.Object, null)), active, metadata, group, member);
             }
             else if (shape.Kind is CatalogKind.Sequence or CatalogKind.KeyedSequence or CatalogKind.Map or CatalogKind.Set)
             {
-                string scope = "auto:" + path;
-                var element=shape.Element!();
-                groups.Add(scope,new(scope,shape.Type,shape.Kind,steps,shape.KeyType,element.Type));
+                var element = shape.Element!();
+                groups.Add(id, new(id, shape.Type, shape.Kind, steps, shape.KeyType, element.Type));
+                var repeat = metadata?.Add(id, parent, FieldKind.Repeated, null, origin?.Identity);
                 if (shape.Kind == CatalogKind.Map)
-                    Add("auto:" + Append(path, "k"), shape.KeyType!,
-                        steps.Add(new(null, scope, shape.Kind, shape.KeyType, true)));
+                {
+                    string key = "auto:" + Append(path, "k");
+                    Add(key, shape.KeyType!, steps.Add(new(null, id, shape.Kind, shape.KeyType, true)));
+                    metadata?.Add(key, repeat, FieldKind.Scalar, shape.KeyType, null, mapKey: true);
+                }
                 Visit(element, Append(path, "e"),
-                    steps.Add(new(null, scope, shape.Kind, shape.KeyType)), active);
+                    steps.Add(new(null, id, shape.Kind, shape.KeyType)), active, metadata, repeat);
             }
             else throw new NotSupportedException("Unsupported catalog shape: " + path);
         }
@@ -708,7 +722,8 @@ internal sealed class CatalogPlan<TSource>
     }
     private void Add(string id, Type type, ImmutableArray<Step> steps)
     {
-        if (!fields.TryAdd(id, new(id, type, steps))) throw new ArgumentException("Duplicate field: " + id);
+        if (groups.ContainsKey(id) || !fields.TryAdd(id, new(id, type, steps)))
+            throw new ArgumentException("Duplicate field or group identity: " + id);
     }
     // Persistent references are decoded once, while preparing a plan.
     // A token does not carry a CLR type name or define key equality.
