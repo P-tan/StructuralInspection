@@ -6,9 +6,12 @@
     <IsPackable>false</IsPackable>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InspectionSource Condition="'$(InspectionSource)' == ''">$(MSBuildProjectDirectory)/../..</InspectionSource>
+    <DefineConstants Condition="'$(InspectionGeneration)' != 'v3'">$(DefineConstants);V4</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="StructuralInspection" Version="[3.0.0]" />
+    <ProjectReference Include="$(InspectionSource)/src/StructuralInspection/StructuralInspection.csproj" />
+    <ProjectReference Include="$(InspectionSource)/src/StructuralInspection.Generator/StructuralInspection.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <PackageReference Include="CompareNETObjects" Version="[4.84.0]" />
     <PackageReference Include="SmartObjectDiffKit" Version="[1.0.1]" />
     <PackageReference Include="aqua-graphcompare" Version="[1.4.0]" />
