@@ -24,6 +24,14 @@ foreach (string scenario in new[] { "none", "first", "last", "all" })
     if (!expected.SequenceEqual(eager.Changes) || !expected.SequenceEqual(cached.Changes) ||
         !expected.SequenceEqual(cached.Materialize().Changes))
         throw new InvalidOperationException("Semantic mismatch.");
+    TypedComparisonProbe TypedCompare()=>new(before,after);
+    var typedCached=TypedCompare();
+    BenchCounter.Reads=0;
+    if(!expected.SequenceEqual(typedCached.Changes) ||
+       !expected.SequenceEqual(typedCached.Changes) ||
+       !eager.Before.Equals(typedCached.Before) || !eager.After.Equals(typedCached.After) ||
+       BenchCounter.Reads!=2*n)
+        throw new InvalidOperationException("Typed cache semantic or evaluation mismatch.");
     var leftCached = builder.Build(before);
     _ = leftCached.GetHashCode();
 
@@ -39,6 +47,10 @@ foreach (string scenario in new[] { "none", "first", "last", "all" })
     Report("Lazy Compare all",()=>LazyCompare().Changes.Count());
     Report("Lazy Compare cached all",()=>cached.Changes.Count());
     Report("Lazy Compare cached Any",()=>cached.Changes.Any()?1:0);
+    Report("Typed Compare Any",()=>TypedCompare().Changes.Any()?1:0);
+    Report("Typed Compare all",()=>TypedCompare().Changes.Count());
+    Report("Typed Compare cached all",()=>typedCached.Changes.Count());
+    Report("Typed Compare cached Any",()=>typedCached.Changes.Any()?1:0);
 
     void Report(string operation, Func<int> action)
     {
@@ -111,5 +123,80 @@ internal sealed class BenchDeferredFactory
             typeof(IReadOnlyList<BenchPeak>));
         return new InspectionNode.Group(PathSegment.Root.Instance,GroupKind.Object,
             [group],declaredType:typeof(BenchRoot));
+    }
+}
+
+// Fixture-specific typed value plane. No alignment/node construction for
+// equal values; nodes for changed values are the same instances exposed
+// by Before/After. Cursor is an integer, not a retained IEnumerator.
+internal sealed class TypedComparisonProbe
+{
+    private static readonly PathSegment.Member Peaks = new("Peaks","Peaks",typeof(BenchRoot));
+    private static readonly PathSegment.Member Area = new("Area","Area",typeof(BenchPeak));
+    private readonly DeferredInspectionList<double> left,right;
+    private readonly DeferredInspectionList<InspectionNode> leftNodes,rightNodes;
+    private readonly object gate=new();
+    private readonly List<Change> changes=[];
+    private int next;
+
+    internal TypedComparisonProbe(BenchRoot before,BenchRoot after)
+    {
+        if(before.Peaks.Count!=after.Peaks.Count)
+            throw new ArgumentException("Equal lengths only in this fixture.");
+        left=new(before.Peaks.Count,i=>before.Peaks[i].Area);
+        right=new(after.Peaks.Count,i=>after.Peaks[i].Area);
+        leftNodes=Nodes(left);
+        rightNodes=Nodes(right);
+        Before=Root(leftNodes);
+        After=Root(rightNodes);
+    }
+
+    internal InspectionNode Before { get; }
+    internal InspectionNode After { get; }
+
+    private static DeferredInspectionList<InspectionNode> Nodes(DeferredInspectionList<double> values)
+        =>new(values.Count,i=>new InspectionNode.Group(new PathSegment.Index(i),
+            GroupKind.Object,[InspectionNode.Scalar.Create(Area,values[i])],declaredType:typeof(BenchPeak)));
+
+    private static InspectionNode Root(DeferredInspectionList<InspectionNode> nodes)
+        =>new InspectionNode.Group(PathSegment.Root.Instance,GroupKind.Object,
+            [InspectionNode.Group.DeferredSequence(Peaks,nodes.Count,i=>nodes[i],
+                typeof(IReadOnlyList<BenchPeak>))],declaredType:typeof(BenchRoot));
+
+    private bool TryRead(int index,out Change value)
+    {
+        lock(gate)
+        {
+            if(index<changes.Count)
+            {
+                value=changes[index];
+                return true;
+            }
+            while(next<left.Count)
+            {
+                int i=next;
+                if(!EqualityComparer<double>.Default.Equals(left[i],right[i]))
+                {
+                    var b=(InspectionNode.Group)leftNodes[i];
+                    var a=(InspectionNode.Group)rightNodes[i];
+                    var path=InspectionPath.Root.Append(Peaks).Append(a.Segment).Append(Area);
+                    value=new Change.Modified(path,b.Children[0],a.Children[0]);
+                    changes.Add(value);
+                    next++;
+                    return true;
+                }
+                next++;
+            }
+            value=null!;
+            return false;
+        }
+    }
+
+    internal IEnumerable<Change> Changes
+    {
+        get
+        {
+            for(int i=0;TryRead(i,out var value);i++)yield return value;
+        }
     }
 }
