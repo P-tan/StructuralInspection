@@ -62,6 +62,47 @@ internal sealed class CatalogPlan<TSource>
         this.inspect=inspect;
     }
 
+    // A flat set of independent namespaces is the initial composition unit.
+    // Qualify both field and repeat-scope IDs; do not use display names or
+    // composition order as identity. This encoding is internal, not a public
+    // serialized reference format.
+    internal static string Qualify(string catalogId,string localId)
+        =>"catalog:"+Encode(catalogId)+"/"+localId;
+
+    internal static CatalogPlan<TSource> Compose(params (string CatalogId,CatalogPlan<TSource> Plan)[] components)
+    {
+        ArgumentNullException.ThrowIfNull(components);
+        if(components.Length==0)throw new ArgumentException("No catalog components.",nameof(components));
+        foreach(var (catalogId,plan) in components)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(catalogId);
+            ArgumentNullException.ThrowIfNull(plan);
+        }
+        var ordered=components.OrderBy(c=>c.CatalogId,StringComparer.Ordinal).ToArray();
+        if(ordered.Select(c=>c.CatalogId).Distinct(StringComparer.Ordinal).Count()!=ordered.Length)
+            throw new ArgumentException("Duplicate catalog namespace.",nameof(components));
+        var definitions=new Dictionary<string,Definition>(StringComparer.Ordinal);
+        var members=ImmutableArray.CreateBuilder<PathSegment.Member>(ordered.Length);
+        foreach(var (catalogId,plan) in ordered)
+        {
+            var member=new PathSegment.Member("catalog:"+Encode(catalogId),catalogId);
+            members.Add(member);
+            var prefix=new Step(member.Id,null,CatalogKind.Object,null);
+            foreach(var definition in plan.fields.Values.OrderBy(f=>f.Id,StringComparer.Ordinal))
+            {
+                var id=Qualify(catalogId,definition.Id);
+                var steps=ImmutableArray.Create(prefix).AddRange(definition.Steps.Select(step=>
+                    step.Scope is {} scope?step with {Scope=Qualify(catalogId,scope)}:step));
+                definitions.Add(id,definition with {Id=id,Steps=steps});
+            }
+        }
+        var identities=members.MoveToImmutable();
+        // Each deferred child owns the mapped root of exactly one component.
+        // Reading an original field need not invoke any extension mapper.
+        return new(definitions,input=>InspectionNode.Group.DeferredObject(PathSegment.Root.Instance,
+            identities,i=>ordered[i].Plan.inspect(input).MountCatalogRoot(identities[i]),typeof(TSource)));
+    }
+
     // An independent logical view is a typed input adaptation of the same
     // effective plan. The mapper is invoked by Session.Root only on demand;
     // all field reads, comparisons and projections share that root.
