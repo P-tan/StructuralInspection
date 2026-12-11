@@ -127,10 +127,12 @@ StructuralInspection.FieldDefinition method public instance   GetDisplayName (No
 StructuralInspection.FieldDefinition method public instance   get_Kind () -> StructuralInspection.FieldKind[NotNull/NotNull]
 StructuralInspection.FieldDefinition method public instance   get_Parent () -> StructuralInspection.FieldReference[Nullable/Nullable]
 StructuralInspection.FieldDefinition method public instance   get_Reference () -> StructuralInspection.FieldReference[NotNull/NotNull]
+StructuralInspection.FieldDefinition method public instance   get_Repetition () -> StructuralInspection.FieldRepetition[Nullable/Nullable]
 StructuralInspection.FieldDefinition method public instance   get_ValueType () -> System.Type[Nullable/Nullable]
 StructuralInspection.FieldDefinition property Kind () : StructuralInspection.FieldKind[NotNull/Unknown] accessors=get_Kind:public instance
 StructuralInspection.FieldDefinition property Parent () : StructuralInspection.FieldReference[Nullable/Unknown] accessors=get_Parent:public instance
 StructuralInspection.FieldDefinition property Reference () : StructuralInspection.FieldReference[NotNull/Unknown] accessors=get_Reference:public instance
+StructuralInspection.FieldDefinition property Repetition () : StructuralInspection.FieldRepetition[Nullable/Unknown] accessors=get_Repetition:public instance
 StructuralInspection.FieldDefinition property ValueType () : System.Type[Nullable/Unknown] accessors=get_ValueType:public instance
 StructuralInspection.FieldId constructor public instance   (None value:System.String[NotNull/NotNull])
 StructuralInspection.FieldId method public instance   <Clone>$ () -> StructuralInspection.FieldId[NotNull/NotNull]
@@ -161,6 +163,12 @@ StructuralInspection.FieldReference method public static   op_Equality (None lef
 StructuralInspection.FieldReference method public static   op_Inequality (None left:StructuralInspection.FieldReference[Nullable/Nullable], None right:StructuralInspection.FieldReference[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
 StructuralInspection.FieldReference property CatalogId () : StructuralInspection.CatalogId[NotNull/Unknown] accessors=get_CatalogId:public instance
 StructuralInspection.FieldReference property FieldId () : StructuralInspection.FieldId[NotNull/Unknown] accessors=get_FieldId:public instance
+StructuralInspection.FieldRepetition method public instance   get_ElementType () -> System.Type[NotNull/NotNull]
+StructuralInspection.FieldRepetition method public instance   get_KeyType () -> System.Type[Nullable/Nullable]
+StructuralInspection.FieldRepetition method public instance   get_Kind () -> StructuralInspection.GroupKind[NotNull/NotNull]
+StructuralInspection.FieldRepetition property ElementType () : System.Type[NotNull/Unknown] accessors=get_ElementType:public instance
+StructuralInspection.FieldRepetition property KeyType () : System.Type[Nullable/Unknown] accessors=get_KeyType:public instance
+StructuralInspection.FieldRepetition property Kind () : StructuralInspection.GroupKind[NotNull/Unknown] accessors=get_Kind:public instance
 StructuralInspection.FieldSelection constructor public instance   (None reference:StructuralInspection.FieldReference[NotNull/NotNull], None bindings:StructuralInspection.RepeatBinding[][NotNull/NotNull]{StructuralInspection.RepeatBinding[NotNull/NotNull]})
 StructuralInspection.FieldSelection method public instance   get_Bindings () -> System.Collections.Generic.IReadOnlyList`1<StructuralInspection.RepeatBinding>[NotNull/NotNull]<StructuralInspection.RepeatBinding[NotNull/NotNull]>
 StructuralInspection.FieldSelection method public instance   get_Reference () -> StructuralInspection.FieldReference[NotNull/NotNull]
@@ -755,6 +763,7 @@ type StructuralInspection.FieldId sealed class base=System.Object interfaces=Sys
 type StructuralInspection.FieldIdAttribute sealed class base=System.Attribute interfaces=
 type StructuralInspection.FieldKind enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
 type StructuralInspection.FieldReference sealed class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.FieldReference>
+type StructuralInspection.FieldRepetition sealed class base=System.Object interfaces=
 type StructuralInspection.FieldSelection sealed class base=System.Object interfaces=
 type StructuralInspection.FieldValue abstract class base=System.Object interfaces=
 type StructuralInspection.FieldValue+Missing sealed class base=StructuralInspection.FieldValue interfaces=
