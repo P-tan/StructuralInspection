@@ -236,6 +236,41 @@ Console.WriteLine(changed.RenderMarkdown());
 
 どの結果も元の `Selection` と到達した `Path` を持ちます。未知の項目は `Prepare` 時のエラーです。`Read` の戻り値を再列挙すると、入力の Getter とキー索引を共有します。別の `Read` や `Compare` の呼び出しでは新しく評価します。論理比較は指定した値だけを比較し、照合に必要なキーを読み取ります。表示の絞り込みには比較後の `Project` を使います。
 
+### 計算項目の View
+
+独立した計算項目だけを使うときは `MapSource` で元の入力から View への変換を指定します。既存の項目と一緒に使うときは `Extend` で追加します。次の例では注文と税額の両方がローカル ID に `amount` を使います。
+
+```csharp
+using StructuralInspection;
+
+var orders = Order.CreateFieldCatalog();
+var taxes = TaxView.CreateFieldCatalog();
+var amount = new FieldSelection(new(orders.Id, new("amount")));
+var tax = new FieldSelection(new(taxes.Id, new("amount")));
+var input = new Order(120);
+
+var independent = taxes.MapSource<Order>(order => new TaxView(order));
+var calculated = independent.Prepare(tax).Read(input).Single();
+var combined = orders.Extend(taxes, order => new TaxView(order));
+foreach (var result in combined.Prepare(amount, tax).Read(input))
+    if (result is FieldValue.Present value)
+        Console.WriteLine(value.Scalar.Value); // 120, 12
+
+[GenerateFieldCatalog("orders")]
+public sealed partial record Order([property: FieldId("amount")] int Amount);
+
+[GenerateFieldCatalog("taxes")]
+public sealed partial class TaxView(Order order)
+{
+    [FieldId("amount")]
+    public int Amount => order.Amount / 10;
+}
+```
+
+変換は対象の入力を評価する時点まで実行しません。同じ読み取り結果の中では変換結果も例外も共有します。元のカタログ、既存の項目の Path、各項目の完全修飾参照は変わりません。追加側の Path にはカタログを識別する親が付きます。この親は定義一覧の項目には含まれません。
+
+`Extend` の追加先はオブジェクトのルートです。同じカタログ ID の再追加や既存メンバーと衝突する配置を拒否します。繰り返しごとの拡張は別途検討中です。
+
 ### デバッガ上の確認
 
 InspectionNode、InspectionPath、InspectionArray、Change、Comparison、ProjectedNode、ProjectedComparison、ComparisonRow等のデバッガ表示では、既存の比較用ID・パス・種別・件数・安全なScalar値のプレビューを表示する。任意の型は型名を表示し、必要に応じValueを展開して確認する。長い文字列・深いパスは省略する。通常のToString、比較、Projection、Presentationは変更しない。暗黙のデバッグ表示でユーザーFormatterや任意オブジェクトのToStringを呼ばない。Visual Studio等での表示方法はデバッガに依存する。
