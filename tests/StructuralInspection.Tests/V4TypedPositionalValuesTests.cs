@@ -31,7 +31,7 @@ public sealed class V4TypedPositionalValuesTests
         public int GetHashCode(int value)=>value;
     }
 
-    private static Comparison Compare(TypedPositionalRoot before,TypedPositionalRoot after,bool reflection,InspectionOptions? options=null)
+    private static Comparison Compare(TypedPositionalRoot before,TypedPositionalRoot after,bool reflection,InspectionConfiguration? options=null)
         => reflection ? ReflectionInspection.Compare(before,after,options) :
             options is null ? before.Compare(after) : before.Compare(after,options);
 
@@ -43,7 +43,7 @@ public sealed class V4TypedPositionalValuesTests
         TypedPositionalRow[] left=[new(1,2),new(3,4),new(5,6)];
         TypedPositionalRow[] right=[new(2,2),new(3,4),new(5,7)];
         var comparer=new Counter();
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<int>().Equality(comparer);
         var comparison=Compare(new(left),new(right),reflection,builder.Build());
         Assert.Equal(0,left.Sum(x=>x.AReads()+x.BReads()));
@@ -86,7 +86,7 @@ public sealed class V4TypedPositionalValuesTests
         TypedPositionalRow?[] right=[new(1,double.NaN),new(1,2),null,new(5,7),new(8,9)];
         // Distinct bound plans force the generic alignment while retaining
         // identical domain semantics; a captured source now also uses typed rows.
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<TypedPositionalRow>().Member(x=>x.A).Include();
         var leftInput=new TypedPositionalRoot(new NonIndexable<TypedPositionalRow?>(left));
         var rightInput=new TypedPositionalRoot(new NonIndexable<TypedPositionalRow?>(right));
@@ -126,10 +126,10 @@ public sealed class V4TypedKeyedValuesTests
     {
         TypedKeyedRow[] left=[new("a",1),new("b",2),new("c",3)];
         TypedKeyedRow[] right=[new(configured?"B":"b",20),new("a",1),new("d",4)];
-        InspectionOptions? options=null;
+        InspectionConfiguration? options=null;
         if(configured)
         {
-            var builder=InspectionOptions.CreateBuilder();
+            var builder=InspectionConfiguration.CreateBuilder();
             builder.For<TypedKeyedRow>().Key(x=>x.Id,StringComparer.OrdinalIgnoreCase);
             options=builder.Build();
         }
@@ -197,7 +197,7 @@ public sealed class V4TypedScalarSequenceTests
         var right=new Tracked([4,12,5]);
         var b=new TypedScalarRoot(left);
         var a=new TypedScalarRoot(right);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         if(configured)builder.For<int>().Equality(new ModuloComparer());
         var options=builder.Build();
         var comparison=reflection?ReflectionInspection.Compare(b,a,options):b.Compare(a,options);
@@ -258,7 +258,7 @@ public sealed class V4TypedScalarSequenceTests
     public void Array_custom_equality_is_not_bypassed(bool reflection)
     {
         var comparer=new ModuloComparer();
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<int>().Equality(comparer);
         var options=builder.Build();
         var b=new TypedScalarRoot(new[]{1,2,3});

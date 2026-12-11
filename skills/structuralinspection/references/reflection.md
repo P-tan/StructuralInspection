@@ -15,7 +15,7 @@ T は比較したい宣言型。同じ宣言型の左右を比較する。実行
 ```csharp
 using StructuralInspection;
 
-var builder = InspectionOptions.CreateBuilder();
+var builder = InspectionConfiguration.CreateBuilder();
 builder.For<Method>().Member(x => x.Cache).Ignore();
 builder.For<Peak>().Key(x => x.Id);
 var options = builder.Build();
@@ -36,4 +36,4 @@ public sealed record Method(int Cache, IReadOnlyList<Peak> Peaks);
 public sealed record Peak(int Id, double Area);
 ```
 
-Reflection は実行時に宣言型のメタデータと型付き実行計画を解決する。RequiresUnreferencedCode / RequiresDynamicCode があり、Native AOT・trimming は保証外。生成できる場合は生成経路を選ぶ。比較設定は [inspection.md](inspection.md)、結果の利用は [results.md](results.md)、投影と表示は [projection.md](projection.md) / [presentation.md](presentation.md) を参照。StructuralInspection.Generated の GeneratedSchema / GeneratedShapes / GeneratedMember および InspectionRuntime は生成コード用であり、利用側から直接構築・呼出ししない。
+Reflection は実行時に宣言型のメタデータと型付き実行計画を解決する。RequiresUnreferencedCode / RequiresDynamicCode があり、Native AOT・trimming は保証外。生成できる場合は生成経路を選ぶ。比較設定は [inspection.md](inspection.md)、結果の利用は [results.md](results.md)、投影と表示は [projection.md](projection.md) / [presentation.md](presentation.md) を参照。StructuralInspection.Generated の GeneratedSchema / GeneratedSchemaFactory / GeneratedMember および InspectionRuntime は生成コード用であり、利用側から直接構築・呼出ししない。

@@ -13,7 +13,7 @@ public static class ProjectionPresentation
     /// <param name="context">表示カルチャ。</param>
     /// <param name="options">表示設定。nullは既定。</param>
     public static string GetDisplayName(this ProjectedNode row,PresentationContext context,
-        PresentationOptions? options=null)
+        PresentationConfiguration? options=null)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(context);
@@ -25,7 +25,7 @@ public static class ProjectionPresentation
     /// <param name="context">表示カルチャ。</param>
     /// <param name="options">表示設定。nullは既定。</param>
     public static string? GetDisplayValue(this ProjectedNode row,PresentationContext context,
-        PresentationOptions? options=null)
+        PresentationConfiguration? options=null)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(context);
@@ -37,7 +37,7 @@ public static class ProjectionPresentation
     /// <param name="context">表示カルチャ。</param>
     /// <param name="options">表示設定。nullは既定。</param>
     public static string? GetDisplayKey(this ProjectedNode row,PresentationContext context,
-        PresentationOptions? options=null)
+        PresentationConfiguration? options=null)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(context);
@@ -49,7 +49,7 @@ public static class ProjectionPresentation
     /// <param name="context">表示カルチャ。</param>
     /// <param name="options">左右共通の表示設定。</param>
     public static ScalarChangeDisplay? GetChangeDisplay(this ProjectedNode row,PresentationContext context,
-        PresentationOptions? options=null)
+        PresentationConfiguration? options=null)
         =>row.GetChangeDisplay(context,options,options);
 
     /// <summary>Scalar同士の直接変更の左右表示を取得します。対象外の行ではnullです。</summary>
@@ -58,7 +58,7 @@ public static class ProjectionPresentation
     /// <param name="beforeOptions">変更前の表示設定。</param>
     /// <param name="afterOptions">変更後の表示設定。</param>
     public static ScalarChangeDisplay? GetChangeDisplay(this ProjectedNode row,PresentationContext context,
-        PresentationOptions? beforeOptions,PresentationOptions? afterOptions)
+        PresentationConfiguration? beforeOptions,PresentationConfiguration? afterOptions)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(context);

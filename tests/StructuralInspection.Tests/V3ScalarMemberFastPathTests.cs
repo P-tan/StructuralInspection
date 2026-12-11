@@ -29,7 +29,7 @@ public sealed class V3ScalarMemberFastPathTests
         var before=new ScalarMemberFastPathSample(1,2);
         var after=new ScalarMemberFastPathSample(3,2);
         var comparer=new CountingComparer();
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<int>().Equality(comparer);
         var options=builder.Build();
         var comparison=reflection?ReflectionInspection.Compare(before,after,options):before.Compare(after,options);

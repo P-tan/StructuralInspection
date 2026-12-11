@@ -67,7 +67,7 @@ public sealed class V2ConformanceAuditTests
     {
         var inputs=Inputs([0,1,2]).ToArray();
         Assert.Equal(79,inputs.Length);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<ConformanceItem>().Key(x=>x.Id);
         var options=builder.Build();
         var roots=inputs.Select(x=>new ConformanceRoot(x)).ToArray();

@@ -26,7 +26,7 @@ public sealed class InspectionOptionsTests
     [Fact]
     public void Build_creates_independent_immutable_snapshots()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<Model>().Member(x=>x.Field).Ignore();
         var first=builder.Build();
         builder.For<Model>().Member(x=>x.Property).Atomic();
@@ -38,13 +38,13 @@ public sealed class InspectionOptionsTests
         Assert.Equal(Decomposition.Atomic,second.Resolve(typeof(Model),property,typeof(int),OptionAxis.Decomposition));
         Assert.Single(first.Rules);
         Assert.Equal(2,second.Rules.Count);
-        Assert.Same(InspectionOptions.Empty,InspectionOptions.CreateBuilder().Build());
+        Assert.Same(InspectionConfiguration.Empty,InspectionConfiguration.CreateBuilder().Build());
     }
 
     [Fact]
     public void Axes_resolve_independently_in_precedence_order()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<int>().Atomic().Equality(EqualityComparer<int>.Default,"integer-v1");
         builder.For<Model>().Member(x=>x.Field).Structural().Ignore();
         var options=builder.Build();
@@ -61,7 +61,7 @@ public sealed class InspectionOptionsTests
     [Fact]
     public void Conflicting_rules_and_unsupported_selectors_fail_without_getters()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         var type=builder.For<Model>();
         type.Member(x=>x.Field).Ignore().Ignore();
         Assert.Throws<InvalidOperationException>(()=>type.Member(x=>x.Field).Include());
@@ -80,7 +80,7 @@ public sealed class InspectionOptionsTests
     [Fact]
     public void Typed_composite_key_and_collection_override_are_retained()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         var comparer=EqualityComparer<(int,string)>.Default;
         builder.For<Model>().KeyBy(x=>(x.Field,x.Name),comparer,"tuple-v1");
         builder.For<Model>().Member(x=>x.Items).Elements<Model>().Positional();

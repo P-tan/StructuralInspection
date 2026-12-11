@@ -17,7 +17,7 @@ if (comparison.Before != before || comparison.After != after ||
     !ReferenceEquals(before,snapshotComparison.Before) || !ReferenceEquals(after,snapshotComparison.After) ||
     !changes.SequenceEqual(snapshotComparison.Changes))
     throw new InvalidOperationException("Comparison entry point parity failed.");
-var pb=ProjectionOptions.CreateBuilder();
+var pb=ProjectionConfiguration.CreateBuilder();
 pb.For<Model>().Member(x=>x.Peaks).AsList();
 pb.For<Model>().Member(x=>x.Map).AsEntries();
 var projection=comparison.Project(pb.Build(),changesOnly:false);
@@ -28,7 +28,7 @@ if(projectedPeaks.Shape!=ProjectionShape.AsList ||
     projection.Changes.Count()!=comparison.Changes.Count() ||
     projection.Changes.Any(x=>!comparison.Changes.Any(c=>ReferenceEquals(c,x.Change))))
     throw new InvalidOperationException("Public projection contract failed.");
-var sb=PresentationOptions.CreateBuilder();
+var sb=PresentationConfiguration.CreateBuilder();
 sb.For<int>().Formatter((v,c)=>v.ToString("D3",c));
 sb.For<Model>().Member(x=>x.Id).DisplayName("ID").Formatter((v,c)=>v.ToString("D3",c));
 sb.For<Model>().Member(x=>x.Map).Keys<string>().Formatter((v,_)=>"key:"+v);
@@ -43,7 +43,7 @@ if(projectedId.GetDisplayName(context,presentation)!="ID" ||
 var mapEntry=projection.After!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Map"}).Children.Single();
 if(mapEntry.Children.First().GetDisplayValue(context,presentation)!="key:aa")
     throw new InvalidOperationException("Public key presentation failed.");
-var configured = left.Compare(right,InspectionOptions.Empty);
+var configured = left.Compare(right,InspectionConfiguration.Empty);
 if (!configured.Changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Configured comparison parity failed.");
 // Comparison owns the shared event stream; repeated enumeration must retain identity.
@@ -52,14 +52,14 @@ if(!comparison.HasChanges || !cached.Zip(comparison.Changes).All(p=>ReferenceEqu
     cached.Length!=comparison.Changes.Count() || default(InspectionArray<Change>).GetEnumerator().MoveNext())
     throw new InvalidOperationException("Comparison cache or InspectionArray default mismatch.");
 #if !NATIVE_AOT_PROBE
-foreach(var scopeType in new[] {typeof(PresentationTypeOptions<double>),typeof(PresentationMemberOptions<double>),
+foreach(var scopeType in new[] {typeof(PresentationTypeScope<double>),typeof(PresentationMemberScope<double>),
     typeof(PresentationCollectionScope<double>)})
 {
     if(scopeType.GetMethods().Any(m=>m.Name=="Formatter"&&m.IsGenericMethod ||
         m.Name=="KeyFormatter" || m.Name=="UseDefaultKeyFormatter"))
         throw new InvalidOperationException("Typed presentation scope exposes unrestricted formatting.");
 }
-foreach(var builderType in new[] {typeof(InspectionOptionsBuilder),typeof(ProjectionOptionsBuilder),typeof(PresentationOptionsBuilder),typeof(ScalarChangeDisplay)})
+foreach(var builderType in new[] {typeof(InspectionConfigurationBuilder),typeof(ProjectionConfigurationBuilder),typeof(PresentationConfigurationBuilder),typeof(ScalarChangeDisplay)})
     if(builderType.GetConstructors().Length!=0)
         throw new InvalidOperationException("Unexpected public constructor.");
 if(typeof(ProjectedNode).GetProperty("Value") is not null ||
@@ -82,7 +82,7 @@ var ja = PresentationContext.ForCulture(System.Globalization.CultureInfo.GetCult
 var en = PresentationContext.ForCulture(System.Globalization.CultureInfo.GetCultureInfo("en-US"));
 if (localized.GetDisplayName(ja)!="PumpFlow" || localized.GetDisplayName(en)!="Pump Flow")
     throw new InvalidOperationException("Generated localized flatten attribute failed.");
-var flattenBuilder=ProjectionOptions.CreateBuilder();
+var flattenBuilder=ProjectionConfiguration.CreateBuilder();
 flattenBuilder.For<LocalizedMethod>().Member(x=>x.Pump).FlattenWithName(c=>c.TwoLetterISOLanguageName=="ja"?"・":"!");
 var dynamicRow=new LocalizedMethod(new(5)).Inspect().Project(flattenBuilder.Build())!.Children.Single();
 if (dynamicRow.GetDisplayName(ja)!="Pump・Flow" || dynamicRow.GetDisplayName(en)!="Pump!Flow")

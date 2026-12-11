@@ -42,7 +42,7 @@ public sealed class QualityFailureTests
     [InlineData(true)]
     public void Enumerator_failure_disposes_open_sources_and_is_cached(bool failBefore)
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<QualityFaultRoot>().Member(x=>x.Items).Include();
         var options=builder.Build();
         foreach(var backend in new Func<QualityFaultRoot,QualityFaultRoot,IEnumerable<Change>>[]{
@@ -67,7 +67,7 @@ public sealed class QualityFailureTests
     [Fact]
     public void Comparer_failure_releases_enumerators_and_is_deferred()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<int>().Equality(new ThrowingComparer());
         var options=builder.Build();
         foreach(var backend in new Func<QualityFaultRoot,QualityFaultRoot,IEnumerable<Change>>[]{

@@ -255,8 +255,8 @@ def package():
                     require(documented_ids == members, "Documentation surface differs between target frameworks")
                 print(f"Verified {tfm}: {len(members)} XML member IDs, exact compiler output", flush=True)
                 for name in ("T:StructuralInspection.InspectionNode", "T:StructuralInspection.Comparison",
-                             "T:StructuralInspection.ProjectedNode", "T:StructuralInspection.ProjectionOptions",
-                             "T:StructuralInspection.PresentationOptions", "T:StructuralInspection.ReflectionInspection",
+                             "T:StructuralInspection.ProjectedNode", "T:StructuralInspection.ProjectionConfiguration",
+                             "T:StructuralInspection.PresentationConfiguration", "T:StructuralInspection.ReflectionInspection",
                              "T:StructuralInspection.Generated.GeneratedSchema`1"):
                     require(name in members, f"Missing {tfm} XML member: {name}")
     prior = compatibility_baseline(current)

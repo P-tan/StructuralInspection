@@ -10,7 +10,7 @@ public sealed class V3SequencePlanTests
 {
     private static readonly GeneratedSchema<string> Text = GeneratedSchema<string>.Scalar(null,null,null);
     private static readonly GeneratedSchema<IReadOnlyCollection<string>> Sequence =
-        GeneratedShapes.Sequence<IReadOnlyCollection<string>, string>(v => v, () => Text);
+        GeneratedSchemaFactory.Sequence<IReadOnlyCollection<string>, string>(v => v, () => Text);
 
     [Fact]
     public void Erased_sequence_uses_declared_default_unless_element_equality_is_configured()
@@ -27,7 +27,7 @@ public sealed class V3SequencePlanTests
         Assert.Equal(3, expected.Length);
         IReadOnlyCollection<string> other = new ValueArray<string>(["a", "x"]);
         Assert.Empty(Sequence.Compare(b, other).Changes);
-        var builder = InspectionOptions.CreateBuilder();
+        var builder = InspectionConfiguration.CreateBuilder();
         builder.For<string>().Equality(StringComparer.OrdinalIgnoreCase);
         var configured = builder.Build();
         var custom = Sequence.Compare(b,a,configured).Changes.ToArray();
@@ -44,7 +44,7 @@ public sealed class V3SequencePlanTests
         var number = GeneratedSchema<int>.Scalar(null,null,null);
         var item = GeneratedSchema<Item>.Object(
             GeneratedMember<Item>.Create(new PathSegment.Member("Value", "Value", typeof(Item)), v => v.Value, () => number));
-        var schema = GeneratedShapes.Sequence<Item[], Item>(v => v, () => item);
+        var schema = GeneratedSchemaFactory.Sequence<Item[], Item>(v => v, () => item);
         Item[] b = [new(1), new(2)], a = [new(1), new(3), new(4)];
         var before = schema.Inspect(b);
         var after = schema.Inspect(a);
@@ -68,7 +68,7 @@ public sealed class V3SequencePlanTests
         var item=GeneratedSchema<Item>.Object(
             GeneratedMember<Item>.Create(new PathSegment.Member("Value","Value",typeof(Item)),
                 v=>v.Value,()=>number));
-        var schema=GeneratedShapes.Sequence<IReadOnlyCollection<Item>,Item>(v=>v,()=>item);
+        var schema=GeneratedSchemaFactory.Sequence<IReadOnlyCollection<Item>,Item>(v=>v,()=>item);
         int reads=0,disposals=0;
         var before=new TrackedItems(new Item(1),()=>reads++,()=>disposals++);
         var after=new TrackedItems(new Item(2),()=>reads++,()=>disposals++);

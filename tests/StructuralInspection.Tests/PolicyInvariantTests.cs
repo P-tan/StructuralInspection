@@ -20,9 +20,9 @@ public sealed record ErasedBclMap(IReadOnlyCollection<KeyValuePair<int,int>> Ite
 
 public sealed class PolicyInvariantTests
 {
-    private static InspectionOptions Options(string id)
+    private static InspectionConfiguration Options(string id)
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<string>().Equality(StringComparer.OrdinalIgnoreCase,id);
         return builder.Build();
     }
@@ -73,7 +73,7 @@ public sealed class PolicyInvariantTests
     [Fact]
     public void Default_comparer_option_does_not_invent_group_policy_identity()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<string>().Equality(EqualityComparer<string>.Default);
         var value=new PolicyInvariantRoot(["a"],new Dictionary<int,string>{{1,"b"}},
             new HashSet<string>{"c"},["d"]);

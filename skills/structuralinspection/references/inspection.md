@@ -1,6 +1,6 @@
 # 比較対象・等価性・照合キーの設定
 
-固定の契約はモデル上の属性を第一選択とする。実行時の条件、変更できない型、複合キーやカスタムComparerには InspectionOptions。生成経路と Reflection の双方で使用する。
+固定の契約はモデル上の属性を第一選択とする。実行時の条件、変更できない型、複合キーやカスタムComparerには InspectionConfiguration。生成経路と Reflection の双方で使用する。
 
 ## 比較用属性
 
@@ -17,7 +17,7 @@ positional record のプロパティには `[property: ...]`。型属性は型�
 
 ## 動的設定
 
-`InspectionOptions.CreateBuilder()` で比較の対象・展開・等価性・キーを設定し Build。For<T>() / Member(x=>x.Property) / Elements<T>()。Key は直接メンバー、KeyBy は型付き計算キー（タプル等）。キーは安定、非null、一意。Comparer の等価性・ハッシュは整合させる。メンバー設定 > 型設定 > メンバー属性 > 型属性 > 既定。要素キーはコレクションメンバーの Elements 設定 > 要素型設定 > InspectionKey > 位置。InspectionIgnore は元データから除外する。非表示だけなら ProjectionIgnore を選ぶ。設定済みBuilderを変更しても Build 済みの設定は変化しない。型・メンバーの選択式は直接の宣言メンバーに限る（ネスト・算術式は KeyBy の計算式とは区別）。同一スコープ・軸の矛盾は拒否される。
+`InspectionConfiguration.CreateBuilder()` で比較の対象・展開・等価性・キーを設定し Build。For<T>() / Member(x=>x.Property) / Elements<T>()。Key は直接メンバー、KeyBy は型付き計算キー（タプル等）。キーは安定、非null、一意。Comparer の等価性・ハッシュは整合させる。メンバー設定 > 型設定 > メンバー属性 > 型属性 > 既定。要素キーはコレクションメンバーの Elements 設定 > 要素型設定 > InspectionKey > 位置。InspectionIgnore は元データから除外する。非表示だけなら ProjectionIgnore を選ぶ。設定済みBuilderを変更しても Build 済みの設定は変化しない。型・メンバーの選択式は直接の宣言メンバーに限る（ネスト・算術式は KeyBy の計算式とは区別）。同一スコープ・軸の矛盾は拒否される。
 
 | スコープ | 操作 |
 | --- | --- |
@@ -25,16 +25,16 @@ positional record のプロパティには `[property: ...]`。型属性は型�
 | For<T>().Member(selector) | Ignore / Include / Atomic / Structural / Equality / Elements<TElement>() |
 | Member(selector).Elements<TElement>() | Key / KeyBy / Positional |
 
-Key / KeyBy は任意の型付き Comparer と policyId を指定できる。KeyBy は計算済みキー（タプル等）を利用し、元メンバー由来の書式を自動推論しない。キーは非null・一意・安定、明示Comparerは等価性とハッシュが整合すること。InspectionOptions に Path 別設定はない。対応する Map / Set は実コレクションの有効キー比較ポリシーを保持し、順序付きシーケンスの既定は位置比較。空 Group も有効ポリシーを保持する。Flags は既定でビット集合として展開し、値全体を比較したい場合は Atomic。設定なしは null または InspectionOptions.Empty。比較ルールの変更は再 Inspect / Compare が必要。
+Key / KeyBy は任意の型付き Comparer と policyId を指定できる。KeyBy は計算済みキー（タプル等）を利用し、元メンバー由来の書式を自動推論しない。キーは非null・一意・安定、明示Comparerは等価性とハッシュが整合すること。InspectionConfiguration に Path 別設定はない。対応する Map / Set は実コレクションの有効キー比較ポリシーを保持し、順序付きシーケンスの既定は位置比較。空 Group も有効ポリシーを保持する。Flags は既定でビット集合として展開し、値全体を比較したい場合は Atomic。設定なしは null または InspectionConfiguration.Empty。比較ルールの変更は再 Inspect / Compare が必要。
 
 ## 動的設定の実行例 A: 属性を持たない要素の複合キーと等価性
 
-単独の Program.cs。InspectionOptions は比較時に渡す。文字列の大文字小文字を比較上無視する場合の設定と、表示のための書式変更は別物。複合キーには要素型の KeyBy を使う。
+単独の Program.cs。InspectionConfiguration は比較時に渡す。文字列の大文字小文字を比較上無視する場合の設定と、表示のための書式変更は別物。複合キーには要素型の KeyBy を使う。
 
 ```csharp
 using StructuralInspection;
 
-var builder = InspectionOptions.CreateBuilder();
+var builder = InspectionConfiguration.CreateBuilder();
 builder.For<Reading>().KeyBy(x => (x.Channel, x.Number));
 builder.For<string>().Equality(StringComparer.OrdinalIgnoreCase);
 var options = builder.Build();
@@ -66,5 +66,5 @@ public sealed record Run(IReadOnlyList<Reading> Readings);
 public sealed record Reading(int Channel, int Number, string Label, double Area);
 ```
 
-別のコレクションだけキーを変更する場合は `builder.For<Run>().Member(x => x.Readings).Elements<Reading>().KeyBy(x => (x.Channel,x.Number))`。位置比較へ戻すには同じ Elements スコープの Positional()。どちらも元の比較契約の変更なので同じ InspectionOptions で左右を Inspect/Compare する。
+別のコレクションだけキーを変更する場合は `builder.For<Run>().Member(x => x.Readings).Elements<Reading>().KeyBy(x => (x.Channel,x.Number))`。位置比較へ戻すには同じ Elements スコープの Positional()。どちらも元の比較契約の変更なので同じ InspectionConfiguration で左右を Inspect/Compare する。
 

@@ -38,7 +38,7 @@ public sealed class V4LazyInspectionFoundationTests
         return Assert.IsType<GeneratedSchema<T>>(descriptor.GetValue(null));
     }
 
-    private static InspectionNode InspectDeferred<T>(T input, bool reflection, InspectionOptions? options=null)
+    private static InspectionNode InspectDeferred<T>(T input, bool reflection, InspectionConfiguration? options=null)
         => reflection ? ReflectionInspection.Inspect(input,options) : Schema<T>().Inspect(input,options);
 
     [Theory]

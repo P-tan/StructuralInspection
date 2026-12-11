@@ -31,7 +31,7 @@ public sealed class CollectionPolicyTests
     public void Equivalent_representatives_share_tree_and_path_identity()
     {
         var a=Sample("a","x");var b=Sample("A","X") with { Set=a.Set };
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<string>().Equality(P);
         var options=builder.Build();
         Assert.Empty(a.Compare(b,options).Changes);Assert.Equal(a.Inspect(options),b.Inspect(options));Assert.Equal(a.Inspect(options).GetHashCode(),b.Inspect(options).GetHashCode());

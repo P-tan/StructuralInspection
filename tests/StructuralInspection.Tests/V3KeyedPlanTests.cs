@@ -10,7 +10,7 @@ public sealed class V3KeyedPlanTests
 {
     private static readonly GeneratedSchema<string> Text = GeneratedSchema<string>.Scalar(null,null,null);
 
-    private static void Verify<T>(GeneratedSchema<T> schema,T before,T after,InspectionOptions? options=null)
+    private static void Verify<T>(GeneratedSchema<T> schema,T before,T after,InspectionConfiguration? options=null)
     {
         var b=schema.Inspect(before,options);
         var a=schema.Inspect(after,options);
@@ -24,7 +24,7 @@ public sealed class V3KeyedPlanTests
     [Fact]
     public void Ordered_map_preserves_both_actual_keys_and_reorder()
     {
-        var schema=GeneratedShapes.Map<OrderedDictionary<string,string>,string,string>(v=>v,()=>Text,null,null);
+        var schema=GeneratedSchemaFactory.Map<OrderedDictionary<string,string>,string,string>(v=>v,()=>Text,null,null);
         var b=new OrderedDictionary<string,string>(StringComparer.OrdinalIgnoreCase) { ["A"]="one", ["B"]="two" };
         var a=new OrderedDictionary<string,string>(StringComparer.OrdinalIgnoreCase) { ["b"]="two", ["a"]="new" };
         Verify(schema,b,a);
@@ -41,7 +41,7 @@ public sealed class V3KeyedPlanTests
     [Fact]
     public void Set_membership_is_separate_from_scalar_equality()
     {
-        var schema=GeneratedShapes.Set<HashSet<string?>,string?>(v=>v,
+        var schema=GeneratedSchemaFactory.Set<HashSet<string?>,string?>(v=>v,
             ()=>GeneratedSchema<string?>.Scalar(null,null,null),null,null);
         var b=new HashSet<string?>(StringComparer.OrdinalIgnoreCase) { null,"A","gone" };
         var a=new HashSet<string?>(StringComparer.OrdinalIgnoreCase) { null,"a","new" };
@@ -55,8 +55,8 @@ public sealed class V3KeyedPlanTests
     [Fact]
     public void Computed_key_sequence_matches_reflection_and_snapshot()
     {
-        var schema=GeneratedShapes.Sequence<string[],string>(v=>v,()=>Text);
-        var builder=InspectionOptions.CreateBuilder();
+        var schema=GeneratedSchemaFactory.Sequence<string[],string>(v=>v,()=>Text);
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<string>().KeyBy(v=>v[..1],StringComparer.OrdinalIgnoreCase);
         var options=builder.Build();
         Verify(schema,new[]{"A1","B1"},new[]{"b2","a1"},options);

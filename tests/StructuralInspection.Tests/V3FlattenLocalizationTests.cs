@@ -55,7 +55,7 @@ public sealed class V3FlattenLocalizationTests
     public void Dynamic_override_is_lazy_and_fixed_override_clears_provider()
     {
         var snapshot=new V3LocalizedFlattenMethod(new(5)).Inspect();
-        var builder=ProjectionOptions.CreateBuilder();
+        var builder=ProjectionConfiguration.CreateBuilder();
         int calls=0;
         Func<CultureInfo,string?> separator=c=>{ calls++; return c.Name=="ja"?"":null; };
         var scope=builder.For<V3LocalizedFlattenMethod>().Member(x=>x.Pump);
@@ -67,7 +67,7 @@ public sealed class V3FlattenLocalizationTests
         Assert.Equal(2,calls);
         Assert.Throws<InvalidOperationException>(()=>scope.Flatten(composeName:true));
 
-        var fixedBuilder=ProjectionOptions.CreateBuilder();
+        var fixedBuilder=ProjectionConfiguration.CreateBuilder();
         fixedBuilder.For<V3LocalizedFlattenMethod>().Member(x=>x.Pump).Flatten(composeName:true,separator:"!");
         var fixedRow=Assert.Single(snapshot.Project(fixedBuilder.Build())!.Children);
         Assert.Equal("Pump!Flow",fixedRow.GetDisplayName(Context("ja")));

@@ -80,7 +80,7 @@ public sealed class PresentationContractTests
         Assert.Null(ProjectionPresentation.ChangeDisplay(new Removed(path,item),Mixed));
         Assert.Empty(a.Compare(a).Changes); // a genuine identical comparison emits no modification
         Assert.Null(ProjectionPresentation.ChangeDisplay(Assert.Single(a.Compare(new Group(PathSegment.Root.Instance,GroupKind.Object,[])).Changes),Mixed));
-        var builder=PresentationOptions.CreateBuilder();
+        var builder=PresentationConfiguration.CreateBuilder();
         builder.For<FormattedPeak>().Member(x=>x.Area).Formatter((v,c)=>v.ToString("F1",c));
         var options=builder.Build();
         var value=new FormattedPeak(1,2.34,3,[],new Dictionary<int,double>(),null);

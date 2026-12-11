@@ -58,7 +58,7 @@ public sealed class GeneratedGuardTests
     [Fact]
     public async Task Options_owned_cache_publishes_one_plan_and_does_not_share_traversal_state()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<V2RecursiveNode>().Member(x=>x.AValue).Include();
         var options=builder.Build();
         var key=new object();
@@ -84,7 +84,7 @@ public sealed class GeneratedGuardTests
         var type=assembly.GetType(typeof(V2OrdinaryStruct).FullName!,throwOnError:true)!;
         var schema=ReflectionSchema.Get(type);
         Assert.NotEmpty(schema.Members);
-        var plan=InspectionOptions.Empty.GetPlan(type,()=>new ReflectionPlanBuilder(InspectionOptions.Empty).Build(type));
+        var plan=InspectionConfiguration.Empty.GetPlan(type,()=>new ReflectionPlanBuilder(InspectionConfiguration.Empty).Build(type));
         Assert.IsType<Group>(plan.InspectNode(Activator.CreateInstance(type),new TraversalState(),PathSegment.Root.Instance));
         var references=(new WeakReference(context),new WeakReference(type));
         context.Unload();
