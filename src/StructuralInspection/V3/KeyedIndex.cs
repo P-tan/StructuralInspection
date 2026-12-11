@@ -30,6 +30,17 @@ internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
         return result;
     }
 
+    internal bool TryGetValue(TKey key, out TValue value)
+    {
+        if (items.TryGetValue(key, out var entry))
+        {
+            value = entry.Value;
+            return true;
+        }
+        value = default!;
+        return false;
+    }
+
     internal readonly record struct Entry(TKey Key, TValue Value, int Position);
     internal readonly record struct Match(Entry? Before, Entry? After);
 

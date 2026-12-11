@@ -87,6 +87,12 @@ public sealed class GeneratedSchema<T>
         return b.Compare(a);
     }
 
+    // Transitional internal entry point. The public v4 inspection contract
+    // will use the same bound plan after the comparison migration.
+    internal InspectionNode InspectDeferred(T value, InspectionOptions? options=null)
+        => (options is null ? defaultPlan.Value : GetPlan(options))
+            .InspectNode(value,new TraversalState(true),PathSegment.Root.Instance);
+
     private GeneratedPlan<T> GetPlan(InspectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -146,12 +152,20 @@ public sealed class GeneratedSchema<T>
             bool trackReference=!typeof(T).IsValueType;
             var v3Bound = bound.Select(member => (Member: member, Segment: member.Name)).ToArray();
             var v3Ordered = v3Bound.OrderBy(entry => entry.Segment.Id, StringComparer.Ordinal).ToArray();
+            var memberNames = v3Bound.Select(entry=>entry.Segment).ToImmutableArray();
             InspectionNode InspectNode(T value, TraversalState state, PathSegment segment)
             {
                 if (value is null) return InspectionNode.Scalar.Create(segment, value);
                 state.Enter(value, trackReference);
                 try
                 {
+                    if(state.Deferred)
+                    {
+                        var ancestry=state.ForkForChild();
+                        return InspectionNode.Group.DeferredObject(segment,memberNames,
+                            i=>v3Bound[i].Member.InspectNode(value,ancestry.ForkForChild(),v3Bound[i].Segment),
+                            typeof(T));
+                    }
                     var children = ImmutableArray.CreateBuilder<InspectionNode>(v3Bound.Length);
                     foreach (var entry in v3Bound)
                         children.Add(entry.Member.InspectNode(value, state, entry.Segment));

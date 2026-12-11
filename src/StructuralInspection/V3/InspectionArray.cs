@@ -10,43 +10,46 @@ namespace StructuralInspection;
 public readonly struct InspectionArray<T> : IEquatable<InspectionArray<T>>, IReadOnlyList<T>
 {
     private readonly ImmutableArray<T> storage;
+    private readonly DeferredInspectionList<T>? deferred;
     internal InspectionArray(ImmutableArray<T> items) => storage = items;
+    internal InspectionArray(DeferredInspectionList<T> items) => deferred = items;
     private ImmutableArray<T> Items => storage.IsDefault ? ImmutableArray<T>.Empty : storage;
 
-    internal ImmutableArray<T> Storage => Items;
+    internal ImmutableArray<T> Storage => deferred is null ? Items : deferred.ToImmutableArray();
     internal int Length => Count;
 
     /// <summary>要素数を取得します。</summary>
-    public int Count => storage.IsDefault ? 0 : storage.Length;
+    public int Count => deferred?.Count ?? (storage.IsDefault ? 0 : storage.Length);
     /// <summary>0から始まる位置にある要素を取得します。</summary>
     /// <param name="index">要素の位置。</param>
-    public T this[int index] => Items[index];
+    public T this[int index] => deferred is null ? Items[index] : deferred[index];
     /// <summary>格納順に要素を列挙します。</summary>
-    public Enumerator GetEnumerator() => new(Items);
+    public Enumerator GetEnumerator() => new(this);
 
     /// <summary>検査結果配列の読み取り専用列挙子。内部の格納形式を公開しません。</summary>
     public struct Enumerator
     {
-        private readonly ImmutableArray<T> items;
+        private readonly InspectionArray<T> items;
         private int next;
-        internal Enumerator(ImmutableArray<T> items) { this.items=items; next=0; }
+        internal Enumerator(InspectionArray<T> items) { this.items=items; next=0; }
         /// <summary>現在の要素を取得します。</summary>
         public T Current => items[next-1];
         /// <summary>次の要素へ進みます。既定値の列挙子は空です。</summary>
         public bool MoveNext()
         {
-            if(items.IsDefault || next>=items.Length) return false;
+            if(next>=items.Count) return false;
             next++;
             return true;
         }
     }
-    IEnumerator<T> IEnumerable<T>.GetEnumerator() => ((IEnumerable<T>)Items).GetEnumerator();
+    IEnumerator<T> IEnumerable<T>.GetEnumerator() => deferred is null ? ((IEnumerable<T>)Items).GetEnumerator() : deferred.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable<T>)this).GetEnumerator();
 
     /// <inheritdoc/>
     public bool Equals(InspectionArray<T> other)
     {
-        if (Items == other.Items) return true;
+        if (deferred is null && other.deferred is null && Items == other.Items ||
+            deferred is not null && ReferenceEquals(deferred, other.deferred)) return true;
         if (Count != other.Count) return false;
         var comparer = EqualityComparer<T>.Default;
         for (int i = 0; i < Count; i++)
@@ -61,7 +64,7 @@ public readonly struct InspectionArray<T> : IEquatable<InspectionArray<T>>, IRea
     {
         var hash = new HashCode();
         hash.Add(Count);
-        foreach (var item in Items) hash.Add(item);
+        foreach (var item in this) hash.Add(item);
         return hash.ToHashCode();
     }
 
@@ -69,4 +72,91 @@ public readonly struct InspectionArray<T> : IEquatable<InspectionArray<T>>, IRea
     public static bool operator ==(InspectionArray<T> left, InspectionArray<T> right) => left.Equals(right);
     /// <summary>要素の順序または内容が異なるかを判定します。</summary>
     public static bool operator !=(InspectionArray<T> left, InspectionArray<T> right) => !left.Equals(right);
+}
+
+// Page allocation is on demand. Cache hits are lock-free;
+// first evaluation is serialized per page, not per individual Lazy object.
+internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
+{
+    private const int PageSize = 64;
+    private sealed class Page(int length)
+    {
+        internal readonly T[] Values = new T[length];
+        internal readonly int[] States = new int[length];
+        internal System.Runtime.ExceptionServices.ExceptionDispatchInfo?[]? Errors;
+    }
+
+    private readonly Page?[] pages;
+    private readonly int count;
+    private Func<int,T>? factory;
+    private int remaining;
+
+    internal DeferredInspectionList(int count, Func<int,T> factory)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        ArgumentNullException.ThrowIfNull(factory);
+        this.count = count;
+        pages = new Page?[count / PageSize + (count % PageSize == 0 ? 0 : 1)];
+        remaining = count;
+        this.factory = count == 0 ? null : factory;
+    }
+
+    public int Count => count;
+    internal bool HoldsFactory => Volatile.Read(ref factory) is not null;
+
+    public T this[int index]
+    {
+        get
+        {
+            if ((uint)index >= (uint)count) throw new IndexOutOfRangeException();
+            int pageIndex = index / PageSize;
+            int offset = index % PageSize;
+            var page = Volatile.Read(ref pages[pageIndex]);
+            if (page is null)
+            {
+                var candidate = new Page(Math.Min(PageSize,count-pageIndex*PageSize));
+                page = Interlocked.CompareExchange(ref pages[pageIndex],candidate,null) ?? candidate;
+            }
+            if (Volatile.Read(ref page.States[offset]) == 2)
+                return page.Values[offset];
+            lock (page)
+            {
+                switch (page.States[offset])
+                {
+                    case 2: return page.Values[offset];
+                    case 3:
+                        page.Errors![offset]!.Throw();
+                        throw new InvalidOperationException("Unreachable.");
+                    case 1:
+                        throw new InvalidOperationException("Reentrant deferred slot evaluation.");
+                }
+                page.States[offset] = 1;
+                try
+                {
+                    T value = factory!(index);
+                    page.Values[offset] = value;
+                    Volatile.Write(ref page.States[offset],2);
+                    return value;
+                }
+                catch (Exception ex)
+                {
+                    page.Errors ??= new System.Runtime.ExceptionServices.ExceptionDispatchInfo?[page.Values.Length];
+                    page.Errors[offset] = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
+                    Volatile.Write(ref page.States[offset],3);
+                    throw;
+                }
+                finally
+                {
+                    if (Interlocked.Decrement(ref remaining) == 0)
+                        Volatile.Write(ref factory,null);
+                }
+            }
+        }
+    }
+
+    public IEnumerator<T> GetEnumerator()
+    {
+        for (int i=0;i<count;i++) yield return this[i];
+    }
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
