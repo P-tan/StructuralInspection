@@ -188,6 +188,83 @@ internal sealed class CatalogPlan<TSource>
             =>candidate.Length>=prefix.Length&&candidate.Take(prefix.Length).SequenceEqual(prefix);
     }
 
+    // Initial element-view integration for the typed flat-row path. Other
+    // collection producers must provide source slots before using this path.
+    // Never locate an element by enumerating the source a second time.
+    internal CatalogPlan<TSource> MountElement<TElement>(string scopeId,string catalogId,
+        CatalogPlan<TElement> extension)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scopeId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(catalogId);
+        ArgumentNullException.ThrowIfNull(extension);
+        if(!groups.TryGetValue(scopeId,out var scope)||
+            scope.Kind is not (CatalogKind.Sequence or CatalogKind.KeyedSequence)||
+            scope.ElementType!=typeof(TElement))
+            throw new ArgumentException("Incompatible element scope.",nameof(scopeId));
+        if(scope.Steps.Any(s=>s.Scope is not null||s.Member is null))
+            throw new NotSupportedException("Nested repeated scope is not supported by this integration.");
+        var elementPath=scope.Steps.Add(new(null,scopeId,scope.Kind,scope.KeyType));
+        if(!groups.Values.Any(g=>g.Kind==CatalogKind.Object&&g.Steps.SequenceEqual(elementPath)))
+            throw new ArgumentException("Element must be an object.",nameof(scopeId));
+        var member=new PathSegment.Member("catalog:"+Encode(catalogId),catalogId);
+        var prefix=elementPath.Add(new(member.Id,null,CatalogKind.Object,null));
+        bool Occupied(ImmutableArray<Step> steps)=>steps.Length>=prefix.Length&&steps.Take(prefix.Length).SequenceEqual(prefix);
+        if(fields.Values.Any(f=>Occupied(f.Steps))||groups.Values.Any(g=>Occupied(g.Steps)))
+            throw new ArgumentException("Occupied extension placement.",nameof(catalogId));
+        string namespacePrefix="catalog:"+Encode(catalogId)+"/";
+        if(fields.Keys.Concat(groups.Keys).Any(id=>id.StartsWith(namespacePrefix,StringComparison.Ordinal)))
+            throw new ArgumentException("Duplicate catalog namespace.",nameof(catalogId));
+        var definitions=new Dictionary<string,Definition>(fields,StringComparer.Ordinal);
+        var groupDefinitions=new Dictionary<string,GroupDefinition>(groups,StringComparer.Ordinal);
+        ImmutableArray<Step> MountSteps(ImmutableArray<CatalogPlan<TElement>.Step> steps)
+            =>prefix.AddRange(steps.Select(s=>new Step(s.Member,s.Scope is {} id?Qualify(catalogId,id):null,
+                s.Kind,s.KeyType,s.MapKey)));
+        foreach(var f in extension.fields.Values)
+        {
+            string id=Qualify(catalogId,f.Id);
+            if(groupDefinitions.ContainsKey(id)||!definitions.TryAdd(id,new(id,f.Type,MountSteps(f.Steps),f.Variant)))
+                throw new ArgumentException("Duplicate field identity.");
+        }
+        foreach(var g in extension.groups.Values)
+        {
+            string id=Qualify(catalogId,g.Id);
+            if(definitions.ContainsKey(id)||!groupDefinitions.TryAdd(id,new(id,g.Type,g.Kind,
+                MountSteps(g.Steps),g.KeyType,g.ElementType)))
+                throw new ArgumentException("Duplicate group identity.");
+        }
+        return new(definitions,groupDefinitions,input=>Attach(inspect(input),0));
+
+        InspectionNode Attach(InspectionNode node,int depth)
+        {
+            if(node is InspectionNode.Scalar {Value:null})return node;
+            if(node is not InspectionNode.Group group)throw new InvalidOperationException("Catalog shape mismatch.");
+            if(depth==scope.Steps.Length)
+            {
+                if(group.TypedRows is not IElementSlots<TElement> slots)
+                    throw new NotSupportedException("Element source slots are unavailable for this collection plan.");
+                return group.MapElementViews(i=>
+                {
+                    var row=group.Children[i];
+                    if(row is InspectionNode.Scalar {Value:null})return row;
+                    if(row is not InspectionNode.Group {Kind:GroupKind.Object} obj)
+                        throw new InvalidOperationException("Expected object row.");
+                    var members=Enumerable.Range(0,obj.Children.Count).Select(obj.MemberIdentity).ToImmutableArray();
+                    return InspectionNode.Group.DeferredObject(obj.Segment,members.Add(member),
+                        j=>j==members.Length?extension.inspect(slots.GetElement(i)).MountCatalogRoot(member):obj.Children[j],
+                        obj.DeclaredType!);
+                });
+            }
+            if(group.Kind!=GroupKind.Object)throw new InvalidOperationException("Expected object parent.");
+            var identities=Enumerable.Range(0,group.Children.Count).Select(group.MemberIdentity).ToImmutableArray();
+            int index=-1;
+            for(int i=0;i<identities.Length;i++)
+                if(identities[i].Id==scope.Steps[depth].Member){index=i;break;}
+            if(index<0)throw new InvalidOperationException("Catalog scope missing.");
+            return InspectionNode.Group.DeferredObject(group.Segment,identities,
+                i=>i==index?Attach(group.Children[i],depth+1):group.Children[i],group.DeclaredType!);
+        }
+    }
+
     // An independent logical view is a typed input adaptation of the same
     // effective plan. The mapper is invoked by Session.Root only on demand;
     // all field reads, comparisons and projections share that root.
