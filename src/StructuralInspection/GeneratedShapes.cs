@@ -41,7 +41,7 @@ public static class GeneratedShapes
         {
             if (value is null) return InspectionNode.Scalar.Create(segment, value);
             state.Enter(value, track);
-            try { return inspectV3!(value, state, segment); }
+            try { return inspectV3!(value, state.ForkForChild(), segment); }
             finally { state.Exit(value, track); }
         }
         IEnumerable<Change> DiffNodes(C a, C b, InspectionPath path, TraversalState bs, TraversalState as_)
@@ -109,7 +109,7 @@ public static class GeneratedShapes
     {
         public GeneratedPlan<C> Positional()=>Collection<C>(
             (v,s,segment)=>InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),
-                (x,p)=>item.InspectNode(x,s,p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
+                (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred),
             (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));
@@ -124,7 +124,7 @@ public static class GeneratedShapes
             Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
             =>Collection<C>(
                 (v,s,segment)=>InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),key,comparer,policyId,
-                    (x,q)=>item.InspectNode(x,s,q),keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy),
+                    (x,q)=>item.InspectNode(x,s.ForkForChild(),q),keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy,s.Deferred),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,key,comparer,policyId,
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),keyFormatter,customKeyFormatter));
@@ -187,8 +187,8 @@ public static class GeneratedShapes
         {
             var item=schema().Bind(context,default);
             return Collection<C>(
-                (v,s,segment)=>InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s,q),
-                    item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter),
+                (v,s,segment)=>InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
+                    item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffMapV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter));
@@ -208,8 +208,8 @@ public static class GeneratedShapes
         {
             var item=schema().Bind(context,default);
             return Collection<C>(
-                (v,s,segment)=>InspectionRuntime.InspectSetV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s,q),
-                    item.ExplicitScalarPolicy,formatter,customFormatter),
+                (v,s,segment)=>InspectionRuntime.InspectSetV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
+                    item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffSetV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.ExplicitScalarPolicy,formatter,customFormatter));

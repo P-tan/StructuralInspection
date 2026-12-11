@@ -270,13 +270,36 @@ public static class SnapshotComparison
                 }));
             }
 
-            // Existing key/member matching still evaluates immediate child
-            // nodes; identity-only matching is not part of this experiment.
-            var matches = MatchChildren(b, a, path).ToArray();
-            Change? reorder = matches.Length == 0 ? null : matches[^1].Reorder;
-            int length = matches.Length - (reorder is null ? 0 : 1);
-            return new(false, reorder,
-                new DeferredInspectionList<DeferredAlignment>(length, i=>Child(matches[i])));
+            if(b.Kind==GroupKind.Object)
+            {
+                var bi=Enumerable.Range(0,b.Children.Count).ToDictionary(i=>b.MemberIdentityForProbe(i).Id,
+                    StringComparer.Ordinal);
+                var ai=Enumerable.Range(0,a.Children.Count).ToDictionary(i=>a.MemberIdentityForProbe(i).Id,
+                    StringComparer.Ordinal);
+                var ids=bi.Keys.Union(ai.Keys,StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+                return new(false,null,new DeferredInspectionList<DeferredAlignment>(ids.Length,i=>
+                    Child(new(bi.TryGetValue(ids[i],out int old)?b.Children[old]:null,
+                        ai.TryGetValue(ids[i],out int current)?a.Children[current]:null))));
+            }
+
+            // Index identity without touching the corresponding child value.
+            bool ordered=b.Kind==GroupKind.KeyedSequence;
+            var comparer=EqualityComparer<PathSegment.Key>.Default;
+            var bk=KeyedIndex<PathSegment.Key,int>.Create(
+                Enumerable.Range(0,b.Children.Count),b.KeyIdentityForProbe,comparer);
+            var ak=KeyedIndex<PathSegment.Key,int>.Create(
+                Enumerable.Range(0,a.Children.Count),a.KeyIdentityForProbe,comparer);
+            var pairs=bk.MatchWith(ak).ToArray();
+            Change? reorder=ordered && bk.HasRelativeReorder(ak)
+                ? new Change.Reordered(path,bk.SurvivingKeys(ak).ToImmutableArray(),
+                    ak.SurvivingKeys(bk).ToImmutableArray()):null;
+            return new(false,reorder,new DeferredInspectionList<DeferredAlignment>(pairs.Length,i=>
+            {
+                var pair=pairs[i];
+                return Child(new(pair.Before is {} old?b.Children[old.Value]:null,
+                    pair.After is {} current?a.Children[current.Value]:null,
+                    ordered?pair.Before?.Position:null,ordered?pair.After?.Position:null));
+            }));
         }
 
         internal IEnumerable<Change> EnumerateChanges()

@@ -183,6 +183,8 @@ public abstract record InspectionNode
         internal Type? DeclaredType { get; }
         private readonly GroupMetadata? metadata;
         private HashSet<InspectionNode>? unordered;
+        private readonly ImmutableArray<PathSegment.Member> deferredMembers;
+        private readonly ImmutableArray<PathSegment.Key> deferredKeys;
 
         internal Group(PathSegment segment, GroupKind kind, ImmutableArray<InspectionNode> children,
             IInspectionEquality? keyPolicy = null, IInspectionEquality? valuePolicy = null,
@@ -240,14 +242,15 @@ public abstract record InspectionNode
         // Spike-only: known positional identity and count. Validate each slot
         // on demand rather than evaluating the entire sequence in the ctor.
         internal static Group DeferredSequence(PathSegment segment, int count,
-            Func<int,InspectionNode> getChild, Type declaredType)
-            => new(segment, count, getChild, declaredType);
+            Func<int,InspectionNode> getChild, Type declaredType,IInspectionEquality? valuePolicy=null)
+            => new(segment, count, getChild, declaredType,valuePolicy);
 
         private Group(PathSegment segment, int count, Func<int,InspectionNode> getChild,
-            Type declaredType) : base(segment)
+            Type declaredType,IInspectionEquality? valuePolicy) : base(segment)
         {
             Kind = GroupKind.Sequence;
             DeclaredType = declaredType;
+            metadata=valuePolicy is null?null:new(null,valuePolicy,null);
             Children = new(new DeferredInspectionList<InspectionNode>(count, i =>
             {
                 var child = getChild(i);
@@ -269,6 +272,7 @@ public abstract record InspectionNode
                 throw new ArgumentException("Duplicate member identities.");
             Kind=GroupKind.Object;
             DeclaredType=declaredType;
+            deferredMembers=members;
             Children=new(new DeferredInspectionList<InspectionNode>(members.Length,i=>
             {
                 var child=getChild(i);
@@ -282,18 +286,34 @@ public abstract record InspectionNode
         internal static Group DeferredKeyedSequenceForProbe(PathSegment segment,
             ImmutableArray<PathSegment.Key> keys,IInspectionEquality policy,
             Func<int,InspectionNode> getChild,Type declaredType)
-            => new(segment,keys,policy,getChild,declaredType);
+            => DeferredKeyedForProbe(segment,GroupKind.KeyedSequence,keys,policy,getChild,declaredType,null);
 
-        private Group(PathSegment segment,ImmutableArray<PathSegment.Key> keys,
-            IInspectionEquality policy,Func<int,InspectionNode> getChild,Type declaredType) : base(segment)
+        internal static Group DeferredKeyedForProbe(PathSegment segment,GroupKind kind,
+            ImmutableArray<PathSegment.Key> keys,IInspectionEquality policy,
+            Func<int,InspectionNode> getChild,Type declaredType,IInspectionEquality? valuePolicy)
+            =>new(segment,kind,keys,policy,getChild,declaredType,valuePolicy);
+
+        internal PathSegment.Member MemberIdentityForProbe(int index)
+            => deferredMembers.IsDefault?(PathSegment.Member)Children[index].Segment:deferredMembers[index];
+
+        internal PathSegment.Key KeyIdentityForProbe(int index)
+            => deferredKeys.IsDefault?(PathSegment.Key)Children[index].Segment:deferredKeys[index];
+
+        private Group(PathSegment segment,GroupKind kind,ImmutableArray<PathSegment.Key> keys,
+            IInspectionEquality policy,Func<int,InspectionNode> getChild,Type declaredType,
+            IInspectionEquality? valuePolicy) : base(segment)
         {
+            if(kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set) || keys.IsDefault)
+                throw new ArgumentException("Invalid keyed group.");
             var unique=new HashSet<PathSegment.Key>();
             foreach(var key in keys)
-                if(key.Value is null || !InspectionIdentity.SamePolicy(policy,key.Policy) || !unique.Add(key))
+                if((kind!=GroupKind.Set && key.Value is null) ||
+                    !InspectionIdentity.SamePolicy(policy,key.Policy) || !unique.Add(key))
                     throw new ArgumentException("Invalid or duplicate key.");
-            Kind=GroupKind.KeyedSequence;
+            Kind=kind;
             DeclaredType=declaredType;
-            metadata=new(policy,null,null);
+            deferredKeys=keys;
+            metadata=new(policy,valuePolicy,null);
             Children=new(new DeferredInspectionList<InspectionNode>(keys.Length,i=>
             {
                 var child=getChild(i);

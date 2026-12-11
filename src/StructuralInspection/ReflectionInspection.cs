@@ -63,6 +63,19 @@ internal sealed class TraversalState
     private const int MaxDepth=256;
     private readonly HashSet<object> active=new(ReferenceEqualityComparer.Instance);
     private int depth;
+
+    // Spike-only mode: delayed children must not capture mutable traversal
+    // state which the parent subsequently exits. A fork owns its ancestry.
+    internal bool Deferred { get; }
+    internal TraversalState(bool deferred=false) => Deferred=deferred;
+    internal TraversalState ForkForChild()
+    {
+        if(!Deferred)return this;
+        var fork=new TraversalState(true) { depth=depth };
+        fork.active.UnionWith(active);
+        return fork;
+    }
+
     internal void Enter(object value,bool trackReference)
     {
         if(depth>=MaxDepth)throw new InvalidOperationException("Inspection depth limit exceeded.");
