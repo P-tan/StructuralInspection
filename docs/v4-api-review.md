@@ -107,3 +107,13 @@ Rendererの既存設計候補（docs/v3.1-rendering-contract.md）は、RenderOp
 
 ### Compare PoCの注意
 #160は現行直接Diffのiteratorを一つ保持し、prefixを再利用する試験。Anyの最初の差分で止め、再開/並列/例外を検証する。これは内部実装候補の一つであり、独立のBefore/After取得と同じ値キャッシュを共有する実証ではない。iteratorを最後まで消費しないとDisposeが遅れる問題があるため、製品案ではメモ化ノード上の再開可能な比較状態/共有キャッシュ等も検討する。利用者にIDisposableの管理を要求する前に、リソースを持たない比較カーソルの実現性を評価する。
+
+
+## 6. Lazy統合の契約候補と検証到達点（2026-12-11）
+
+- #159〜#172はCI成功。#169の等長flat positional sequence、8192行で同一runnerの現行Diff.Any変更なし703µsに対し327µs、全変更の列挙1.52msに対し1.86ms、先頭変更0.51µsに対し1.86µs。値cacheと公開nodeの生成を分離する方式を有力候補とする。汎用形状の性能保証ではない。
+- #170の単一宣言キーflat rowでキー/値キャッシュ共有、#171で実効生成スキーマと5形状の汎用Lazy取得、#172で投影子展開・厳密可視性の遅延が限定fixtureで成立。#173では投影/可視性共有と非表示境界の枝刈りを試験中。これらのspikeをそのまま製品にマージするのではなく、共通内部契約に収束させる。
+- 公開API候補: Inspect/Compareが返す同一結果を部分評価/全評価/再列挙。未訪問部分のgetter・比較・投影は必要時のみ。成功した値の再取得はしない。例外・並行性の最終保証は統合試験で決める。メモ化とは公開Nodeの参照同一性を必ず保証することではない。
+- Group.Childrenは既存InspectionArrayを維持候補（Countは直下の構造確定を要求し得るが子値の全取得は要求しない）。Comparison.ChangesはIEnumerable候補、HasChangesは短絡できる既存便利APIとして維持候補。Countを公開する必要は検証後に判断。Equals/Hashは比較対象の全値を評価し得ることを明記する。
+- ProjectedNode.Childrenの既存IEnumerableは維持候補。ProjectedComparison.Changesは厳密Visibilityを保持し、未評価/折りたたみをHiddenと扱わない。厳密集計を要求した場合は必要な枝を評価する。表示行とcoverageは共通処理で計算する。RendererのCollapsedは表示走査の選択であり比較・投影意味論を変えない。デバッガの暗黙全評価は禁止。
+- 統合実装前の残条件: 汎用スキーマとtyped高速経路の共有、key取得の重複除去、Projectionの上流Alignment接続、Reflection、保持メモリと代表的性能/回帰、Catalog準備済み選択の接続。公開Diff削除・型変更・Formatterのcontext変更等は最終APIレビューで確定する。現行製品API未変更。
