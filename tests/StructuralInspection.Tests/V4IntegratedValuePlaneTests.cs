@@ -104,8 +104,11 @@ public sealed class V4IntegratedValuePlaneTests
         var rows = Assert.Single(projection.After!.Children).Children.ToArray();
         var scalar = rows[0].Children.First();
         Assert.Same(first, scalar.DirectChange);
-        var all = actual.Changes.ToArray();
+        var captured = actual.Changes;
+        var all = captured.ToArray();
+        Assert.Same(actual.Changes, actual.Changes);
         Assert.Equal(6, all.Length);
+        Assert.Equal(all, captured.ToArray());
         Assert.Equal(3, comparer.Calls);
         Assert.Equal(6, IntegratedPlaneCounter.A);
         Assert.Equal(6, IntegratedPlaneCounter.B);

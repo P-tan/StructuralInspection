@@ -178,6 +178,7 @@ public static class SnapshotComparison
     internal sealed class DeferredComparisonProbe
     {
         private readonly DeferredAlignment root;
+        private IEnumerable<Change>? completedChanges;
         internal DeferredComparisonProbe(InspectionNode before, InspectionNode after)
         {
             Before = before;
@@ -187,8 +188,33 @@ public static class SnapshotComparison
 
         internal InspectionNode Before { get; }
         internal InspectionNode After { get; }
-        internal IEnumerable<Change> Changes => root.EnumerateChanges();
+        internal IEnumerable<Change> Changes => Volatile.Read(ref completedChanges) ?? EnumerateAndCache();
         internal IProjectionAlignment ProjectionRoot => root;
+
+        private IEnumerable<Change> EnumerateAndCache()
+        {
+            // A sequence captured before completion can also reuse the
+            // published immutable result when enumerated later.
+            if (Volatile.Read(ref completedChanges) is { } completed)
+            {
+                foreach (var change in completed) yield return change;
+                yield break;
+            }
+
+            ImmutableArray<Change>.Builder? collected = null;
+            foreach (var change in root.EnumerateChanges())
+            {
+                yield return change;
+                // Any()/early disposal does not allocate a result buffer for
+                // the first event or retain a suspended source enumerator.
+                (collected ??= ImmutableArray.CreateBuilder<Change>()).Add(change);
+            }
+            Publish(collected is null ? ImmutableArray<Change>.Empty
+                : collected.Count == collected.Capacity ? collected.MoveToImmutable() : collected.ToImmutable());
+        }
+
+        private void Publish(ImmutableArray<Change> changes)
+            => Interlocked.CompareExchange(ref completedChanges, changes, null);
 
         // Bridge to existing projection for the experiment. This forces
         // complete alignment; pruned projection is a subsequent spike.
@@ -196,7 +222,9 @@ public static class SnapshotComparison
         {
             var changes = ImmutableArray.CreateBuilder<Change>();
             var alignment = root.Materialize(changes);
-            return new(Before, After, alignment, changes.ToImmutable());
+            var result = changes.ToImmutable();
+            Publish(result);
+            return new(Before, After, alignment, result);
         }
     }
 
