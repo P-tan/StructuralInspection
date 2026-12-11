@@ -31,9 +31,9 @@ public sealed class GeneratedCollectionOptionsTests
         var at=after.Inspect(options);
         Assert.Equal(ReflectionInspection.Inspect(before,options),bt);
         Assert.Equal(ReflectionInspection.Inspect(after,options),at);
-        var diff=before.Diff(after,options).ToArray();
-        Assert.Equal(diff,ReflectionInspection.Diff(before,after,options).ToArray());
-        Assert.Equal(diff,bt.Diff(at).ToArray());
+        var diff=before.Compare(after,options).Changes.ToArray();
+        Assert.Equal(diff,ReflectionInspection.Compare(before,after,options).Changes.ToArray());
+        Assert.Equal(diff,bt.Compare(at).Changes.ToArray());
         var reorder=Assert.IsType<Reordered>(Assert.Single(diff,c=>c is Reordered));
         Assert.Equal("pair-v1",reorder.AfterOrder[0].Policy.ExplicitId);
         Assert.Equal(typeof((int,string)),reorder.AfterOrder[0].KeyType);
@@ -66,9 +66,9 @@ public sealed class GeneratedCollectionOptionsTests
         Assert.Equal(b.Inspect(),after);
         Assert.Equal(ReflectionInspection.Inspect(a,options),before);
         Assert.Equal(ReflectionInspection.Inspect(b,options),after);
-        var changes=a.Diff(b,options).ToArray();
-        Assert.Equal(a.Diff(b).ToArray(),changes);
-        Assert.Equal(ReflectionInspection.Diff(a,b,options).ToArray(),changes);
-        Assert.Equal(before.Diff(after).ToArray(),changes);
+        var changes=a.Compare(b,options).Changes.ToArray();
+        Assert.Equal(a.Compare(b).Changes.ToArray(),changes);
+        Assert.Equal(ReflectionInspection.Compare(a,b,options).Changes.ToArray(),changes);
+        Assert.Equal(before.Compare(after).Changes.ToArray(),changes);
     }
 }

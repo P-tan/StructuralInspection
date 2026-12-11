@@ -14,8 +14,8 @@ public sealed class MutationGapTests
     public void Tree_diff_rejects_each_null_operand_at_call()
     {
         InspectionNode value=Scalar.Create(PathSegment.Root.Instance,1);
-        Assert.Throws<ArgumentNullException>(()=>{_=((InspectionNode)null!).Diff(value);});
-        Assert.Throws<ArgumentNullException>(()=>{_=value.Diff(null!);});
+        Assert.Throws<ArgumentNullException>(()=>{_=((InspectionNode)null!).Compare(value).Changes;});
+        Assert.Throws<ArgumentNullException>(()=>{_=value.Compare(null!).Changes;});
     }
 
     [Theory]
@@ -35,7 +35,7 @@ public sealed class MutationGapTests
         var error = Assert.Throws<ArgumentException>(() =>
         {
             if (compare) _ = before.Compare(after);
-            else _ = before.Diff(after);
+            else _ = before.Compare(after).Changes;
         });
         Assert.Contains("root", error.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -45,7 +45,7 @@ public sealed class MutationGapTests
     {
         var comparer=new ThrowingComparer();
         var value=Scalar.Create(PathSegment.Root.Instance,1,comparer);
-        Assert.Empty(value.Diff(value));
+        Assert.Empty(value.Compare(value).Changes);
     }
 
     private sealed class ThrowingComparer : IEqualityComparer<int>
@@ -61,7 +61,7 @@ public sealed class MutationGapTests
         var schema=StructuralInspection.Generated.GeneratedShapes.KeyedSequence<int[],int,int>(
             x=>x,()=>StructuralInspection.Generated.GeneratedSchema<int>.Scalar(null,null,null),
             _=>throw new InvalidOperationException("Must not extract a key from the same snapshot."));
-        Assert.Empty(schema.Diff(source,source));
+        Assert.Empty(schema.Compare(source,source).Changes);
     }
 
     [Fact]
