@@ -380,6 +380,35 @@ public abstract record InspectionNode
             }
         }
 
+        // Retain the exact key/index metadata while replacing lazy
+        // row views. The original typed comparison shortcut cannot compare
+        // new extension fields, so the augmented group uses normal alignment.
+        internal Group MapElementViews(Func<int,InspectionNode> select)
+            => new(this,select);
+
+        private Group(Group original,Func<int,InspectionNode> select):base(original.Segment)
+        {
+            if(original.Kind is not (GroupKind.Sequence or GroupKind.KeyedSequence))
+                throw new NotSupportedException("Only sequence probes are supported.");
+            if(original.metadata?.Ordering is not null)
+                throw new NotSupportedException("Priority sequence.");
+            Kind=original.Kind;
+            DeclaredType=original.DeclaredType;
+            metadata=original.metadata;
+            typedKeys=original.typedKeys;
+            deferredKeys=original.deferredKeys;
+            keyIndex=typedKeys is null&&Kind==GroupKind.KeyedSequence?original.KeyIndex():null;
+            selectedPositions=original.selectedPositions;
+            Children=new(new DeferredInspectionList<InspectionNode>(original.Children.Count,i=>
+            {
+                var child=select(i);
+                var expected=Kind==GroupKind.Sequence?(PathSegment)new PathSegment.Index(OriginalPosition(i)):
+                    original.KeyIdentity(i);
+                if(!expected.Equals(child.Segment))throw new ArgumentException("Changed element identity.");
+                return child;
+            }));
+        }
+
         internal Group SelectElements(int[]? slots,Func<int,InspectionNode> select)
         {
             if(slots is not null)ValidateSlots(slots);
