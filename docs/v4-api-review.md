@@ -118,3 +118,45 @@ Rendererの既存設計候補（docs/v3.1-rendering-contract.md）は、RenderOp
 - Group.Childrenは既存InspectionArrayを維持候補（Countは直下の構造確定を要求し得るが子値の全取得は要求しない）。Comparison.ChangesはIEnumerable<Change>、HasChangesは最初の差分まで短絡する（承認済み）。Countの専用公開APIは設けない。Equals/Hashは比較対象の全値を評価し得ることを明記する。
 - ProjectedNode.Childrenの既存IEnumerableは維持候補。ProjectedComparison.Changesは厳密Visibilityを保持し、未評価/折りたたみをHiddenと扱わない。厳密集計を要求した場合は必要な枝を評価する。表示行とcoverageは共通処理で計算する。RendererのCollapsedは表示走査の選択であり比較・投影意味論を変えない。デバッガの暗黙全評価は禁止。
 - 製品実装: #177〜#180をmainへ統合し、公開Diff削除・Changes型変更・HasChanges・Lazy Inspection・型付き位置/キー/Scalar経路を実装。旧直接比較カーネルを撤去済み。保持メモリと代表性能は#179のCIで測定。Catalog準備済み選択は#181で内部接続に着手。Formatterのcontext変更やその他の命名・型は最終APIレビューで確定する。安定版の公開は別承認。
+
+
+## 7. mainの公開面と次の統合レビュー（2026-12-11、#193）
+
+基準: main 96f7102a（#197統合後）。docs/v3-public-api-candidate.txt は559行、type行70（nested/生成専用含む）。これはCIで照合する公開API記録であり、リリース済み実nupkgの独立抽出ではない。#178/#179で実装したCompare一本化・ChangesのIEnumerable化・HasChangesは現在の公開契約に反映済み。InspectionOptions/ProjectionOptions/PresentationOptionsの現行名は維持中。Configuration/Scopeへの改名、型付きID、PresentationContextを受けるFormatterは未確定。Catalog/Rendererは公開型としてまだ含まれない。
+
+| 領域 | mainで実装済み | 追加公開面のレビュー候補 |
+| --- | --- | --- |
+| Inspection/Comparison | Inspect、Compare、HasChanges、Changes、Before/After、InspectionArray、Lazy | 設定型・生成専用型名、評価契約の最終監査 |
+| Projection | Project、左右別Projection、行照合・可視性、遅延展開 | Field Catalogの論理Path・元Path・Map entryの統合 |
+| Presentation | 既存型/メンバー/元Path、GetDisplayValue/Name/ChangeDisplay、Culture/UICulture | Field IDによる型検証済みFormatter、Contextの一貫適用 |
+| Field Catalog | 内部CatalogPlan、準備済み選択、Lazy session、論理比較、永続キー、Manifest、静的数値分類・許容バリアント意味ID | FieldCatalog<TSource>、FieldDefinition、CatalogId/FieldId/FieldReference、選択・束縛、検証済み選択計画、値取得・互換性診断 |
+| Renderer | 比較/投影の行と既存Presentation | Markdown先行、HTML後続、RenderConfiguration、レイアウトと左右値配置 |
+
+R10 (#193) 検証結果: #195（48776489587）でアプリ所有atomic直和と型付きComparer、6状態・表示衝突・元ノード共有が両経路で成立。#196（48776826628）と#197（48777542541）は全必須CI成功・main統合済み。#198（48779127384）は全必須CI成功、独自ドメイン型adapter経由で静的格納型/基本型、Manifestの意味契約、基本値だけへの型付きFormatter、既存比較/Projectionの再利用を検証。#195/#198はマージ禁止。#198は型単位登録・Mapキー除外・契約優先の実験であって、公開拡張APIではない。Culture/UICulture分離、Field ID単位、基本値nullと格納nullの独立契約、反復scopeの欠損、性能は残る。
+
+次の公開APIレビューでは宣言・静的選択・取得/比較・表示を一連の利用例として評価する。以下は設計案であり、実装済みシグネチャではない。
+
+```csharp
+// 現行公開API（型名変更前）
+var inspection = model.Inspect();
+var comparison = before.Compare(after);
+bool changed = comparison.HasChanges;
+IEnumerable<Change> changes = comparison.Changes;
+var projected = comparison.Project();
+
+// 以下は候補を示す擬似コード
+// catalog: FieldCatalog<Method>, selection: 検証対象の固定Field参照/束縛
+// prepared: 検証済み選択計画（同一catalogで複数入力に再利用）
+// selectedComparison: 同じComparison型による論理比較
+// presentation: Field ID指定の型付きFormatterを解決した設定
+// selectedComparison.Project().RenderMarkdown(context, renderConfiguration);
+```
+
+公開面を確定する前に判断が必要な点:
+- Field Catalog生成入口をGenerateInspectionと統合するか、独立GenerateFieldCatalogを置くか。独立View・拡張ViewとGeneratorの生成量を考慮。
+- Field参照の定義IDと具体インスタンス束縛、元Pathと論理Pathの区別、選択計画とsessionの公開要否。固定選択の実行に必要な操作だけを公開。
+- 通常Tをそのまま扱い、代替値が必要な項目だけFieldValue<T>候補またはアプリ独自型を使う。基本型、格納型、数値カテゴリ、null/許容variant契約の明示。型付き基本値Comparer/Formatterを既存契約へ合成。
+- FormatterはPresentationContext全体を受ける方式を優先評価する。数値Cultureとコード翻訳UICultureの分離、Field ID単位の型検証と優先順位、元Scalar/投影/Rendererの同一結果を検証。
+- RendererのMarkdown/HTML、設定名、ラベル集合、public/protected inventoryの実パッケージ照合。丸め設定・保存・UI・テンプレートはアプリ責務のまま。
+
+公開型名・署名・意味論は最終レビューで承認する。内部PoCの成功を公開契約の承認とみなさない。v4安定版・タグ・パッケージ配布は別承認。
