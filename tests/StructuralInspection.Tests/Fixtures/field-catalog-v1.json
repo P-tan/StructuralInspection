@@ -1,0 +1,70 @@
+{
+  "formatVersion": 1,
+  "catalogId": "method",
+  "fields": [
+    {
+      "id": "auto:m:Flow",
+      "value": {
+        "typeId": "double",
+        "nullable": false,
+        "storageNullable": false,
+        "meaningId": "pump-flow-v1",
+        "unitId": "mL/min",
+        "variants": [
+          "value-v1"
+        ]
+      },
+      "scopes": []
+    },
+    {
+      "id": "auto:m:Rows/e/m:Area",
+      "value": {
+        "typeId": "double",
+        "nullable": false,
+        "storageNullable": false,
+        "meaningId": "peak-area-v1",
+        "unitId": "mAU*s",
+        "variants": [
+          "value-v1"
+        ]
+      },
+      "scopes": [
+        {
+          "id": "auto:m:Rows",
+          "kind": "keyed-sequence",
+          "key": {
+            "typeId": "string",
+            "comparisonId": "ordinal-v1",
+            "codecId": "string",
+            "codecVersion": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "auto:m:Rows/e/m:Id",
+      "value": {
+        "typeId": "string",
+        "nullable": false,
+        "storageNullable": false,
+        "meaningId": null,
+        "unitId": null,
+        "variants": [
+          "value-v1"
+        ]
+      },
+      "scopes": [
+        {
+          "id": "auto:m:Rows",
+          "kind": "keyed-sequence",
+          "key": {
+            "typeId": "string",
+            "comparisonId": "ordinal-v1",
+            "codecId": "string",
+            "codecVersion": 1
+          }
+        }
+      ]
+    }
+  ]
+}
