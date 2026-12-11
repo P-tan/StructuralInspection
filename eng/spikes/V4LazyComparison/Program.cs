@@ -54,6 +54,14 @@ foreach (string scenario in new[] { "none", "first", "last", "all" })
        !eager.Before.Equals(integratedCached.Before) || !eager.After.Equals(integratedCached.After) ||
        BenchCounter.Reads!=2*n)
         throw new InvalidOperationException("Integrated generated comparison mismatch.");
+    SnapshotComparison.DeferredComparisonProbe ReflectionCompare()=>SnapshotComparison.CompareDeferredForProbe(
+        ReflectionInspection.InspectDeferredForProbe(before),ReflectionInspection.InspectDeferredForProbe(after));
+    var reflectionCached=ReflectionCompare();
+    BenchCounter.Reads=0;
+    if(!expected.SequenceEqual(reflectionCached.Changes) ||
+       !eager.Before.Equals(reflectionCached.Before) || !eager.After.Equals(reflectionCached.After) ||
+       BenchCounter.Reads!=2*n)
+        throw new InvalidOperationException("Integrated reflection comparison mismatch.");
     var leftCached = builder.Build(before);
     _ = leftCached.GetHashCode();
 
@@ -79,6 +87,11 @@ foreach (string scenario in new[] { "none", "first", "last", "all" })
     Report("Integrated Compare Any",()=>IntegratedCompare().Changes.Any()?1:0);
     Report("Integrated Compare all",()=>IntegratedCompare().Changes.Count());
     Report("Integrated Compare cached all",()=>integratedCached.Changes.Count());
+    Report("Reflection Direct Diff Any",()=>ReflectionInspection.Diff(before,after).Any()?1:0);
+    Report("Reflection Direct Diff all",()=>ReflectionInspection.Diff(before,after).Count());
+    Report("Reflection Integrated Compare Any",()=>ReflectionCompare().Changes.Any()?1:0);
+    Report("Reflection Integrated Compare all",()=>ReflectionCompare().Changes.Count());
+    Report("Reflection Integrated Compare cached all",()=>reflectionCached.Changes.Count());
 
     void Report(string operation, Func<int> action)
     {

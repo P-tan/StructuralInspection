@@ -27,8 +27,14 @@ public sealed class V4IntegratedValuePlaneTests
         return Assert.IsType<GeneratedSchema<IntegratedPlaneRoot>>(descriptor.GetValue(null));
     }
 
-    [Fact]
-    public void Actual_generated_sequence_shares_values_and_skips_unchanged_rows()
+    private static InspectionNode Inspect(IntegratedPlaneRoot root, InspectionOptions options, bool reflection)
+        => reflection ? ReflectionInspection.InspectDeferredForProbe(root, options)
+            : Schema().InspectDeferredForProbe(root, options);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Actual_sequence_shares_values_and_skips_unchanged_rows(bool reflection)
     {
         var before=new IntegratedPlaneRoot([new(1,"A"),new(2,"B"),new(3,null)]);
         var after=new IntegratedPlaneRoot([new(1,"a"),new(20,"B"),new(3,null)]);
@@ -37,9 +43,8 @@ public sealed class V4IntegratedValuePlaneTests
         var options=builder.Build();
         var expected=before.Compare(after,options);
         IntegratedPlaneCounter.Reset();
-        var schema=Schema();
-        var left=schema.InspectDeferredForProbe(before,options);
-        var right=schema.InspectDeferredForProbe(after,options);
+        var left=Inspect(before,options,reflection);
+        var right=Inspect(after,options,reflection);
         var rows=Assert.IsType<InspectionNode.Group>(Assert.IsType<InspectionNode.Group>(left).Children[0]);
         Assert.NotNull(rows.IntegratedRowsForProbe);
         Assert.Equal(0,IntegratedPlaneCounter.A+IntegratedPlaneCounter.B);
@@ -73,8 +78,10 @@ public sealed class V4IntegratedValuePlaneTests
         public int GetHashCode(int value) => value;
     }
 
-    [Fact]
-    public void Dense_changes_share_scalar_events_and_comparer_decisions_across_access_orders()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Dense_changes_share_scalar_events_and_comparer_decisions_across_access_orders(bool reflection)
     {
         var before = new IntegratedPlaneRoot([new(1, "x"), new(2, "y"), new(3, "z")]);
         var after = new IntegratedPlaneRoot([new(10, "X"), new(20, "Y"), new(30, "Z")]);
@@ -82,13 +89,12 @@ public sealed class V4IntegratedValuePlaneTests
         var builder = InspectionOptions.CreateBuilder();
         builder.For<IntegratedPlaneRow>().Member(x => x.A).Equality(comparer, "counting");
         var options = builder.Build();
-        var schema = Schema();
         var expected = before.Compare(after, options);
         comparer.Calls = 0;
         IntegratedPlaneCounter.Reset();
         var actual = SnapshotComparison.CompareDeferredForProbe(
-            schema.InspectDeferredForProbe(before, options),
-            schema.InspectDeferredForProbe(after, options));
+            Inspect(before, options, reflection),
+            Inspect(after, options, reflection));
 
         var first = actual.Changes.First();
         Assert.Equal(1, comparer.Calls);
@@ -113,15 +119,47 @@ public sealed class V4IntegratedValuePlaneTests
         Assert.Equal(expected.Changes.ToArray(), all);
     }
 
-    [Fact]
-    public void Null_rows_and_length_changes_use_generic_boundary_semantics()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Concurrent_enumeration_and_inspection_share_values_and_events(bool reflection)
+    {
+        var before = new IntegratedPlaneRoot(Enumerable.Range(0, 96).Select(i => new IntegratedPlaneRow(i, null)).ToArray());
+        var after = new IntegratedPlaneRoot(Enumerable.Range(0, 96).Select(i => new IntegratedPlaneRow(-i-1, null)).ToArray());
+        var comparer = new CountingComparer();
+        var builder = InspectionOptions.CreateBuilder();
+        builder.For<IntegratedPlaneRow>().Member(x => x.A).Equality(comparer, "counting");
+        var options = builder.Build();
+        var expected = before.Compare(after, options);
+        comparer.Calls = 0;
+        IntegratedPlaneCounter.Reset();
+        var actual = SnapshotComparison.CompareDeferredForProbe(
+            Inspect(before, options, reflection), Inspect(after, options, reflection));
+
+        var first = Task.Run(() => actual.Changes.ToArray());
+        var second = Task.Run(() => actual.Changes.ToArray());
+        var scalar = Task.Run(() => actual.Before.EnumerateScalars().Count());
+        var results = await Task.WhenAll(first, second);
+        Assert.Equal(192, await scalar);
+        Assert.Equal(96, results[0].Length);
+        for (int i = 0; i < results[0].Length; i++)
+            Assert.Same(results[0][i], results[1][i]);
+        Assert.Equal(96, comparer.Calls);
+        Assert.Equal(192, IntegratedPlaneCounter.A);
+        Assert.Equal(192, IntegratedPlaneCounter.B);
+        Assert.Equal(expected.Changes.ToArray(), results[0]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Null_rows_and_length_changes_use_generic_boundary_semantics(bool reflection)
     {
         var before=new IntegratedPlaneRoot([null,new(1,null)]);
         var after=new IntegratedPlaneRoot([new(2,null),new(1,null),null]);
         var expected=before.Compare(after);
-        var schema=Schema();
         var actual=SnapshotComparison.CompareDeferredForProbe(
-            schema.InspectDeferredForProbe(before),schema.InspectDeferredForProbe(after));
+            Inspect(before,InspectionOptions.Empty,reflection),Inspect(after,InspectionOptions.Empty,reflection));
         Assert.Equal(expected.Changes.ToArray(),actual.Changes.ToArray());
         Assert.Equal(expected.Before,actual.Before);
         Assert.Equal(expected.After,actual.After);
