@@ -64,7 +64,7 @@ public sealed class V3ProjectionOperationsTests
             Assert.Same(original,row.Origin.Node);
         });
         Assert.Equal(3,right.Children.Count());
-        Assert.Equal(2,comparison.Changes.Count);
+        Assert.Equal(2,comparison.Changes.Count());
         Assert.All(projection.Changes,c=>Assert.Equal(ProjectionVisibility.Visible,c.Visibility));
     }
 
