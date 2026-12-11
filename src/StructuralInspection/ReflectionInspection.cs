@@ -185,8 +185,9 @@ internal sealed class ReflectionObjectPlan(Type type,Func<PathSegment,Inspection
 
 }
 
-internal sealed class ReflectionNullablePlan(ReflectionPlan underlying,Func<PathSegment,InspectionNode> nullNode) : ReflectionPlan
+internal sealed class ReflectionNullablePlan(Type declaredType,ReflectionPlan underlying,Func<PathSegment,InspectionNode> nullNode) : ReflectionPlan
 {
+    internal override CatalogShape DescribeCatalog()=>underlying.DescribeCatalog() with { Type=declaredType };
     internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
         => value is null ? nullNode(segment) : underlying.InspectNode(value, state, segment);
 
@@ -308,7 +309,7 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
         {
             if(decomposition is Decomposition.Structural)
                 throw new NotSupportedException("Explicit structural override on Nullable is not implemented.");
-            return new ReflectionNullablePlan(Build(nullable),nullNode);
+            return new ReflectionNullablePlan(type,Build(nullable),nullNode);
         }
 
         if(schema.Shape!=SchemaShape.Object)
