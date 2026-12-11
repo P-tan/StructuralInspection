@@ -9,6 +9,12 @@ if (!catalog.TryGetField(new(new("model"), new("auto:m:Peaks/e/m:Value")), out v
 
 var left = new Model(1, [new(1,1),new(2,2)], new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["AA"] = 2 });
 var right = new Model(2, [new(2,3),new(1,1)], new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["aa"] = 3 });
+var peaks = new FieldReference(catalog.Id, new FieldId("auto:m:Peaks"));
+var selected = catalog.Prepare(new FieldSelection(peakValue.Reference, RepeatBinding.ByKey(peaks, 2)));
+if (selected.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } ||
+    selected.Read(right).Single() is not FieldValue.Present { Scalar.Value: 3 } ||
+    selected.Compare(left, right).Changes.Single() is not Change.Modified)
+    throw new InvalidOperationException("Selected field read or comparison failed.");
 var before = left.Inspect();
 var after = right.Inspect();
 var changes = left.Compare(right).Changes.ToArray();

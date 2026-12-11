@@ -153,6 +153,7 @@ var projected = comparison.Project();
 ```
 
 公開面を確定する前に判断が必要な点:
+- 実行時の選択は FieldSelection と RepeatBinding、検証済みの PreparedFieldSelection<TSource> に決定。FieldValue.Present / Missing / NullAncestor を区別し、Compare の戻り値には既存の Comparison を使う。
 - Field Catalog 生成入口は独立した GenerateFieldCatalog と partial 型の CreateFieldCatalog() に決定。生成専用 GeneratedSchema の取得メソッドと GeneratedMember.Create の fieldId 引数を追加。共有スキーマにより両属性指定時の重複を避ける。定義取得の範囲は [契約](field-catalog-contract.md) を参照。
 - Field参照の定義IDと具体インスタンス束縛、元Pathと論理Pathの区別、選択計画とsessionの公開要否。固定選択の実行に必要な操作だけを公開。
 - 通常Tをそのまま扱い、代替値が必要な項目だけFieldValue<T>候補またはアプリ独自型を使う。基本型、格納型、数値カテゴリ、null/許容variant契約の明示。型付き基本値Comparer/Formatterを既存契約へ合成。
