@@ -442,21 +442,59 @@ internal sealed class CatalogPlan<TSource>
     // original inspection nodes, not a second evaluation engine.
     internal Comparison CompareSelected(Session before,Session after,IReadOnlyList<PreparedSelection> selections)
     {
-        RequireOwner(before);
-        RequireOwner(after);
-        ArgumentNullException.ThrowIfNull(selections);
-        if(selections.Count==0)throw new ArgumentException("No selected fields.");
-        var cursors=selections.Select(s=>s.CreateCursor(this)).ToArray();
-        for(int i=0;i<cursors.Length;i++)
+        return new PreparedBatch(this, selections).Compare(before, after);
+    }
+
+    // Validate once for the selection. Lazy values and key indexes belong to the input session.
+    internal sealed class PreparedBatch
+    {
+        private readonly CatalogPlan<TSource> owner;
+        private readonly PreparedSelection[] selections;
+        private readonly Cursor[] cursors;
+        private readonly bool hasMapKey;
+
+        internal PreparedBatch(CatalogPlan<TSource> owner, IReadOnlyList<PreparedSelection> selections)
         {
-            if(cursors[i].Definition.Steps.Any(s=>s.MapKey))
-                throw new NotSupportedException("Logical map-key comparison requires explicit origin metadata.");
-            for(int j=0;j<i;j++)
-                if(cursors[i].Definition.Id==cursors[j].Definition.Id &&
-                    cursors[i].Bindings.Zip(cursors[j].Bindings).All(p=>p.First is Binding.All||p.Second is Binding.All||p.First.Equals(p.Second)))
-                    throw new ArgumentException("Overlapping field selection.");
+            ArgumentNullException.ThrowIfNull(selections);
+            if (selections.Count == 0) throw new ArgumentException("No selected fields.", nameof(selections));
+            this.owner = owner;
+            this.selections = selections.ToArray();
+            cursors = this.selections.Select(s => s.CreateCursor(owner)).ToArray();
+            hasMapKey = cursors.Any(c => c.Definition.Steps.Any(s => s.MapKey));
+            foreach (var group in cursors.GroupBy(c => c.Definition.Id, StringComparer.Ordinal))
+            {
+                var entries = group.ToArray();
+                for (int i = 1; i < entries.Length; i++)
+                    for (int j = 0; j < i; j++)
+                        if (entries[i].Bindings.Zip(entries[j].Bindings).All(p =>
+                            p.First is Binding.All || p.Second is Binding.All || p.First.Equals(p.Second)))
+                            throw new ArgumentException("Overlapping field selection.", nameof(selections));
+            }
         }
-        return new(()=>Restrict(before.LogicalRoot,cursors),()=>Restrict(after.LogicalRoot,cursors),ReferenceEquals(before,after));
+
+        internal IEnumerable<(int SelectionIndex, Result Result)> Read(Session input)
+        {
+            owner.RequireOwner(input);
+            return ReadCore(input);
+        }
+
+        private IEnumerable<(int SelectionIndex, Result Result)> ReadCore(Session input)
+        {
+            // A missing key has no child path. Keep the exact request, even for multiple keys of one field.
+            for (int i = 0; i < selections.Length; i++)
+                foreach (var result in selections[i].Read(input))
+                    yield return (i, result);
+        }
+
+        internal Comparison Compare(Session before, Session after)
+        {
+            owner.RequireOwner(before);
+            owner.RequireOwner(after);
+            if (hasMapKey)
+                throw new NotSupportedException("Logical map-key comparison requires explicit origin metadata.");
+            return new(() => Restrict(before.LogicalRoot, cursors), () => Restrict(after.LogicalRoot, cursors),
+                ReferenceEquals(before, after));
+        }
     }
 
     internal sealed record Cursor(Definition Definition,ImmutableArray<Binding> Bindings,int StepIndex=0,int BindingIndex=0)
