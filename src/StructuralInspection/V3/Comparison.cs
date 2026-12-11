@@ -9,28 +9,34 @@ namespace StructuralInspection;
 public sealed class Comparison
 {
     private IEnumerable<Change>? completedChanges;
+    private readonly Lazy<InspectionNode> before;
+    private readonly Lazy<InspectionNode> after;
+    private readonly Lazy<AlignmentNode> root;
+    private readonly bool shared;
     private string DebuggerText => Volatile.Read(ref completedChanges) is { } completed
         ? $"Changes = {completed.Count()}" : "Changes = <deferred>";
 
-    internal Comparison(InspectionNode before, InspectionNode after, AlignmentNode root)
+    internal Comparison(Func<InspectionNode> inspectBefore, Func<InspectionNode> inspectAfter, bool shared)
     {
-        Before = before;
-        After = after;
-        Root = root;
+        this.shared = shared;
+        before = new(inspectBefore);
+        after = shared ? before : new(inspectAfter);
+        root = new(() => new AlignmentNode(Before, After, InspectionPath.Root, InspectionPath.Root, null, null));
     }
 
-    /// <summary>変更前の検査結果。</summary>
-    public InspectionNode Before { get; }
-    /// <summary>変更後の検査結果。</summary>
-    public InspectionNode After { get; }
-    internal AlignmentNode Root { get; }
+    /// <summary>変更前の検査結果。必要時にルートを評価します。</summary>
+    public InspectionNode Before => before.Value;
+    /// <summary>変更後の検査結果。必要時にルートを評価します。</summary>
+    public InspectionNode After => after.Value;
+    internal AlignmentNode Root => root.Value;
 
     /// <summary>最初の差分まで評価し、変更の有無を取得します。</summary>
-    public bool HasChanges => Volatile.Read(ref completedChanges) is { } completed
-        ? completed.Any() : Root.HasChanges;
+    public bool HasChanges => !shared && (Volatile.Read(ref completedChanges) is { } completed
+        ? completed.Any() : Root.HasChanges);
 
     /// <summary>元の比較順序で差分を遅延列挙します。評価した差分を再利用します。</summary>
-    public IEnumerable<Change> Changes => Volatile.Read(ref completedChanges) ?? EnumerateAndCache();
+    public IEnumerable<Change> Changes => shared ? ImmutableArray<Change>.Empty
+        : Volatile.Read(ref completedChanges) ?? EnumerateAndCache();
 
     private IEnumerable<Change> EnumerateAndCache()
     {
