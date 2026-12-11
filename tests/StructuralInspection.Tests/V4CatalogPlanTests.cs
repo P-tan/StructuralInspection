@@ -113,4 +113,43 @@ public sealed class V4CatalogPlanTests
             new CatalogPlan<CatalogPlanRoot>.Binding.All(outer)));
         Assert.Equal(0,CatalogPlanCounts.Keys+CatalogPlanCounts.Areas+CatalogPlanCounts.Other);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Effective_configuration_controls_fields_and_scope_before_values_are_read(bool reflection)
+    {
+        CatalogPlanCounts.Reset();
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<CatalogPlanRow>().Positional();
+        builder.For<CatalogPlanRow>().Member(x=>x.Other).Ignore();
+        var catalog=Create(reflection,builder.Build());
+        const string scope="auto:m:Rows";
+        const string field=scope+"/e/m:Area";
+        Assert.Contains(catalog.Fields,x=>x.Id==field && x.Type==typeof(int));
+        Assert.DoesNotContain(catalog.Fields,x=>x.Id==scope+"/e/m:Other");
+        Assert.Throws<ArgumentException>(()=>catalog.Prepare(scope+"/e/m:Other",
+            new CatalogPlan<CatalogPlanRoot>.Binding.All(scope)));
+        Assert.Throws<ArgumentException>(()=>catalog.Prepare(field,
+            new CatalogPlan<CatalogPlanRoot>.Binding.ByKey(scope,typeof(string),"x")));
+        Assert.Throws<ArgumentException>(()=>catalog.Prepare(field,
+            new CatalogPlan<CatalogPlanRoot>.Binding.ByIndex(scope,-1)));
+        var selection=catalog.Prepare(field,new CatalogPlan<CatalogPlanRoot>.Binding.ByIndex(scope,1));
+        var missing=catalog.Prepare(field,new CatalogPlan<CatalogPlanRoot>.Binding.ByIndex(scope,9));
+        var session=catalog.Open(Root(1));
+        Assert.Equal(0,CatalogPlanCounts.Keys+CatalogPlanCounts.Areas+CatalogPlanCounts.Other);
+        Assert.Equal(CatalogPlan<CatalogPlanRoot>.Status.Missing,Assert.Single(missing.Read(session)).Status);
+        Assert.Equal(0,CatalogPlanCounts.Areas);
+        var result=Assert.Single(selection.Read(session));
+        Assert.Equal(2,Assert.IsType<InspectionNode.Scalar>(result.Node).Value);
+        Assert.Equal(1,Assert.IsType<PathSegment.Index>(result.Path.ElementAt(1)).Position);
+        Assert.Equal(1,CatalogPlanCounts.Areas);
+        Assert.Equal(0,CatalogPlanCounts.Keys+CatalogPlanCounts.Other);
+        var empty=catalog.Open(new CatalogPlanRoot
+        {
+            Buckets=new Dictionary<string,CatalogPlanBucket>(), Rows=[]
+        });
+        Assert.Empty(catalog.Prepare(field,new CatalogPlan<CatalogPlanRoot>.Binding.All(scope)).Read(empty));
+    }
+
 }
