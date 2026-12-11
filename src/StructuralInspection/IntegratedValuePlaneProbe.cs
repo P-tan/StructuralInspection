@@ -31,11 +31,6 @@ internal sealed class IntegratedColumn<TSource,TValue> : IIntegratedColumn
     public InspectionNode Node(int index)=>nodes[index];
 }
 
-internal interface IIntegratedRows
-{
-    bool? TryEqual(int index,IIntegratedRows other,int otherIndex);
-}
-
 internal sealed class IntegratedRows<T> : IIntegratedRows
 {
     private readonly IReadOnlyList<T> rows;
