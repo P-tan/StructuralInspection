@@ -234,6 +234,7 @@ public static class SnapshotComparison
         private readonly InspectionPath? beforePath, afterPath;
         private readonly int? beforeIndex, afterIndex;
         private Expansion? expansion;
+        private System.Runtime.ExceptionServices.ExceptionDispatchInfo? expansionFailure;
         private IIntegratedRowComparison? rowComparison;
         private int rowIndex;
 
@@ -308,13 +309,24 @@ public static class SnapshotComparison
         {
             var state = Volatile.Read(ref expansion);
             if (state is not null) return state;
+            Volatile.Read(ref expansionFailure)?.Throw();
             lock (this)
             {
                 state = expansion;
                 if (state is not null) return state;
-                state = Expand();
-                Volatile.Write(ref expansion,state);
-                return state;
+                expansionFailure?.Throw();
+                try
+                {
+                    state = Expand();
+                    Volatile.Write(ref expansion,state);
+                    return state;
+                }
+                catch (Exception ex)
+                {
+                    Volatile.Write(ref expansionFailure,
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex));
+                    throw;
+                }
             }
         }
 

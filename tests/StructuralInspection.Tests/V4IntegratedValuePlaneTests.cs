@@ -218,6 +218,28 @@ public sealed class V4IntegratedValuePlaneTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Generic_scalar_boundary_memoizes_the_same_comparer_failure(bool reflection)
+    {
+        var comparer = new FailingComparer();
+        var builder = InspectionOptions.CreateBuilder();
+        builder.For<int>().Equality(comparer,"failure");
+        var options = builder.Build();
+        var schema = GeneratedSchema<int>.Scalar(null,null,null);
+        var before = reflection ? ReflectionInspection.InspectDeferredForProbe(2,options)
+            : schema.InspectDeferredForProbe(2,options);
+        var after = reflection ? ReflectionInspection.InspectDeferredForProbe(20,options)
+            : schema.InspectDeferredForProbe(20,options);
+        var actual = SnapshotComparison.CompareDeferredForProbe(before,after);
+        var error = Assert.Throws<InvalidOperationException>(()=>actual.Changes.ToArray());
+        Assert.Same(error,Assert.Throws<InvalidOperationException>(()=>actual.Changes.Any()));
+        Assert.Same(error,Assert.Throws<InvalidOperationException>(()=>actual.Materialize()));
+        Assert.Equal(1,comparer.Calls);
+        Assert.Equal(2,Assert.IsType<int>(Assert.IsType<InspectionNode.Scalar>(actual.Before).Value));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Null_rows_and_length_changes_use_generic_boundary_semantics(bool reflection)
     {
         var before=new IntegratedPlaneRoot([null,new(1,null)]);
