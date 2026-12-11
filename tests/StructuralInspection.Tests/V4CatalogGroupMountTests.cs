@@ -39,7 +39,7 @@ public sealed class V4CatalogGroupMountTests
     private const string Parent="auto:m:Pump";
     private const string Flow="auto:m:Pump/m:Flow";
     private const string Namespace="metrics";
-    private static string Id(string id)=>CatalogPlan<CatalogMountRoot>.Qualify(Namespace,id);
+    private static string Id(string id)=>CatalogPlan<CatalogMountRoot>.Qualify(new FieldReference(new(Namespace), new(id)));
 
     [Theory]
     [InlineData(false)]

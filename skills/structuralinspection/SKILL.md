@@ -33,6 +33,7 @@ NuGet の StructuralInspection を参照し、`using StructuralInspection;` を�
 | 元のツリー走査・検索、差分分類・パス | InspectionNode / Change / InspectionPath / Traversal | [結果・走査](references/results.md) |
 | 一覧・比較画面の構造、非表示、Flatten、並び、辞書・連番表示 | Project / 属性 / ProjectionConfiguration | [投影](references/projection.md) |
 | 表示名、キー・値書式、丸めによる表示衝突 | GetDisplayName / GetDisplayValue / GetDisplayKey / GetChangeDisplay / PresentationConfiguration | [表示](references/presentation.md) |
+| Markdown 表・階層リスト・HTML 断片 | RenderMarkdown / RenderHtml / RenderConfiguration | [表示](references/presentation.md) |
 | 多言語名、enumラベル、リソース | PresentationResource / Display / PresentationContext | [多言語化](references/localization.md) |
 | 診断、対応境界、検証 | SI診断、実パッケージでのテスト | [診断とテスト](references/diagnostics.md) |
 

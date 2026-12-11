@@ -153,6 +153,32 @@ PresentationFormatter / IPresentationFormatter<T>、PresentationResource / Prese
 
 型・メンバースコープの Formatter は宣言型に固定され、型スコープの Formatter は同じ宣言型の値とキーに適用されます。元Pathの At(path) だけは Formatter<T> / KeyFormatter<T> と UseDefaultKeyFormatter を提供します。コレクションメンバーの Elements<T>() / Keys<T>() は元のコレクション直下のみ。型は実際の宣言型で一致させ、誤りは該当ノードの評価時に検出します（空・未使用の設定は検証されません）。At(path) は元パスの指定です。左右別設定・実パスが必要な場合は Compare / Project を利用します。Change.GetChangeDisplay(context) 単体は既定書式のみを使用します。
 
+### Markdown と HTML への出力
+
+`comparison.RenderMarkdown()` は変更のある部分を左右の列に表示します。全項目や左右別の規則を使いたい場合は先に投影し、同じ結果を複数の形式で使えます。
+
+```csharp
+var view = comparison.Project(changesOnly: false);
+var context = PresentationContext.ForCulture(System.Globalization.CultureInfo.GetCultureInfo("ja-JP"));
+var report = new RenderConfiguration
+{
+    Layout = new RenderLayout.Grouped { Depth = 1 },
+    ValueLayout = new ComparisonValueLayout.Inline(),
+    ChangedSubtrees = new SubtreeExpansion.DepthLimited(2)
+};
+string markdown = view.RenderMarkdown(context, report);
+string html = view.RenderHtml(context, report);
+view.WriteMarkdown(Console.Out, context, report);
+```
+
+単一の `InspectionNode` と `ProjectedNode` では既定で階層リストを出力します。`RenderLayout.Flat` で一覧表、`Tree` で階層表示、`Grouped` でグループ別の表を選べます。HTML はページに組み込む断片です。文字列の改行は LF、`WriteMarkdown` と `WriteHtml` は渡した TextWriter の改行を使い、呼び出し元が Flush・Dispose を行います。
+
+`Presentation` は共通の項目名・値書式、`BeforePresentation` と `AfterPresentation` は側ごとの置き換えです。列名や注記を変更するには `Labels = c => RenderLabelSet.FromCulture(c) with { Item = "測定項目" }`、パス区切りには `PathFormat = _ => new() { Separator = " > " }` を指定します。件数や数値は Culture、表示文言は UICulture を使います。[Renderer の詳細](v3.1-rendering-contract.md)
+
+### カタログ識別子
+
+`var area = new FieldReference(new CatalogId("method"), new FieldId("area"));` は所属と項目を組み合わせます。大文字小文字と Unicode 表現を保持して比較します。構築時は各 ID の null、空、空白だけの値を拒否します。カタログ上の存在確認は別の操作です。
+
 ### デバッガ上の確認
 
 InspectionNode、InspectionPath、InspectionArray、Change、Comparison、ProjectedNode、ProjectedComparison、ComparisonRow等のデバッガ表示では、既存の比較用ID・パス・種別・件数・安全なScalar値のプレビューを表示する。任意の型は型名を表示し、必要に応じValueを展開して確認する。長い文字列・深いパスは省略する。通常のToString、比較、Projection、Presentationは変更しない。暗黙のデバッグ表示でユーザーFormatterや任意オブジェクトのToStringを呼ばない。Visual Studio等での表示方法はデバッガに依存する。

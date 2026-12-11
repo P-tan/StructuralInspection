@@ -7,6 +7,14 @@ namespace StructuralInspection.Tests;
 
 public sealed class V4MarkdownLayoutTests
 {
+    private static RenderLayout Layout(string name) => name switch
+    {
+        "Tree" => new RenderLayout.Tree(),
+        "Grouped" => new RenderLayout.Grouped(),
+        "Flat" => new RenderLayout.Flat(),
+        _ => throw new ArgumentOutOfRangeException(nameof(name))
+    };
+
     private static readonly PresentationContext Context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
 
     private static Node.Group Root(string text) => new(Segment.Root.Instance, GroupKind.Object,
@@ -21,7 +29,7 @@ public sealed class V4MarkdownLayoutTests
     public void Single_projection_uses_visible_structure(string layout, string first, string last)
     {
         using var writer = new StringWriter { NewLine = "\n" };
-        TableRenderer.Write(Root("a|b").Project()!, new MarkdownReportWriter(writer), Context, layout: Enum.Parse<RenderLayout>(layout));
+        Root("a|b").Project()!.WriteMarkdown(writer, Context, new() { Layout = Layout(layout) });
         var text = writer.ToString();
         Assert.Contains(first, text);
         Assert.Contains(last, text);
@@ -40,8 +48,12 @@ public sealed class V4MarkdownLayoutTests
         var view = Root("before").Compare(Root("after")).Project(changesOnly: false);
         var change = Assert.Single(view.Changes).Change;
         using var writer = new StringWriter { NewLine = "\n" };
-        TableRenderer.Write(view, new MarkdownReportWriter(writer), Context, layout: Enum.Parse<RenderLayout>(layout),
-            inline: inline, resolve: (key, _) => key == "RenderLabels.InlineSeparator" ? "|" : null);
+        view.WriteMarkdown(writer, Context, new()
+        {
+            Layout = Layout(layout),
+            ValueLayout = inline ? new ComparisonValueLayout.Inline() : new ComparisonValueLayout.SideBySide(),
+            Labels = _ => new() { InlineSeparator = "|" }
+        });
         var text = writer.ToString();
         Assert.Contains(inline ? "| Item | Value | Change |" : "| Item | Before | After | Change |", text);
         Assert.Contains(inline ? "before &#124; after | Modified" : "before | after | Modified", text);
@@ -67,7 +79,7 @@ public sealed class V4MarkdownLayoutTests
         var builder = ProjectionConfiguration.CreateBuilder();
         builder.For<V3PresentationCollections>().Member(x => x.Map).AsEntries();
         using var writer = new StringWriter();
-        TableRenderer.Write(before.Compare(after).Project(null, builder.Build()), new MarkdownReportWriter(writer), Context);
+        before.Compare(after).Project(null, builder.Build()).WriteMarkdown(writer, Context);
         var text = writer.ToString();
         Assert.Contains("Map / 0 / Key | *Not projected* | K |", text);
         Assert.Contains("Before: Map / K → After: Map / 0 / Value | 1 | 2 | Modified", text);
@@ -79,9 +91,9 @@ public sealed class V4MarkdownLayoutTests
         var empty = new Node.Group(Segment.Root.Instance, GroupKind.Object, []).Project()!;
         using var writer = new StringWriter();
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            TableRenderer.Write(empty, new MarkdownReportWriter(writer), Context, layout: RenderLayout.Grouped, groupDepth: 0));
+            empty.WriteMarkdown(writer, Context, new() { Layout = new RenderLayout.Grouped { Depth = 0 } }));
         Assert.Empty(writer.ToString());
-        TableRenderer.Write(empty, new MarkdownReportWriter(writer), Context);
+        empty.WriteMarkdown(writer, Context);
         Assert.Contains("Root — *Empty group*", writer.ToString());
     }
 }

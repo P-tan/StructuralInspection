@@ -14,8 +14,8 @@ public sealed class V4RenderLabelSetTests
     public void Built_in_language_fallback_is_complete(string culture,string item)
     {
         var set=RenderLabelSet.FromCulture(CultureInfo.GetCultureInfo(culture));
-        Assert.Equal(item,set[RenderLabel.Item]);
-        Assert.All(Enum.GetValues<RenderLabel>(),label=>Assert.False(string.IsNullOrWhiteSpace(set[label])));
+        Assert.Equal(item,set.Item);
+        Assert.All(typeof(RenderLabelSet).GetProperties(), p => Assert.False(string.IsNullOrWhiteSpace((string?)p.GetValue(set))));
     }
 
     [Fact]
@@ -30,9 +30,9 @@ public sealed class V4RenderLabelSetTests
             Assert.True(seen.Add(id));
             return id=="RenderLabels.Item"?"カスタム":null;
         });
-        Assert.Equal(Enum.GetValues<RenderLabel>().Length,seen.Count);
-        Assert.Equal("カスタム",set[RenderLabel.Item]);
-        Assert.Equal("変更前",set[RenderLabel.Before]);
+        Assert.Equal(typeof(RenderLabelSet).GetProperties().Length,seen.Count);
+        Assert.Equal("カスタム",set.Item);
+        Assert.Equal("変更前",set.Before);
         Assert.Same(previous,CultureInfo.CurrentUICulture);
     }
 
