@@ -1,0 +1,92 @@
+# v4 公開API統合レビュー
+
+2026-12-11 / #135 #153 #150 #96 #137。設計候補。製品コード・バージョン・既存リリースは変更しない。AGENTS.mdを設計原則の正本とする。
+
+## 根拠と監査範囲
+
+v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）の集合差: 削除0、追加16行。ComparisonRow / ComparisonRowOrder / ProjectionTraversalの3型および対応シグネチャの追加。mainのtype行は67型（nested/生成専用含む）。これらはリポジトリ内の公開API記録であり、今回実パッケージから独立抽出した結果ではない。#149 Flattenローカライズの未マージAPI、#137 Renderer、#151 Catalog、#159 Lazyの候補は別枠。最終監査で安定版実nupkg・生成コード・v4最終パッケージを照合する。
+
+## 1. 統合方針
+
+- v4の単一メモ化Lazy Inspection（immutableで安定した入力）。Eager専用モデル/APIやEvaluationModeは原則追加しない。全件評価・同値性・ハッシュは同じモデルから必要時に評価。例外・並列・参照解放・循環・性能は#96で検証。
+- Inspection（意味論・値取得）、Comparison（差分）、Projection（形状）、Presentation（表示）、Field Catalog（宣言・選択）、Renderer（出力）を分離し、比較エンジンを複製しない。
+- 型名は概念の単数形。複数要素を返すプロパティは複数形。異なるID概念をドメイン型で分離。stringは属性・永続化等の境界。
+- 既存公開済みv3の契約・タグは変更しない。v4の不要な互換alias/Obsoleteは残さない。v4の安定版以降は同一major互換性CI。
+- AOTは費用対効果による対応目標。Generatorは静的診断・型安全・性能のため優先。
+
+## 2. 全公開型の一次レビュー（mainの67型）
+
+以下は型単位の候補。メンバーの最終署名・nullability・生成コードとの整合はPoC後に二次監査。
+
+| 現行型（名前空間StructuralInspection） | v4候補 / 判断 |
+| --- | --- |
+| Change, Change.Added, Change.Modified, Change.Removed, Change.Reordered | 維持。元イベント4種を保持。部分ツリー値がLazyになってもイベント件数・意味を変えない。Equals/Hash/ToString/Debuggerが起こす評価を監査 |
+| CollectionPolicyChange | 維持。複数フラグを表すが型は単一の変更概念 |
+| Comparison | 維持。Before/After/ChangesのLazy評価契約を再設計。Changes.Countは必要なら全差分確定。Diff.Anyは既存短絡性を維持 |
+| ComparisonRow, ComparisonRowOrder | 維持。照合Source+Role、左右深さ、Before/After順序 |
+| DisplayKeyKind | 維持。Member指定のstringをMemberIdに変更候補 |
+| GenerateInspectionAttribute | 維持。宣言生成の入口。GenerateFieldCatalogとの重複をPoCで評価 |
+| Generated.GeneratedMember<T>, Generated.GeneratedSchema<T> | 単数形維持、型引数TSource等を意味に合わせる。Generatorとruntimeの契約は同一パッケージ内部用途。Catalog/Lazy共通記述子を検証 |
+| Generated.GeneratedShapes | GeneratedSchemaFactory候補。Factoryが担う生成用構造/メンバー構築を明示。生成コードを同時変更 |
+| GroupKind | 維持。5種の比較意味論 |
+| IPresentationFormatter<T> | 維持候補。TValue。CultureInfoのみからPresentationContext全体を受け取る候補を比較。UICultureと数値Cultureを区別 |
+| InspectionArray<T>, InspectionArray<T>.Enumerator | 維持候補。順序/値等価、default空。Lazy格納の実現性#159。Count/Index/列挙/Equals/Hashの評価契約を明記 |
+| InspectionAtomicAttribute, InspectionStructuralAttribute, InspectionIgnoreAttribute, InspectionKeyAttribute | 維持。意味の重複・優先度を再確認 |
+| InspectionIdAttribute | 維持候補。MemberId用の文字列属性境界。FieldIdと区別。属性名のInspectionMemberIdへの変更は利便性と概念整合で判断 |
+| InspectionElementOptions<T,TElement> | InspectionElementScope<TDeclaring,TElement>（Tはメンバー宣言型。実装の型引数を確認） |
+| InspectionMemberOptions<T,TValue> | InspectionMemberScope<TDeclaring,TValue> |
+| InspectionTypeOptions<T> | InspectionTypeScope<TSource> |
+| InspectionNode, InspectionNode.Group, InspectionNode.Scalar | 名称/直和型を維持候補。メモ化Lazy、構造/値取得、等価性、診断表示を再設計 |
+| InspectionOptions, InspectionOptionsBuilder | InspectionConfiguration / InspectionConfigurationBuilder |
+| InspectionPath | 維持。相対パス・root・型付きsegment。永続FieldReferenceとは別概念 |
+| InspectionRuntime | 生成用FormatFlags/FormatValueの所属をGenerated名前空間内に移す候補。一般利用APIから隔離。Generator専用の公開が必要な範囲だけ |
+| InspectionTraversal | 維持。GetChildren/EnumerateNodes/EnumerateScalars/TryGetNodeのLazy契約を検証。instance化で責務が混ざるならextensionを維持 |
+| PathSegment, PathSegment.Index, PathSegment.Key, PathSegment.Member, PathSegment.Root | 維持。Member.IdをMemberId型へ、Keyは型付き値/比較ポリシー。Indexは位置であり永続キーでない |
+| PresentationCollectionScope<T> | 維持（TValue等へ型引数明確化）。要素/キーの共通設定スコープ |
+| PresentationContext | 維持。Culture/UICultureを明確に分離 |
+| PresentationFormatTarget | 維持 |
+| PresentationFormatterAttribute, PresentationResourceAttribute, PresentationResourceKeyAttribute | 維持。全表示文字列のローカライズとresource keyカスタマイズ |
+| PresentationMemberOptions<TValue>, PresentationTypeOptions<T> | PresentationMemberScope<TValue>, PresentationTypeScope<TSource> |
+| PresentationOptions, PresentationOptionsBuilder | PresentationConfiguration / PresentationConfigurationBuilder |
+| PresentationScopeOptions | PresentationScope（非generic path scope） |
+| ProjectedComparison, ProjectedNode | 維持。境界遅延/可視性/左右対応の契約は#96/#137 |
+| ProjectionAsListAttribute, ProjectionFlattenAttribute, ProjectionIgnoreAttribute | 維持。#149のseparator resource対応を統合 |
+| ProjectionOperations | ProjectionTransform候補。Project extensionの役割を明示。型の単数形とし、利用コードの .Project は維持 |
+| ProjectionOptions, ProjectionOptionsBuilder | ProjectionConfiguration / ProjectionConfigurationBuilder |
+| ProjectionOrigin, ProjectionRole, ProjectionShape, ProjectionSource, ProjectionVisibility | 維持。元Path/値/対応と投影形状・可視性を区別。遅延Sourceの契約検証 |
+| ProjectionPresentation | 維持候補。GetDisplayName/Value/Key/ChangeDisplayとField Catalog共通表示解決。重複するAPIを追加しない |
+| ProjectionScopeOptions, ProjectionTypeOptions<T> | ProjectionScope / ProjectionTypeScope<TSource> |
+| ProjectionTraversal | 維持 |
+| ReflectionInspection | 維持。Generatorと明確に分けた入口 |
+| ScalarChangeDisplay | 維持。表示衝突の検出 |
+| SnapshotComparison | InspectionComparison候補。Lazy化でSnapshot語がEagerを誤解させない名称に。Compare/Diffのextension利用形は維持 |
+
+設定型の命名規則: 不変の集約はConfiguration、構築はConfigurationBuilder、局所の設定コンテキストはScope。TSourceは対象/論理View型、TDeclaringはメンバー宣言型、TValueは値型、TElementは要素型、TKeyはキー型。一般配列Tはそのまま。Optionsを機械的に除去するのではなく責務に応じて改名する。
+
+ドメインIDの候補: MemberId, CatalogId, FieldId, KeyCodecId（必要な範囲のみ）。既存のstring policyIdは比較契約を表す独立型にするか、永続化契約と合わせて検討。任意の表示文字列・resource key・インデックスをすべてwrapper化しない。永続IDはOrdinal、非空、暗黙string変換なし。CLR属性はstring入力を許し生成時検証。
+
+## 3. v4の使用形（設計案、未実装）
+
+```csharp
+var configuration = InspectionConfiguration.CreateBuilder()
+    .Build();
+var inspection = model.Inspect(configuration); // memoized Lazy
+var comparison = before.Compare(after, configuration);
+var changes = before.Diff(after, configuration); // IEnumerable<Change>
+var projected = comparison.Project(projectionConfiguration);
+var text = projected.RenderMarkdown(context, renderConfiguration);
+```
+
+Inspect/Compare/Diffは既存利用形を優先し、同一構成を内部で共有する。Lazy単一契約で別InspectEager/InspectViewを追加しない。比較前後の異なるProjection/Presentationは維持。遅延Compareを実現するためにChanges型変更が必要かは#159以降の検証結果で判断。ProjectionVisibilityの完全判定とCollapsed表示の枝刈りを混同しない。
+
+Field Catalogの宣言・ID・選択・準備契約は docs/field-catalog-contract.md（#151）を正本とする。Catalogの準備済み選択を既存Inspect/Compare/取得に接続できる最小APIを評価し、選択専用比較エンジン・同じ表示規則の重複を避ける。
+
+Rendererの既存設計候補（docs/v3.1-rendering-contract.md）は、RenderOptions→RenderConfiguration、PathFormatOptions→PathFormatConfiguration、RenderLabels→RenderLabel（単一ラベルと混同するならRenderLabelSetのような単数集約名）を候補として見直す。RenderLayout/ComparisonValueLayout/SubtreeExpansionの直和型とMarkdown/HTML出力契約は維持候補。ラベル集合・パス書式の具体名はCatalog共通表示契約とまとめて確定。
+
+## 4. 互換性・品質と残りの決定
+
+- 上表の改名は主にソース/バイナリ非互換。既存v3のreleaseは変更しない。Field参照永続化は新機能で、v4安定契約確定後に互換性ゲート。既存の比較用ID値・Pathの意味をむやみに変更しない。
+- #149で追加候補のFlattenWithName、SeparatorResourceKey/Type、GeneratedShapes.MemberWithSeparatorは名称変更後のスコープ/Factoryへ反映。固定文字列とculture resolverの契約を保持。生成専用APIを必要以上に増やさない。
+- 実装着手前に、メモ化Lazyの計測（全評価/反復/部分/並列/参照保持）、カタログ生成・汎用合成、永続化準備、左右の投影可視性の契約を確認する。
+- 重要な公開契約のレビュー: (a) Group.Childrenの型/評価契約、Change/Comparisonの値等価性・例外、(b) FieldCatalogの選択と比較の接続、(c) Formatterのcontext対応、(d) 永続参照/manifestの最小公開面。型名変更だけでなく利用コード例と破壊範囲を明示してレビュー。
+- 最終的にv3.0.0実nupkgのAPI抽出とv4候補の差分、生成される全Inspect/Diff/Compare/Field Catalog署名、全public/protectedメンバー/新規型の二次監査。ドキュメント・Skill・実行例・ApiCompat・品質ゲートを更新する。
