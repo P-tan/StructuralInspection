@@ -107,7 +107,7 @@ public sealed class ProjectionSource
         for (int i = 0; i < group.Children.Length; i++)
         {
             var child = group.Children[i];
-            yield return new(child, path!.Append(child.Segment), ordered ? i : null,
+            yield return new(child, path!.Append(child.Segment), ordered ? group.OriginalPosition(i) : null,
                 beforeSide, change);
         }
     }
