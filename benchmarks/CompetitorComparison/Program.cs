@@ -10,7 +10,12 @@ using Node = StructuralInspection.InspectionNode;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
 Console.WriteLine($"# Competitor comparison: {RuntimeInformation.FrameworkDescription}, {RuntimeInformation.OSDescription}, {RuntimeInformation.ProcessArchitecture}, CPU count {Environment.ProcessorCount}");
-Console.WriteLine("Stable packages: StructuralInspection 3.0.0, CompareNETObjects 4.84.0, SmartObjectDiffKit 1.0.1, ObjectDiff.Net 0.3.0, aqua-graphcompare 1.4.0");
+#if V4
+const string siVersion="v4";
+#else
+const string siVersion="v3.0.0";
+#endif
+Console.WriteLine($"Source build: StructuralInspection {siVersion}; fixed competitor packages: CompareNETObjects 4.84.0, SmartObjectDiffKit 1.0.1, ObjectDiff.Net 0.3.0, aqua-graphcompare 1.4.0");
 Console.WriteLine("Full native result, warm reusable options, median of 5 batches; allocation = current-thread managed B/op.");
 var cno = new CompareLogic();
 cno.Config.MaxDifferences = int.MaxValue;
@@ -25,10 +30,17 @@ cnoFirst.Config.IgnoreCollectionOrder = true;
 cnoFirst.Config.CollectionMatchingSpec.Add(typeof(Peak), new[] { nameof(Peak.Id) });
 var adapters = new Adapter[]
 {
-    new("SI generated", (b,a) => b.Diff(a).ToArray(), (b,a) => b.Diff(a).Any(),
+#if V4
+    new("SI v4 generated", (b,a) => b.Compare(a).Changes.ToArray(), (b,a) => b.Compare(a).HasChanges,
+        (b,a) => b.Compare(a).Changes.Select(SiFact).ToArray()),
+    new("SI v4 reflection", (b,a) => ReflectionInspection.Compare(b,a).Changes.ToArray(), (b,a) => ReflectionInspection.Compare(b,a).HasChanges,
+        (b,a) => ReflectionInspection.Compare(b,a).Changes.Select(SiFact).ToArray()),
+#else
+    new("SI v3 generated", (b,a) => b.Diff(a).ToArray(), (b,a) => b.Diff(a).Any(),
         (b,a) => b.Diff(a).Select(SiFact).ToArray()),
-    new("SI reflection", (b,a) => ReflectionInspection.Diff(b,a).ToArray(), (b,a) => ReflectionInspection.Diff(b,a).Any(),
+    new("SI v3 reflection", (b,a) => ReflectionInspection.Diff(b,a).ToArray(), (b,a) => ReflectionInspection.Diff(b,a).Any(),
         (b,a) => ReflectionInspection.Diff(b,a).Select(SiFact).ToArray()),
+#endif
     new("CompareNETObjects", (b,a) => cno.Compare(b,a), (b,a) => !cnoFirst.Compare(b,a).AreEqual,
         (b,a) => cno.Compare(b,a).Differences.Select(d => new Fact("Modified", d.GetShortItem(), d.Object1Value, d.Object2Value)).ToArray()),
     new("SmartObjectDiffKit", (b,a) => smart.Compare(b,a), (b,a) => !smart.Compare(b,a).IsEqual,
@@ -38,6 +50,8 @@ var adapters = new Adapter[]
     new("ObjectDiff.NET", (b,a) => ObjectDiffer.Compare(b,a,options), (b,a) => !ObjectDiffer.Compare(b,a,options).AreEqual,
         (b,a) => ObjectDiffer.Compare(b,a,options).Changes.Select(d => new Fact(d.Kind.ToString(), d.Path.ToString()!, Text(d.OldValue), Text(d.NewValue))).ToArray())
 };
+if(args.Contains("--si-only"))adapters=adapters.Where(x=>x.Name.StartsWith("SI ",StringComparison.Ordinal)).ToArray();
+if(args.Contains("--reverse"))Array.Reverse(adapters);
 Console.WriteLine();
 Console.WriteLine("## Full result and change-existence (same-key same-order input)");
 Console.WriteLine("| N | Scenario | Library | Operation | Median us | Min us | Max us | B/op |");
