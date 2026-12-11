@@ -122,6 +122,15 @@ public abstract record InspectionNode
         => Segment.Equals(segment) ? this with { Segment = segment }
             : throw new ArgumentException("The replacement must have the same logical identity.", nameof(segment));
 
+    // Mount an independent logical root beneath a catalog namespace. Only
+    // its own segment changes; descendants, value policy and lazy slots remain shared.
+    internal InspectionNode MountCatalogRoot(PathSegment.Member member)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        if(!Segment.IsRoot)throw new ArgumentException("Only a root can be mounted.");
+        return this with {Segment=member};
+    }
+
     private InspectionNode(PathSegment segment)
         => Segment = segment ?? throw new ArgumentNullException(nameof(segment));
 
