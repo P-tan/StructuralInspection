@@ -20,8 +20,8 @@ public sealed class ValueEqualityTests
         var b = new EqualitySample(1,new Dictionary<int,int>{{3,4},{1,2}},new HashSet<int>{2,1});
         Assert.Equal(a.Inspect(),b.Inspect());
         Assert.Equal(a.Inspect().GetHashCode(),b.Inspect().GetHashCode());
-        var x=Assert.Single(a.Diff(a with {Value=2}));
-        var y=Assert.Single(b.Diff(b with {Value=2}));
+        var x=Assert.Single(a.Compare(a with {Value=2}).Changes);
+        var y=Assert.Single(b.Compare(b with {Value=2}).Changes);
         Assert.Equal(x,y); Assert.Equal(x.GetHashCode(),y.GetHashCode());
         Assert.IsType<InspectionPath>(x.Path);
         Assert.Equal(new Member("Value"),Assert.Single(x.Path));
