@@ -1,6 +1,6 @@
-# StructuralInspection v3 利用ガイド
+# StructuralInspection v4 利用ガイド
 
-対象は v3.1.0-alpha.1（.NET 10 / .NET 11）。GitHub Releaseの安定版nupkgをローカルNuGet Feedに配置して利用します。公開 CI Artifact には nupkg を配置しません。本体に ValueCollections への配布依存はありません。Generator は同梱されます。
+対象は v4.0.0-alpha.1（.NET 10 / .NET 11）。GitHub Releaseの安定版nupkgをローカルNuGet Feedに配置して利用します。公開 CI Artifact には nupkg を配置しません。本体に ValueCollections への配布依存はありません。Generator は同梱されます。
 
 ## 1. モデルと比較
 
@@ -24,16 +24,16 @@ var oldMethod = new Method(1, [new Peak(1, 120), new Peak(2, 200)]);
 var newMethod = new Method(2, [new Peak(1, 135), new Peak(3, 300)]);
 
 InspectionNode snapshot = newMethod.Inspect();
-IEnumerable<Change> diff = oldMethod.Diff(newMethod);
-bool hasChanges = diff.Any();
 Comparison comparison = oldMethod.Compare(newMethod);
+bool hasChanges = comparison.HasChanges;
+IEnumerable<Change> changes = comparison.Changes;
 ```
 
 - Inspect: 元の構造を不変スナップショットにする。
-- Diff: 元の差分を遅延列挙する。存在確認には Any を使用し、全件を先に構築しない。
+- HasChanges: 最初の差分まで評価する。Changes: 差分を遅延列挙し、評価済みイベントを再利用する。
 - Compare: 元の左右スナップショットと差分を保持し、繰り返し表示に利用する。Before / After / Changes を参照可能。
-- 取得済みの元スナップショットは `before.Diff(after)` / `before.Compare(after)` に再利用できる。両者はルートノードを要求する。
-- ReflectionInspection.Inspect / Diff / Compare は明示的な宣言型 Reflection 経路。Generator の未対応型を暗黙に Reflection へ切り替えない。Reflection 経路は Native AOT・トリミングの保証外。
+- 取得済みの元スナップショットは `before.Compare(after).Changes` / `before.Compare(after)` に再利用できる。両者はルートノードを要求する。
+- ReflectionInspection.Inspect / Compare は明示的な宣言型 Reflection 経路。Generator の未対応型を暗黙に Reflection へ切り替えない。Reflection 経路は Native AOT・トリミングの保証外。
 
 ### 元モデルの読み取り
 
@@ -65,7 +65,7 @@ Change.Reordered は残存キーの相対順序の変化であり、挿入・削
 
 | 設定型 | 対象 | 再利用 |
 | --- | --- | --- |
-| InspectionOptions | 比較対象、展開、等価性、Identity | Inspect / Diff / Compare |
+| InspectionOptions | 比較対象、展開、等価性、Identity | Inspect / Compare |
 | ProjectionOptions | 除外、Flatten、順序、表示形状、表示キー取得元 | Project |
 | PresentationOptions | 表示名、Formatter、属性由来書式の上書き | GetDisplayName / Value / Key / ChangeDisplay |
 

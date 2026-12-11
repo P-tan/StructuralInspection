@@ -10,7 +10,7 @@
 
 ## 結果を選ぶ
 
-Inspect はルートの InspectionNode、Diff は IEnumerable<Change>、Compare は Before / After / Changes を保持する Comparison。変更有無は Diff.Any()。取得済みルートを再利用した Diff / Compare は元 Getter を実行しない。Node の Equals / GetHashCode は比較用 Segment と内容・有効ポリシーに従い、表示メタデータを無視する。InspectionArray<T> は IReadOnlyList<T>、順序付き値等価、Count・インデクサ・foreach を提供する。
+Inspect はメモ化された遅延 InspectionNode、Compare は Before / After / HasChanges / Changes を保持する Comparison を返す。HasChanges は最初の差分まで短絡する。Changes は IEnumerable<Change> であり、取得済みノードと差分イベントを再利用する。Equals / GetHashCode は必要な値を評価するため、全評価を伴う場合がある。InspectionArray<T> は IReadOnlyList<T>、順序付き値等価、Count・インデクサ・foreach を提供する。
 
 CollectionPolicyChange は Flags: None / Domain / KeyEquality / ValueEquality / Ordering。形状やポリシーの境界では Modified の左右ノード全体を参照する。Added / Removed は部分木全体を保持することがある。PathSegment は元の結果から取得し、表示名や文字列をパスの代用にしない。Path.Parent と LastSegment は root で null、RelativeTo は祖先以外を拒否する。
 

@@ -7,7 +7,7 @@ SI002: 表示リソース型・キー設定を確認。SI003: 登録したリソ
 SI005: Formatter の型・Target・アクセス可能性・IPresentationFormatter<T> の実装を確認。
 診断メッセージの詳細に従い、警告抑制や暗黙の Reflection フォールバックで回避しない。
 
-Generator の実際のコンパイル、既定・設定付き・Reflection（対象環境のみ）の意味論、直接 Diff と取得済み snapshot の Diff を検証する。空コレクション・null・NaN・キー重複・並べ替え・非表示差分・複合キー・カルチャ・表示衝突・Any の短絡を必要に応じてカバー。Native AOT は生成経路で実際に publish/run する。
+Generator の実際のコンパイル、既定・設定付き・Reflection（対象環境のみ）の意味論、直接 Compare と取得済み snapshot の Compare を検証する。空コレクション・null・NaN・キー重複・並べ替え・非表示差分・複合キー・カルチャ・表示衝突・HasChanges の短絡を必要に応じてカバー。Native AOT は生成経路で実際に publish/run する。
 
 
 ## 実装レビューのチェック
