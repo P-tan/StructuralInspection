@@ -41,7 +41,7 @@ public sealed class V4CatalogCompositionProbeTests
                 field.Read is {} read ? session=>read(session.Input) : null)).ToImmutableArray());
 
         internal ImmutableArray<Definition> Definitions =>
-            fields.Select(field=>field.Definition).ToImmutableArray();
+            fields.Select(item=>item.Definition).ToImmutableArray();
 
         internal Catalog<TSource> Extend<TView>(Catalog<TView> extension, Func<TSource,TView> map)
         {
@@ -111,7 +111,7 @@ public sealed class V4CatalogCompositionProbeTests
         internal Reference Scope { get; } = scope;
         internal Repeat<TSource,TElement,TKey> Extend<TView>(
             Catalog<TView> extension, Func<TElement,TView> map)
-            => new(scope,getElements,getKey,comparer,elementCatalog.Extend(extension,map));
+            => new(Scope,getElements,getKey,comparer,elementCatalog.Extend(extension,map));
 
         internal PreparedRepeat Prepare(params Reference[] fields)
             => new(getElements,getKey,comparer,elementCatalog.Prepare(fields));
