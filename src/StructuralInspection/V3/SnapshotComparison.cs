@@ -165,4 +165,120 @@ public static class SnapshotComparison
             yield return new(null, null, Reorder: new Change.Reordered(path,
                 b.SurvivingKeys(a).ToImmutableArray(), a.SurvivingKeys(b).ToImmutableArray()));
     }
+
+    // Spike: comparison state is memoized per alignment node, not by
+    // retaining a partially consumed IEnumerator. Reuse existing matching
+    // and change semantics. Positional children are addressed individually.
+    internal static DeferredComparisonProbe CompareDeferredForProbe(InspectionNode before, InspectionNode after)
+    {
+        ValidateRoots(before, after);
+        return new(before, after);
+    }
+
+    internal sealed class DeferredComparisonProbe
+    {
+        private readonly DeferredAlignment root;
+        internal DeferredComparisonProbe(InspectionNode before, InspectionNode after)
+        {
+            Before = before;
+            After = after;
+            root = new(before, after, InspectionPath.Root, InspectionPath.Root, null, null);
+        }
+
+        internal InspectionNode Before { get; }
+        internal InspectionNode After { get; }
+        internal IEnumerable<Change> Changes => root.EnumerateChanges();
+
+        // Bridge to existing projection for the experiment. This forces
+        // complete alignment; pruned projection is a subsequent spike.
+        internal Comparison Materialize()
+        {
+            var changes = ImmutableArray.CreateBuilder<Change>();
+            var alignment = root.Materialize(changes);
+            return new(Before, After, alignment, changes.ToImmutable());
+        }
+    }
+
+    private sealed class DeferredAlignment
+    {
+        private readonly InspectionNode? before, after;
+        private readonly InspectionPath? beforePath, afterPath;
+        private readonly int? beforeIndex, afterIndex;
+        private readonly Lazy<Expansion> expansion;
+
+        private sealed record Expansion(bool Boundary, Change? Direct,
+            IReadOnlyList<DeferredAlignment> Children);
+
+        internal DeferredAlignment(InspectionNode? before, InspectionNode? after,
+            InspectionPath? beforePath, InspectionPath? afterPath,
+            int? beforeIndex, int? afterIndex)
+        {
+            this.before = before;
+            this.after = after;
+            this.beforePath = beforePath;
+            this.afterPath = afterPath;
+            this.beforeIndex = beforeIndex;
+            this.afterIndex = afterIndex;
+            expansion = new(Expand, LazyThreadSafetyMode.ExecutionAndPublication);
+        }
+
+        private DeferredAlignment Child(Match match)
+            => new(match.Before, match.After,
+                match.Before is null ? null : beforePath!.Append(match.Before.Segment),
+                match.After is null ? null : afterPath!.Append(match.After.Segment),
+                match.BeforeIndex, match.AfterIndex);
+
+        private Expansion Expand()
+        {
+            var path = afterPath ?? beforePath!;
+            if (before is null)
+                return new(false, new Change.Added(path, after!, afterIndex), []);
+            if (after is null)
+                return new(false, new Change.Removed(path, before, beforeIndex), []);
+            if (!CompatibleGroups(before, after))
+                return new(before is InspectionNode.Group || after is InspectionNode.Group,
+                    CompareBoundary(before, after, path), []);
+
+            var b = (InspectionNode.Group)before;
+            var a = (InspectionNode.Group)after;
+            if (b.Kind == GroupKind.Sequence)
+            {
+                int count = Math.Max(b.Children.Count, a.Children.Count);
+                return new(false, null, new DeferredInspectionList<DeferredAlignment>(count, i =>
+                {
+                    bool hasBefore = i < b.Children.Count;
+                    bool hasAfter = i < a.Children.Count;
+                    return Child(new(hasBefore ? b.Children[i] : null,
+                        hasAfter ? a.Children[i] : null,
+                        hasBefore ? i : null, hasAfter ? i : null));
+                }));
+            }
+
+            // Existing key/member matching still evaluates immediate child
+            // nodes; identity-only matching is not part of this experiment.
+            var matches = MatchChildren(b, a, path).ToArray();
+            Change? reorder = matches.Length == 0 ? null : matches[^1].Reorder;
+            int length = matches.Length - (reorder is null ? 0 : 1);
+            return new(false, reorder,
+                new DeferredInspectionList<DeferredAlignment>(length, i=>Child(matches[i])));
+        }
+
+        internal IEnumerable<Change> EnumerateChanges()
+        {
+            var state = expansion.Value;
+            foreach (var child in state.Children)
+                foreach (var change in child.EnumerateChanges())
+                    yield return change;
+            if (state.Direct is not null) yield return state.Direct;
+        }
+
+        internal AlignmentNode Materialize(ImmutableArray<Change>.Builder changes)
+        {
+            var state = expansion.Value;
+            var children = state.Children.Select(child=>child.Materialize(changes)).ToImmutableArray();
+            if (state.Direct is not null) changes.Add(state.Direct);
+            return new(before, after, beforePath, afterPath, beforeIndex, afterIndex,
+                state.Boundary, state.Direct, children);
+        }
+    }
 }

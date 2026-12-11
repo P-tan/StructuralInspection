@@ -123,4 +123,67 @@ public sealed class V4MemoizedNodeProbeTests
         Assert.Equal(3, MemoProbeCounter.Reads);
         GC.KeepAlive(before);
     }
+
+    [Fact]
+    public void Shared_lazy_alignment_short_circuits_and_reuses_inspection_and_changes()
+    {
+        var left = new MemoProbeRoot([new(1), new(2), new(3)]);
+        var right = new MemoProbeRoot([new(10), new(2), new(30)]);
+        var expected = left.Compare(right);
+        MemoProbeCounter.Reads = 0;
+        var comparison = SnapshotComparison.CompareDeferredForProbe(Deferred(left), Deferred(right));
+        Assert.Equal(0, MemoProbeCounter.Reads);
+
+        var b = Assert.IsType<InspectionNode.Group>(Assert.IsType<InspectionNode.Group>(
+            comparison.Before).Children[0]);
+        _ = b.Children[0];
+        Assert.Equal(1, MemoProbeCounter.Reads);
+        var first = comparison.Changes.First();
+        Assert.Equal(2, MemoProbeCounter.Reads);
+        Assert.True(comparison.Changes.Any());
+        Assert.Same(first, comparison.Changes.First());
+        Assert.Equal(2, MemoProbeCounter.Reads);
+
+        var all = comparison.Changes.ToArray();
+        Assert.Equal(expected.Changes.ToArray(), all);
+        Assert.Equal(6, MemoProbeCounter.Reads);
+        Assert.Same(first, all[0]);
+        var materialized = comparison.Materialize();
+        Assert.Same(first, materialized.Changes[0]);
+        Assert.Equal(expected.Changes, materialized.Changes);
+        Assert.Equal(expected.Before, comparison.Before);
+        Assert.Equal(expected.After, comparison.After);
+        _ = materialized.Project();
+        Assert.Equal(6, MemoProbeCounter.Reads);
+    }
+
+    [Fact]
+    public void Shared_lazy_alignment_parallel_enumeration_reuses_values()
+    {
+        var left = new MemoProbeRoot([new(1), new(2), new(3)]);
+        var right = new MemoProbeRoot([new(10), new(2), new(30)]);
+        MemoProbeCounter.Reads = 0;
+        var comparison = SnapshotComparison.CompareDeferredForProbe(Deferred(left), Deferred(right));
+        Parallel.For(0, 16, _=>Assert.Equal(2, comparison.Changes.Count()));
+        Assert.Equal(6, MemoProbeCounter.Reads);
+    }
+
+    [Fact]
+    public void Shared_lazy_alignment_preserves_keyed_map_set_and_reorder_semantics()
+    {
+        var before = new V3GeneratedIntegrationModel(1, V3GeneratedIntegrationModel.Flags.First,
+            [new(1,1),new(2,2)],new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["A"]=1 },
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "x" },null);
+        var after = before with {
+            Number=2, Bits=V3GeneratedIntegrationModel.Flags.Second,
+            Peaks=[new(2,3),new(1,1),new(3,4)],
+            Map=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["a"]=2 },
+            Set=new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "X", "y" }, Optional=4
+        };
+        var expected = before.Compare(after);
+        var actual = SnapshotComparison.CompareDeferredForProbe(before.Inspect(), after.Inspect());
+        Assert.Equal(expected.Changes.ToArray(), actual.Changes.ToArray());
+        Assert.Equal(expected.Changes, actual.Materialize().Changes);
+        Assert.Single(actual.Changes, c=>c is Change.Reordered);
+    }
 }
