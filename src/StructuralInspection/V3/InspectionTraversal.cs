@@ -85,19 +85,31 @@ public static class InspectionTraversal
                 current = group.Children[index.Position];
                 continue;
             }
-            var found = false;
-            foreach (var child in group.Children)
+            if (group.Kind is GroupKind.Map or GroupKind.Set or GroupKind.KeyedSequence &&
+                segment is PathSegment.Key key)
             {
-                if (!child.Segment.Equals(segment)) continue;
-                current = child;
-                found = true;
-                break;
+                if (!group.KeyIndex().TryGetValue(key,out int slot))
+                {
+                    result = null;
+                    return false;
+                }
+                current = group.Children[slot];
+                continue;
             }
-            if (!found)
+            int memberIndex = -1;
+            if (group.Kind == GroupKind.Object && segment is PathSegment.Member member)
+                for (int i=0;i<group.Children.Count;i++)
+                    if (group.MemberIdentity(i).Equals(member))
+                    {
+                        memberIndex = i;
+                        break;
+                    }
+            if (memberIndex < 0)
             {
                 result = null;
                 return false;
             }
+            current = group.Children[memberIndex];
         }
         result = current;
         return true;
