@@ -203,7 +203,11 @@ public abstract record FieldValue<T>
 - #195（CI成功、48776489587、未マージ）: アプリ所有atomic直和の比較・型付きComparer・表示衝突・6状態・ノード共有を両経路で検証。
 - #196（CI成功、48776826628）: 通常Scalarのデータ取得前の数値型分類をmain統合。#197（CI成功、48777542541）: 内部Manifestへ順序独立の許容バリアント意味契約を追加、main統合。基本型/nullable/許容バリアント変更を保守的に検出する（最終公開互換性ポリシーではない）。
 - #198（CI成功、48779127384、未マージ）: 独自ドメイン型の明示adapterを生成/Reflectionの実効Catalogへ接続し、格納型・基本型・数値カテゴリの静的取得、Manifest自動接続、既存Presentationの型付き基本値Formatterへの合成を検証。6状態の比較、表示衝突、Getter例外、数値Formatterのfallbackを確認。型単位登録/Mapキー除外/契約優先は検証用。公開型や登録APIは未確定。
-- 次工程: Culture/UICultureの分離、基本値nullと格納nullの独立契約、Field ID Formatter、型付きComparerの接続、反復scopeの欠損、Map AsEntriesの重複回避と元Path/論理Path、独立/拡張View、永続互換性・明示ID、Flags/再帰、性能検証と公開APIレビュー。
+- #200/#202（必須CI成功・main統合）: 基本値/格納値null許容性を分離し、Field ID単位の型付き静的基本型・格納型・Manifest契約を接続。不正bindingは取得前に拒否。
+- #203（必須CI成功、48790632372、main統合）: Field ID単位の型付きFormatter、Culture/UICulture、Value(null)/格納null、表示衝突・既存Presentationの再利用。Mapキーと独立由来の表示、公開優先順位は別レビュー。
+- #204（必須CI成功、48790841002、main統合）: 型付き入力mapperによる独立Viewを同じCatalogPlanへ接続。mapperは評価session内でメモ化し、選択・比較・Projectionが同じ値を共有。元ドメイン比較と論理比較を混同しない。
+- 独立namespace合成の製品内部候補: 同一入力型のCatalogPlanを決定的なnamespace順に構成し、Field/Scopeを完全修飾する。各componentをLazy rootとしてmountし、非選択componentのmapperを実行しない。既存比較・選択・Field Formatter・Manifestを共用。完全修飾参照の内部文字列encodingと合成rootのPathは公開永続契約ではない。既存Groupへの配置、要素拡張・キー索引共有、独立した元Path/論理Pathは別工程。CI未確認。
+- 次工程: 既存Groupへの追加・要素View合成、型付きComparerの接続、反復scopeの欠損、Map AsEntriesの重複回避と元Path/論理Path、永続互換性・明示ID、Flags/再帰、性能検証と公開APIレビュー。
 
 ## 10. レビュー順・完了条件
 
