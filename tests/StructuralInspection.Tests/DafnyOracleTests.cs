@@ -38,10 +38,10 @@ public sealed class DafnyOracleTests
             var after=new ConformanceRoot([new(9,90),..positions.Select(x=>new ConformanceItem(x,x*10+11))]);
             bool reordered=expected[string.Concat(positions)];
             foreach(var changes in new[]{
-                before.Diff(after),
-                before.Diff(after,options),
-                ReflectionInspection.Diff(before,after,options),
-                before.Inspect().Diff(after.Inspect()),
+                before.Compare(after).Changes,
+                before.Compare(after,options).Changes,
+                ReflectionInspection.Compare(before,after,options).Changes,
+                before.Inspect().Compare(after.Inspect()).Changes,
                 before.Compare(after).Changes.AsEnumerable(),
                 before.Compare(after,options).Changes.AsEnumerable(),
                 ReflectionInspection.Compare(before,after,options).Changes.AsEnumerable(),

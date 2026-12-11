@@ -35,9 +35,9 @@ public sealed class V2MemberIdentityTests
     {
         var before = new V2MemberIdentitySample(1,2,3);
         var after = new V2MemberIdentitySample(4,5,6);
-        var direct = before.Diff(after).ToArray();
+        var direct = before.Compare(after).Changes.ToArray();
         Assert.Equal(new[]{"Alpha","Zeta","stable"},
             direct.Select(x=>Assert.IsType<Member>(x.Path.LastSegment!).Id));
-        Assert.Equal(direct,before.Inspect().Diff(after.Inspect()).ToArray());
+        Assert.Equal(direct,before.Inspect().Compare(after.Inspect()).Changes.ToArray());
     }
 }

@@ -37,10 +37,20 @@ public sealed class V3GeneratedIntegrationTests
         var a=after.Inspect();
         Assert.Equal(b,ReflectionInspection.Inspect(before));
         Assert.Equal(a,ReflectionInspection.Inspect(after));
-        var expected=b.Diff(a).ToArray();
+        // Keep an independent transition oracle while the old direct
+        // kernels are still present. Do not compare the unified engine
+        // with itself as a substitute for v3 compatibility.
+        var storage=typeof(GeneratedInspectionExtensions).GetNestedType("ConfiguredSchemas",System.Reflection.BindingFlags.NonPublic)!;
+        var field=Assert.Single(storage.GetFields(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic),
+            f=>f.FieldType==typeof(GeneratedSchema<V3GeneratedIntegrationModel>));
+        var schema=Assert.IsType<GeneratedSchema<V3GeneratedIntegrationModel>>(field.GetValue(null));
+        var generatedPlan=schema.Bind(new GeneratedPlanContext(InspectionOptions.Empty),default);
+        var reflectionPlan=new ReflectionPlanBuilder(InspectionOptions.Empty).Build(typeof(V3GeneratedIntegrationModel));
+        var expected=generatedPlan.DiffNodes(before,after,InspectionPath.Root,new TraversalState(),new TraversalState()).ToArray();
         Assert.NotEmpty(expected);
-        Assert.Equal(expected,before.Diff(after).ToArray());
-        Assert.Equal(expected,ReflectionInspection.Diff(before,after).ToArray());
+        Assert.Equal(expected,reflectionPlan.DiffNodes(before,after,InspectionPath.Root,new TraversalState(),new TraversalState()).ToArray());
+        Assert.Equal(expected,before.Compare(after).Changes.ToArray());
+        Assert.Equal(expected,ReflectionInspection.Compare(before,after).Changes.ToArray());
         Assert.Equal(expected,b.Compare(a).Changes.ToArray());
     }
 
@@ -52,7 +62,7 @@ public sealed class V3GeneratedIntegrationTests
             null,
             (v,_)=>{formatCalls++;return $"value:{v}";},null);
         var b=Assert.IsType<Node.Scalar>(schema.Inspect(1));
-        var change=Assert.IsType<Delta.Modified>(Assert.Single(schema.Diff(1,2)));
+        var change=Assert.IsType<Delta.Modified>(Assert.Single(schema.Compare(1,2).Changes));
         Assert.Equal(0,formatCalls);
         Assert.Equal("value:1",b.Formatter!(b.Value,System.Globalization.CultureInfo.InvariantCulture));
         var a=Assert.IsType<Node.Scalar>(change.After);

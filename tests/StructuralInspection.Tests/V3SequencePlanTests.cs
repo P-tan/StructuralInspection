@@ -19,23 +19,23 @@ public sealed class V3SequencePlanTests
         IReadOnlyCollection<string> a = new ValueList<string>(["A", "y", "z"], StringComparer.OrdinalIgnoreCase);
         var before = Sequence.Inspect(b);
         var after = Sequence.Inspect(a);
-        var expected = before.Diff(after).ToArray();
+        var expected = before.Compare(after).Changes.ToArray();
         Assert.Equal(before, ReflectionInspection.Inspect(b));
         Assert.Equal(after, ReflectionInspection.Inspect(a));
-        Assert.Equal(expected, Sequence.Diff(b, a).ToArray());
-        Assert.Equal(expected, ReflectionInspection.Diff(b, a).ToArray());
+        Assert.Equal(expected, Sequence.Compare(b, a).Changes.ToArray());
+        Assert.Equal(expected, ReflectionInspection.Compare(b, a).Changes.ToArray());
         Assert.Equal(3, expected.Length);
         IReadOnlyCollection<string> other = new ValueArray<string>(["a", "x"]);
-        Assert.Empty(Sequence.Diff(b, other));
+        Assert.Empty(Sequence.Compare(b, other).Changes);
         var builder = InspectionOptions.CreateBuilder();
         builder.For<string>().Equality(StringComparer.OrdinalIgnoreCase);
         var configured = builder.Build();
-        var custom = Sequence.Diff(b,a,configured).ToArray();
+        var custom = Sequence.Compare(b,a,configured).Changes.ToArray();
         Assert.Equal(2,custom.Length);
-        Assert.Equal(custom,ReflectionInspection.Diff(b,a,configured).ToArray());
-        Assert.Equal(custom,Sequence.Inspect(b,configured).Diff(Sequence.Inspect(a,configured)).ToArray());
-        Assert.Equal(Sequence.Inspect(b).Diff(Sequence.Inspect(other)).ToArray(),
-            Sequence.Diff(b, other).ToArray());
+        Assert.Equal(custom,ReflectionInspection.Compare(b,a,configured).Changes.ToArray());
+        Assert.Equal(custom,Sequence.Inspect(b,configured).Compare(Sequence.Inspect(a,configured)).Changes.ToArray());
+        Assert.Equal(Sequence.Inspect(b).Compare(Sequence.Inspect(other)).Changes.ToArray(),
+            Sequence.Compare(b, other).Changes.ToArray());
     }
 
     [Fact]
@@ -48,9 +48,9 @@ public sealed class V3SequencePlanTests
         Item[] b = [new(1), new(2)], a = [new(1), new(3), new(4)];
         var before = schema.Inspect(b);
         var after = schema.Inspect(a);
-        var expected = before.Diff(after).ToArray();
-        Assert.Equal(expected, schema.Diff(b, a).ToArray());
-        Assert.Equal(expected, ReflectionInspection.Diff(b, a).ToArray());
+        var expected = before.Compare(after).Changes.ToArray();
+        Assert.Equal(expected, schema.Compare(b, a).Changes.ToArray());
+        Assert.Equal(expected, ReflectionInspection.Compare(b, a).Changes.ToArray());
         Assert.Equal(before, ReflectionInspection.Inspect(b));
         Assert.Equal(after, ReflectionInspection.Inspect(a));
         Assert.Collection(expected,
@@ -62,7 +62,7 @@ public sealed class V3SequencePlanTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Structural_sequence_short_circuits_and_disposes_both_enumerators(bool reflection)
+    public void Root_sequence_captures_non_indexable_structure_once(bool reflection)
     {
         var number=GeneratedSchema<int>.Scalar(null,null,null);
         var item=GeneratedSchema<Item>.Object(
@@ -72,15 +72,14 @@ public sealed class V3SequencePlanTests
         int reads=0,disposals=0;
         var before=new TrackedItems(new Item(1),()=>reads++,()=>disposals++);
         var after=new TrackedItems(new Item(2),()=>reads++,()=>disposals++);
-        var changes=reflection?ReflectionInspection.Diff<IReadOnlyCollection<Item>>(before,after):
-            schema.Diff(before,after);
+        var changes=reflection?ReflectionInspection.Compare<IReadOnlyCollection<Item>>(before,after).Changes:
+            schema.Compare(before,after).Changes;
         Assert.Equal(0,reads);
+        Assert.Equal(0,disposals);
         Assert.True(changes.Any());
-        Assert.Equal(2,reads);
-        Assert.Equal(2,disposals);
-        Assert.True(changes.Any());
+        Assert.Single(changes);
         Assert.Equal(4,reads);
-        Assert.Equal(4,disposals);
+        Assert.Equal(2,disposals);
     }
 
     private sealed class TrackedItems(Item first,Action read,Action disposed):IReadOnlyCollection<Item>
@@ -92,7 +91,8 @@ public sealed class V3SequencePlanTests
             {
                 read();
                 yield return first;
-                throw new InvalidOperationException("The suffix must not be read.");
+                read();
+                yield return new Item(0);
             }
             finally { disposed(); }
         }

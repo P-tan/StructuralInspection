@@ -27,20 +27,23 @@ public sealed class LazyDiffTests
     }
 
     [Fact]
-    public void Any_stops_after_first_difference_and_disposes_both_enumerators()
+    public void Non_indexable_sources_are_captured_once_and_disposed()
     {
         var a = new Tracked(1, 2, 3);
         var b = new Tracked(9, 2, 3);
-        var diff = new LazySample(a).Diff(new LazySample(b));
+        var comparison = new LazySample(a).Compare(new LazySample(b));
         Assert.Equal(0, a.Reads);
-        Assert.True(diff.Any());
-        Assert.Equal(1, a.Reads);
-        Assert.Equal(1, b.Reads);
+        Assert.True(comparison.HasChanges);
+        Assert.Equal(3, a.Reads);
+        Assert.Equal(3, b.Reads);
         Assert.Equal(1, a.Disposals);
         Assert.Equal(1, b.Disposals);
-        Assert.Single(diff);
-        Assert.Equal(4, a.Reads);
-        Assert.Equal(2, a.Disposals);
+        var change = Assert.Single(comparison.Changes);
+        Assert.Same(change, Assert.Single(comparison.Changes));
+        Assert.Equal(3, a.Reads);
+        Assert.Equal(3, b.Reads);
+        Assert.Equal(1, a.Disposals);
+        Assert.Equal(1, b.Disposals);
     }
 
     [Fact]
@@ -48,11 +51,11 @@ public sealed class LazyDiffTests
     {
         var a = new LazySample(new[] { 1, 2, 3 });
         var b = new LazySample(new[] { 1, 9 });
-        var changes = a.Diff(b).ToArray();
+        var changes = a.Compare(b).Changes.ToArray();
         Assert.Collection(changes,
             x => { var change=Assert.IsType<Modified>(x); Assert.Equal(new StructuralInspection.PathSegment.Index(1), x.Path.LastSegment!); Assert.Equal(2, Assert.IsType<Scalar>(change.Before).Value); },
             x => { Assert.Equal(2,Assert.IsType<Removed>(x).BeforeIndex); });
-        Assert.IsType<Added>(b.Diff(a).Last());
+        Assert.IsType<Added>(b.Compare(a).Changes.Last());
     }
 
     [Fact]
@@ -60,7 +63,7 @@ public sealed class LazyDiffTests
     {
         var a = new Tracked(1, 2, 3);
         var b = new Tracked(1, 2, 3);
-        Assert.False(new LazySample(a).Diff(new LazySample(b)).Any());
+        Assert.False(new LazySample(a).Compare(new LazySample(b)).HasChanges);
         Assert.Equal(3, a.Reads);
         Assert.Equal(1, b.Disposals);
     }

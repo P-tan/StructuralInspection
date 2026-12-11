@@ -2,7 +2,10 @@
 
 ## 未リリース
 
-## 3.1.0-alpha.1
+## 4.0.0-alpha.1
+
+- 破壊的変更: 公開Diffを廃止し、生成・Reflection・取得済みルートのCompareへ統合。Comparison.HasChangesは最初の差分まで評価し、ChangesはIEnumerable<Change>でメモ化したイベントを列挙する。
+- InspectとCompareは不変入力を前提とするメモ化Lazy結果へ変更。Getter/Comparerの成功・失敗、元ノード、投影の対応を再利用。直下の構造確定・キー検証には列挙が必要な場合があり、非インデックス型Sequenceの元列挙は一度完了・破棄する。全件評価が必要な操作では遅延部分も評価する。
 
 - Flattenの名前合成区切りをUICultureで遅延解決する動的設定とリソース属性を追加。既存固定指定・生成ヘルパーは維持。
 

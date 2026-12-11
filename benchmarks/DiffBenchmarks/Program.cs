@@ -7,7 +7,7 @@ using Old = StructuralInspectionBaseline;
 
 const int size = 4096;
 const int rounds = 7;
-Console.WriteLine("# Diff benchmark");
+Console.WriteLine("# v4 Compare / legacy eager Diff benchmark");
 Console.WriteLine();
 Console.WriteLine($"Runtime: {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}; {System.Runtime.InteropServices.RuntimeInformation.OSDescription}; {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}; N={size}; median of {rounds} rounds.");
 Console.WriteLine();
@@ -23,13 +23,13 @@ foreach (var scenario in new[] { "none", "first", "last", "all" })
     var newA = new NewRoot(keyed ? Array.Empty<int>() : a, keyed ? a.Select((v,i) => new NewItem(i,v)).ToArray() : Array.Empty<NewItem>());
     var newB = new NewRoot(keyed ? Array.Empty<int>() : b, keyed ? b.Select((v,i) => new NewItem(i,v)).ToArray() : Array.Empty<NewItem>());
     var oldCount = oldA.Diff(oldB).Length;
-    var newCount = newA.Diff(newB).Count();
+    var newCount = newA.Compare(newB).Changes.Count();
     if (oldCount != newCount) throw new Exception("Mismatched baseline");
     var expected = scenario == "all" ? size : scenario == "none" ? 0 : 1;
     if (newCount != expected) throw new Exception("Unexpected difference count");
-    Compare(keyed, scenario, "Any", () => oldA.Diff(oldB).Any() ? 1 : 0, () => newA.Diff(newB).Any() ? 1 : 0);
-    Compare(keyed, scenario, "Enumerate", () => CountEager(oldA.Diff(oldB)), () => CountLazy(newA.Diff(newB)));
-    Compare(keyed, scenario, "Full", () => oldA.Diff(oldB).Length, () => newA.Diff(newB).ToImmutableArray().Length);
+    Compare(keyed, scenario, "Any", () => oldA.Diff(oldB).Any() ? 1 : 0, () => newA.Compare(newB).HasChanges ? 1 : 0);
+    Compare(keyed, scenario, "Enumerate", () => CountEager(oldA.Diff(oldB)), () => CountLazy(newA.Compare(newB).Changes));
+    Compare(keyed, scenario, "Full", () => oldA.Diff(oldB).Length, () => newA.Compare(newB).Changes.ToImmutableArray().Length);
 }
 
 Console.WriteLine();
@@ -46,10 +46,79 @@ var formattedB=new FormattedMetadataRoot(changed);
 var builder=InspectionOptions.CreateBuilder();
 builder.For<int>().Equality(policy);
 var options=builder.Build();
-MeasureMetadata("default",()=>plainA.Inspect(),()=>plainA.Diff(plainB));
-MeasureMetadata("format",()=>formattedA.Inspect(),()=>formattedA.Diff(formattedB));
-MeasureMetadata("comparer",()=>plainA.Inspect(options),()=>plainA.Diff(plainB,options));
-MeasureMetadata("both",()=>formattedA.Inspect(options),()=>formattedA.Diff(formattedB,options));
+MeasureMetadata("default",()=>plainA.Inspect(),()=>plainA.Compare(plainB).Changes);
+MeasureMetadata("format",()=>formattedA.Inspect(),()=>formattedA.Compare(formattedB).Changes);
+MeasureMetadata("comparer",()=>plainA.Inspect(options),()=>plainA.Compare(plainB,options).Changes);
+MeasureMetadata("both",()=>formattedA.Inspect(options),()=>formattedA.Compare(formattedB,options).Changes);
+
+// Actual public v4 comparison on flat positional rows. The wrapped
+// collection incurs one-time capture before using the same typed value plane.
+Console.WriteLine();
+Console.WriteLine("## v4 positional row comparison (N=8192)");
+Console.WriteLine("| Backend | Input | Changes | Operation | Median µs | Allocated B |");
+Console.WriteLine("|---|---|---|---|---:|---:|");
+const int rowCount=8192;
+foreach(var scenario in new[]{"none","first","last","all"})
+{
+    var left=Enumerable.Range(0,rowCount).Select(i=>new RowValue(i,i*0.5)).ToArray();
+    var right=left.Select((v,i)=>scenario=="all" || scenario=="first"&&i==0 || scenario=="last"&&i==rowCount-1
+        ? new RowValue(-v.A-1,v.B) : new RowValue(v.A,v.B)).ToArray();
+    int expected=scenario=="all"?rowCount:scenario=="none"?0:1;
+    foreach(bool reflection in new[]{false,true})
+    foreach(bool indexable in new[]{true,false})
+    {
+        var before=new RowRoot(indexable?left:new RowCollection<RowValue>(left));
+        var after=new RowRoot(indexable?right:new RowCollection<RowValue>(right));
+        New.Comparison Create()=>reflection?New.ReflectionInspection.Compare(before,after):before.Compare(after);
+        var cached=Create();
+        if(CountLazy(cached.Changes)!=expected || cached.HasChanges!=(expected!=0))
+            throw new InvalidOperationException("Positional row comparison mismatch.");
+        foreach(var (op,action) in new (string,Func<int>)[]{
+            ("HasChanges",()=>Create().HasChanges?1:0),
+            ("all changes",()=>CountLazy(Create().Changes)),
+            ("cached foreach",()=>CountLazy(cached.Changes))})
+        {
+            for(int i=0;i<10;i++)_=action();
+            var samples=Enumerable.Range(0,rounds).Select(_=>Measure(action)).ToArray();
+            Console.WriteLine(FormattableString.Invariant($"| {(reflection?"reflection":"generated")} | {(indexable?"array":"non-indexable")} | {scenario} | {op} | {samples.Select(x=>x.Us).Order().ElementAt(rounds/2):F2} | {samples.Select(x=>x.Bytes).Order().ElementAt(rounds/2):F0} |"));
+        }
+    }
+}
+
+// Incremental retained heap, not allocation traffic. Keep the same inputs
+// alive and average eight independently created comparison results.
+Console.WriteLine();
+Console.WriteLine("## v4 retained comparison heap (N=8192, approximate bytes/result)");
+Console.WriteLine("| Backend | Shape | Changes | Retained B |");
+Console.WriteLine("|---|---|---|---:|");
+foreach(bool reflection in new[]{false,true})
+foreach(bool keyed in new[]{false,true})
+foreach(bool all in new[]{false,true})
+{
+    var left=Enumerable.Range(0,rowCount).Select(i=>new NewItem(i,i)).ToArray();
+    var right=Enumerable.Range(0,rowCount).Select(i=>new NewItem(i,all?-i-1:i)).ToArray();
+    var b=new NewRoot(keyed?[]:left.Select(x=>x.Value).ToArray(),keyed?left:[]);
+    var a=new NewRoot(keyed?[]:right.Select(x=>x.Value).ToArray(),keyed?right:[]);
+    New.Comparison Create()=>reflection?New.ReflectionInspection.Compare(b,a):b.Compare(a);
+    for(int i=0;i<3;i++)_=CountLazy(Create().Changes);
+    long retained=Enumerable.Range(0,3).Select(_=>RetainedComparison(Create,all?rowCount:0)).Order().ElementAt(1);
+    Console.WriteLine(FormattableString.Invariant($"| {(reflection?"reflection":"generated")} | {(keyed?"keyed row":"scalar sequence")} | {(all?"all":"none")} | {retained} |"));
+}
+
+static long RetainedComparison(Func<New.Comparison> create,int expected)
+{
+    const int copies=8;
+    var held=new New.Comparison[copies];
+    long baseline=GC.GetTotalMemory(true);
+    for(int i=0;i<copies;i++)
+    {
+        held[i]=create();
+        if(CountLazy(held[i].Changes)!=expected)throw new InvalidOperationException("Retained count mismatch.");
+    }
+    long retained=GC.GetTotalMemory(true)-baseline;
+    GC.KeepAlive(held);GC.KeepAlive(create);
+    return retained/copies;
+}
 
 // Preliminary typed-index feasibility measurement (not a full v2 Diff benchmark).
 Console.WriteLine();
@@ -152,3 +221,12 @@ public sealed class IntPolicy : IEqualityComparer<int>
 {public bool Equals(int a,int b)=>a==b;public int GetHashCode(int x)=>x.GetHashCode();}
 
 internal readonly record struct KeyProbe(int Channel, int Id);
+
+[New.GenerateInspection] public sealed record RowRoot(IReadOnlyCollection<RowValue> Rows);
+public sealed record RowValue(int A,double B);
+public sealed class RowCollection<T>(T[] items):IReadOnlyCollection<T>
+{
+    public int Count=>items.Length;
+    public IEnumerator<T> GetEnumerator()=>((IEnumerable<T>)items).GetEnumerator();
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()=>GetEnumerator();
+}

@@ -14,9 +14,9 @@ public sealed class V3SpecialCollectionPlanTests
         var a=schema.Inspect(after);
         Assert.Equal(b,ReflectionInspection.Inspect(before));
         Assert.Equal(a,ReflectionInspection.Inspect(after));
-        var expected=b.Diff(a).ToArray();
-        Assert.Equal(expected,schema.Diff(before,after).ToArray());
-        Assert.Equal(expected,ReflectionInspection.Diff(before,after).ToArray());
+        var expected=b.Compare(a).Changes.ToArray();
+        Assert.Equal(expected,schema.Compare(before,after).Changes.ToArray());
+        Assert.Equal(expected,ReflectionInspection.Compare(before,after).Changes.ToArray());
     }
 
     [Flags]
@@ -50,6 +50,6 @@ public sealed class V3SpecialCollectionPlanTests
             new ValuePriorityQueue<string,string>([("A","p")],comparer,comparer,comparer);
         var options = InspectionOptions.CreateBuilder();
         options.For<(string Element,string Priority)>().Atomic();
-        Assert.Single(ReflectionInspection.Diff(left,right,options.Build()));
+        Assert.Single(ReflectionInspection.Compare(left,right,options.Build()).Changes);
     }
 }

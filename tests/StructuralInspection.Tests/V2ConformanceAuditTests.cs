@@ -79,10 +79,10 @@ public sealed class V2ConformanceAuditTests
             for(int j=0;j<roots.Length;j++)
             {
                 var expected=Oracle(inputs[i],inputs[j]);
-                Assert.Equal(expected,roots[i].Diff(roots[j]).ToArray());
-                Assert.Equal(expected,roots[i].Diff(roots[j],options).ToArray());
-                Assert.Equal(expected,ReflectionInspection.Diff(roots[i],roots[j],options).ToArray());
-                Assert.Equal(expected,trees[i].Diff(trees[j]).ToArray());
+                Assert.Equal(expected,roots[i].Compare(roots[j]).Changes.ToArray());
+                Assert.Equal(expected,roots[i].Compare(roots[j],options).Changes.ToArray());
+                Assert.Equal(expected,ReflectionInspection.Compare(roots[i],roots[j],options).Changes.ToArray());
+                Assert.Equal(expected,trees[i].Compare(trees[j]).Changes.ToArray());
                 Assert.Equal(expected.Length==0,trees[i].Equals(trees[j]));
                 if(expected.Length==0)Assert.Equal(trees[i].GetHashCode(),trees[j].GetHashCode());
             }
@@ -98,14 +98,14 @@ public sealed class V2ConformanceAuditTests
         var bt=b.Inspect();
         Assert.Equal(at,bt);
         Assert.Equal(at.GetHashCode(),bt.GetHashCode());
-        Assert.Empty(at.Diff(bt));
+        Assert.Empty(at.Compare(bt).Changes);
         Assert.Equal(at,ReflectionInspection.Inspect(a));
         Assert.Equal(bt,ReflectionInspection.Inspect(b));
-        Assert.Empty(a.Diff(new ConformanceMultiInt(new Dictionary<string,HashSet<int>>())));
+        Assert.Empty(a.Compare(new ConformanceMultiInt(new Dictionary<string,HashSet<int>>())).Changes);
         var custom=new ConformanceMultiInt(new Dictionary<string,HashSet<int>>(StringComparer.OrdinalIgnoreCase));
-        var change=Assert.IsType<Modified>(Assert.Single(a.Diff(custom)));
+        var change=Assert.IsType<Modified>(Assert.Single(a.Compare(custom).Changes));
         Assert.Equal(CollectionPolicyChange.KeyEquality,change.PolicyChanges);
-        Assert.Equal(change,Assert.Single(at.Diff(custom.Inspect())));
-        Assert.Equal(change,Assert.Single(ReflectionInspection.Diff(a,custom)));
+        Assert.Equal(change,Assert.Single(at.Compare(custom.Inspect()).Changes));
+        Assert.Equal(change,Assert.Single(ReflectionInspection.Compare(a,custom).Changes));
     }
 }

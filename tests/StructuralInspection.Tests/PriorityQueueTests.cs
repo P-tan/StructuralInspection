@@ -33,16 +33,16 @@ public sealed class PriorityQueueTests
         Assert.Equal(GroupKind.Sequence,tree.Kind);
         var item=Assert.IsType<Group>(tree.Children[0]);
         Assert.Equal("#1",Assert.IsType<Scalar>(item.Children[1]).RenderValue(CultureInfo.InvariantCulture));
-        var changes=a.Diff(b).ToArray();
+        var changes=a.Compare(b).Changes.ToArray();
         Assert.Equal(2,changes.Length);
         Assert.Equal(new Member("Element"),changes[0].Path.LastSegment);
         Assert.Equal(new Index(0),changes[0].Path.ElementAt(1));
         Assert.True(ProjectionPresentation.ChangeDisplay(changes[0],PresentationContext.ForCulture(CultureInfo.InvariantCulture))!.HasDisplayCollision);
         Assert.Equal(a.Inspect(),new PrioritySnapshot(a.Queue.ToArray()).Inspect());
         var changedPriority=new PrioritySnapshot([new(1.234567,1),new(2,1),new(3,3)]);
-        Assert.Equal(new Member("Priority"),Assert.Single(a.Diff(changedPriority)).Path.LastSegment);
-        Assert.Equal(changes,ReflectionInspection.Diff(a,b).ToArray());
-        Assert.Equal(changes,a.Inspect().Diff(b.Inspect()).ToArray());
+        Assert.Equal(new Member("Priority"),Assert.Single(a.Compare(changedPriority).Changes).Path.LastSegment);
+        Assert.Equal(changes,ReflectionInspection.Compare(a,b).Changes.ToArray());
+        Assert.Equal(changes,a.Inspect().Compare(b.Inspect()).Changes.ToArray());
     }
 
     [Fact]
@@ -54,9 +54,9 @@ public sealed class PriorityQueueTests
         var builder=InspectionOptions.CreateBuilder();
         builder.For<(string Element,string Priority)>().Atomic();
         var options=builder.Build();
-        var actual=ReflectionInspection.Diff(a,b,options).ToArray();
+        var actual=ReflectionInspection.Compare(a,b,options).Changes.ToArray();
         Assert.Single(actual);
-        Assert.Equal(actual,ReflectionInspection.Inspect(a,options).Diff(ReflectionInspection.Inspect(b,options)).ToArray());
+        Assert.Equal(actual,ReflectionInspection.Inspect(a,options).Compare(ReflectionInspection.Inspect(b,options)).Changes.ToArray());
     }
 
     [Fact]
@@ -64,10 +64,10 @@ public sealed class PriorityQueueTests
     {
         var a=new RecordPrioritySnapshot([new(new Peak(1,1),0),new(new Peak(1,1),0)]);
         var b=new RecordPrioritySnapshot([new(new Peak(1,1),0),new(new Peak(1,2),0)]);
-        var c=Assert.Single(a.Diff(b));
+        var c=Assert.Single(a.Compare(b).Changes);
         Assert.Equal("Area",Assert.IsType<Member>(c.Path.LastSegment).Id);
         Assert.Equal(new Index(1),c.Path.ElementAt(1));
-        var added=Assert.Single(a.Diff(new RecordPrioritySnapshot([..b.Queue,new(new Peak(1,2),0)])).OfType<Added>());
+        var added=Assert.Single(a.Compare(new RecordPrioritySnapshot([..b.Queue,new(new Peak(1,2),0)])).Changes.OfType<Added>());
         Assert.Equal(2,added.AfterIndex);
     }
 }

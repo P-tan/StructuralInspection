@@ -102,6 +102,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         private readonly List<Node> nodes = new();
         private readonly List<Node> roots = new();
         private readonly StringBuilder body = new();
+        private readonly Dictionary<(string Owner,string Declaring,string Name,SymbolKind Kind),string> keyGetters = new();
 
         private Node? currentNode;
         private bool hasUnsupported;
@@ -688,6 +689,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 int nodeCount=nodes.Count,bodyLength=body.Length,requestCount=optionalMembers.Count;
                 var oldEnums=enumFormatters.ToArray();
                 var oldResources=resourceManagers.ToArray();
+                var oldKeyGetters=keyGetters.ToArray();
                 var oldKeyCount=addedAutomaticKeys.Count;
                 string replacement=request.Fallback;
                 optionalGeneration=true;
@@ -706,7 +708,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         {
                             var id=Attr(p,"InspectionId")?.ConstructorArguments.FirstOrDefault().Value as string??p.Name;
                             var expression=MemberExpression(p,id);
-                            if(!hasUnsupported)replacement=$"GeneratedMember<{request.Owner.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",request.Owner.Type,p)}, static () => {node.S}, ignored:true, field:{(p is IFieldSymbol?"true":"false")}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))})";
+                            if(!hasUnsupported)replacement=$"GeneratedMember<{request.Owner.Name}>.Create<{node.Name}>({expression}, {GetterExpression(request.Owner.Type,p)}, static () => {node.S}, ignored:true, field:{(p is IFieldSymbol?"true":"false")}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))})";
                         }
                         else replacement=$"static () => {node.S}";
                     }
@@ -718,6 +720,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         optionalMembers.RemoveRange(requestCount,optionalMembers.Count-requestCount);
                         enumFormatters.Clear();foreach(var pair in oldEnums)enumFormatters.Add(pair.Key,pair.Value);
                         resourceManagers.Clear();foreach(var pair in oldResources)resourceManagers.Add(pair.Key,pair.Value);
+                        keyGetters.Clear();foreach(var pair in oldKeyGetters)keyGetters.Add(pair.Key,pair.Value);
                         for(int k=addedAutomaticKeys.Count-1;k>=oldKeyCount;k--)
                         {
                             var entry=addedAutomaticKeys[k];
@@ -760,40 +763,27 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 var descriptor = $"ConfiguredSchemas.{n.S}";
                 source.AppendLine("/// <summary>宣言型の元スナップショットを取得します。</summary>");
                 source.AppendLine("/// <param name=\"value\">対象値。</param>");
-                source.AppendLine("/// <returns>実体化した不変のルートノード。</returns>");
-                source.AppendLine("/// <remarks>入力は非循環で、Getterと比較用の値は安定している必要があります。表示用の変換は後段で行います。</remarks>");
+                source.AppendLine("/// <returns>メモ化された不変のルートノード。</returns>");
+                source.AppendLine("/// <remarks>入力は不変・非循環で、結果の利用中はGetterと比較用の値が安定している必要があります。表示用の変換は後段で行います。</remarks>");
                 source.AppendLine($"public static InspectionNode Inspect(this {n.Name} value) => {descriptor}.Inspect(value);");
-                source.AppendLine("/// <summary>宣言型の差分を遅延列挙します。Getterは列挙時に評価します。存在確認はAnyを使用してください。</summary>");
-                source.AppendLine("/// <param name=\"before\">変更前。</param>");
-                source.AppendLine("/// <param name=\"after\">変更後。</param>");
-                source.AppendLine("/// <returns>元Pathと型付き差分の遅延列挙。変更がなければ空です。</returns>");
-                source.AppendLine("/// <remarks>列挙中は入力とキーが安定している必要があります。表示名・書式・投影位置は比較に影響しません。</remarks>");
-                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after) => {descriptor}.Diff(before,after);");
                 source.AppendLine("/// <summary>宣言型の元スナップショットを取得します。</summary>");
                 source.AppendLine("/// <param name=\"value\">対象値。</param>");
                 source.AppendLine("/// <param name=\"options\">比較設定。nullは既定設定。</param>");
-                source.AppendLine("/// <returns>実体化した不変のルートノード。</returns>");
-                source.AppendLine("/// <remarks>入力は非循環で、Getterと比較用の値は安定している必要があります。表示用の変換は後段で行います。</remarks>");
+                source.AppendLine("/// <returns>メモ化された不変のルートノード。</returns>");
+                source.AppendLine("/// <remarks>入力は不変・非循環で、結果の利用中はGetterと比較用の値が安定している必要があります。表示用の変換は後段で行います。</remarks>");
                 source.AppendLine($"public static InspectionNode Inspect(this {n.Name} value, InspectionOptions options) => {descriptor}.Inspect(value,options);");
-                source.AppendLine("/// <summary>宣言型の差分を遅延列挙します。Getterは列挙時に評価します。存在確認はAnyを使用してください。</summary>");
-                source.AppendLine("/// <param name=\"before\">変更前。</param>");
-                source.AppendLine("/// <param name=\"after\">変更後。</param>");
-                source.AppendLine("/// <param name=\"options\">比較設定。nullは既定設定。</param>");
-                source.AppendLine("/// <returns>元Pathと型付き差分の遅延列挙。変更がなければ空です。</returns>");
-                source.AppendLine("/// <remarks>列挙中は入力とキーが安定している必要があります。表示名・書式・投影位置は比較に影響しません。</remarks>");
-                source.AppendLine($"public static IEnumerable<Change> Diff(this {n.Name} before, {n.Name} after, InspectionOptions options) => {descriptor}.Diff(before,after,options);");
                 source.AppendLine("/// <summary>左右の元スナップショットと差分を保持し、再投影・再表示に利用します。</summary>");
                 source.AppendLine("/// <param name=\"before\">変更前。</param>");
                 source.AppendLine("/// <param name=\"after\">変更後。</param>");
-                source.AppendLine("/// <returns>左右のルートノードと元の変更集合を保持する比較結果。</returns>");
-                source.AppendLine("/// <remarks>入力は非循環で安定している必要があります。投影・表示設定の変更時に再比較する必要はありません。</remarks>");
+                source.AppendLine("/// <returns>左右のルートノードとメモ化された差分を保持する比較結果。</returns>");
+                source.AppendLine("/// <remarks>入力は不変・非循環で、結果の利用中は安定している必要があります。投影・表示設定の変更時に再比較する必要はありません。</remarks>");
                 source.AppendLine($"public static Comparison Compare(this {n.Name} before, {n.Name} after) => {descriptor}.Compare(before,after);");
                 source.AppendLine("/// <summary>左右の元スナップショットと差分を保持し、再投影・再表示に利用します。</summary>");
                 source.AppendLine("/// <param name=\"before\">変更前。</param>");
                 source.AppendLine("/// <param name=\"after\">変更後。</param>");
                 source.AppendLine("/// <param name=\"options\">比較設定。nullは既定設定。</param>");
-                source.AppendLine("/// <returns>左右のルートノードと元の変更集合を保持する比較結果。</returns>");
-                source.AppendLine("/// <remarks>入力は非循環で安定している必要があります。投影・表示設定の変更時に再比較する必要はありません。</remarks>");
+                source.AppendLine("/// <returns>左右のルートノードとメモ化された差分を保持する比較結果。</returns>");
+                source.AppendLine("/// <remarks>入力は不変・非循環で、結果の利用中は安定している必要があります。投影・表示設定の変更時に再比較する必要はありません。</remarks>");
                 source.AppendLine($"public static Comparison Compare(this {n.Name} before, {n.Name} after, InspectionOptions options) => {descriptor}.Compare(before,after,options);");
             }
             source.AppendLine("private static class ConfiguredSchemas {");
@@ -802,6 +792,18 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             source.AppendLine("}");
             source.Append(body).AppendLine("}");
             context.AddSource("StructuralInspection.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
+        }
+
+        private string GetterExpression(ITypeSymbol owner,ISymbol member)
+        {
+            if(Attr(member,"InspectionKey") is null)
+                return $"static value => {ReadMember("value",owner,member)}";
+            var identity=(TypeName(owner),TypeName(member.ContainingType),member.Name,member.Kind);
+            if(keyGetters.TryGetValue(identity,out var existing)) return existing;
+            var name="ReadKey_"+keyGetters.Count;
+            keyGetters.Add(identity,name);
+            body.AppendLine($"private static {TypeName(MemberType(member))} {name}({TypeName(owner)} value) => {ReadMember("value",owner,member)};");
+            return name;
         }
 
         private static string TypeName(ITypeSymbol type) => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
@@ -866,7 +868,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                 { Error(keys[0],$"Inspection key type {DiagnosticName(MemberType(keys[0]))} must be boxable and accessible. Fix: select an accessible, boxable key member."); return; }
                 if (keys.Length == 1)
                 {
-                    n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(MemberType(keys[0]))}>(static v => v,static () => {item.S},static x => {ReadMember("x",item.Type,keys[0])},{EnumFormatter(MemberType(keys[0]))},{n.KeyFormat ?? "null"})";
+                    n.SchemaExpression=$"GeneratedShapes.KeyedSequence<{n.Name},{item.Name},{TypeName(MemberType(keys[0]))}>(static v => v,static () => {item.S},{GetterExpression(item.Type,keys[0])},{EnumFormatter(MemberType(keys[0]))},{n.KeyFormat ?? "null"})";
                 }
                 else
                 {
@@ -906,7 +908,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                         var declaring=TypeName(p.ContainingType);
                         var projection=ProjectionArguments(p);
                         var name=$"GeneratedShapes.{projection.Method}({Q(id!)}, {Q(p.Name)}, typeof({declaring}){projection.Arguments})";
-                        var fallback=$"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, static value => {ReadMember("value",n.Type,p)}, static () => GeneratedSchema<{valueType}>.Unavailable(), ignored:true, field:{isField})";
+                        var fallback=$"GeneratedMember<{n.Name}>.Create<{valueType}>({name}, {GetterExpression(n.Type,p)}, static () => GeneratedSchema<{valueType}>.Unavailable(), ignored:true, field:{isField})";
                         var token="/*optional-member-"+optionalMembers.Count+"*/";
                         optionalMembers.Add((token,n,p,fallback));
                         descriptors.Add(token);
@@ -914,7 +916,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     }
                     var expression=MemberExpression(p,id!);
                     var node=PropertyNode(p);
-                    descriptors.Add($"GeneratedMember<{n.Name}>.Create<{node.Name}>({expression}, static value => {ReadMember("value",n.Type,p)}, static () => {node.S}, field:{isField}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))})");
+                    descriptors.Add($"GeneratedMember<{n.Name}>.Create<{node.Name}>({expression}, {GetterExpression(n.Type,p)}, static () => {node.S}, field:{isField}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))})");
                 }
                 n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Object({string.Join(",",descriptors)})";
                 return;

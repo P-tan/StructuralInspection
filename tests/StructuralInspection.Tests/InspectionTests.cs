@@ -42,8 +42,8 @@ public sealed class InspectionTests
     {
         var b = Sample;
         var a = Sample with { Transient = "other" };
-        Assert.Empty(b.Diff(a));
-        Assert.Empty(b.Diff(b));
+        Assert.Empty(b.Compare(a).Changes);
+        Assert.Empty(b.Compare(b).Changes);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class InspectionTests
     {
         var b = Sample;
         var a = b with { Peaks = new[] { new Peak(1, 10), new Peak(2, 25), new Peak(4, 40) } };
-        var c = b.Diff(a);
+        var c = b.Compare(a).Changes;
         Assert.Equal(3, c.Count());
         var removed = Assert.Single(c.OfType<Removed>());
         Assert.Equal(Key.Create(3), removed.Path.LastSegment);
@@ -67,9 +67,9 @@ public sealed class InspectionTests
     public void Relative_reordering_and_insert_are_distinct()
     {
         var b = Sample;
-        Assert.DoesNotContain(b.Diff(b with { Peaks = new[] { new Peak(9, 9) }.Concat(b.Peaks).ToArray() }),
+        Assert.DoesNotContain(b.Compare(b with { Peaks = new[] { new Peak(9, 9) }.Concat(b.Peaks).ToArray() }).Changes,
             x => x is Reordered);
-        var changes = b.Diff(b with { Peaks = new[] { b.Peaks[2], b.Peaks[0], b.Peaks[1] } });
+        var changes = b.Compare(b with { Peaks = new[] { b.Peaks[2], b.Peaks[0], b.Peaks[1] } }).Changes;
         Assert.IsType<Reordered>(Assert.Single(changes));
     }
 
@@ -79,7 +79,7 @@ public sealed class InspectionTests
         var b = Sample;
         var a = b with { Settings = new Dictionary<string, int> { ["a"] = 3 }, Flags = new HashSet<int> { 2, 3 },
             Points = new[] { 1, 7, 8 }, Optional = 5 };
-        var changes = b.Diff(a);
+        var changes = b.Compare(a).Changes;
         Assert.Equal(6, changes.Count());
         Assert.Contains(changes, x => x.Path.LastSegment == Key.Create("a") && x is Modified);
         Assert.Contains(changes, x => x.Path.LastSegment == new Index(1) && x is Modified);
@@ -91,7 +91,7 @@ public sealed class InspectionTests
     public void Duplicate_keys_are_rejected()
     {
         var b = Sample with { Peaks = new[] { new Peak(1, 2), new Peak(1, 3) } };
-        Assert.Throws<ArgumentException>(() => b.Inspect());
-        Assert.Throws<ArgumentException>(() => Sample.Diff(b).ToArray());
+        Assert.Throws<ArgumentException>(() => b.Inspect().EnumerateNodes().ToArray());
+        Assert.Throws<ArgumentException>(() => Sample.Compare(b).Changes.ToArray());
     }
 }

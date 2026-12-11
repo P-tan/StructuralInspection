@@ -127,9 +127,9 @@ public sealed class QualityProperties
             PresentationContext.ForCulture(CultureInfo.GetCultureInfo("fr-FR"))};
         foreach(var view in new[]{full,sparse,asymmetric,allHidden})
         {
-            Assert.Equal(comparison.Changes.Count,view.Changes.Count);
-            for(int i=0;i<view.Changes.Count;i++)
-                Assert.Same(comparison.Changes[i],view.Changes[i].Change);
+            Assert.Equal(comparison.Changes.Count(),view.Changes.Count());
+            for(int i=0;i<view.Changes.Count();i++)
+                Assert.Same(comparison.Changes.ElementAt(i),view.Changes.ElementAt(i).Change);
             CheckSide(view.Before,before,true);
             CheckSide(view.After,after,false);
         }
@@ -145,7 +145,7 @@ public sealed class QualityProperties
                 Assert.Equal(row.Source.BeforePath,opposite.Origin.Path);
             }
         Assert.Equal(direct,comparison.Changes.ToArray());
-        Assert.Equal(direct,before.Diff(after).ToArray());
+        Assert.Equal(direct,before.Compare(after).Changes.ToArray());
 
         void CheckSide(ProjectedNode? root,InspectionNode snapshot,bool isBefore)
         {
@@ -196,23 +196,23 @@ public sealed class QualityProperties
             Assert.Equal(bt,ReflectionInspection.Inspect(b,option));
             Assert.Equal(at,ct);
             Assert.Equal(at.GetHashCode(),ct.GetHashCode());
-            Assert.Empty(a.Diff(clone,option));
-            var direct=a.Diff(b,option).ToArray();
-            Assert.Equal(direct,ReflectionInspection.Diff(a,b,option).ToArray());
-            Assert.Equal(direct,at.Diff(bt).ToArray());
+            Assert.Empty(a.Compare(clone,option).Changes);
+            var direct=a.Compare(b,option).Changes.ToArray();
+            Assert.Equal(direct,ReflectionInspection.Compare(a,b,option).Changes.ToArray());
+            Assert.Equal(direct,at.Compare(bt).Changes.ToArray());
             CheckProjection(at,bt,direct,input);
             Assert.Equal(at.Equals(bt),direct.Length==0);
             Assert.Equal(at.Equals(bt),bt.Equals(at));
             Assert.Equal(at.Equals(bt),ct.Equals(bt));
             if(at.Equals(bt))Assert.Equal(at.GetHashCode(),bt.GetHashCode());
             Assert.Equal(direct.Length,direct.Select(c=>c.Path).Distinct().Count());
-            var reverse=b.Diff(a,option).ToArray();
+            var reverse=b.Compare(a,option).Changes.ToArray();
             Assert.Equal(direct.Length,reverse.Length);
             Assert.True(reverse.ToHashSet().SetEquals(direct.Select(Inverse)),"Inverse changes must agree.");
-            if(ReferenceEquals(option,InspectionOptions.Empty))Assert.Equal(direct,a.Diff(b).ToArray());
+            if(ReferenceEquals(option,InspectionOptions.Empty))Assert.Equal(direct,a.Compare(b).Changes.ToArray());
         }
         var caseVariant=Clone(a,true);
-        Assert.Empty(a.Diff(caseVariant,options[1]));
+        Assert.Empty(a.Compare(caseVariant,options[1]).Changes);
         Assert.Equal(a.Inspect(options[1]),caseVariant.Inspect(options[1]));
     }
 }

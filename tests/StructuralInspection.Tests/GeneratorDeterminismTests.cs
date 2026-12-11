@@ -39,7 +39,8 @@ public sealed class GeneratorDeterminismTests
             Assert.NotNull(extensions);
             var methods=extensions.GetMembers().OfType<IMethodSymbol>()
                 .Where(m=>m.IsExtensionMethod).ToArray();
-            Assert.Equal(6,methods.Length);
+            Assert.Equal(4,methods.Length);
+            Assert.All(methods,m=>Assert.Contains(m.Name,new[]{"Inspect","Compare"}));
             foreach(var method in methods)
             {
                 var xml=System.Xml.Linq.XElement.Parse(method.GetDocumentationCommentXml()!);

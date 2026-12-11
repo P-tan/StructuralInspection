@@ -24,7 +24,7 @@ Comparison? comparison = null;
 Check("comparison", () => {
     comparison = Solution.Compare(left,right);
     var changes = comparison.Changes;
-    return changes.Count == 6 &&
+    return changes.Count() == 6 &&
         changes.OfType<Change.Added>().Count() == 1 &&
         changes.OfType<Change.Removed>().Count() == 1 &&
         changes.OfType<Change.Reordered>().Count() == 1 &&
