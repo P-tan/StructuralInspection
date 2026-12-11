@@ -21,7 +21,7 @@ public sealed class V4MarkdownLayoutTests
     public void Single_projection_uses_visible_structure(string layout, string first, string last)
     {
         using var writer = new StringWriter { NewLine = "\n" };
-        MarkdownComparisonTable.Write(Root("a|b").Project()!, writer, Context, layout: Enum.Parse<RenderLayout>(layout));
+        TableRenderer.Write(Root("a|b").Project()!, new MarkdownReportWriter(writer), Context, layout: Enum.Parse<RenderLayout>(layout));
         var text = writer.ToString();
         Assert.Contains(first, text);
         Assert.Contains(last, text);
@@ -40,7 +40,7 @@ public sealed class V4MarkdownLayoutTests
         var view = Root("before").Compare(Root("after")).Project(changesOnly: false);
         var change = Assert.Single(view.Changes).Change;
         using var writer = new StringWriter { NewLine = "\n" };
-        MarkdownComparisonTable.Write(view, writer, Context, layout: Enum.Parse<RenderLayout>(layout),
+        TableRenderer.Write(view, new MarkdownReportWriter(writer), Context, layout: Enum.Parse<RenderLayout>(layout),
             inline: inline, resolve: (key, _) => key == "RenderLabels.InlineSeparator" ? "|" : null);
         var text = writer.ToString();
         Assert.Contains(inline ? "| Item | Value | Change |" : "| Item | Before | After | Change |", text);
@@ -67,7 +67,7 @@ public sealed class V4MarkdownLayoutTests
         var builder = ProjectionConfiguration.CreateBuilder();
         builder.For<V3PresentationCollections>().Member(x => x.Map).AsEntries();
         using var writer = new StringWriter();
-        MarkdownComparisonTable.Write(before.Compare(after).Project(null, builder.Build()), writer, Context);
+        TableRenderer.Write(before.Compare(after).Project(null, builder.Build()), new MarkdownReportWriter(writer), Context);
         var text = writer.ToString();
         Assert.Contains("Map / 0 / Key | *Not projected* | K |", text);
         Assert.Contains("Before: Map / K → After: Map / 0 / Value | 1 | 2 | Modified", text);
@@ -79,9 +79,9 @@ public sealed class V4MarkdownLayoutTests
         var empty = new Node.Group(Segment.Root.Instance, GroupKind.Object, []).Project()!;
         using var writer = new StringWriter();
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            MarkdownComparisonTable.Write(empty, writer, Context, layout: RenderLayout.Grouped, groupDepth: 0));
+            TableRenderer.Write(empty, new MarkdownReportWriter(writer), Context, layout: RenderLayout.Grouped, groupDepth: 0));
         Assert.Empty(writer.ToString());
-        MarkdownComparisonTable.Write(empty, writer, Context);
+        TableRenderer.Write(empty, new MarkdownReportWriter(writer), Context);
         Assert.Contains("Root — *Empty group*", writer.ToString());
     }
 }

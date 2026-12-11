@@ -1,11 +1,10 @@
 using System.Globalization;
-using static StructuralInspection.MarkdownCellEncoding;
 
 namespace StructuralInspection;
 
-internal static class MarkdownComparisonTable
+internal static class TableRenderer
 {
-    internal static void Write(ProjectedNode root, TextWriter writer, PresentationContext context,
+    internal static void Write(ProjectedNode root, ReportWriter writer, PresentationContext context,
         PresentationConfiguration? configuration = null, RenderLayout layout = RenderLayout.Tree,
         int groupDepth = 1, Func<string, CultureInfo, string?>? resolve = null)
     {
@@ -18,13 +17,14 @@ internal static class MarkdownComparisonTable
             string name = output.Name(paths, paths[node]);
             string value = output.Cell(RenderCell.From(node, node.Origin.Node, context, configuration));
             if (layout == RenderLayout.Tree)
-                writer.WriteLine($"{new string(' ', 2 * Math.Max(0, depth - 1))}- {name} — {value}");
+                writer.ListItem(Math.Max(0, depth - 1), name, value);
             else
-                writer.WriteLine($"| {name} | {value} |");
+                writer.Row(name, value);
         }
+        writer.End();
     }
 
-    internal static void Write(ProjectedComparison comparison, TextWriter writer,
+    internal static void Write(ProjectedComparison comparison, ReportWriter writer,
         PresentationContext context, PresentationConfiguration? before = null,
         PresentationConfiguration? after = null, int? maxDepth = 0,
         Func<string, CultureInfo, string?>? resolve = null,
@@ -43,7 +43,7 @@ internal static class MarkdownComparisonTable
         var omitted = selection.OmittedEvents.ToHashSet(ReferenceEqualityComparer.Instance);
         var summary = RenderEventSummary.Create(comparison, rows);
         if (rows.Length == 0)
-            writer.WriteLine(Escape(labels[comparison.Changes.Count == 0 ? RenderLabel.NoChanges : RenderLabel.NoVisibleRows]));
+            writer.Note(labels[comparison.Changes.Count == 0 ? RenderLabel.NoChanges : RenderLabel.NoVisibleRows]);
         foreach (var row in rows)
         {
             var b = row.Before is { } bn ? left[bn] : null;
@@ -74,11 +74,14 @@ internal static class MarkdownComparisonTable
             };
             if (pair.HasDisplayCollision) status += $" ({labels[RenderLabel.DisplayCollision]})";
             if (direct is not null && omitted.Remove(direct)) status += $" ({labels[RenderLabel.Collapsed]})";
-            var separator = inline ? Escape(labels[RenderLabel.InlineSeparator]) : "|";
-            writer.WriteLine($"| {name} | {output.Cell(pair.Before)} {separator} {output.Cell(pair.After)} | {Escape(status)} |");
+            string oldValue = output.Cell(pair.Before);
+            string newValue = output.Cell(pair.After);
+            if (inline)
+                writer.Row(name, $"{oldValue} {writer.Escape(labels[RenderLabel.InlineSeparator])} {newValue}", writer.Escape(status));
+            else
+                writer.Row(name, oldValue, newValue, writer.Escape(status));
         }
-        if (rows.Length > 0 && (omitted.Count > 0 || summary.Hidden > 0 || summary.Partial > 0 || summary.UnrepresentedVisible > 0))
-            writer.WriteLine();
+        writer.End();
         Note(RenderLabel.CollapsedEventsFormat, omitted.Count);
         Note(RenderLabel.HiddenChangesFormat, summary.Hidden);
         Note(RenderLabel.PartiallyVisibleChangesFormat, summary.Partial);
@@ -86,13 +89,13 @@ internal static class MarkdownComparisonTable
 
         void Note(RenderLabel format, int count)
         {
-            if (count > 0) writer.WriteLine(Escape(string.Format(context.Culture, labels[format], count)));
+            if (count > 0) writer.Note(string.Format(context.Culture, labels[format], count));
         }
     }
 
     private sealed class Output
     {
-        private readonly TextWriter writer;
+        private readonly ReportWriter writer;
         private readonly RenderLayout layout;
         private readonly int groupDepth;
         private readonly bool comparison;
@@ -101,7 +104,7 @@ internal static class MarkdownComparisonTable
         private bool started;
         internal RenderLabelSet Labels { get; }
 
-        internal Output(TextWriter writer, PresentationContext context, RenderLayout layout, int groupDepth,
+        internal Output(ReportWriter writer, PresentationContext context, RenderLayout layout, int groupDepth,
             Func<string, CultureInfo, string?>? resolve, bool comparison = false, bool inline = false)
         {
             ArgumentNullException.ThrowIfNull(writer);
@@ -124,9 +127,8 @@ internal static class MarkdownComparisonTable
                 var group = RenderPaths.Group(entry, groupDepth);
                 if (!ReferenceEquals(currentGroup, group.Row))
                 {
-                    if (started) writer.WriteLine();
-                    writer.WriteLine($"### {Escape(paths.Path(group))}");
-                    writer.WriteLine();
+                    if (started) writer.End();
+                    writer.Heading(paths.Path(group));
                     Header();
                     currentGroup = group.Row;
                 }
@@ -134,7 +136,7 @@ internal static class MarkdownComparisonTable
             }
             else if (!started && (comparison || layout != RenderLayout.Tree)) Header();
             if (layout == RenderLayout.Tree) skip = entry.Depth;
-            string name = Escape(transition ?? paths.Path(entry, skip));
+            string name = writer.Escape(transition ?? paths.Path(entry, skip));
             if (layout == RenderLayout.Tree && comparison && entry.Depth > 1)
                 return string.Concat(Enumerable.Repeat("&#160;&#160;", entry.Depth - 1)) + name;
             return name;
@@ -142,31 +144,19 @@ internal static class MarkdownComparisonTable
 
         private void Header()
         {
-            string Label(RenderLabel key) => Escape(Labels[key]);
-            var item = Label(RenderLabel.Item);
-            var value = Label(RenderLabel.Value);
-            var change = Label(RenderLabel.Change);
             if (!comparison)
-            {
-                writer.WriteLine($"| {item} | {value} |");
-                writer.WriteLine("| --- | --- |");
-            }
+                writer.Header(Labels[RenderLabel.Item], Labels[RenderLabel.Value]);
             else if (inline)
-            {
-                writer.WriteLine($"| {item} | {value} | {change} |");
-                writer.WriteLine("| --- | --- | --- |");
-            }
+                writer.Header(Labels[RenderLabel.Item], Labels[RenderLabel.Value], Labels[RenderLabel.Change]);
             else
-            {
-                writer.WriteLine($"| {item} | {Label(RenderLabel.Before)} | {Label(RenderLabel.After)} | {change} |");
-                writer.WriteLine("| --- | --- | --- | --- |");
-            }
+                writer.Header(Labels[RenderLabel.Item], Labels[RenderLabel.Before], Labels[RenderLabel.After],
+                    Labels[RenderLabel.Change]);
             started = true;
         }
 
         internal string Cell(RenderCell cell)
         {
-            string text = Escape(cell.Text ?? "");
+            string text = writer.Escape(cell.Text ?? "");
             if (cell.Kind == RenderCellKind.Value) return text;
             var label = cell.Kind switch
             {
@@ -178,8 +168,8 @@ internal static class MarkdownComparisonTable
                 RenderCellKind.NotProjected => RenderLabel.NotProjected,
                 _ => throw new InvalidOperationException("Unknown render state.")
             };
-            var state = Escape(Labels[label]);
-            return text.Length == 0 ? $"*{state}*" : $"{text} (*{state}*)";
+            var state = writer.State(Labels[label]);
+            return text.Length == 0 ? state : $"{text} ({state})";
         }
     }
 }
