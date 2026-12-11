@@ -30,6 +30,51 @@ public sealed class FieldRepetitionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Repetition_exposes_only_static_contracts_without_reading_values(bool reflection)
+    {
+        var catalog = Create(reflection);
+        void Check(string id, GroupKind kind, Type element, Type? key)
+        {
+            Assert.True(catalog.TryGetField(Field(id), out var field));
+            Assert.Equal(FieldKind.Repeated, field.Kind);
+            Assert.Null(field.ValueType);
+            var definition = Assert.IsType<FieldRepetition>(field.Repetition);
+            Assert.Equal(kind, definition.Kind);
+            Assert.Equal(element, definition.ElementType);
+            Assert.Equal(key, definition.KeyType);
+        }
+        Check("Prices", GroupKind.Map, typeof(int?), typeof(string));
+        Check("Positions", GroupKind.Sequence, typeof(int), null);
+        Check("Names", GroupKind.Set, typeof(string), typeof(string));
+        Check("Items", GroupKind.KeyedSequence, typeof(InventoryItem), typeof(Guid));
+        Assert.All(catalog.Fields.Where(f => f.Kind != FieldKind.Repeated), f => Assert.Null(f.Repetition));
+        var view = CatalogOrder.CreateFieldCatalog().Extend(catalog, _ => throw new InvalidOperationException());
+        Assert.True(view.TryGetField(Field("Prices"), out var mounted));
+        Assert.Equal(typeof(string), mounted.Repetition!.KeyType);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Configuration_sets_the_effective_key_type_without_changing_the_default(bool reflection)
+    {
+        var builder = InspectionConfiguration.CreateBuilder();
+        builder.For<FilterRow>().Key(row => row.Id, StringComparer.Ordinal, "id");
+        var options = builder.Build();
+        var configured = reflection ? ReflectionInspection.CreateFieldCatalog<FilterReport>(new("report"), options)
+            : FilterReport.CreateFieldCatalog(options);
+        var rows = new FieldReference(configured.Id, new("auto:m:Rows"));
+        Assert.True(configured.TryGetField(rows, out var field));
+        Assert.Equal(GroupKind.KeyedSequence, field.Repetition!.Kind);
+        Assert.Equal(typeof(string), field.Repetition.KeyType);
+        Assert.True(FilterReport.CreateFieldCatalog().TryGetField(rows, out var original));
+        Assert.Equal(GroupKind.Sequence, original.Repetition!.Kind);
+        Assert.Null(original.Repetition.KeyType);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Key_selection_compares_membership_and_combined_selection_counts_each_entry_once(bool reflection)
     {
         var catalog = Create(reflection);

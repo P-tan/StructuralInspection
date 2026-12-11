@@ -856,7 +856,8 @@ internal sealed class CatalogPlan<TSource>
             {
                 var element = shape.Element!();
                 groups.Add(id, new(id, shape.Type, shape.Kind, steps, shape.KeyType, element.Type));
-                var repeat = metadata?.Add(id, parent, FieldKind.Repeated, null, origin?.Identity);
+                var repeat = metadata?.Add(id, parent, FieldKind.Repeated, null, origin?.Identity,
+                    repetition: new FieldRepetition(shape.Kind, element.Type, shape.KeyType));
                 if (shape.Kind == CatalogKind.Map)
                 {
                     string key = "auto:" + Append(path, "k");

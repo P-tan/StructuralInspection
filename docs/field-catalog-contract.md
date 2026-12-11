@@ -103,10 +103,11 @@ public sealed class FieldDefinition
     public FieldReference? Parent { get; }
     public FieldKind Kind { get; }
     public Type? ValueType { get; }
+    public FieldRepetition? Repetition { get; }
     public string GetDisplayName(PresentationContext context);
 }
 ```
-概念シグネチャ（ctor本体省略）。CatalogId/FieldIdは独立した不変ドメイン値型（sealed record classとし、値等価性・Ordinal・null/空白拒否・get-onlyでwithによる不正状態導入を防止）。FieldReferenceも両IDの非null検証・値等価性を保証。stringとの暗黙変換は設けない。属性引数にはC#の制約上stringを使い、生成/Reflection時に検証して型付きIDへ変換する。永続表現は型のCLR名ではなく既存の文字列値と参照構造。TryGetFieldにはNotNullWhenを付与。前回のstring Id/ParentIdでは拡張先を一意に指せないため修正。FieldKindは後続variant追加の扱いを文書化。ValueTypeはScalarの宣言型。Repeatedの詳細は次節で追加検討。ルートの仮想Groupは一覧に含めない。Fieldsは不変定義の決定的な親先行順、親参照でツリー/フラット双方を構築。可変builder、Getter、内部索引、重複UI DTOは公開しない。フルパス表示は既存Presentation/PathFormatの再利用を優先し、カタログ固有の別書式を作らない。具体GetDisplayPathはRendererと共通化できる形を後で確定。
+概念シグネチャ（ctor本体省略）。CatalogId/FieldIdは独立した不変ドメイン値型（sealed record classとし、値等価性・Ordinal・null/空白拒否・get-onlyでwithによる不正状態導入を防止）。FieldReferenceも両IDの非null検証・値等価性を保証。stringとの暗黙変換は設けない。属性引数にはC#の制約上stringを使い、生成/Reflection時に検証して型付きIDへ変換する。永続表現は型のCLR名ではなく既存の文字列値と参照構造。TryGetFieldにはNotNullWhenを付与。前回のstring Id/ParentIdでは拡張先を一意に指せないため修正。FieldKindは後続variant追加の扱いを文書化。ValueTypeはScalarの宣言型。Repeatedの型情報はRepetitionから取得する。ルートの仮想Groupは一覧に含めない。Fieldsは不変定義の決定的な親先行順、親参照でツリー/フラット双方を構築。可変builder、Getter、内部索引、重複UI DTOは公開しない。フルパス表示は既存Presentation/PathFormatの再利用を優先し、カタログ固有の別書式を作らない。具体GetDisplayPathはRendererと共通化できる形を後で確定。
 取得には `[GenerateFieldCatalog("method")]` を付けた partial 型の `Method.CreateFieldCatalog(options)`、または `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"), options)` を使う。options はいずれも省略可能。型引数のないアクセス可能な型を対象にし、外側の型も partial が必要。GenerateInspection は独立して指定でき、単独なら partial は不要。両属性を指定しても同じ生成スキーマを使う。再帰型を無制限に展開せず、カタログ構築時に拒否する。
 
 兄弟メンバーは比較用 ID の序数順。繰り返しは要素の定義を一度だけ含み、Map はキー、要素の順。明示 ID は指定した定義のみに作用し、親子関係を ID の文字列から復元しない。宣言型、実効設定、衝突の有無は入力を読む前に確定する。[使用例](usage.md#カタログ識別子)を参照。
@@ -132,7 +133,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 - ByIndex: 位置照合Sequenceの0始まり位置（個体IDでない）。KeyedSequenceの表示行番号を永続個体IDにしない。
 - ByKey: Map/Set/KeyedSequenceの元キー。型付き値＋安定codec ID/版＋比較ポリシー契約により現行キーへ解決。任意Comparerの等価類を自動canonicalizeできない。標準対応キーの範囲と独自codec/正規化を別レビュー。キー不在は既知項目のデータ欠損、未知IDとは別。null set要素、特殊文字、型区別、ネスト、Comparer変更を検証。
 - 実行時の指定は RepeatBinding.All(scope) / ByIndex(scope, index) / ByKey(scope, key)。FieldSelectionはFieldReferenceと外側から内側へ並べた不変RepeatBinding列。Scopeを各束縛に明示して旧設定を別スコープへ誤適用しない。必須scopeの不足/過剰/順序不一致、負のindex、種別不一致は値取得前に拒否。Allは空集合も正常、特定キー/位置不在は欠損。選択集合では同一実行時項目を重複出力しない（重複配置は別のプレースホルダー参照）。Allと具体指定の重複は準備時に拒否し、カスタムComparerによる実行時重複も検出する。永続表現はレビュー候補。
-- FieldDefinitionにRepeatedの要素型・既存GroupKind・キー宣言型を表すメタデータを追加する候補。非Repeatedには適用しない。既存GroupKind.Objectは通常Group、Sequence/KeyedSequence/Map/SetはRepeated。ルートコレクションにも明示scopeが必要。Flags等の合成形状はPoC。要素定義のIDは実キーを含まない。
+- FieldDefinition.Repetition は Repeated のときだけ FieldRepetition を返し、他は null。Kind は実効設定を反映した GroupKind、ElementType は要素の宣言型（辞書は値型）、KeyType はキーの宣言型（位置列は null、集合は要素型）。入力データや mapper は評価しない。既存GroupKind.Objectは通常Group、Sequence/KeyedSequence/Map/SetはRepeated。ルートコレクションにも明示scopeが必要。Flags等の合成形状はPoC。要素定義のIDは実キーを含まない。
 - KeyTokenは永続化可能な不変値（安定KeyCodecId、codec版、文字列payload）の候補。型付きキーをカタログのscopeに対応するcodecでencode/decodeする。codecは可逆かつ現行Comparerで等価なキーに復元することが必要。文字列payloadの一致をキーの意味的等価性としない。標準codecはstring、整数、Guid、enum等の必要な型からPoCし、型の取り違えや範囲外/不正payloadは拒否。独自キー型は利用アプリ提供の型付きcodec（IKeyCodec<TKey>等の候補）をscopeに明示登録。任意objectの自動JSON化、CLR型名による復元、ToStringを永続キーにしない。比較ポリシーの安定ID/版はmanifestで検証、異なる契約への読み替えは明示移行。永続化可能なキーcodec未登録の場合もAll選択は利用可能にする。
 - 要素拡張はRepeat scopeを完全修飾IDで指定し、TElement→TViewの型付きmapperで既存の要素に追加する案。例: catalog.ExtendElement<Peak,PeakQualityView>(peakScope, PeakQualityView.FieldCatalog, peak => new PeakQualityView(peak))。要素宣言型の一致を合成時検証し、元scope/キー/照合順序を共有。追加側が別コレクションを作成してキーを再照合しない。外部親指定は同じscope内に限定。ネスト繰り返しでも外側束縛を保持。root mapperで要素を探索する方式は採用しない。具体公開署名、既存scopeの型付きハンドルの必要性はPoCで判断。
 - 宣言カタログは要素の定義を示すだけ。実キー/位置の候補列挙は別の値依存操作。値がnull/空でも定義を失わない。Mapのキー値と値フィールド、Set/SequenceのScalar要素、ネストscopeの所有者を設計。実データなしのUI、実在キー選択のUIは同じIDを利用。
