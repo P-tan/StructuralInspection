@@ -82,6 +82,16 @@ var late = new Probe(2);
 var first = new Probe(1).Diff(late);
 if (late.Reads() != 0 || !first.Any() || late.Reads() != 1)
     throw new InvalidOperationException("Direct Diff evaluated more than the first changed member.");
+var localized = new LocalizedMethod(new(5)).Inspect().Project()!.Children.Single();
+var ja = PresentationContext.ForCulture(System.Globalization.CultureInfo.GetCultureInfo("ja-JP"));
+var en = PresentationContext.ForCulture(System.Globalization.CultureInfo.GetCultureInfo("en-US"));
+if (localized.GetDisplayName(ja)!="PumpFlow" || localized.GetDisplayName(en)!="Pump Flow")
+    throw new InvalidOperationException("Generated localized flatten attribute failed.");
+var flattenBuilder=ProjectionOptions.CreateBuilder();
+flattenBuilder.For<LocalizedMethod>().Member(x=>x.Pump).FlattenWithName(c=>c.TwoLetterISOLanguageName=="ja"?"・":"!");
+var dynamicRow=new LocalizedMethod(new(5)).Inspect().Project(flattenBuilder.Build())!.Children.Single();
+if (dynamicRow.GetDisplayName(ja)!="Pump・Flow" || dynamicRow.GetDisplayName(en)!="Pump!Flow")
+    throw new InvalidOperationException("Dynamic localized flatten failed.");
 Console.WriteLine("Independent v3 consumer passed.");
 
 [GenerateInspection]
@@ -95,4 +105,19 @@ public sealed class Probe(int value)
     public int A { get { reads++; return value; } }
     public int Z => throw new InvalidOperationException("Unnecessary getter.");
     public int Reads() => reads;
+}
+
+[GenerateInspection]
+public sealed record LocalizedMethod(
+    [property:ProjectionFlatten(ComposeName=true,SeparatorResourceKey="Join",SeparatorResourceType=typeof(LocalizedResources))]
+    LocalizedPump Pump);
+public sealed record LocalizedPump(int Flow);
+public static class LocalizedResources
+{
+    public static System.Resources.ResourceManager ResourceManager { get; } = new SeparatorManager();
+    private sealed class SeparatorManager : System.Resources.ResourceManager
+    {
+        public override string? GetString(string name,System.Globalization.CultureInfo? culture)
+            => name=="Join" ? culture?.TwoLetterISOLanguageName=="ja" ? "" : " " : null;
+    }
 }

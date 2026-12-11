@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq.Expressions;
 
 namespace StructuralInspection;
@@ -99,12 +100,27 @@ public class ProjectionScopeOptions
         // Disabling flatten leaves the name-composition axes alone.
         update(r=>(r.Flatten.HasValue && r.Flatten!=enabled) ||
             (enabled && ((r.ComposeName.HasValue && r.ComposeName!=composeName) ||
-                         (r.Separator is not null && r.Separator!=separator)))
+                         (r.Separator is not null && (r.Separator!=separator || r.SeparatorProvider is not null))))
             ? throw Conflict("flatten") : r with
             {
                 Flatten=enabled,
                 ComposeName=enabled?composeName:r.ComposeName,
-                Separator=enabled?separator:r.Separator
+                Separator=enabled?separator:r.Separator,
+                SeparatorProvider=enabled?null:r.SeparatorProvider
+            });
+        return this;
+    }
+
+    /// <summary>子を昇格し、表示時に指定のカルチャ依存区切りで名前を合成します。</summary>
+    /// <param name="separatorProvider">UICultureから区切りを解決します。null戻り値はピリオド、空文字は有効です。</param>
+    public ProjectionScopeOptions FlattenWithName(Func<CultureInfo,string?> separatorProvider)
+    {
+        ArgumentNullException.ThrowIfNull(separatorProvider);
+        update(r=>r.Flatten==false || r.ComposeName==false ||
+            (r.Separator is not null && (r.Separator!="." || r.SeparatorProvider!=separatorProvider))
+            ? throw Conflict("flatten") : r with
+            {
+                Flatten=true, ComposeName=true, Separator=".", SeparatorProvider=separatorProvider
             });
         return this;
     }

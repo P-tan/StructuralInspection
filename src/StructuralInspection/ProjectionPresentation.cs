@@ -96,7 +96,7 @@ public static class ProjectionPresentation
     {
         var text = new StringBuilder();
         foreach (var part in row.Name)
-            text.Append(part.Separator).Append(rules is null ? Name(part.Segment,context) : Name(part.Origin,context,rules));
+            text.Append(part.SeparatorProvider?.Invoke(context.UICulture) ?? part.Separator).Append(rules is null ? Name(part.Segment,context) : Name(part.Origin,context,rules));
         return text.ToString();
     }
 

@@ -90,6 +90,24 @@ internal static class ReflectionPresentation
         if(resource is null||string.IsNullOrWhiteSpace(name)||resource.GetProperty(name,BindingFlags.Public|BindingFlags.Static)
             is not {PropertyType:var t,GetMethod:{IsPublic:true,IsStatic:true}}||t!=typeof(string))
             throw new InvalidOperationException($"Invalid display resource on {member.Name}.");
+        return ResourceLookup(resource,name);
+    }
+
+    internal static Func<CultureInfo,string?>? FlattenSeparator(MemberInfo member,ProjectionFlattenAttribute? flatten)
+    {
+        if(flatten is null || (flatten.SeparatorResourceKey is null && flatten.SeparatorResourceType is null))return null;
+        var declaring=member.DeclaringType!;
+        var resource=flatten.SeparatorResourceType ??
+            (declaring.GetCustomAttribute<PresentationResourceAttribute>(false) ??
+             declaring.Assembly.GetCustomAttribute<PresentationResourceAttribute>())?.ResourceType;
+        if(!flatten.ComposeName || string.IsNullOrWhiteSpace(flatten.SeparatorResourceKey) ||
+            resource is null || resource.ContainsGenericParameters || resource.IsArray || resource.IsPointer || resource.IsByRef)
+            throw new InvalidOperationException($"Invalid flatten separator resource on {member.Name}.");
+        return ResourceLookup(resource,flatten.SeparatorResourceKey);
+    }
+
+    private static Func<CultureInfo,string?> ResourceLookup(Type resource,string name)
+    {
         var property=resource.GetProperty("ResourceManager",BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static);
         // Defer lookup to presentation. The resource provider owns translation
         // completeness and ResourceManager implements parent/neutral fallback.

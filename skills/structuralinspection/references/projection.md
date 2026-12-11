@@ -83,3 +83,7 @@ public sealed record Peak(
 
 
 書式と表示名は [presentation.md](presentation.md)。辞書の AsEntries とキー・値の独立書式の実行例も同ファイルにある。
+
+### Flattenの区切りの多言語化
+
+固定区切りは従来の `Flatten(composeName: true, separator: "/")` / `ProjectionFlattenAttribute.Separator`。カルチャ依存の名前合成は `FlattenWithName(culture => resources.GetString("Join", culture))`、宣言型では `[ProjectionFlatten(ComposeName = true, SeparatorResourceKey = "Join", SeparatorResourceType = typeof(MyResources))]` を利用します。属性のリソース型省略時は既存PresentationResourceの既定型を使用します。UICultureは表示時に解決され、同じ投影結果を複数言語で再利用できます。null結果のフォールバックは動的指定ではピリオド、属性ではSeparator。空文字は有効です。

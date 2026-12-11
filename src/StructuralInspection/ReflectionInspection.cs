@@ -355,7 +355,8 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
                 candidate.Member.IsDefined(typeof(ProjectionIgnoreAttribute),false),
                 flatten is not null,flatten?.ComposeName ?? false,flatten?.Separator ?? ".",
                 candidate.Member.IsDefined(typeof(ProjectionAsListAttribute),false),
-                candidate.Member.GetCustomAttribute<DisplayAttribute>(false)?.GetOrder());
+                candidate.Member.GetCustomAttribute<DisplayAttribute>(false)?.GetOrder(),
+                ReflectionPresentation.FlattenSeparator(candidate.Member,flatten));
             var name=new PathSegment.Member(candidate.Id,candidate.Name,candidate.Member.DeclaringType,label,projectionDefaults);
             var getter=(Func<object,object?>)Create(nameof(Accessor),
                 [candidate.Member.DeclaringType!,candidate.ValueType],candidate.Member);

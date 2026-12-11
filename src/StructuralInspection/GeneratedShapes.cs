@@ -25,12 +25,20 @@ public static class GeneratedShapes
         => new(id,name,declaringType,label,
             ProjectionDefaults(projectionIgnore,projectionFlatten,composeName,separator,projectionAsList,projectionOrder));
 
+    /// <summary>生成専用。カルチャ依存の名前合成区切りを持つ宣言メンバーを構築します。</summary>
+    public static PathSegment.Member MemberWithSeparator(string id, string name, Type declaringType,
+        Func<CultureInfo,string?> separatorProvider, Func<CultureInfo,string?>? label = null,
+        bool projectionIgnore = false, bool projectionFlatten = false, bool composeName = false,
+        string separator = ".", bool projectionAsList = false, int? projectionOrder = null)
+        => new(id,name,declaringType,label,
+            ProjectionDefaults(projectionIgnore,projectionFlatten,composeName,separator,projectionAsList,projectionOrder,separatorProvider));
+
     internal static ProjectionOverride? ProjectionDefaults(bool ignore,bool flatten,bool composeName,
-        string separator,bool asList,int? order)
+        string separator,bool asList,int? order,Func<CultureInfo,string?>? separatorProvider=null)
         => !ignore && !flatten && !asList && order is null ? null
             : new(Ignore:ignore ? true : null,Order:order,Flatten:flatten ? true : null,
                 ComposeName:flatten ? composeName : null,Separator:flatten ? separator : null,
-                Shape:asList ? ProjectionShape.AsList : null);
+                Shape:asList ? ProjectionShape.AsList : null,SeparatorProvider:flatten ? separatorProvider : null);
 
     private static GeneratedPlan<C> Collection<C>(
         Func<C,TraversalState,PathSegment,InspectionNode> inspectV3,
