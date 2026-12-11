@@ -78,7 +78,10 @@ public readonly struct InspectionArray<T> : IEquatable<InspectionArray<T>>, IRea
 // no per-element Lazy is allocated before that element is accessed.
 internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
 {
-    private readonly Lazy<T>?[] slots;
+    // A closed wrapper avoids Lazy<T>'s parameterless-constructor trimming
+    // annotation on the unconstrained element type. Only the explicit factory is used.
+    private sealed record SlotValue(T Value);
+    private readonly Lazy<SlotValue>?[] slots;
     private Func<int,T>? factory;
     private int remaining;
 
@@ -86,7 +89,7 @@ internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         ArgumentNullException.ThrowIfNull(factory);
-        slots = new Lazy<T>?[count];
+        slots = new Lazy<SlotValue>?[count];
         remaining = count;
         this.factory = count == 0 ? null : factory;
     }
@@ -101,10 +104,10 @@ internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
             var slot = Volatile.Read(ref slots[index]);
             if (slot is null)
             {
-                var candidate = new Lazy<T>(()=>Evaluate(index), LazyThreadSafetyMode.ExecutionAndPublication);
+                var candidate = new Lazy<SlotValue>(()=>new(Evaluate(index)), LazyThreadSafetyMode.ExecutionAndPublication);
                 slot = Interlocked.CompareExchange(ref slots[index], candidate, null) ?? candidate;
             }
-            return slot.Value;
+            return slot.Value.Value;
         }
     }
 
