@@ -27,7 +27,7 @@ public sealed class OptionalSchemaTests
     {
         var a=new OptionalRoot(1,new(2,[3]),new object());
         var b=new OptionalRoot(1,new(4,[5]),new object());
-        Assert.Empty(a.Diff(b));
+        Assert.Empty(a.Compare(b).Changes);
         var builder=InspectionOptions.CreateBuilder();
         builder.For<OptionalRoot>().Member(x=>x.Payload).Include();
         var options=builder.Build();
@@ -35,10 +35,10 @@ public sealed class OptionalSchemaTests
         var after=b.Inspect(options);
         Assert.Equal(ReflectionInspection.Inspect(a,options),before);
         Assert.Equal(ReflectionInspection.Inspect(b,options),after);
-        var diff=a.Diff(b,options).ToArray();
+        var diff=a.Compare(b,options).Changes.ToArray();
         Assert.Equal(2,diff.Length);
-        Assert.Equal(diff,ReflectionInspection.Diff(a,b,options).ToArray());
-        Assert.Equal(diff,before.Diff(after).ToArray());
+        Assert.Equal(diff,ReflectionInspection.Compare(a,b,options).Changes.ToArray());
+        Assert.Equal(diff,before.Compare(after).Changes.ToArray());
         builder.For<OptionalRoot>().Member(x=>x.Unsupported).Include();
         Assert.Throws<NotSupportedException>(()=>a.Inspect(builder.Build()));
     }
@@ -52,7 +52,7 @@ public sealed class OptionalSchemaTests
         Assert.IsType<Scalar>(tree.Children[0]);
         Assert.IsType<Group>(tree.Children[1]);
         Assert.Equal(tree,ReflectionInspection.Inspect(a));
-        Assert.Equal(a.Diff(b).ToArray(),ReflectionInspection.Diff(a,b).ToArray());
+        Assert.Equal(a.Compare(b).Changes.ToArray(),ReflectionInspection.Compare(a,b).Changes.ToArray());
         var builder=InspectionOptions.CreateBuilder();
         builder.For<DecompositionRoot>().Member(x=>x.Expanded).Include();
         Assert.Equal(tree,a.Inspect(builder.Build()));
@@ -66,8 +66,8 @@ public sealed class OptionalSchemaTests
         builder.For<IdentityValidationRoot>().Member(x=>x.Items).Atomic().Elements<OptionalPayload>().Key(x=>x.Count);
         var options=builder.Build();
         Assert.Throws<InvalidOperationException>(()=>a.Inspect(options));
-        Assert.Throws<InvalidOperationException>(()=>a.Diff(a,options));
+        Assert.Throws<InvalidOperationException>(()=>a.Compare(a,options).Changes);
         Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(a,options));
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Diff(a,a,options));
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(a,a,options).Changes);
     }
 }

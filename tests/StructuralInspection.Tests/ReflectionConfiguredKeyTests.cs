@@ -30,7 +30,7 @@ public sealed class ReflectionConfiguredKeyTests
         var options=builder.Build();
         Item[] a=[new(1,"a",10),new(2,"a",20),new(1,"b",30)];
         Item[] b=[new(2,"A",25),new(1,"A",10),new(3,"b",40)];
-        var changes=ReflectionInspection.Diff(a,b,options).ToArray();
+        var changes=ReflectionInspection.Compare(a,b,options).Changes.ToArray();
         Assert.Collection(changes,
             c=>{
                 var removed=Assert.IsType<Removed>(c);
@@ -56,7 +56,7 @@ public sealed class ReflectionConfiguredKeyTests
             });
         var before=ReflectionInspection.Inspect(a,options);
         var after=ReflectionInspection.Inspect(b,options);
-        Assert.Equal(changes,before.Diff(after).ToArray());
+        Assert.Equal(changes,before.Compare(after).Changes.ToArray());
         Assert.NotEqual(before,after);
         var equal=ReflectionInspection.Inspect(new[]{new Item(1,"A",10),new Item(2,"A",20),new Item(1,"B",30)},options);
         Assert.Equal(before,equal);
@@ -77,13 +77,13 @@ public sealed class ReflectionConfiguredKeyTests
         var before=Assert.IsType<Group>(ReflectionInspection.Inspect(left,options));
         Assert.Equal(GroupKind.KeyedSequence,Assert.IsType<Group>(before.Children[0]).Kind);
         Assert.Equal(GroupKind.Sequence,Assert.IsType<Group>(before.Children[1]).Kind);
-        var changes=ReflectionInspection.Diff(left,right,options).ToArray();
+        var changes=ReflectionInspection.Compare(left,right,options).Changes.ToArray();
         var reorder=Assert.IsType<Reordered>(Assert.Single(changes,c=>c is Reordered));
         Assert.Equal("Keyed",Assert.IsType<Member>(reorder.Path.LastSegment!).Id);
-        Assert.Equal(changes,before.Diff(ReflectionInspection.Inspect(right,options)).ToArray());
+        Assert.Equal(changes,before.Compare(ReflectionInspection.Inspect(right,options)).Changes.ToArray());
         var empty=Assert.IsType<Group>(ReflectionInspection.Inspect(Array.Empty<Item>(),options));
         Assert.Equal(typeof(string),empty.KeyType);
-        Assert.Empty(empty.Diff(ReflectionInspection.Inspect(Array.Empty<Item>(),options)));
+        Assert.Empty(empty.Compare(ReflectionInspection.Inspect(Array.Empty<Item>(),options)).Changes);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public sealed class ReflectionConfiguredKeyTests
         foreach(var invalid in new[]{duplicate,nullElement})
         {
             Assert.Throws<ArgumentException>(()=>ReflectionInspection.Inspect(invalid,options));
-            var changes=ReflectionInspection.Diff(valid,invalid,options);
+            var changes=ReflectionInspection.Compare(valid,invalid,options).Changes;
             Assert.Throws<ArgumentException>(()=>changes.ToArray());
         }
     }
@@ -115,6 +115,6 @@ public sealed class ReflectionConfiguredKeyTests
         var x=ReflectionInspection.Inspect(Array.Empty<Item>(),a.Build());
         var y=ReflectionInspection.Inspect(Array.Empty<Item>(),b.Build());
         Assert.NotEqual(x,y);
-        Assert.Equal(CollectionPolicyChange.KeyEquality,Assert.IsType<Modified>(Assert.Single(x.Diff(y))).PolicyChanges);
+        Assert.Equal(CollectionPolicyChange.KeyEquality,Assert.IsType<Modified>(Assert.Single(x.Compare(y).Changes)).PolicyChanges);
     }
 }

@@ -38,8 +38,8 @@ public sealed class PresentationContractTests
             new Dictionary<int,double>{{1,1.234567}},null);
         var b=a with {Area=1.234568};
         AssertDisplayEqual(a.Inspect(),ReflectionInspection.Inspect(a),Mixed);
-        var generated=Assert.Single(a.Diff(b));
-        var reflection=Assert.Single(ReflectionInspection.Diff(a,b));
+        var generated=Assert.Single(a.Compare(b).Changes);
+        var reflection=Assert.Single(ReflectionInspection.Compare(a,b).Changes);
         Assert.Equal(generated,reflection);
         var display=ProjectionPresentation.ChangeDisplay(generated,Mixed)!;
         Assert.Equal("1,235 mg/L",display.Before);
@@ -72,14 +72,14 @@ public sealed class PresentationContractTests
         var root=InspectionPath.Root;
         var a=Scalar.Create(PathSegment.Root.Instance,1,policyId:"one");
         var b=Scalar.Create(PathSegment.Root.Instance,1,policyId:"two");
-        Assert.True(ProjectionPresentation.ChangeDisplay(Assert.Single(a.Diff(b)),Mixed)!.HasDisplayCollision);
+        Assert.True(ProjectionPresentation.ChangeDisplay(Assert.Single(a.Compare(b).Changes),Mixed)!.HasDisplayCollision);
         var segment=new Member("Item");
         var path=root.Append(segment);
         var item=Scalar.Create(segment,1);
         Assert.Null(ProjectionPresentation.ChangeDisplay(new Added(path,item),Mixed));
         Assert.Null(ProjectionPresentation.ChangeDisplay(new Removed(path,item),Mixed));
-        Assert.Empty(a.Diff(a)); // a genuine identical comparison emits no modification
-        Assert.Null(ProjectionPresentation.ChangeDisplay(Assert.Single(a.Diff(new Group(PathSegment.Root.Instance,GroupKind.Object,[]))),Mixed));
+        Assert.Empty(a.Compare(a).Changes); // a genuine identical comparison emits no modification
+        Assert.Null(ProjectionPresentation.ChangeDisplay(Assert.Single(a.Compare(new Group(PathSegment.Root.Instance,GroupKind.Object,[])).Changes),Mixed));
         var builder=PresentationOptions.CreateBuilder();
         builder.For<FormattedPeak>().Member(x=>x.Area).Formatter((v,c)=>v.ToString("F1",c));
         var options=builder.Build();
