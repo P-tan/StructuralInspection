@@ -32,6 +32,15 @@ foreach (string scenario in new[] { "none", "first", "last", "all" })
        !eager.Before.Equals(typedCached.Before) || !eager.After.Equals(typedCached.After) ||
        BenchCounter.Reads!=2*n)
         throw new InvalidOperationException("Typed cache semantic or evaluation mismatch.");
+    ProbeFlatComparison<BenchPeak> GenericCompare()=>new(builder.Schema,before.Peaks,after.Peaks,
+        new PathSegment.Member("Peaks","Peaks",typeof(BenchRoot)),
+        typeof(IReadOnlyList<BenchPeak>),typeof(BenchRoot));
+    var genericCached=GenericCompare();
+    BenchCounter.Reads=0;
+    if(!expected.SequenceEqual(genericCached.Changes) ||
+       !eager.Before.Equals(genericCached.Before) || !eager.After.Equals(genericCached.After) ||
+       BenchCounter.Reads!=2*n)
+        throw new InvalidOperationException("Generic bound column mismatch.");
     var leftCached = builder.Build(before);
     _ = leftCached.GetHashCode();
 
@@ -51,6 +60,9 @@ foreach (string scenario in new[] { "none", "first", "last", "all" })
     Report("Typed Compare all",()=>TypedCompare().Changes.Count());
     Report("Typed Compare cached all",()=>typedCached.Changes.Count());
     Report("Typed Compare cached Any",()=>typedCached.Changes.Any()?1:0);
+    Report("Generic Compare Any",()=>GenericCompare().Changes.Any()?1:0);
+    Report("Generic Compare all",()=>GenericCompare().Changes.Count());
+    Report("Generic Compare cached all",()=>genericCached.Changes.Count());
 
     void Report(string operation, Func<int> action)
     {
@@ -108,18 +120,19 @@ internal static class BenchCounter
 
 internal sealed class BenchDeferredFactory
 {
-    private readonly GeneratedPlan<BenchPeak> plan =
+    internal GeneratedSchema<BenchPeak> Schema { get; } =
         GeneratedSchema<BenchPeak>.Object(
             GeneratedMember<BenchPeak>.Create(
                 new PathSegment.Member("Area","Area",typeof(BenchPeak)),
-                static p=>p.Area,static ()=>GeneratedSchema<double>.Scalar(null,null,null)))
-        .Bind(new GeneratedPlanContext(InspectionOptions.Empty),default);
+                static p=>p.Area,static ()=>GeneratedSchema<double>.Scalar(null,null,null)));
 
+    private GeneratedPlan<BenchPeak>? plan;
     internal InspectionNode.Group Build(BenchRoot root)
     {
+        plan ??= Schema.Bind(new GeneratedPlanContext(InspectionOptions.Empty),default);
         var group=InspectionNode.Group.DeferredSequence(
             new PathSegment.Member("Peaks","Peaks",typeof(BenchRoot)),
-            root.Peaks.Count,i=>plan.InspectNode(root.Peaks[i],new TraversalState(),new PathSegment.Index(i)),
+            root.Peaks.Count,i=>plan!.InspectNode(root.Peaks[i],new TraversalState(),new PathSegment.Index(i)),
             typeof(IReadOnlyList<BenchPeak>));
         return new InspectionNode.Group(PathSegment.Root.Instance,GroupKind.Object,
             [group],declaredType:typeof(BenchRoot));

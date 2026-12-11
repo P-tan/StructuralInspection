@@ -87,6 +87,23 @@ public sealed class GeneratedSchema<T>
         return b.Compare(a);
     }
 
+    // Spike only: expose the effective, bound member accessors for a flat
+    // object row. No generator changes or user-defined reflection access.
+    internal BoundGeneratedMember<T>[] BindProbeColumns(InspectionOptions options)
+    {
+        if(members is null || scalar || binder is not null)
+            throw new NotSupportedException("Probe requires an object row.");
+        var context=new GeneratedPlanContext(options);
+        if(context.Rule(typeof(T),default,OptionAxis.Decomposition) is Decomposition.Atomic ||
+            context.Rule(typeof(T),default,OptionAxis.Equality) is not null)
+            throw new NotSupportedException("Probe requires structural object equality.");
+        context.ValidateMembers(typeof(T),members.Select(m=>m.Address));
+        var bound=members.Select(m=>m.Bind(context)).OfType<BoundGeneratedMember<T>>().ToArray();
+        if(bound.Select(m=>m.Name.Id).Distinct(StringComparer.Ordinal).Count()!=bound.Length)
+            throw new InvalidOperationException("Duplicate inspection member ID.");
+        return bound;
+    }
+
     private GeneratedPlan<T> GetPlan(InspectionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -241,13 +258,15 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
                 return new Change[] { new Change.Modified(path,plan.InspectNode(before,bs,resolved),plan.InspectNode(after,as_,resolved)) };
             return plan.DiffNodes(before,after,path,bs,as_);
         }
-        return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),DiffMember);
+        return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),DiffMember,
+            (left,right)=>new ProbeColumn<T,TValue>(resolved,getter,plan,left,right));
     }
 }
 
 internal sealed record BoundGeneratedMember<T>(PathSegment.Member Name,
     Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
-    Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes);
+    Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,
+    Func<IReadOnlyList<T>,IReadOnlyList<T>,IProbeColumn>? ProbeColumnFactory = null);
 
 internal sealed record GeneratedPlan<T>(Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
     Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,

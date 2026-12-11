@@ -257,6 +257,27 @@ public abstract record InspectionNode
             }));
         }
 
+        // Known declaration identity: construct children on access.
+        internal static Group DeferredObjectForProbe(PathSegment segment,
+            ImmutableArray<PathSegment.Member> members,Func<int,InspectionNode> getChild,Type declaredType)
+            => new(segment,members,getChild,declaredType);
+
+        private Group(PathSegment segment,ImmutableArray<PathSegment.Member> members,
+            Func<int,InspectionNode> getChild,Type declaredType) : base(segment)
+        {
+            if(members.Select(m=>m.Id).Distinct(StringComparer.Ordinal).Count()!=members.Length)
+                throw new ArgumentException("Duplicate member identities.");
+            Kind=GroupKind.Object;
+            DeclaredType=declaredType;
+            Children=new(new DeferredInspectionList<InspectionNode>(members.Length,i=>
+            {
+                var child=getChild(i);
+                if(!members[i].Equals(child.Segment))
+                    throw new ArgumentException("Invalid deferred member identity.");
+                return child;
+            }));
+        }
+
         internal CollectionPolicyChange GetPolicyChanges(Group other)
         {
             var result = Kind == other.Kind ? CollectionPolicyChange.None : CollectionPolicyChange.Domain;
