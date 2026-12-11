@@ -4,7 +4,7 @@ namespace StructuralInspection;
 // contract, never on the generated or reflection execution plans.
 internal interface ITypedRows
 {
-    ITypedRowComparison? BindComparison(ITypedRows other,InspectionPath path,int count);
+    ITypedRowComparison? BindComparison(ITypedRows other,InspectionPath path,int count,Func<int,(int Before,int After)>? match=null);
 }
 
 internal interface ITypedRowComparison

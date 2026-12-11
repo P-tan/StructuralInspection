@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace StructuralInspection;
 
@@ -50,6 +51,7 @@ internal sealed class TypedRows<T> : ITypedRows
     private readonly ITypedColumn[] columns;
     private readonly int[] order;
     private readonly ImmutableArray<PathSegment.Member> names;
+    private ImmutableArray<PathSegment.Key> keys;
     private static readonly bool TrackReference=!typeof(T).IsValueType;
 
     private TypedRows(IReadOnlyList<T> rows,TypedRowPlan<T> plan,TraversalState ancestry)
@@ -66,55 +68,91 @@ internal sealed class TypedRows<T> : ITypedRows
     internal static InspectionNode.Group? TryCreate(TypedRowPlan<T>? plan,IReadOnlyCollection<T> values,
         TraversalState ancestry,PathSegment segment,Type declaredType)
     {
-        if(plan is null || plan.Members.Length==0 || plan.Members.Any(m=>!m.IsScalar()) ||
-            values is not IReadOnlyList<T> rows) return null;
+        if(plan is null || plan.Members.Length==0 || plan.Members.Any(m=>!m.IsScalar())) return null;
         var policies=BclCollectionPolicies.Instance;
         if(policies.SequenceKind(values)!=GroupKind.Sequence ||
             !ReferenceEquals(policies.SequencePolicy(values),EqualityComparer<T>.Default)) return null;
+        var rows=values as IReadOnlyList<T> ?? values.ToArray();
         var storage=new TypedRows<T>(rows,plan,ancestry);
         return InspectionNode.Group.DeferredSequence(segment,rows.Count,storage.Row,declaredType,typedRows:storage);
     }
 
+    internal static InspectionNode.Group? TryCreateKeyed<K>(TypedRowPlan<T>? plan,IEnumerable<T> values,
+        TraversalState ancestry,PathSegment segment,Type declaredType,Func<T,K> key,
+        IEqualityComparer<K> comparer,string? policyId,Func<object?,CultureInfo,string?>? standard,
+        Func<object?,CultureInfo,string?>? formatter,IInspectionEquality? valuePolicy) where K:notnull
+    {
+        if(plan is null || plan.Members.Length==0 || plan.Members.Any(m=>!m.IsScalar())) return null;
+        BclCollectionPolicies.Instance.RequireDefaultSequencePolicy(values);
+        var rows=values as IReadOnlyList<T> ?? values.ToArray();
+        var storage=new TypedRows<T>(rows,plan,ancestry);
+        var policy=InspectionIdentity.CreateTyped(comparer,policyId);
+        var identities=ImmutableArray.CreateBuilder<PathSegment.Key>(rows.Count);
+        for(int i=0;i<rows.Count;i++)
+        {
+            var row=rows[i];
+            if(row is null) throw new ArgumentException("A keyed sequence element cannot be null.");
+            var value=key(row);
+            ArgumentNullException.ThrowIfNull(value);
+            identities.Add(new(value,policy,formatter,standard));
+        }
+        storage.keys=identities.MoveToImmutable();
+        return InspectionNode.Group.DeferredKeyed(segment,GroupKind.KeyedSequence,storage.keys,policy,
+            storage.Row,declaredType,valuePolicy,storage);
+    }
+
+    private PathSegment RowSegment(int index)=>keys.IsDefault ? new PathSegment.Index(index) : keys[index];
     private bool Valid(T row)=>row is not null && ancestry.CanEnter(row,TrackReference);
 
     private InspectionNode Row(int index)
     {
         var value=rows[index];
-        var segment=new PathSegment.Index(index);
+        var segment=RowSegment(index);
         if(!Valid(value)) return plan.InspectNode(value,ancestry.ForkForChild(),segment);
         return InspectionNode.Group.DeferredObject(segment,names,
             column=>columns[column].Node(index),typeof(T));
     }
 
-    public ITypedRowComparison? BindComparison(ITypedRows other,InspectionPath path,int count)
+    public ITypedRowComparison? BindComparison(ITypedRows other,InspectionPath path,int count,
+        Func<int,(int Before,int After)>? match=null)
         => other is TypedRows<T> typed && ReferenceEquals(members,typed.members)
-            ? new RowComparison(this,typed,path,count) : null;
+            ? new RowComparison(this,typed,path,count,match) : null;
 
     private sealed class RowComparison : ITypedRowComparison
     {
         private readonly TypedRows<T> before,after;
         private readonly int count;
+        private readonly Func<int,(int Before,int After)>? match;
         private readonly DeferredInspectionList<Change?>[] changes;
 
-        internal RowComparison(TypedRows<T> before,TypedRows<T> after,InspectionPath path,int count)
+        internal RowComparison(TypedRows<T> before,TypedRows<T> after,InspectionPath path,int count,
+            Func<int,(int Before,int After)>? match)
         {
             this.before=before;
             this.after=after;
             this.count=count;
+            this.match=match;
             changes=before.order.Select(column=>new DeferredInspectionList<Change?>(count,index=>
             {
                 var left=before.columns[column];
                 var right=after.columns[column];
-                var equal=left.TryEqual(index,right,index)
+                var (b,a)=Pair(index);
+                var equal=left.TryEqual(b,right,a)
                     ?? throw new InvalidOperationException("Inconsistent bound scalar plans.");
-                return equal ? null : new Change.Modified(path.Append(new PathSegment.Index(index))
-                    .Append(after.members[column].Name),left.Node(index),right.Node(index));
+                return equal ? null : new Change.Modified(path.Append(after.RowSegment(a))
+                    .Append(after.members[column].Name),left.Node(b),right.Node(a));
             })).ToArray();
         }
 
         public int MemberCount=>changes.Length;
         public int MemberIndex(int orderedMember)=>before.order[orderedMember];
-        public bool SupportsRow(int index)=>index<count && before.Valid(before.rows[index]) && after.Valid(after.rows[index]);
+        private (int Before,int After) Pair(int index)=>match?.Invoke(index) ?? (index,index);
+        public bool SupportsRow(int index)
+        {
+            if(index>=count)return false;
+            var (b,a)=Pair(index);
+            return b>=0 && a>=0 && before.Valid(before.rows[b]) && after.Valid(after.rows[a]);
+        }
         public Change? GetChange(int index,int orderedMember)=>changes[orderedMember][index];
     }
 }

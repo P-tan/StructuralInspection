@@ -79,12 +79,17 @@ public static class SnapshotComparison
         Change? reorder = ordered && bk.HasRelativeReorder(ak)
             ? new Change.Reordered(path,bk.SurvivingKeys(ak).ToImmutableArray(),ak.SurvivingKeys(bk).ToImmutableArray())
             : null;
+        var keyedTyped=b.TypedRows is {} oldRows && a.TypedRows is {} newRows
+            ? oldRows.BindComparison(newRows,path,pairs.Length,
+                i=>(pairs[i].Before?.Value??-1,pairs[i].After?.Value??-1)) : null;
         return new(false,reorder,new DeferredInspectionList<AlignmentNode>(pairs.Length,i=>
         {
             var pair = pairs[i];
-            return Child(pair.Before is {} old ? b.Children[old.Value] : null,
+            var child=Child(pair.Before is {} old ? b.Children[old.Value] : null,
                 pair.After is {} current ? a.Children[current.Value] : null,
                 ordered ? pair.Before?.Position : null, ordered ? pair.After?.Position : null);
-        }));
+            if(keyedTyped is not null && keyedTyped.SupportsRow(i)) child.BindRow(keyedTyped,i);
+            return child;
+        }),keyedTyped);
     }
 }
