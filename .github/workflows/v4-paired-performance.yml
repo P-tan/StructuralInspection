@@ -5,6 +5,7 @@ on:
       - 'benchmarks/V4PairedComparison/**'
       - '.github/workflows/v4-paired-performance.yml'
       - 'src/StructuralInspection/V3/TypedScalarSequence.cs'
+      - 'src/StructuralInspection/V3/KeyedIndex.cs'
   workflow_dispatch:
     inputs:
       baseline_commit:
