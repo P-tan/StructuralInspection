@@ -139,6 +139,11 @@ public abstract record InspectionNode
         => Segment.Equals(segment) ? this with { Segment = segment }
             : throw new ArgumentException("The replacement must have the same logical identity.", nameof(segment));
 
+    // Internal logical entry wrapper only. Payload, policies and existing
+    // deferred children are shared; the logical path is not a domain path.
+    internal InspectionNode WithLogicalSegmentForProbe(PathSegment.Member segment)
+        => this with { Segment = segment };
+
     private InspectionNode(PathSegment segment)
         => Segment = segment ?? throw new ArgumentNullException(nameof(segment));
 

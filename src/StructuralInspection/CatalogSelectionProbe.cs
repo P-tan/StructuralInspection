@@ -192,16 +192,34 @@ internal sealed class CatalogSelectionProbe
             {
                 var selected = specific.TryGetValue(index, out var additional)
                     ? all.Concat(additional).ToArray() : all;
-                if (selected.Any(c => c.Step.MapKey))
-                {
-                    if (selected.Length != 1)
-                        throw new NotSupportedException("Map key and value composition requires a distinct logical entry shape.");
-                    var identity = group.KeyIdentityForProbe(index);
-                    return new InspectionNode.Scalar(identity, identity.Value, identity.Policy,
-                        identity.Formatter, identity.StandardFormatter);
-                }
+                if (selected[0].Step.Kind == CatalogKind.Map)
+                    return RestrictMapEntry(group,index,selected);
                 return Restrict(group.Children[index], selected.Select(c => c.Next(true)).ToArray());
             });
+        }
+
+        // Stable, distinct logical paths for key and value. The actual
+        // map key remains the entry identity. A scalar value at the entry
+        // root gets a shallow node copy only to change its segment; nested
+        // values and all getter/format/equality state remain shared.
+        private static readonly PathSegment.Member MapKey = new("k","Key");
+        private static readonly PathSegment.Member MapValue = new("e","Value");
+
+        private static InspectionNode RestrictMapEntry(InspectionNode.Group group,int index,Cursor[] selected)
+        {
+            var keys = selected.Where(c=>c.Step.MapKey).ToArray();
+            if (keys.Length > 1) throw new ArgumentException("Duplicate map key selection.");
+            var values = selected.Where(c=>!c.Step.MapKey).Select(c=>c.Next(true)).ToArray();
+            var members = ImmutableArray.CreateBuilder<PathSegment.Member>(2);
+            if (keys.Length != 0) members.Add(MapKey);
+            if (values.Length != 0) members.Add(MapValue);
+            var names = members.ToImmutable();
+            var identity = group.KeyIdentityForProbe(index);
+            return InspectionNode.Group.DeferredObjectForProbe(identity,names,i =>
+                ReferenceEquals(names[i],MapKey)
+                    ? new InspectionNode.Scalar(MapKey,identity.Value,identity.Policy,identity.Formatter,identity.StandardFormatter)
+                    : Restrict(group.Children[index],values).WithLogicalSegmentForProbe(MapValue),
+                group.DeclaredType!);
         }
 
         private static void ValidateCollection(InspectionNode.Group group, Step step)

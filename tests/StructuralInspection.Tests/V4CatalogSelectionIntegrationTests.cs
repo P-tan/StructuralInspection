@@ -222,6 +222,43 @@ public sealed class V4CatalogSelectionIntegrationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Map_key_and_value_selection_share_identity_and_distinct_logical_paths(bool reflection)
+    {
+        var options=InspectionOptions.Empty;
+        var catalog=Catalog(options,reflection);
+        const string outer="auto:m:Buckets";
+        const string inner=outer+"/e/m:Rows";
+        var keys=catalog.Prepare(outer+"/k",new CatalogSelectionProbe.Binding.ByKey(outer,typeof(string),"a"));
+        var area=catalog.Prepare(inner+"/e/m:Area",new CatalogSelectionProbe.Binding.ByKey(outer,typeof(string),"a"),
+            new CatalogSelectionProbe.Binding.ByKey(inner,typeof(string),"x"));
+        CatalogSelectionCounts.Reset();
+        var left=Inspect(Root(1),options,reflection);
+        var right=Inspect(Root(10),options,reflection);
+        var actual=CatalogSelectionProbe.PreparedSelection.CompareSelected(left,right,[keys,area]);
+        var modified=Assert.IsType<Change.Modified>(Assert.Single(actual.Changes));
+        Assert.Same(Assert.Single(area.Read(right)).Node,modified.After);
+        var segments=modified.Path.ToArray();
+        Assert.Equal("e",Assert.IsType<PathSegment.Member>(segments[2]).Id);
+        var root=Assert.IsType<InspectionNode.Group>(actual.After);
+        var map=Assert.IsType<InspectionNode.Group>(Assert.Single(root.Children));
+        var entry=Assert.IsType<InspectionNode.Group>(Assert.Single(map.Children));
+        Assert.Equal("A",Assert.IsType<InspectionNode.Scalar>(entry.Children[0]).Value);
+        Assert.Equal("k",Assert.IsType<PathSegment.Member>(entry.Children[0].Segment).Id);
+        Assert.Equal("e",Assert.IsType<PathSegment.Member>(entry.Children[1].Segment).Id);
+        _=ProjectionEngine.ProjectDeferredForProbe(actual,false).Changes;
+        Assert.Equal(4,CatalogSelectionCounts.Keys);
+        Assert.Equal(2,CatalogSelectionCounts.Areas);
+        Assert.Equal(0,CatalogSelectionCounts.Other);
+        var keyOnly=keys.CompareSelected(left,right);
+        Assert.Empty(keyOnly.Changes);
+        var absent=new CatalogSelectionRoot { Buckets=new Dictionary<string,CatalogSelectionBucket>(StringComparer.OrdinalIgnoreCase),Rows=[] };
+        var added=CatalogSelectionProbe.PreparedSelection.CompareSelected(Inspect(absent,options,reflection),right,[keys,area]);
+        Assert.IsType<Change.Added>(Assert.Single(added.Changes));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Effective_options_change_the_catalog_without_reading_values(bool reflection)
     {
         CatalogSelectionCounts.Reset();
