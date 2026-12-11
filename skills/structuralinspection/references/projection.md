@@ -6,7 +6,7 @@
 
 | 属性 | 対象 | 意味と注意点 |
 | --- | --- | --- |
-| ProjectionIgnore | プロパティ・フィールド | 元Snapshot・Diffを保持し出力のみ非表示。 |
+| ProjectionIgnore | プロパティ・フィールド | 元Inspection・Changeを保持し出力のみ非表示。 |
 | ProjectionFlatten(ComposeName=true, Separator="/") | Object直下のObjectメンバー | 子行を親へ昇格する。元Path不変。nullは省略、空Objectは保持。ComposeName既定false、Separator既定"."。 |
 | ProjectionAsList | キー付きSequenceメンバー | 照合キーを維持して投影位置（0始まり）を表示キーにする。通常の位置SequenceやMapに適用しない。 |
 | Display(Name="面積", Order=1) | プロパティ・フィールド、enum定数 | 名前・静的表示順。Nameは比較IDを変えない。Orderは出力順であり比較順ではない。 |
@@ -36,13 +36,13 @@ using StructuralInspection;
 
 var before = new Method(10, [new Peak(1, 1.2344), new Peak(2, 2), new Peak(3, 3)], 100);
 var after = new Method(11, [new Peak(2, 2), new Peak(1, 1.2345), new Peak(4, 4)], 200);
-if (!before.Diff(after).Any()) throw new InvalidOperationException("Expected a change.");
+if (!before.Compare(after).HasChanges) throw new InvalidOperationException("Expected a change.");
 var comparison = before.Compare(after);
-if (comparison.Changes.Count != 5 ||
+if (comparison.Changes.Count() != 5 ||
     comparison.Changes.OfType<Change.Added>().Count() != 1 ||
     comparison.Changes.OfType<Change.Removed>().Count() != 1 ||
     comparison.Changes.OfType<Change.Reordered>().Count() != 1 ||
-    !before.Diff(after).SequenceEqual(comparison.Changes))
+    !before.Compare(after).Changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Unexpected change set.");
 
 var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);

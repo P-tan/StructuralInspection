@@ -50,8 +50,8 @@ if (atomic.Origin.Node is not InspectionNode.Scalar ||
     mode.GetDisplayValue(context) != "有効" ||
     entry.GetDisplayKey(context) != "#7" ||
     entry.GetDisplayValue(context) != "1.250 mg/L" ||
-    comparison.Changes.Count != 2 ||
-    !before.Diff(after).SequenceEqual(comparison.Changes))
+    comparison.Changes.Count() != 2 ||
+    !before.Compare(after).Changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Declarative attribute contract failed.");
 
 [GenerateInspection]
@@ -94,7 +94,7 @@ var before = new Report(new Dictionary<string,int>(StringComparer.OrdinalIgnoreC
 var after = new Report(new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["a"] = 8 });
 var comparison = before.Compare(after);
 var change = comparison.Changes.OfType<Change.Modified>().Single();
-if (comparison.Changes.Count != 1 ||
+if (comparison.Changes.Count() != 1 ||
     change.Before.Segment is not PathSegment.Key { Value: "A" } ||
     change.After.Segment is not PathSegment.Key { Value: "a" })
     throw new InvalidOperationException("Map key identity failed.");

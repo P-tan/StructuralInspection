@@ -3,7 +3,7 @@
 モデルに GenerateInspection を付けられない、外側の生成ルートも定義しない、あるいは生成コードに依存しない利用を選ぶ場合は、明示的な ReflectionInspection を使う。ルート・子型に属性がないモデルにも適用できる。既存の対応属性があればその設定も利用される。比較・投影・表示の結果と Options は生成経路と共通。
 
 - `ReflectionInspection.Inspect<T>(value, options)`：元ツリーを取得する。
-- `ReflectionInspection.Diff<T>(before, after, options)`：差分を遅延列挙する。
+- `Comparison.HasChanges` / `Comparison.Changes`：変更有無の短絡評価・差分の遅延列挙。
 - `ReflectionInspection.Compare<T>(before, after, options)`：左右の元ツリーと差分を保持する。
 
 T は比較したい宣言型。同じ宣言型の左右を比較する。実行時型の自動展開を期待しない。options は省略可能。属性を付けられない場合は型付き Options で設定する。
@@ -23,7 +23,7 @@ var options = builder.Build();
 var before = new Method(10, [new Peak(1, 12), new Peak(2, 20)]);
 var after = new Method(11, [new Peak(2, 20), new Peak(1, 13)]);
 var snapshot = ReflectionInspection.Inspect<Method>(after, options);
-var changes = ReflectionInspection.Diff<Method>(before, after, options).ToArray();
+var changes = ReflectionInspection.Compare<Method>(before, after, options).Changes.ToArray();
 var comparison = ReflectionInspection.Compare<Method>(before, after, options);
 if (changes.Length != 2 ||
     changes.OfType<Change.Modified>().Count() != 1 ||
