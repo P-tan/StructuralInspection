@@ -17,7 +17,7 @@ internal sealed class ReflectionCollectionPlan<TCollection>(
     {
         if (value is null) return nullNode(segment);
         state.Enter(value, trackReference);
-        try { return inspectV3((TCollection)value, state, segment); }
+        try { return inspectV3((TCollection)value, state.ForkForChild(), segment); }
         finally { state.Exit(value, trackReference); }
     }
 
@@ -115,7 +115,7 @@ internal sealed partial class ReflectionPlanBuilder
     private static ReflectionPlan SequencePlan<T>(Type type,Func<PathSegment,InspectionNode> nullNode,ReflectionPlan item)
         => new ReflectionCollectionPlan<IReadOnlyCollection<T>>(type,nullNode,
             (v,s,segment)=>InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,v,segment,type,
-                (x,p)=>item.InspectNode(x,s,p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy),
+                (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred),
             (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(BclCollectionPolicies.Instance,a,b,p,type,
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));
@@ -146,7 +146,7 @@ internal sealed partial class ReflectionPlanBuilder
                 var custom=ReflectionPresentation.Formatter(collectionMember,PresentationFormatTarget.Key,typeof(K));
                 return new ReflectionCollectionPlan<IEnumerable<T>>(type,nullNode,
                 (v,s,segment)=>InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,v,segment,type,key,comparer,policyId,
-                    (x,q)=>item.InspectNode(x,s,q),standard,custom,item.ExplicitScalarPolicy),
+                    (x,q)=>item.InspectNode(x,s.ForkForChild(),q),standard,custom,item.ExplicitScalarPolicy,s.Deferred),
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,a,b,p,key,comparer,policyId,
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),standard,custom));
@@ -169,8 +169,8 @@ internal sealed partial class ReflectionPlanBuilder
         var standard=ReflectionPresentation.EnumFormatter(typeof(K));
         var custom=ReflectionPresentation.Formatter(member,PresentationFormatTarget.Key,typeof(K));
         return new ReflectionCollectionPlan<IReadOnlyDictionary<K,V>>(type,nullNode,
-            (v,s,segment)=>InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,v,segment,type,(x,q)=>item.InspectNode(x,s,q),
-                item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,standard,custom),
+            (v,s,segment)=>InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,v,segment,type,(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
+                item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,standard,custom,s.Deferred),
             (a,b,p,bs,as_)=>InspectionRuntime.DiffMapV3(BclCollectionPolicies.Instance,a,b,p,type,
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,standard,custom));
@@ -181,8 +181,8 @@ internal sealed partial class ReflectionPlanBuilder
         var standard=ReflectionPresentation.EnumFormatter(typeof(T));
         var custom=ReflectionPresentation.Formatter(member,PresentationFormatTarget.Key,typeof(T));
         return new ReflectionCollectionPlan<IReadOnlySet<T>>(type,nullNode,
-            (v,s,segment)=>InspectionRuntime.InspectSetV3(BclCollectionPolicies.Instance,v,segment,type,(x,q)=>item.InspectNode(x,s,q),
-                item.ExplicitScalarPolicy,standard,custom),
+            (v,s,segment)=>InspectionRuntime.InspectSetV3(BclCollectionPolicies.Instance,v,segment,type,(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
+                item.ExplicitScalarPolicy,standard,custom,s.Deferred),
             (a,b,p,bs,as_)=>InspectionRuntime.DiffSetV3(BclCollectionPolicies.Instance,a,b,p,type,
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.ExplicitScalarPolicy,standard,custom));

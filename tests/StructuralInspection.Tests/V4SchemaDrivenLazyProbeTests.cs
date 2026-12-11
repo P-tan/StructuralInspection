@@ -55,8 +55,10 @@ public sealed class V4SchemaDrivenLazyProbeTests
             Optional=changed?new("O",1):null
         };
 
-    [Fact]
-    public void Actual_schema_lazily_inspects_nested_shapes_and_preserves_eager_semantics()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Actual_schema_lazily_inspects_nested_shapes_and_preserves_eager_semantics(bool reflection)
     {
         var before=Root(false);
         var after=Root(true);
@@ -66,8 +68,8 @@ public sealed class V4SchemaDrivenLazyProbeTests
         var expected=before.Compare(after,options);
         GenericLazyProbeCounter.Reset();
         var schema=Schema<GenericLazyProbeRoot>();
-        var left=schema.InspectDeferredForProbe(before,options);
-        var right=schema.InspectDeferredForProbe(after,options);
+        var left=reflection?ReflectionInspection.InspectDeferredForProbe(before,options):schema.InspectDeferredForProbe(before,options);
+        var right=reflection?ReflectionInspection.InspectDeferredForProbe(after,options):schema.InspectDeferredForProbe(after,options);
         Assert.Equal(0,GenericLazyProbeCounter.Area+GenericLazyProbeCounter.Z);
         var comparison=SnapshotComparison.CompareDeferredForProbe(left,right);
         var first=Assert.IsType<Change.Modified>(comparison.Changes.First());
@@ -87,16 +89,20 @@ public sealed class V4SchemaDrivenLazyProbeTests
         Assert.Equal(2,GenericLazyProbeCounter.Z);
     }
 
-    [Fact]
-    public void Cycles_are_detected_when_the_path_is_evaluated_and_shared_dags_are_valid()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cycles_are_detected_when_the_path_is_evaluated_and_shared_dags_are_valid(bool reflection)
     {
         var cyclic=new GenericLazyCycleProbe();
         cyclic.Next=cyclic;
         var schema=Schema<GenericLazyCycleProbe>();
-        var root=Assert.IsType<InspectionNode.Group>(schema.InspectDeferredForProbe(cyclic));
+        var root=Assert.IsType<InspectionNode.Group>(reflection
+            ? ReflectionInspection.InspectDeferredForProbe(cyclic) : schema.InspectDeferredForProbe(cyclic));
         Assert.Throws<InvalidOperationException>(()=>root.Children[0]);
         Assert.Throws<InvalidOperationException>(()=>root.Children[0]);
         var acyclic=new GenericLazyCycleProbe {Next=new()};
-        Assert.Equal(acyclic.Inspect(),schema.InspectDeferredForProbe(acyclic));
+        Assert.Equal(acyclic.Inspect(),reflection
+            ? ReflectionInspection.InspectDeferredForProbe(acyclic) : schema.InspectDeferredForProbe(acyclic));
     }
 }
