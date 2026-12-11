@@ -13,7 +13,8 @@ public abstract record Change
     private static void ValidateNode(InspectionPath path, InspectionNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        if (!(path.LastSegment ?? PathSegment.Root.Instance).Equals(node.Segment))
+        var segment=path.LastSegment??PathSegment.Root.Instance;
+        if(!ReferenceEquals(segment,node.Segment) && !segment.Equals(node.Segment))
             throw new ArgumentException("The payload must correspond to the logical path.", nameof(node));
     }
 

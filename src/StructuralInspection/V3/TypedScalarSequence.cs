@@ -41,7 +41,7 @@ internal sealed class TypedScalarSequence<T> : ITypedRows
     private sealed class ScalarComparison : ITypedRowComparison,IScalarRangeComparison
     {
         private const int BlockSize=256;
-        private readonly DeferredInspectionList<Change?> changes;
+        private readonly DeferredChangeList changes;
         private readonly DeferredInspectionList<bool>? equalBlocks;
         public int MatchedCount=>changes.Count;
         internal ScalarComparison(TypedScalarSequence<T> before,TypedScalarSequence<T> after,
@@ -61,7 +61,10 @@ internal sealed class TypedScalarSequence<T> : ITypedRows
             {
                 var same=before.equal(before.Read(i),after.Read(i))
                     ?? throw new InvalidOperationException("Inconsistent bound scalar plan.");
-                return same ? null : new Change.Modified(path.Append(new PathSegment.Index(i)),before.Node(i),after.Node(i));
+                if(same)return null;
+                var old=before.Node(i);
+                var current=after.Node(i);
+                return new Change.Modified(path.Append(current.Segment),old,current);
             });
         }
         public bool IsScalarElement=>true;
