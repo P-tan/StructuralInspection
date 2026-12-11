@@ -452,6 +452,7 @@ internal sealed class CatalogPlan<TSource>
         private readonly PreparedSelection[] selections;
         private readonly Cursor[] cursors;
         private readonly bool hasMapKey;
+        private readonly HashSet<string>? repeatedKeyFields;
 
         internal PreparedBatch(CatalogPlan<TSource> owner, IReadOnlyList<PreparedSelection> selections)
         {
@@ -464,6 +465,8 @@ internal sealed class CatalogPlan<TSource>
             foreach (var group in cursors.GroupBy(c => c.Definition.Id, StringComparer.Ordinal))
             {
                 var entries = group.ToArray();
+                if (entries.Length > 1 && entries.Any(c => c.Bindings.Any(b => b is Binding.ByKey)))
+                    (repeatedKeyFields ??= new(StringComparer.Ordinal)).Add(group.Key);
                 for (int i = 1; i < entries.Length; i++)
                     for (int j = 0; j < i; j++)
                         if (entries[i].Bindings.Zip(entries[j].Bindings).All(p =>
@@ -480,10 +483,20 @@ internal sealed class CatalogPlan<TSource>
 
         private IEnumerable<(int SelectionIndex, Result Result)> ReadCore(Session input)
         {
-            // A missing key has no child path. Keep the exact request, even for multiple keys of one field.
+            // Distinct requests can resolve to the same actual key under the input comparer.
+            // Missing keys have only a parent path, so never coalesce those results.
+            HashSet<(string, InspectionPath)>? seen = null;
             for (int i = 0; i < selections.Length; i++)
+            {
+                var id = cursors[i].Definition.Id;
+                bool checkKeys = repeatedKeyFields?.Contains(id) == true;
                 foreach (var result in selections[i].Read(input))
+                {
+                    if (checkKeys && result.Status == Status.Present && !(seen ??= []).Add((id, result.Path)))
+                        throw new ArgumentException("Overlapping field selection.");
                     yield return (i, result);
+                }
+            }
         }
 
         internal Comparison Compare(Session before, Session after)
