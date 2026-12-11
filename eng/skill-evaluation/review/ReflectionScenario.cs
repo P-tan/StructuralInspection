@@ -12,7 +12,7 @@ var after = new Run(11, 200,
     [new(2, 1, "REF", 2), new(1, 1, "PEAK", 1.23442)],
     [new(2, 1, "Stable", 3), new(1, 1, "Stable", 3)]);
 
-var ib = InspectionOptions.CreateBuilder();
+var ib = InspectionConfiguration.CreateBuilder();
 ib.For<Run>().Member(x => x.Cache).Ignore();
 ib.For<Run>().Member(x => x.Active).Elements<Reading>().KeyBy(x => (x.Channel, x.Number));
 ib.For<Reading>().Positional();
@@ -40,7 +40,7 @@ if (changes.OfType<Change.Modified>().Count(c =>
         c.Path.Any(s => s is PathSegment.Index)) != 2)
     throw new InvalidOperationException("Other collection must remain positional.");
 
-var pb = ProjectionOptions.CreateBuilder();
+var pb = ProjectionConfiguration.CreateBuilder();
 pb.For<Run>().Member(x => x.Audit).Ignore();
 pb.For<Run>().Member(x => x.Active).AsList();
 var view = comparison.Project(pb.Build(), changesOnly: false);
@@ -55,7 +55,7 @@ var peak = active.Children.Single(row =>
     row.Origin.Node.Segment is PathSegment.Key { Value: ValueTuple<int,int> key } && key == (1,1));
 var row = peak.Children.Single(row => row.Origin.Path.Equals(area.Path));
 var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
-var sb = PresentationOptions.CreateBuilder();
+var sb = PresentationConfiguration.CreateBuilder();
 sb.For<Reading>().Member(x => x.Area).DisplayName("面積");
 sb.For<Reading>().Member(x => x.Area).Formatter((value, culture) => value.ToString("F3", culture) + " mg/L");
 var presentation = sb.Build();

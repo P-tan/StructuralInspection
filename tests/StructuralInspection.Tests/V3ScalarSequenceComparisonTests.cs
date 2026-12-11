@@ -43,7 +43,7 @@ public sealed class V3ScalarSequenceComparisonTests
     [Fact]
     public void Custom_comparer_preserves_null_and_both_payloads()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<string?>().Equality(StringComparer.OrdinalIgnoreCase);
         var options=builder.Build();
         var b=new V3StringSequenceSample(["a",null,"x"]);
@@ -63,9 +63,9 @@ public sealed class V3ScalarSequenceComparisonTests
     public void Policy_boundary_is_retained_even_for_the_same_empty_input()
     {
         var empty=new V3StringSequenceSample([]);
-        var b=InspectionOptions.CreateBuilder();
+        var b=InspectionConfiguration.CreateBuilder();
         b.For<string?>().Equality(StringComparer.Ordinal);
-        var a=InspectionOptions.CreateBuilder();
+        var a=InspectionConfiguration.CreateBuilder();
         a.For<string?>().Equality(StringComparer.OrdinalIgnoreCase);
         var before=empty.Inspect(b.Build());
         var after=empty.Inspect(a.Build());

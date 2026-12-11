@@ -241,7 +241,7 @@ public sealed class ResourceDefaultTests
             }
             Assert.Equal("Mode B",Assert.IsType<Scalar>(FindMember(tree,"Mode")).RenderValue(ja));
         }
-        var options=PresentationOptions.CreateBuilder();
+        var options=PresentationConfiguration.CreateBuilder();
         options.For<ResourceDefaults>().Member(x=>x.Value).DisplayName("Override");
         var configured=options.Build();
         foreach(var snapshot in new[]{sample.Inspect(),ReflectionInspection.Inspect(sample)})

@@ -29,28 +29,28 @@ public sealed class MapValueFormatter : IPresentationFormatter<int>
 
 public static class Solution
 {
-    private static readonly InspectionOptions Inspection = CreateInspection();
-    private static readonly ProjectionOptions Projection = CreateProjection();
-    private static InspectionOptions CreateInspection()
+    private static readonly InspectionConfiguration Inspection = CreateInspection();
+    private static readonly ProjectionConfiguration Projection = CreateProjection();
+    private static InspectionConfiguration CreateInspection()
     {
-        var b = InspectionOptions.CreateBuilder();
+        var b = InspectionConfiguration.CreateBuilder();
         b.For<Reading>().KeyBy(x => (x.Channel, x.Number));
         b.For<string>().Equality(StringComparer.OrdinalIgnoreCase);
         return b.Build();
     }
-    private static ProjectionOptions CreateProjection()
+    private static ProjectionConfiguration CreateProjection()
     {
-        var b = ProjectionOptions.CreateBuilder();
+        var b = ProjectionConfiguration.CreateBuilder();
         b.For<Run>().Member(x => x.Values).AsEntries();
         return b.Build();
     }
     public static Comparison Compare(Run before, Run after) => before.Compare(after, Inspection);
     public static ProjectedComparison Project(Comparison comparison, bool changesOnly) => comparison.Project(Projection, changesOnly: changesOnly);
     public static string Name(ProjectedNode row, PresentationContext context) => row.GetDisplayName(context);
-    public static string? Value(ProjectedNode row, PresentationContext context, PresentationOptions? options = null) => row.GetDisplayValue(context, options);
-    public static PresentationOptions OverrideMapValue(ProjectedNode valueCell)
+    public static string? Value(ProjectedNode row, PresentationContext context, PresentationConfiguration? options = null) => row.GetDisplayValue(context, options);
+    public static PresentationConfiguration OverrideMapValue(ProjectedNode valueCell)
     {
-        var b = PresentationOptions.CreateBuilder();
+        var b = PresentationConfiguration.CreateBuilder();
         b.At(valueCell.Origin.Path).Formatter<int>((v,c) => v.ToString("D4",c));
         return b.Build();
     }

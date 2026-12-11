@@ -33,7 +33,7 @@ public sealed class GeneratedSchema<T>
         this.hasScalarFormatter=hasScalarFormatter;
         this.scalarFormatter=scalarFormatter;
         this.scalarStandardFormatter=scalarStandardFormatter;
-        defaultPlan=new(()=>Bind(new GeneratedPlanContext(InspectionOptions.Empty),default));
+        defaultPlan=new(()=>Bind(new GeneratedPlanContext(InspectionConfiguration.Empty),default));
     }
 
     /// <summary>生成専用。Scalarスキーマを構築します。</summary>
@@ -59,12 +59,12 @@ public sealed class GeneratedSchema<T>
     /// <summary>生成専用。元の検査ツリーを取得します。</summary>
     /// <param name="value">対象値。</param>
     /// <param name="options">比較設定。nullは既定。</param>
-    public InspectionNode Inspect(T value, InspectionOptions? options = null)
+    public InspectionNode Inspect(T value, InspectionConfiguration? options = null)
         => (options is null ? defaultPlan.Value : GetPlan(options))
             .InspectNode(value, new TraversalState(true), PathSegment.Root.Instance);
 
     /// <summary>左右のドメインオブジェクトの構造と差分を取得します。</summary>
-    public Comparison Compare(T before, T after, InspectionOptions? options = null)
+    public Comparison Compare(T before, T after, InspectionConfiguration? options = null)
     {
         var plan = options is null ? defaultPlan.Value : GetPlan(options);
         return new(() => plan.InspectNode(before, new TraversalState(true), PathSegment.Root.Instance),
@@ -72,13 +72,13 @@ public sealed class GeneratedSchema<T>
             !typeof(T).IsValueType && ReferenceEquals(before, after));
     }
 
-    internal CatalogPlan<T> CreateCatalogPlan(InspectionOptions? options=null)
+    internal CatalogPlan<T> CreateCatalogPlan(InspectionConfiguration? options=null)
     {
         var plan=options is null ? defaultPlan.Value : GetPlan(options);
         return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance));
     }
 
-    private GeneratedPlan<T> GetPlan(InspectionOptions options)
+    private GeneratedPlan<T> GetPlan(InspectionConfiguration options)
     {
         ArgumentNullException.ThrowIfNull(options);
         return options.GetPlan(this,()=>Bind(new GeneratedPlanContext(options),default));
@@ -250,7 +250,7 @@ internal sealed class GeneratedKeyAccessors<T>(GeneratedMember<T>[] members):IKe
 
 internal readonly record struct GeneratedAddress(Type? Owner,Type? Declaring,string? Name,MemberTypes Kind);
 
-internal sealed class GeneratedPlanContext(InspectionOptions options)
+internal sealed class GeneratedPlanContext(InspectionConfiguration options)
 {
     private readonly Dictionary<(object,GeneratedAddress),object> plans=[];
     private int depth;

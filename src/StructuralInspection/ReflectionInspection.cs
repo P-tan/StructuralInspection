@@ -17,8 +17,8 @@ public static class ReflectionInspection
     /// <param name="options">比較設定。nullは既定。</param>
     [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
     [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
-    public static InspectionNode Inspect<T>(T value, InspectionOptions? options = null)
-        => GetPlan<T>(options ?? InspectionOptions.Empty)
+    public static InspectionNode Inspect<T>(T value, InspectionConfiguration? options = null)
+        => GetPlan<T>(options ?? InspectionConfiguration.Empty)
             .InspectNode(value, new TraversalState(true), PathSegment.Root.Instance);
 
     /// <summary>宣言型Tの左右の構造と差分を取得します。</summary>
@@ -28,21 +28,21 @@ public static class ReflectionInspection
     /// <param name="options">比較設定。nullは既定。</param>
     [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
     [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
-    public static Comparison Compare<T>(T before, T after, InspectionOptions? options = null)
+    public static Comparison Compare<T>(T before, T after, InspectionConfiguration? options = null)
     {
-        var plan = GetPlan<T>(options ?? InspectionOptions.Empty);
+        var plan = GetPlan<T>(options ?? InspectionConfiguration.Empty);
         return new(() => plan.InspectNode(before, new TraversalState(true), PathSegment.Root.Instance),
             () => plan.InspectNode(after, new TraversalState(true), PathSegment.Root.Instance),
             !typeof(T).IsValueType && ReferenceEquals(before, after));
     }
 
-    internal static CatalogPlan<T> CreateCatalogPlan<T>(InspectionOptions? options=null)
+    internal static CatalogPlan<T> CreateCatalogPlan<T>(InspectionConfiguration? options=null)
     {
-        var plan=GetPlan<T>(options??InspectionOptions.Empty);
+        var plan=GetPlan<T>(options??InspectionConfiguration.Empty);
         return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance));
     }
 
-    private static ReflectionPlan GetPlan<T>(InspectionOptions options)
+    private static ReflectionPlan GetPlan<T>(InspectionConfiguration options)
         => options.GetPlan(typeof(T),()=>new ReflectionPlanBuilder(options).Build(typeof(T)));
 }
 
@@ -236,7 +236,7 @@ internal static class ReflectionAccessors
 
 // Plan graph belongs to one operation. Recursive schemas use deferred slots;
 // traversal state is never retained by a resolved plan.
-internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
+internal sealed partial class ReflectionPlanBuilder(InspectionConfiguration options)
 {
     private readonly record struct Address(Type Type,Type? Owner,MemberInfo? Member,PresentationFormatTarget? Target);
     private readonly Dictionary<Address,DeferredReflectionPlan> plans=[];
@@ -333,7 +333,7 @@ internal sealed partial class ReflectionPlanBuilder(InspectionOptions options)
                 throw new InvalidOperationException($"Invalid or duplicate inspection member ID on {type}.");
             var label=ReflectionPresentation.Label(candidate.Member);
             var flatten=candidate.Member.GetCustomAttribute<ProjectionFlattenAttribute>(false);
-            var projectionDefaults=Generated.GeneratedShapes.ProjectionDefaults(
+            var projectionDefaults=Generated.GeneratedSchemaFactory.ProjectionDefaults(
                 candidate.Member.IsDefined(typeof(ProjectionIgnoreAttribute),false),
                 flatten is not null,flatten?.ComposeName ?? false,flatten?.Separator ?? ".",
                 candidate.Member.IsDefined(typeof(ProjectionAsListAttribute),false),

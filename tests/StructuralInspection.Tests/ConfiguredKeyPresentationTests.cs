@@ -39,7 +39,7 @@ public sealed class ConfiguredKeyPresentationTests
     {
         var a=new ConfiguredPresentationRoot([new(LocalizedMode.Enabled,1,2,10)]);
         var b=new ConfiguredPresentationRoot([new(LocalizedMode.Enabled,1,2,20)]);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<ConfiguredPresentationItem>().Key(x=>x.Mode);
         var options=builder.Build();
         var before=a.Inspect(options);
@@ -66,7 +66,7 @@ public sealed class ConfiguredKeyPresentationTests
     {
         var a=new ConfiguredFormatRoot([new(1,2,"a",10)]);
         var b=new ConfiguredFormatRoot([new(1,2,"a",20)]);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<ConfiguredFormatItem>().Key(x=>x.AlternateId);
         var options=builder.Build();
         var before=a.Inspect(options);
@@ -85,7 +85,7 @@ public sealed class ConfiguredKeyPresentationTests
     public void Incompatible_key_domain_is_rejected_before_traversal()
     {
         var empty=new ConfiguredFormatRoot([]);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<ConfiguredFormatItem>().Key(x=>x.Code);
         var options=builder.Build();
         Assert.Throws<InvalidOperationException>(()=>empty.Inspect(options));

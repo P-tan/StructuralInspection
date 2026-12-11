@@ -25,7 +25,7 @@ def scope():
     # Target the current comparison kernel and relative reorder predicate.
     # Keep the bounded optional audit affordable; ordinary CI remains separate.
     spans=[
-        ("V3/SnapshotComparison.cs","public static Comparison Compare(","internal static AlignmentNode.Expansion Expand("),
+        ("V3/InspectionComparison.cs","public static Comparison Compare(","internal static AlignmentNode.Expansion Expand("),
         ("V3/KeyedIndex.cs","internal bool HasRelativeReorder(","internal IEnumerable<TKey> SurvivingKeys("),
         ("V3/Comparison.cs","internal IEnumerable<Change> EnumerateChanges()","\n}\n"),
         ("V3/ProjectionEngine.cs","private static void Mark(","private static readonly DisplayKeyRule ListKey")
@@ -81,7 +81,7 @@ def mutation(tool,name):
     # Report compile-error locations in the requested spans. File-wide counts
     # include mutants generated outside the configured text ranges.
     for file,details in data["files"].items():
-        if Path(file).name not in ("SnapshotComparison.cs","KeyedIndex.cs","Comparison.cs","ProjectionEngine.cs"):
+        if Path(file).name not in ("InspectionComparison.cs","KeyedIndex.cs","Comparison.cs","ProjectionEngine.cs"):
             continue
         errors=[m for m in details["mutants"] if m["status"]=="CompileError"]
         print(f"{Path(file).name}: compile-error mutants={len(errors)}; reasons={dict(Counter(m.get('statusReason') or '<none>' for m in errors))}",flush=True)
@@ -127,8 +127,8 @@ if __name__=="__main__":
     # These are known non-equivalent mutations with explicit regression tests.
     # A regression in their detection indicates an unreliable audit.
     sentinels=[
-        ("V3/SnapshotComparison.cs","ArgumentNullException.ThrowIfNull(before);","Statement mutation",";"),
-        ("V3/SnapshotComparison.cs","ArgumentNullException.ThrowIfNull(after);","Statement mutation",";"),
+        ("V3/InspectionComparison.cs","ArgumentNullException.ThrowIfNull(before);","Statement mutation",";"),
+        ("V3/InspectionComparison.cs","ArgumentNullException.ThrowIfNull(after);","Statement mutation",";"),
     ]
     for file,anchor,mutator,replacement in sentinels:
         source=(ROOT/"src/StructuralInspection"/file).read_text(encoding="utf-8")

@@ -10,7 +10,7 @@ public sealed class V3ProjectionOperationsTests
     {
         var comparison=new V3PresentationSample(1.01).Compare(new V3PresentationSample(1.02));
         var change=Assert.Single(comparison.Changes);
-        var pb=ProjectionOptions.CreateBuilder();
+        var pb=ProjectionConfiguration.CreateBuilder();
         pb.For<V3PresentationSample>().Member(x=>x.Signal).Ignore();
         var hidden=pb.Build();
         var asymmetric=comparison.Project(hidden,null,changesOnly:true);
@@ -25,7 +25,7 @@ public sealed class V3ProjectionOperationsTests
         Assert.Same(change,right.DirectChange);
         var context=PresentationContext.ForCulture(CultureInfo.InvariantCulture);
         Assert.True(right.GetChangeDisplay(context)!.HasDisplayCollision);
-        var sb=PresentationOptions.CreateBuilder();
+        var sb=PresentationConfiguration.CreateBuilder();
         sb.For<double>().Formatter((v,c)=>v.ToString("F3",c));
         sb.For<V3PresentationSample>().Member(x=>x.Signal).DisplayName("Signal");
         var presentation=sb.Build();
@@ -74,7 +74,7 @@ public sealed class V3ProjectionOperationsTests
         var before=new V3PresentationCollections(new Dictionary<string,int>{{"A",7}},[],[]);
         var after=new V3PresentationCollections(new Dictionary<string,int>{{"A",8}},[],[]);
         var comparison=before.Compare(after);
-        var builder=ProjectionOptions.CreateBuilder();
+        var builder=ProjectionConfiguration.CreateBuilder();
         builder.For<V3PresentationCollections>().Member(x=>x.Map).AsEntries();
         var view=comparison.Project(builder.Build(),changesOnly:true);
         var map=Assert.Single(view.After!.Children);

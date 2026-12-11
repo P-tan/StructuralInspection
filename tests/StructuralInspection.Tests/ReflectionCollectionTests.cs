@@ -53,7 +53,7 @@ public sealed class ReflectionCollectionTests
     [Fact]
     public void Explicit_scalar_equality_overrides_native_collection_value_defaults()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<string>().Equality(StringComparer.Ordinal,"ordinal");
         var options=builder.Build();
         var a=new ValueArray<string>(["a"],StringComparer.OrdinalIgnoreCase);
@@ -118,7 +118,7 @@ public sealed class ReflectionCollectionTests
         var a=new[]{new Peak(1,10),new Peak(2,20)};
         var b=new[]{a[1],a[0]};
         Assert.IsType<Reordered>(Assert.Single(ReflectionInspection.Compare(a,b).Changes));
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<Peak>().Positional();
         var options=builder.Build();
         Assert.Equal(GroupKind.Sequence,Assert.IsType<Group>(ReflectionInspection.Inspect(a,options)).Kind);

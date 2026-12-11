@@ -12,7 +12,7 @@ public sealed class ComputedKeyTests
     [Fact]
     public void Computed_composite_keys_match_all_configured_comparison_paths()
     {
-        var builder = InspectionOptions.CreateBuilder();
+        var builder = InspectionConfiguration.CreateBuilder();
         builder.For<GeneratedKeyItem>().KeyBy(x => (x.Channel, x.Name), policyId: "pair");
         builder.For<GeneratedKeyRoot>().Member(x => x.Positional).Elements<GeneratedKeyItem>().Positional();
         var options = builder.Build();
@@ -34,7 +34,7 @@ public sealed class ComputedKeyTests
     [Fact]
     public void Member_key_by_overrides_type_rule_and_rejects_invalid_keys()
     {
-        var builder = InspectionOptions.CreateBuilder();
+        var builder = InspectionConfiguration.CreateBuilder();
         builder.For<GeneratedKeyItem>().KeyBy(x => x.Channel);
         builder.For<GeneratedKeyRoot>().Member(x => x.Positional).Elements<GeneratedKeyItem>().KeyBy(x => x.Name);
         var options = builder.Build();
@@ -46,6 +46,6 @@ public sealed class ComputedKeyTests
         var invalid = new GeneratedKeyRoot([], [new(1, null!, 10)]);
         Assert.Throws<ArgumentException>(() => invalid.Inspect(options).EnumerateNodes().ToArray());
         Assert.Throws<ArgumentException>(() => ReflectionInspection.Inspect(invalid, options).EnumerateNodes().ToArray());
-        Assert.Throws<ArgumentNullException>(() => InspectionOptions.CreateBuilder().For<GeneratedKeyItem>().KeyBy<string>(null!));
+        Assert.Throws<ArgumentNullException>(() => InspectionConfiguration.CreateBuilder().For<GeneratedKeyItem>().KeyBy<string>(null!));
     }
 }
