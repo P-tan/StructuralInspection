@@ -44,23 +44,32 @@ public sealed class V4CatalogSelectionIntegrationTests
         Rows=[new("x",area),new("y",2)]
     };
 
-    [Fact]
-    public void Prepared_nested_selection_and_comparison_share_the_actual_lazy_nodes()
+    private static CatalogSelectionProbe Catalog(InspectionOptions options, bool reflection)
+        => new(reflection ? ReflectionInspection.DescribeEffectiveCatalogForProbe<CatalogSelectionRoot>(options)
+            : Schema().DescribeEffectiveCatalogForProbe(options));
+
+    private static InspectionNode Inspect(CatalogSelectionRoot root, InspectionOptions options, bool reflection)
+        => reflection ? ReflectionInspection.InspectDeferredForProbe(root, options)
+            : Schema().InspectDeferredForProbe(root, options);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Prepared_nested_selection_and_comparison_share_the_actual_lazy_nodes(bool reflection)
     {
         CatalogSelectionCounts.Reset();
-        var schema=Schema();
-        var builder=InspectionOptions.CreateBuilder();
+         var builder=InspectionOptions.CreateBuilder();
         builder.For<CatalogSelectionRow>().Key(x=>x.Id,StringComparer.OrdinalIgnoreCase,"case");
         var options=builder.Build();
-        var catalog=new CatalogSelectionProbe(schema.DescribeEffectiveCatalogForProbe(options));
+        var catalog=Catalog(options,reflection);
         const string outer="auto:m:Buckets";
         const string inner="auto:m:Buckets/e/m:Rows";
         const string field=inner+"/e/m:Area";
         var plan=catalog.Prepare(field,new CatalogSelectionProbe.Binding.ByKey(outer,typeof(string),"a"),
             new CatalogSelectionProbe.Binding.ByKey(inner,typeof(string),"X"));
         Assert.Equal(0,CatalogSelectionCounts.Keys+CatalogSelectionCounts.Areas+CatalogSelectionCounts.Other);
-        var left=schema.InspectDeferredForProbe(Root(1),options);
-        var right=schema.InspectDeferredForProbe(Root(10),options);
+        var left=Inspect(Root(1),options,reflection);
+        var right=Inspect(Root(10),options,reflection);
         var old=Assert.Single(plan.Read(left));
         var current=Assert.Single(plan.Read(right));
         Assert.Equal(CatalogSelectionProbe.Status.Present,current.Status);
@@ -87,22 +96,23 @@ public sealed class V4CatalogSelectionIntegrationTests
             new CatalogSelectionProbe.Binding.All(outer)));
     }
 
-    [Fact]
-    public void Effective_options_change_the_catalog_without_reading_values()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Effective_options_change_the_catalog_without_reading_values(bool reflection)
     {
         CatalogSelectionCounts.Reset();
-        var schema=Schema();
-        var builder=InspectionOptions.CreateBuilder();
+         var builder=InspectionOptions.CreateBuilder();
         builder.For<CatalogSelectionRow>().Positional().Member(x=>x.Other).Ignore();
         var options=builder.Build();
-        var catalog=new CatalogSelectionProbe(schema.DescribeEffectiveCatalogForProbe(options));
+        var catalog=Catalog(options,reflection);
         const string scope="auto:m:Rows";
         Assert.DoesNotContain(catalog.Fields,x=>x.Id==scope+"/e/m:Other");
         Assert.Throws<ArgumentException>(()=>catalog.Prepare(scope+"/e/m:Area",
             new CatalogSelectionProbe.Binding.ByKey(scope,typeof(string),"x")));
         var plan=catalog.Prepare(scope+"/e/m:Area",new CatalogSelectionProbe.Binding.ByIndex(scope,1));
         Assert.Equal(0,CatalogSelectionCounts.Keys+CatalogSelectionCounts.Areas);
-        var result=Assert.Single(plan.Read(schema.InspectDeferredForProbe(Root(1),options)));
+        var result=Assert.Single(plan.Read(Inspect(Root(1),options,reflection)));
         Assert.Equal(2,Assert.IsType<InspectionNode.Scalar>(result.Node).Value);
         Assert.Equal(1,CatalogSelectionCounts.Areas);
         Assert.Equal(0,CatalogSelectionCounts.Keys+CatalogSelectionCounts.Other);
