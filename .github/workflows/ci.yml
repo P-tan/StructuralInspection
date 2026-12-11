@@ -73,6 +73,12 @@ jobs:
         run: |
           dotnet publish eng/spikes/V3CollectionIntegration/Consumer/Consumer.csproj -c Release -r linux-x64 -p:PublishAot=true -warnaserror -o /tmp/v3-collection-aot
           /tmp/v3-collection-aot/Consumer
+      - name: Measure shared lazy comparison (spike only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet run --project eng/spikes/V4LazyComparison/V4LazyComparison.csproj -c Release -warnaserror | tee /tmp/v4-lazy-comparison.md
+          cat /tmp/v4-lazy-comparison.md >> "$GITHUB_STEP_SUMMARY"
       - name: Validate package and executable documentation
         env:
           GH_TOKEN: ${{ github.token }}

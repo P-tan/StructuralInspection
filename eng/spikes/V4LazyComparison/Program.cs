@@ -1,0 +1,115 @@
+using System.Diagnostics;
+using StructuralInspection;
+using StructuralInspection.Generated;
+
+Console.WriteLine("Runtime: " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
+Console.WriteLine("OS: " + System.Runtime.InteropServices.RuntimeInformation.OSDescription);
+Console.WriteLine("CPUs: " + Environment.ProcessorCount);
+Console.WriteLine("| N | Scenario | Operation | Median us | B/op | Getter calls/op | Result |");
+Console.WriteLine("|---:|---|---|---:|---:|---:|---:|");
+
+foreach (int n in new[] { 1024, 8192 })
+foreach (string scenario in new[] { "none", "first", "last", "all" })
+{
+    var before = new BenchRoot(Enumerable.Range(0,n).Select(i=>new BenchPeak(i)).ToArray());
+    var after = new BenchRoot(Enumerable.Range(0,n).Select(i=>new BenchPeak(
+        scenario=="all" || scenario=="first" && i==0 || scenario=="last" && i==n-1 ? -i-1 : i)).ToArray());
+    var builder = new BenchDeferredFactory();
+    SnapshotComparison.DeferredComparisonProbe LazyCompare()
+        => SnapshotComparison.CompareDeferredForProbe(builder.Build(before),builder.Build(after));
+
+    var expected = before.Diff(after).ToArray();
+    var eager = before.Compare(after);
+    var cached = LazyCompare();
+    if (!expected.SequenceEqual(eager.Changes) || !expected.SequenceEqual(cached.Changes) ||
+        !expected.SequenceEqual(cached.Materialize().Changes))
+        throw new InvalidOperationException("Semantic mismatch.");
+    var leftCached = builder.Build(before);
+    _ = leftCached.GetHashCode();
+
+    Report("Eager Inspect",()=> { var x=before.Inspect(); GC.KeepAlive(x); return 1; });
+    Report("Lazy Inspect init",()=> { var x=builder.Build(before); GC.KeepAlive(x); return 1; });
+    Report("Lazy Inspect first",()=> First(builder.Build(before)));
+    Report("Lazy Inspect all",()=> builder.Build(before).EnumerateScalars().Count());
+    Report("Lazy Inspect cached all",()=> leftCached.EnumerateScalars().Count());
+    Report("Direct Diff Any",()=>before.Diff(after).Any()?1:0);
+    Report("Lazy Compare Any",()=>LazyCompare().Changes.Any()?1:0);
+    Report("Direct Diff all",()=>before.Diff(after).Count());
+    Report("Eager Compare all",()=>before.Compare(after).Changes.Count);
+    Report("Lazy Compare all",()=>LazyCompare().Changes.Count());
+    Report("Lazy Compare cached all",()=>cached.Changes.Count());
+    Report("Lazy Compare cached Any",()=>cached.Changes.Any()?1:0);
+
+    void Report(string operation, Func<int> action)
+    {
+        for(int i=0;i<8;i++) _=action();
+        int iterations=1;
+        while(iterations<2048)
+        {
+            long start=Stopwatch.GetTimestamp();
+            for(int i=0;i<iterations;i++) _=action();
+            if(Stopwatch.GetElapsedTime(start).TotalMilliseconds>=15) break;
+            iterations*=2;
+        }
+        var samples=new (double Us,double Bytes,double Calls,int Result)[7];
+        for(int i=0;i<samples.Length;i++)
+        {
+            BenchCounter.Reads=0;
+            long bytes=GC.GetAllocatedBytesForCurrentThread();
+            long start=Stopwatch.GetTimestamp();
+            int result=0;
+            for(int j=0;j<iterations;j++)result=action();
+            samples[i]=(Stopwatch.GetElapsedTime(start).TotalMicroseconds/iterations,
+                (GC.GetAllocatedBytesForCurrentThread()-bytes)/(double)iterations,
+                BenchCounter.Reads/(double)iterations,result);
+        }
+        Console.WriteLine(FormattableString.Invariant(
+            $"| {n} | {scenario} | {operation} | {samples.Select(s=>s.Us).Order().ElementAt(3):F3} | {samples.Select(s=>s.Bytes).Order().ElementAt(3):F0} | {samples[0].Calls:F0} | {samples[0].Result} |"));
+    }
+}
+
+static int First(InspectionNode.Group root)
+{
+    var group=(InspectionNode.Group)root.Children[0];
+    var item=(InspectionNode.Group)group.Children[0];
+    return ((InspectionNode.Scalar)item.Children[0]).Value is double ? 1 : 0;
+}
+
+[GenerateInspection]
+public sealed record BenchRoot(IReadOnlyList<BenchPeak> Peaks);
+
+public sealed class BenchPeak(double area)
+{
+    public double Area
+    {
+        get
+        {
+            BenchCounter.Reads++;
+            return area;
+        }
+    }
+}
+internal static class BenchCounter
+{
+    internal static long Reads;
+}
+
+internal sealed class BenchDeferredFactory
+{
+    private readonly GeneratedPlan<BenchPeak> plan =
+        GeneratedSchema<BenchPeak>.Object(
+            GeneratedMember<BenchPeak>.Create(
+                new PathSegment.Member("Area","Area",typeof(BenchPeak)),
+                static p=>p.Area,static ()=>GeneratedSchema<double>.Scalar(null,null,null)))
+        .Bind(new GeneratedPlanContext(InspectionOptions.Empty),default);
+
+    internal InspectionNode.Group Build(BenchRoot root)
+    {
+        var group=InspectionNode.Group.DeferredSequence(
+            new PathSegment.Member("Peaks","Peaks",typeof(BenchRoot)),
+            root.Peaks.Count,i=>plan.InspectNode(root.Peaks[i],new TraversalState(),new PathSegment.Index(i)),
+            typeof(IReadOnlyList<BenchPeak>));
+        return new InspectionNode.Group(PathSegment.Root.Instance,GroupKind.Object,
+            [group],declaredType:typeof(BenchRoot));
+    }
+}
