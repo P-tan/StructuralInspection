@@ -16,6 +16,19 @@ public static class SnapshotComparison
         return new(() => before, () => after, ReferenceEquals(before, after));
     }
 
+    private static IEnumerable<(int Before,int After)> MatchPositions(InspectionNode.Group before,InspectionNode.Group after)
+    {
+        int b=0,a=0;
+        while(b<before.Children.Count||a<after.Children.Count)
+        {
+            if(a==after.Children.Count||b<before.Children.Count&&before.OriginalPosition(b)<after.OriginalPosition(a))
+                yield return(b++,-1);
+            else if(b==before.Children.Count||after.OriginalPosition(a)<before.OriginalPosition(b))
+                yield return(-1,a++);
+            else yield return(b++,a++);
+        }
+    }
+
     internal static AlignmentNode.Expansion Expand(AlignmentNode parent)
     {
         var before = parent.Before;
@@ -49,6 +62,16 @@ public static class SnapshotComparison
 
         if (b.Kind == GroupKind.Sequence)
         {
+            if(b.HasSelectedPositions||a.HasSelectedPositions)
+            {
+                var positions=MatchPositions(b,a).ToArray();
+                return new(false,null,new DeferredInspectionList<AlignmentNode>(positions.Length,i=>
+                {
+                    var (old,current)=positions[i];
+                    return Child(old<0?null:b.Children[old],current<0?null:a.Children[current],
+                        old<0?null:b.OriginalPosition(old),current<0?null:a.OriginalPosition(current));
+                }));
+            }
             int count = Math.Max(b.Children.Count, a.Children.Count);
             var typed=b.TypedRows is {} left && a.TypedRows is {} right
                 ? left.BindComparison(right,path,Math.Min(b.Children.Count,a.Children.Count)) : null;
@@ -91,7 +114,8 @@ public static class SnapshotComparison
             var pair = pairs[i];
             var child=Child(pair.Before is {} old ? b.Children[old.Value] : null,
                 pair.After is {} current ? a.Children[current.Value] : null,
-                ordered ? pair.Before?.Position : null, ordered ? pair.After?.Position : null);
+                ordered && pair.Before is {} bp ? b.OriginalPosition(bp.Position) : null,
+                ordered && pair.After is {} ap ? a.OriginalPosition(ap.Position) : null);
             if(keyedTyped is not null && keyedTyped.SupportsRow(i)) child.BindRow(keyedTyped,i);
             return child;
         }),keyedTyped);
