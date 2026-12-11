@@ -50,12 +50,12 @@ public sealed class GeneratorDiagnosticTests
     [InlineData("ComposeName=true, SeparatorResourceType=typeof(Labels)")]
     public void Invalid_flatten_separator_resource_reports_a_diagnostic(string arguments)
     {
-        var source = $"""
+        var source = """
             using StructuralInspection;
             public static class Labels {}
             public sealed record Inner(int Value);
-            [GenerateInspection] public sealed record Sample([property:ProjectionFlatten({{arguments}})] Inner Item);
-            """;
+            [GenerateInspection] public sealed record Sample([property:ProjectionFlatten(ATTRIBUTES)] Inner Item);
+            """.Replace("ATTRIBUTES", arguments, StringComparison.Ordinal);
         var diagnostics=RunSource(source);
         Assert.Contains(diagnostics,d=>d.Id=="SI002"&&d.Severity==DiagnosticSeverity.Error);
         Assert.DoesNotContain(diagnostics,d=>d.Id=="CS8785");
