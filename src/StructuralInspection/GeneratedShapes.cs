@@ -122,7 +122,8 @@ public static class GeneratedShapes
                 if (s.Deferred && TypedRows<T>.TryCreate(item.RowPlan?.Invoke(),values,s,segment,typeof(C)) is {} optimized)
                     return optimized;
                 return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),
-                    (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred);
+                    (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred,
+                    item.IsScalar?.Invoke()==true ? item.ScalarEquals : null,item);
             },
             (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,typeof(C),
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),

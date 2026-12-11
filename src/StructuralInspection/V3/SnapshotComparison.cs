@@ -57,7 +57,11 @@ public static class SnapshotComparison
                 bool hasBefore = i < b.Children.Count, hasAfter = i < a.Children.Count;
                 var child=Child(hasBefore ? b.Children[i] : null, hasAfter ? a.Children[i] : null,
                     hasBefore ? i : null, hasAfter ? i : null);
-                if(typed is not null && typed.SupportsRow(i)) child.BindRow(typed,i);
+                if(typed is not null && typed.SupportsRow(i))
+                {
+                    if(typed.IsScalarElement) child.BindScalarChange(typed.GetChange(i,0));
+                    else child.BindRow(typed,i);
+                }
                 return child;
             }),typed);
         }
