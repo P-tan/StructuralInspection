@@ -25,9 +25,9 @@ def scope():
     # Target the current comparison kernel and relative reorder predicate.
     # Keep the bounded optional audit affordable; ordinary CI remains separate.
     spans=[
-        ("V3/SnapshotComparison.cs","private static void ValidateRoots(","// A complete comparison is deliberately eager initially."),
+        ("V3/SnapshotComparison.cs","public static Comparison Compare(","internal static AlignmentNode.Expansion Expand("),
         ("V3/KeyedIndex.cs","internal bool HasRelativeReorder(","internal IEnumerable<TKey> SurvivingKeys("),
-        ("InspectionRuntime.V3.cs","private static IEnumerable<Delta> DiffKeyedV3<","private static Segment.Key KeyV3<"),
+        ("V3/Comparison.cs","internal IEnumerable<Change> EnumerateChanges()","\n}\n"),
         ("V3/ProjectionEngine.cs","private static void Mark(","private static readonly DisplayKeyRule ListKey")
     ]
     result=[]
@@ -58,7 +58,8 @@ def mutation(tool,name):
         "V3ProjectionSourceTests","V3ProjectionOptionsTests","V3ProjectionOperationsTests",
         "V3ProjectionAttributeTests","V3ProjectionRuleBindingTests","V3DisplayKeyTests",
         "V3PresentationTests","V3GeneratedIntegrationTests","CollectionPolicyTests",
-        "ReflectionConfiguredKeyTests","GeneratedCollectionOptionsTests"))
+        "ReflectionConfiguredKeyTests","GeneratedCollectionOptionsTests",
+        "V4UnifiedComparisonTests","V4TypedPositionalValuesTests","V4TypedKeyedValuesTests","V4TypedScalarSequenceTests"))
     elapsed=run([tool,"--config-file",str(config_path),"--test-case-filter",test_filter],
         RESULTS/f"{name}-stryker.log",cwd=TEST,timeout=1500)
     created=set(reports.rglob("mutation-report.json"))-before
@@ -80,11 +81,11 @@ def mutation(tool,name):
     # Report compile-error locations in the requested spans. File-wide counts
     # include mutants generated outside the configured text ranges.
     for file,details in data["files"].items():
-        if Path(file).name not in ("SnapshotComparison.cs","KeyedIndex.cs","InspectionRuntime.V3.cs","ProjectionEngine.cs"):
+        if Path(file).name not in ("SnapshotComparison.cs","KeyedIndex.cs","Comparison.cs","ProjectionEngine.cs"):
             continue
         errors=[m for m in details["mutants"] if m["status"]=="CompileError"]
         print(f"{Path(file).name}: compile-error mutants={len(errors)}; reasons={dict(Counter(m.get('statusReason') or '<none>' for m in errors))}",flush=True)
-        if Path(file).name=="InspectionRuntime.V3.cs":
+        if Path(file).name=="Comparison.cs":
             for m in errors:
                 loc=m["location"]["start"]
                 print(f"  compile-error {loc['line']}:{loc['column']} {m['mutatorName']}: {m['replacement']}",flush=True)
