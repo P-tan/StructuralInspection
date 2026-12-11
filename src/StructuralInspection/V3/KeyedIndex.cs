@@ -49,20 +49,64 @@ internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
         return new(order[position], value, position);
     }
 
-    // Removed entries first, then additions and matches in after order.
-    // The callers decide when to materialize payloads and paths.
+    // A compact position-only alignment. For the common same-order case,
+    // the identity mapping is implicit: no pair array or key rehashing.
+    internal sealed class SlotAlignment(int afterCount,int[]? beforeForAfter,int[] removed,bool reordered)
+    {
+        internal int Count=>checked(removed.Length+afterCount);
+        internal bool Reordered=>reordered;
+        internal bool IsIdentity=>beforeForAfter is null && removed.Length==0;
+        internal (int Before,int After) this[int slot]
+        {
+            get
+            {
+                if((uint)slot>=(uint)Count)throw new ArgumentOutOfRangeException(nameof(slot));
+                if(slot<removed.Length)return(removed[slot],-1);
+                int current=slot-removed.Length;
+                return(beforeForAfter is null?current:beforeForAfter[current],current);
+            }
+        }
+    }
+
+    internal SlotAlignment AlignSlots(KeyedIndex<TKey,TValue> after)
+    {
+        int[]? mapping=null;
+        int matched=0,previous=-1;
+        bool reordered=false;
+        for(int i=0;i<after.order.Count;i++)
+        {
+            var key=after.order[i];
+            int old=i<order.Count && items.Comparer.Equals(order[i],key)
+                ? i : items.TryGetValue(key,out var entry)?entry.Position:-1;
+            if(old!=i && mapping is null)
+            {
+                mapping=new int[after.order.Count];
+                for(int j=0;j<i;j++)mapping[j]=j;
+            }
+            if(mapping is not null)mapping[i]=old;
+            if(old<0)continue;
+            matched++;
+            if(old<previous)reordered=true;
+            previous=old;
+        }
+        int[] removed=matched==order.Count?[]:new int[order.Count-matched];
+        if(removed.Length!=0)
+        {
+            int next=0;
+            for(int i=0;i<order.Count;i++)
+                if(!after.items.ContainsKey(order[i]))removed[next++]=i;
+        }
+        return new(after.order.Count,mapping,removed,reordered);
+    }
+
+    // Preserve both original spellings and payloads for generic consumers.
     internal IEnumerable<Match> MatchWith(KeyedIndex<TKey, TValue> after)
     {
-        foreach (var key in order)
-            if (!after.items.ContainsKey(key))
-                yield return new(GetEntry(key), null);
-        foreach (var key in after.order)
+        var alignment=AlignSlots(after);
+        for(int i=0;i<alignment.Count;i++)
         {
-            var current = after.GetEntry(key);
-            if (items.TryGetValue(key, out var old))
-                yield return new(new Entry(order[old.Position], old.Value, old.Position), current);
-            else
-                yield return new(null, current);
+            var (old,current)=alignment[i];
+            yield return new(old<0?null:GetEntry(order[old]),current<0?null:after.GetEntry(after.order[current]));
         }
     }
 
