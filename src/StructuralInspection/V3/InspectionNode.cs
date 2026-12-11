@@ -449,7 +449,7 @@ public abstract record InspectionNode
 
         private Group(PathSegment segment,GroupKind kind,ImmutableArray<PathSegment.Key> keys,
             IInspectionEquality policy,Func<int,InspectionNode> getChild,Type declaredType,
-            IInspectionEquality? valuePolicy,ITypedRows? typedRows,ImmutableArray<int> positions=default) : base(segment)
+            IInspectionEquality? valuePolicy,ITypedRows? typedRows,ImmutableArray<int> positions=default,object? elementSlots=null) : base(segment)
         {
             selectedPositions=positions;
             sourceSlots=elementSlots;
