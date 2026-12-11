@@ -205,6 +205,12 @@ public sealed class V4CatalogSelectionIntegrationTests
         Assert.Equal(2,Assert.IsType<PathSegment.Index>(modified.Path.Parent!.LastSegment).Position);
         var removed=Assert.IsType<Change.Removed>(changes[1]);
         Assert.Equal(4,Assert.IsType<PathSegment.Index>(removed.Path.LastSegment).Position);
+        Assert.True(actual.After.TryGetNode(modified.Path,out var located));
+        Assert.Same(modified.After,located);
+        Assert.True(actual.Before.TryGetNode(removed.Path,out _));
+        Assert.False(actual.After.TryGetNode(removed.Path,out _));
+        var unselected=InspectionPath.Root.Append(new PathSegment.Member("Rows")).Append(new PathSegment.Index(0));
+        Assert.False(actual.Before.TryGetNode(unselected,out _));
         var source=Assert.Single(ProjectionSource.From(actual.ProjectionRoot).EnumerateChildren(false));
         var rows=source.EnumerateChildren(false).ToArray();
         Assert.Equal(2,rows[0].BeforeIndex);
@@ -239,6 +245,8 @@ public sealed class V4CatalogSelectionIntegrationTests
         Assert.Same(Assert.Single(area.Read(right)).Node,modified.After);
         var segments=modified.Path.ToArray();
         Assert.Equal("e",Assert.IsType<PathSegment.Member>(segments[2]).Id);
+        Assert.True(actual.After.TryGetNode(modified.Path,out var located));
+        Assert.Same(modified.After,located);
         var root=Assert.IsType<InspectionNode.Group>(actual.After);
         var map=Assert.IsType<InspectionNode.Group>(Assert.Single(root.Children));
         var entry=Assert.IsType<InspectionNode.Group>(Assert.Single(map.Children));
@@ -249,6 +257,11 @@ public sealed class V4CatalogSelectionIntegrationTests
         Assert.Equal(4,CatalogSelectionCounts.Keys);
         Assert.Equal(2,CatalogSelectionCounts.Areas);
         Assert.Equal(0,CatalogSelectionCounts.Other);
+        var original=Assert.Single(area.Read(right));
+        Assert.True(right.TryGetNode(original.Path,out var originalNode));
+        Assert.Same(original.Node,originalNode);
+        Assert.Equal(0,CatalogSelectionCounts.Other);
+        Assert.Equal(2,CatalogSelectionCounts.Areas);
         var keyOnly=keys.CompareSelected(left,right);
         Assert.Empty(keyOnly.Changes);
         var absent=new CatalogSelectionRoot { Buckets=new Dictionary<string,CatalogSelectionBucket>(StringComparer.OrdinalIgnoreCase),Rows=[] };

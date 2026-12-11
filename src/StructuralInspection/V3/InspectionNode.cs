@@ -213,6 +213,14 @@ public abstract record InspectionNode
         private readonly ImmutableArray<int> selectedPositions;
         internal bool HasSelectedPositions => !selectedPositions.IsDefault;
         internal int OriginalPosition(int slot) => selectedPositions.IsDefault ? slot : selectedPositions[slot];
+
+        internal int FindPositionForProbe(int position)
+        {
+            if (Kind != GroupKind.Sequence) throw new InvalidOperationException("Expected sequence.");
+            if (selectedPositions.IsDefault) return position < Children.Count ? position : -1;
+            int slot = selectedPositions.BinarySearch(position);
+            return slot >= 0 ? slot : -1;
+        }
         internal IIntegratedRows? IntegratedRowsForProbe { get; }
 
         internal Group(PathSegment segment, GroupKind kind, ImmutableArray<InspectionNode> children,
