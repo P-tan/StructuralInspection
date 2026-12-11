@@ -102,52 +102,104 @@ internal sealed class CatalogSelectionProbe
     {
         internal IEnumerable<Result> Read(InspectionNode root) => Visit(root, InspectionPath.Root, 0, 0);
 
-        // This is a separate logical comparison, not filtering domain Changes.
-        // The normal comparison/projection engine operates on a restricted
-        // tree whose scalar nodes are the existing inspection cache entries.
         internal SnapshotComparison.DeferredComparisonProbe CompareSelected(InspectionNode before, InspectionNode after)
+            => CompareSelected(before, after, [this]);
+
+        // A selected comparison owns a separate logical structure. Both
+        // sides reuse the same original memoized scalar nodes and identity.
+        // All selected fields are grouped by prefix rather than evaluated
+        // in separate comparisons or traversed as independent trees.
+        internal static SnapshotComparison.DeferredComparisonProbe CompareSelected(
+            InspectionNode before, InspectionNode after, IReadOnlyList<PreparedSelection> selections)
         {
-            if (bindings.Any(b => b is Binding.ByIndex))
-                throw new NotSupportedException("Sparse positional logical comparison requires an explicit origin contract.");
+            if (selections.Count == 0) throw new ArgumentException("No selected fields.");
+            var cursors = selections.Select(s => s.InitialCursor()).ToArray();
+            foreach (var cursor in cursors)
+                if (cursor.Bindings.Any(b => b is Binding.ByIndex))
+                    throw new NotSupportedException("Sparse positional logical comparison requires an explicit origin contract.");
+            // Reject overlapping selection of the same field when an All
+            // binding or exactly equal binding already covers that scope.
+            for (int i = 0; i < cursors.Length; i++)
+                for (int j = 0; j < i; j++)
+                    if (cursors[i].Definition.Id == cursors[j].Definition.Id &&
+                        cursors[i].Bindings.Length == cursors[j].Bindings.Length &&
+                        cursors[i].Bindings.Zip(cursors[j].Bindings).All(p =>
+                            p.First is Binding.All || p.Second is Binding.All || p.First.Equals(p.Second)))
+                        throw new ArgumentException("Overlapping field selection.");
             return SnapshotComparison.CompareDeferredForProbe(
-                Restrict(before, 0, 0), Restrict(after, 0, 0));
+                Restrict(before, cursors), Restrict(after, cursors));
         }
 
-        private InspectionNode Restrict(InspectionNode node, int stepIndex, int bindingIndex)
+        private Cursor InitialCursor() => new(definition, bindings, 0, 0);
+        private sealed record Cursor(Definition Definition, ImmutableArray<Binding> Bindings, int StepIndex, int BindingIndex)
         {
-            if (stepIndex == definition.Steps.Length) return node;
+            internal bool Complete => StepIndex == Definition.Steps.Length;
+            internal Step Step => Definition.Steps[StepIndex];
+            internal Binding Binding => Bindings[BindingIndex];
+            internal Cursor Next(bool repeated) => this with
+            {
+                StepIndex = StepIndex + 1,
+                BindingIndex = BindingIndex + (repeated ? 1 : 0)
+            };
+        }
+
+        private static InspectionNode Restrict(InspectionNode node, Cursor[] cursors)
+        {
+            if (cursors.Any(c => c.Complete))
+            {
+                // Two distinct key selectors may resolve to one element
+                // under the actual comparer. Detect this at the leaf.
+                if (cursors.Length != 1 || !cursors[0].Complete)
+                    throw new ArgumentException("Duplicate or conflicting runtime selection.");
+                return node;
+            }
+
             if (node is not InspectionNode.Group group)
             {
                 if (node is InspectionNode.Scalar { Value: null }) return node;
                 throw new InvalidOperationException("Catalog shape mismatch.");
             }
 
-            var step = definition.Steps[stepIndex];
-            if (step.Member is { } member)
+            if (group.Kind == GroupKind.Object)
             {
-                if (group.Kind != GroupKind.Object) throw new InvalidOperationException("Expected object.");
+                var byMember = cursors.GroupBy(c => c.Step.Member ??
+                    throw new InvalidOperationException("Expected member."), StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => g.Select(c => c.Next(false)).ToArray(), StringComparer.Ordinal);
+                var byIndex = new Dictionary<int, Cursor[]>();
                 for (int i = 0; i < group.Children.Count; i++)
-                {
-                    if (group.MemberIdentityForProbe(i).Id != member) continue;
-                    int index = i;
-                    return group.SelectObjectMemberForProbe(index,
-                        () => Restrict(group.Children[index], stepIndex + 1, bindingIndex));
-                }
-                throw new InvalidOperationException("Catalog member missing from bound inspection.");
+                    if (byMember.TryGetValue(group.MemberIdentityForProbe(i).Id, out var members))
+                        byIndex.Add(i, members);
+                if (byIndex.Count != byMember.Count)
+                    throw new InvalidOperationException("Catalog member missing from bound inspection.");
+                return group.SelectObjectMembersForProbe(byIndex.Keys.Order().ToArray(),
+                    i => Restrict(group.Children[i], byIndex[i]));
             }
 
-            ValidateCollection(group, step);
-            var binding = bindings[bindingIndex];
-            int? selected = binding is Binding.ByKey key ? group.FindKeyForProbe(key.Key) : null;
-            return group.SelectElementsForProbe(selected, index =>
+            foreach (var cursor in cursors) ValidateCollection(group, cursor.Step);
+            var all = cursors.Where(c => c.Binding is Binding.All).ToArray();
+            var specific = new Dictionary<int, List<Cursor>>();
+            foreach (var cursor in cursors)
             {
-                if (step.MapKey)
+                if (cursor.Binding is not Binding.ByKey key) continue;
+                int index = group.FindKeyForProbe(key.Key);
+                if (index < 0) continue;
+                if (!specific.TryGetValue(index, out var selected)) specific.Add(index, selected = []);
+                selected.Add(cursor);
+            }
+            int[]? indices = all.Length != 0 ? null : specific.Keys.Order().ToArray();
+            return group.SelectElementsForProbe(indices, index =>
+            {
+                var selected = specific.TryGetValue(index, out var additional)
+                    ? all.Concat(additional).ToArray() : all;
+                if (selected.Any(c => c.Step.MapKey))
                 {
+                    if (selected.Length != 1)
+                        throw new NotSupportedException("Map key and value composition requires a distinct logical entry shape.");
                     var identity = group.KeyIdentityForProbe(index);
                     return new InspectionNode.Scalar(identity, identity.Value, identity.Policy,
                         identity.Formatter, identity.StandardFormatter);
                 }
-                return Restrict(group.Children[index], stepIndex + 1, bindingIndex + 1);
+                return Restrict(group.Children[index], selected.Select(c => c.Next(true)).ToArray());
             });
         }
 

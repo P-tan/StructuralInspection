@@ -332,18 +332,18 @@ public abstract record InspectionNode
 
         // A selected logical view retains the original comparison policy and
         // segment identities, but owns only the selected child accessors.
-        internal Group SelectObjectMemberForProbe(int index, Func<InspectionNode> select)
+        internal Group SelectObjectMembersForProbe(int[] indices, Func<int, InspectionNode> select)
         {
             if (Kind != GroupKind.Object) throw new InvalidOperationException("Expected object.");
-            return DeferredObjectForProbe(Segment, [MemberIdentityForProbe(index)],
-                _ => select(), DeclaredType!);
+            return DeferredObjectForProbe(Segment, indices.Select(MemberIdentityForProbe).ToImmutableArray(),
+                i => select(indices[i]), DeclaredType!);
         }
 
-        internal Group SelectElementsForProbe(int? index, Func<int, InspectionNode> select)
+        internal Group SelectElementsForProbe(int[]? indices, Func<int, InspectionNode> select)
         {
             if (Kind == GroupKind.Sequence)
             {
-                if (index is not null)
+                if (indices is not null)
                     throw new NotSupportedException("Sparse positional selection is not a contiguous sequence.");
                 if (metadata?.Key is not null)
                     throw new NotSupportedException("Priority sequence selection is not supported.");
@@ -352,14 +352,10 @@ public abstract record InspectionNode
 
             if (Kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set))
                 throw new InvalidOperationException("Expected keyed collection.");
-            var keys = index switch
-            {
-                null => Enumerable.Range(0, Children.Count).Select(KeyIdentityForProbe).ToImmutableArray(),
-                >= 0 => ImmutableArray.Create(KeyIdentityForProbe(index.Value)),
-                _ => ImmutableArray<PathSegment.Key>.Empty
-            };
+            var keys = (indices ?? Enumerable.Range(0, Children.Count).ToArray())
+                .Select(KeyIdentityForProbe).ToImmutableArray();
             return DeferredKeyedForProbe(Segment, Kind, keys, metadata!.Key!,
-                i => select(index ?? i), DeclaredType!, metadata.Value);
+                i => select(indices is null ? i : indices[i]), DeclaredType!, metadata.Value);
         }
 
         internal int FindKeyForProbe(object? key)

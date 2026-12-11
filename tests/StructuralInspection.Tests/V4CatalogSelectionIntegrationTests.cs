@@ -147,6 +147,35 @@ public sealed class V4CatalogSelectionIntegrationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Multiple_selected_fields_share_their_prefix_and_validate_duplicate_bindings(bool reflection)
+    {
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<CatalogSelectionRow>().Key(x=>x.Id,StringComparer.OrdinalIgnoreCase,"case");
+        var options=builder.Build();
+        var catalog=Catalog(options,reflection);
+        const string scope="auto:m:Rows";
+        var area=catalog.Prepare(scope+"/e/m:Area",new CatalogSelectionProbe.Binding.All(scope));
+        var id=catalog.Prepare(scope+"/e/m:Id",new CatalogSelectionProbe.Binding.All(scope));
+        var same=catalog.Prepare(scope+"/e/m:Area",new CatalogSelectionProbe.Binding.ByKey(scope,typeof(string),"x"));
+        CatalogSelectionCounts.Reset();
+        var left=Inspect(Root(1),options,reflection);
+        var right=Inspect(Root(10),options,reflection);
+        Assert.Throws<ArgumentException>(()=>CatalogSelectionProbe.PreparedSelection.CompareSelected(left,right,[area,same]));
+        Assert.Equal(0,CatalogSelectionCounts.Keys+CatalogSelectionCounts.Areas);
+        var actual=CatalogSelectionProbe.PreparedSelection.CompareSelected(left,right,[area,id]);
+        Assert.Single(actual.Changes);
+        _=ProjectionEngine.ProjectDeferredForProbe(actual,false).Changes;
+        Assert.Equal(4,CatalogSelectionCounts.Keys);
+        Assert.Equal(4,CatalogSelectionCounts.Areas);
+        Assert.Equal(0,CatalogSelectionCounts.Other);
+        var equivalent=catalog.Prepare(scope+"/e/m:Area",new CatalogSelectionProbe.Binding.ByKey(scope,typeof(string),"X"));
+        var duplicate=CatalogSelectionProbe.PreparedSelection.CompareSelected(left,right,[same,equivalent]);
+        Assert.Throws<ArgumentException>(()=>duplicate.Changes.ToArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Effective_options_change_the_catalog_without_reading_values(bool reflection)
     {
         CatalogSelectionCounts.Reset();
