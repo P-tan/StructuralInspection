@@ -4,7 +4,14 @@ on:
     paths:
       - 'benchmarks/V4PairedComparison/**'
       - '.github/workflows/v4-paired-performance.yml'
+      - 'src/StructuralInspection/V3/TypedScalarSequence.cs'
+      - 'src/StructuralInspection/V3/KeyedIndex.cs'
   workflow_dispatch:
+    inputs:
+      baseline_commit:
+        description: 'Optional fixed v4 baseline commit (empty: v3.0.0)'
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -20,10 +27,18 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.x
-      - name: Compare pinned v3.0.0 against v4
+      - name: Compare against pinned baseline
         shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          REQUESTED_BASELINE: ${{ inputs.baseline_commit }}
         run: |
           set -euo pipefail
+          if [[ -n "$REQUESTED_BASELINE" ]]; then
+            export BASELINE_COMMIT="$REQUESTED_BASELINE" BASELINE_GENERATION=V4
+          elif [[ -n "$BASE_SHA" ]]; then
+            export BASELINE_COMMIT="$BASE_SHA" BASELINE_GENERATION=V4
+          fi
           bash benchmarks/V4PairedComparison/run.sh | tee v4-paired-performance.md
           cat v4-paired-performance.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7.0.2
