@@ -6,7 +6,8 @@ namespace StructuralInspection;
 // Internal optional fast value plane. Core knows no generated schema.
 internal interface IIntegratedRows
 {
-    IIntegratedRowComparison? BindComparison(IIntegratedRows other, InspectionPath path, int count);
+    IIntegratedRowComparison? BindComparison(IIntegratedRows other, InspectionPath path, int count,
+        Func<int, (int Before, int After)>? match = null);
 }
 
 // The comparison owns the paired decision/event cache; each inspection
@@ -309,8 +310,9 @@ public abstract record InspectionNode
 
         internal static Group DeferredKeyedForProbe(PathSegment segment,GroupKind kind,
             ImmutableArray<PathSegment.Key> keys,IInspectionEquality policy,
-            Func<int,InspectionNode> getChild,Type declaredType,IInspectionEquality? valuePolicy)
-            =>new(segment,kind,keys,policy,getChild,declaredType,valuePolicy);
+            Func<int,InspectionNode> getChild,Type declaredType,IInspectionEquality? valuePolicy,
+            IIntegratedRows? integratedRows = null)
+            =>new(segment,kind,keys,policy,getChild,declaredType,valuePolicy,integratedRows);
 
         internal PathSegment.Member MemberIdentityForProbe(int index)
             => deferredMembers.IsDefault?(PathSegment.Member)Children[index].Segment:deferredMembers[index];
@@ -320,8 +322,9 @@ public abstract record InspectionNode
 
         private Group(PathSegment segment,GroupKind kind,ImmutableArray<PathSegment.Key> keys,
             IInspectionEquality policy,Func<int,InspectionNode> getChild,Type declaredType,
-            IInspectionEquality? valuePolicy) : base(segment)
+            IInspectionEquality? valuePolicy, IIntegratedRows? integratedRows) : base(segment)
         {
+            IntegratedRowsForProbe = integratedRows;
             if(kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set) || keys.IsDefault)
                 throw new ArgumentException("Invalid keyed group.");
             var unique=new HashSet<PathSegment.Key>();

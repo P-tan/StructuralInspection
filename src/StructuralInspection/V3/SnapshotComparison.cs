@@ -363,13 +363,23 @@ public static class SnapshotComparison
             Change? reorder=ordered && bk.HasRelativeReorder(ak)
                 ? new Change.Reordered(path,bk.SurvivingKeys(ak).ToImmutableArray(),
                     ak.SurvivingKeys(bk).ToImmutableArray()):null;
+            var keyedFast = b.IntegratedRowsForProbe is { } oldKeyed && a.IntegratedRowsForProbe is { } currentKeyed
+                ? oldKeyed.BindComparison(currentKeyed, path, pairs.Length,
+                    i => (pairs[i].Before?.Value ?? -1, pairs[i].After?.Value ?? -1))
+                : null;
             return new(false,reorder,new DeferredInspectionList<DeferredAlignment>(pairs.Length,i=>
             {
                 var pair=pairs[i];
-                return Child(new(pair.Before is {} old?b.Children[old.Value]:null,
+                var child = Child(new(pair.Before is {} old?b.Children[old.Value]:null,
                     pair.After is {} current?a.Children[current.Value]:null,
                     ordered?pair.Before?.Position:null,ordered?pair.After?.Position:null));
-            }));
+                if (keyedFast is not null && keyedFast.SupportsRow(i))
+                {
+                    child.rowComparison = keyedFast;
+                    child.rowIndex = i;
+                }
+                return child;
+            }), keyedFast);
         }
 
         internal IEnumerable<Change> EnumerateChanges()

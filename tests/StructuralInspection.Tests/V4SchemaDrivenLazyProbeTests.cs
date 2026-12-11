@@ -18,7 +18,7 @@ public sealed class GenericLazyProbeRoot
 public sealed class GenericLazyProbeRow(string id,double area)
 {
     [InspectionKey]
-    public string Id => id;
+    public string Id { get { Interlocked.Increment(ref GenericLazyProbeCounter.Keys); return id; } }
     public double Area { get { Interlocked.Increment(ref GenericLazyProbeCounter.Area);return area; } }
 }
 
@@ -30,8 +30,8 @@ public sealed class GenericLazyCycleProbe
 
 internal static class GenericLazyProbeCounter
 {
-    internal static int Area,Z;
-    internal static void Reset(){ Area=0;Z=0; }
+    internal static int Area,Z,Keys;
+    internal static void Reset(){ Area=0;Z=0;Keys=0; }
 }
 
 public sealed class V4SchemaDrivenLazyProbeTests
@@ -87,6 +87,40 @@ public sealed class V4SchemaDrivenLazyProbeTests
         _=comparison.Materialize().Project();
         Assert.Equal(reads,GenericLazyProbeCounter.Area);
         Assert.Equal(2,GenericLazyProbeCounter.Z);
+    }
+
+    [Fact]
+    public void Configured_key_and_scalar_comparison_share_the_same_typed_value_cache()
+    {
+        var before = Root(false);
+        var after = Root(true);
+        var builder = InspectionOptions.CreateBuilder();
+        builder.For<GenericLazyProbeRow>().Key(x => x.Id, StringComparer.OrdinalIgnoreCase, "case");
+        var options = builder.Build();
+        var expected = before.Compare(after, options);
+        GenericLazyProbeCounter.Reset();
+        var schema = Schema<GenericLazyProbeRoot>();
+        var actual = SnapshotComparison.CompareDeferredForProbe(
+            schema.InspectDeferredForProbe(before, options), schema.InspectDeferredForProbe(after, options));
+
+        var left = Assert.IsType<InspectionNode.Group>(actual.Before);
+        var right = Assert.IsType<InspectionNode.Group>(actual.After);
+        var oldRows = Assert.IsType<InspectionNode.Group>(left.Children.Single(n => ((PathSegment.Member)n.Segment).Id == "Rows"));
+        var newRows = Assert.IsType<InspectionNode.Group>(right.Children.Single(n => ((PathSegment.Member)n.Segment).Id == "Rows"));
+        Assert.NotNull(oldRows.IntegratedRowsForProbe);
+        Assert.NotNull(newRows.IntegratedRowsForProbe);
+        int reads = GenericLazyProbeCounter.Keys;
+        // Selecting Rows may evaluate other root members to identify them,
+        // but no payload getter on the keyed rows is needed for identity.
+        Assert.Equal(6, reads);
+        var all = actual.Changes.ToArray();
+        int keysAfterComparison = GenericLazyProbeCounter.Keys;
+        _ = actual.Materialize();
+        _ = ProjectionEngine.ProjectDeferredForProbe(actual, false).Changes;
+        Assert.Equal(keysAfterComparison, GenericLazyProbeCounter.Keys);
+        Assert.Equal(expected.Changes.ToArray(), all);
+        // The map contributes two Id reads; the six keyed-row Id reads are shared.
+        Assert.Equal(8, keysAfterComparison);
     }
 
     [Theory]

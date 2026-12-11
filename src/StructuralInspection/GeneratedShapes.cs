@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Reflection;
 
 namespace StructuralInspection.Generated;
 
@@ -120,17 +121,25 @@ public static class GeneratedShapes
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));
         public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
-            Func<object?,CultureInfo,string?>? standardFormatter) where K:notnull
+            Func<object?,CultureInfo,string?>? standardFormatter, MemberInfo? directMember = null) where K:notnull
         {
             if(declaredKeyFormatter is not null&&declaredKeyType!=typeof(K))
                 throw new InvalidOperationException("Collection key formatter requires the exact configured key domain.");
-            return KeyedFormatted(key,comparer,policyId,standardFormatter,declaredKeyFormatter);
+            return KeyedFormatted(key,comparer,policyId,standardFormatter,declaredKeyFormatter,directMember);
         }
         internal GeneratedPlan<C> KeyedFormatted<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
-            Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter) where K:notnull
+            Func<object?,CultureInfo,string?>? keyFormatter,Func<object?,CultureInfo,string?>? customKeyFormatter,
+            MemberInfo? directMember = null) where K:notnull
             =>Collection<C>(
-                (v,s,segment)=>InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),key,comparer,policyId,
-                    (x,q)=>item.InspectNode(x,s.ForkForChild(),q),keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy,s.Deferred),
+                (v,s,segment) =>
+                {
+                    var values = convert(v);
+                    if (s.Deferred && IntegratedRows<T>.TryCreateKeyed(item, values, s, segment, typeof(C),
+                        key, comparer, policyId, keyFormatter, customKeyFormatter, directMember) is { } optimized)
+                        return optimized;
+                    return InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),key,comparer,policyId,
+                        (x,q)=>item.InspectNode(x,s.ForkForChild(),q),keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy,s.Deferred);
+                },
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,convert(a),convert(b),p,key,comparer,policyId,
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),keyFormatter,customKeyFormatter));

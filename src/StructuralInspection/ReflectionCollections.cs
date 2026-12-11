@@ -140,7 +140,7 @@ internal sealed partial class ReflectionPlanBuilder
     {
         public ReflectionPlan Positional()=>SequencePlan<T>(type,nullNode,item);
         public ReflectionPlan Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
-            Func<object?,CultureInfo,string?>? standardFormatter) where K:notnull
+            Func<object?,CultureInfo,string?>? standardFormatter, MemberInfo? directMember = null) where K:notnull
             {
                 var standard=standardFormatter;
                 var custom=ReflectionPresentation.Formatter(collectionMember,PresentationFormatTarget.Key,typeof(K));
