@@ -98,7 +98,7 @@ public sealed class CollectionPolicyTests
     public void Unknown_map_policies_fail_and_erased_sequence_uses_declared_identity()
     {
         var a=new OrderedSample(new System.Collections.ObjectModel.ReadOnlyDictionary<string,int>(new Dictionary<string,int>(P)));
-        Assert.Throws<NotSupportedException>(()=>a.Inspect());
+        Assert.Throws<NotSupportedException>(()=>a.Inspect().EnumerateNodes().ToArray());
         var custom=new ValueArray<Peak>([new Peak(1,1)],new PeakComparer());
         var b=new KeyedPolicySample(custom);
         Assert.Equal(b.Inspect(),new KeyedPolicySample([new Peak(1,1)]).Inspect());

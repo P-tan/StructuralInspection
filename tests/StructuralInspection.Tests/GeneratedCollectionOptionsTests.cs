@@ -38,7 +38,7 @@ public sealed class GeneratedCollectionOptionsTests
         Assert.Equal("pair-v1",reorder.AfterOrder[0].Policy.ExplicitId);
         Assert.Equal(typeof((int,string)),reorder.AfterOrder[0].KeyType);
         Assert.NotNull(new GeneratedKeyRoot([new(1,null!,1)],[]).Inspect(options));
-        Assert.Throws<ArgumentException>(()=>new GeneratedKeyRoot([new(1,"a",1),new(1,"a",2)],[]).Inspect(options));
+        Assert.Throws<ArgumentException>(()=>new GeneratedKeyRoot([new(1,"a",1),new(1,"a",2)],[]).Inspect(options).EnumerateNodes().ToArray());
     }
 
     [Fact]

@@ -73,8 +73,8 @@ public sealed class AdapterQualityTests
         var valid=new AdapterQualityRoot(Map(0,"a",1),Set(0,"a"));
         foreach(var invalid in new[]{a,b})
         {
-            Assert.Throws<NotSupportedException>(()=>invalid.Inspect());
-            Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Inspect(invalid));
+            Assert.Throws<NotSupportedException>(()=>invalid.Inspect().EnumerateNodes().ToArray());
+            Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Inspect(invalid).EnumerateNodes().ToArray());
             Assert.Throws<NotSupportedException>(()=>valid.Compare(invalid).Changes.ToArray());
             Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Compare(valid,invalid).Changes.ToArray());
         }

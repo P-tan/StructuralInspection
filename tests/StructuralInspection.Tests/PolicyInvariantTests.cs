@@ -86,9 +86,9 @@ public sealed class PolicyInvariantTests
     {
         var map=new ErasedBclMap(new Dictionary<int,int>{{1,2}});
         var sequence=new ErasedBclMap([new(1,2)]);
-        Assert.Throws<NotSupportedException>(()=>map.Inspect());
+        Assert.Throws<NotSupportedException>(()=>map.Inspect().EnumerateNodes().ToArray());
         Assert.Throws<NotSupportedException>(()=>sequence.Compare(map).Changes.ToArray());
-        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Inspect(map));
+        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Inspect(map).EnumerateNodes().ToArray());
         Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Compare(sequence,map).Changes.ToArray());
         Assert.IsType<Group>(sequence.Inspect());
         Assert.Empty(sequence.Compare(sequence).Changes);
