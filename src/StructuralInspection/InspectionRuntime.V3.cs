@@ -28,7 +28,8 @@ public static partial class InspectionRuntime
                 var comparer=EffectiveValueComparer(policies.SequencePolicy(values),nativeScalar);
                 Func<T,T,bool?> equal=nativeScalar ? (x,y)=>PolicyEquals(x,y,comparer) : scalarEquals;
                 var typed=new TypedScalarSequence<T>(indexed,scalarPlan,equal,
-                    (value,i)=>ApplyScalarPolicy(inspect(value,new Segment.Index(i)),policy));
+                    (value,i)=>ApplyScalarPolicy(inspect(value,new Segment.Index(i)),policy),
+                    nativeScalar&&ReferenceEquals(comparer,EqualityComparer<T>.Default));
                 return Node.Group.DeferredSequence(segment,indexed.Count,typed.Node,declaredType,
                     policy??explicitPolicy,typed);
             }
