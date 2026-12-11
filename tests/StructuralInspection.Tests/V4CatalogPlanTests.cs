@@ -234,6 +234,43 @@ public sealed class V4CatalogPlanTests
         Assert.Equal(1,calls);
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Manifest_comes_from_effective_plan_and_detects_removed_fields_and_scope_changes(bool reflection)
+    {
+        CatalogPlanCounts.Reset();
+        var original=Create(reflection);
+        int scopeCalls=0;
+        CatalogValueContract Value(CatalogPlan<CatalogPlanRoot>.Definition field)
+            => new(field.Type==typeof(int)?"int32":field.Type==typeof(string)?"string":"explicit-test-contract",false);
+        CatalogKeyContract Key(CatalogPlan<CatalogPlanRoot>.Step scope)
+        {
+            scopeCalls++;
+            Assert.Equal(typeof(string),scope.KeyType);
+            return new("string","ordinal-v1","string",1);
+        }
+        var before=original.CreateManifest("method",Value,Key);
+        Assert.Equal(3,scopeCalls); // outer map, nested rows, root rows
+        Assert.Equal(before.Fields.Select(f=>f.Id).Order(StringComparer.Ordinal),before.Fields.Select(f=>f.Id));
+        Assert.Empty(before.CheckCompatibility(original.CreateManifest("method",Value,Key)));
+        Assert.Equal(CatalogManifest.DifferenceKind.CatalogIdentity,
+            Assert.Single(before.CheckCompatibility(original.CreateManifest("other",Value,Key))).Kind);
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<CatalogPlanRow>().Member(x=>x.Other).Ignore();
+        var smaller=Create(reflection,builder.Build()).CreateManifest("method",Value,Key);
+        var removed=before.CheckCompatibility(smaller);
+        Assert.Equal(2,removed.Length);
+        Assert.All(removed,e=>Assert.Equal(CatalogManifest.DifferenceKind.MissingField,e.Kind));
+        Assert.Empty(smaller.CheckCompatibility(before)); // additions retain old fixed selection
+        var changed=original.CreateManifest("method",Value,step=>new("string","different-v2","string",1));
+        Assert.Contains(before.CheckCompatibility(changed),e=>e.Kind==CatalogManifest.DifferenceKind.ScopeContract);
+        var newValue=original.CreateManifest("method",f=>f.Id=="auto:m:Unselected"?new("int64",false):Value(f),Key);
+        Assert.Equal(CatalogManifest.DifferenceKind.ValueContract,Assert.Single(before.CheckCompatibility(newValue)).Kind);
+        Assert.Equal(0,CatalogPlanCounts.Keys+CatalogPlanCounts.Areas+CatalogPlanCounts.Other);
+    }
+
 }
 
 
