@@ -5,9 +5,16 @@ namespace StructuralInspection.Tests;
 [GenerateFieldCatalog("report")]
 public sealed partial record FilterReport(IReadOnlyList<FilterRow> Rows);
 
-public sealed class FilterRow(string name, int cost)
+[GenerateFieldCatalog("departments")]
+public sealed partial record FilterDepartments(IReadOnlyDictionary<string, FilterReport> Groups);
+
+public sealed record FilterDetail(string? Label);
+
+public sealed class FilterRow(string name, int cost, string id = "x")
 {
     private int names, costs;
+    public string Id => id;
+    public FilterDetail? Detail { get; init; }
     public string Name { get { Interlocked.Increment(ref names); return name; } }
     public int Cost { get { Interlocked.Increment(ref costs); return cost; } }
     public int Other => throw new InvalidOperationException();
@@ -23,6 +30,86 @@ public sealed class FieldFilterTests
     private static FieldCatalog<FilterReport> Create(bool reflection) => reflection
         ? ReflectionInspection.CreateFieldCatalog<FilterReport>(new("report"))
         : FilterReport.CreateFieldCatalog();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Either_side_can_match_after_reordering_and_renaming_without_false_additions(bool reflection)
+    {
+        var config = InspectionConfiguration.CreateBuilder();
+        config.For<FilterRow>().Key(x => x.Id, StringComparer.OrdinalIgnoreCase, "case");
+        var options = config.Build();
+        var catalog = (reflection ? ReflectionInspection.CreateFieldCatalog<FilterReport>(new("report"), options)
+            : FilterReport.CreateFieldCatalog(options)).Plan;
+        var filter = new CatalogPlan<FilterReport>.Binding.Filter(Rows, Name, typeof(string),
+            value => ((string)value!).Contains("Pump", StringComparison.Ordinal));
+        var costs = catalog.Prepare(Cost, filter);
+        var left = new[] { new FilterRow("Pump A", 100, "A"), new FilterRow("Fan", 3, "F"), new FilterRow("Valve", 5, "B") };
+        var right = new[] { new FilterRow("Pump B", 15, "b"), new FilterRow("Valve A", 120, "a"), new FilterRow("Fan", 4, "F") };
+        var comparison = catalog.CompareSelected(catalog.Open(new(left)), catalog.Open(new(right)), [costs]);
+        Assert.All(left.Concat(right), r => Assert.Equal(0, r.NameReads + r.CostReads));
+        var changes = comparison.Changes.ToArray();
+        Assert.Single(changes.OfType<Change.Reordered>());
+        Assert.Equal(3, changes.Length);
+        var modified = changes.OfType<Change.Modified>().ToArray();
+        Assert.Equal(2, modified.Length);
+        Assert.Contains(modified, change => change.Before is InspectionNode.Scalar { Value: 100 } &&
+            change.After is InspectionNode.Scalar { Value: 120 });
+        Assert.Contains(modified, change => change.Before is InspectionNode.Scalar { Value: 5 } &&
+            change.After is InspectionNode.Scalar { Value: 15 });
+        Assert.Contains("120", comparison.RenderHtml());
+        Assert.All(left.Concat(right), r => Assert.Equal(1, r.NameReads));
+        Assert.Equal(0, left[1].CostReads + right[2].CostReads);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Nested_predicate_resolves_the_corresponding_group_by_key_and_skips_null_ancestors(bool reflection)
+    {
+        var catalog = (reflection ? ReflectionInspection.CreateFieldCatalog<FilterDepartments>(new("departments"))
+            : FilterDepartments.CreateFieldCatalog()).Plan;
+        const string groups = "auto:m:Groups";
+        const string rows = groups + "/e/m:Rows";
+        int calls = 0;
+        var filter = new CatalogPlan<FilterDepartments>.Binding.Filter(rows, rows + "/e/m:Detail/m:Label",
+            typeof(string), value => { calls++; return value is null; });
+        var costs = catalog.Prepare(rows + "/e/m:Cost", new CatalogPlan<FilterDepartments>.Binding.All(groups), filter);
+        var ignored = new FilterRow("irrelevant", 99);
+        var first = new FilterRow("first", 5) { Detail = new(null) };
+        var second = new FilterRow("second", 15) { Detail = new("label") };
+        var before = catalog.Open(new(new Dictionary<string, FilterReport>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["A"] = new([first]), ["B"] = new([ignored])
+        }));
+        var after = catalog.Open(new(new Dictionary<string, FilterReport>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["B"] = new([ignored]), ["a"] = new([second])
+        }));
+        Assert.Empty(costs.Read(after));
+        var comparison = catalog.CompareSelected(before, after, [costs]);
+        var change = Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
+        Assert.Equal("a", Assert.Single(change.Path.OfType<PathSegment.Key>()).Value);
+        Assert.Equal(0, ignored.CostReads);
+        Assert.Equal(1, first.CostReads);
+        Assert.Equal(1, second.CostReads);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void By_position_keeps_original_index_and_counts_only_matching_added_rows()
+    {
+        var catalog = Create(false).Plan;
+        var filter = new CatalogPlan<FilterReport>.Binding.Filter(Rows, Name, typeof(string),
+            value => ((string)value!).StartsWith("Pump", StringComparison.Ordinal));
+        var costs = catalog.Prepare(Cost, filter);
+        var left = catalog.Open(new([new("No", 0), new("Pump", 1)]));
+        var right = catalog.Open(new([new("No", 9), new("Valve", 2), new("No", 10), new("Pump", 3)]));
+        var changes = catalog.CompareSelected(left, right, [costs]).Changes.ToArray();
+        Assert.Equal(2, changes.Length);
+        Assert.Equal(1, Assert.IsType<PathSegment.Index>(Assert.IsType<Change.Modified>(changes[0]).Path.Parent!.LastSegment).Position);
+        Assert.Equal(3, Assert.IsType<PathSegment.Index>(Assert.IsType<Change.Added>(changes[1]).Path.LastSegment).Position);
+    }
 
     [Theory]
     [InlineData(false)]
