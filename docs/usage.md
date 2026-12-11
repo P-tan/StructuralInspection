@@ -204,7 +204,37 @@ public sealed record Peak([property: FieldId("area")] double Area);
 
 `FieldId` を省略した場合は `auto:m:Peaks/e/m:Area` になります。改名時に比較用 ID も保つには `InspectionId` を指定します。親の移動時は旧 ID を `FieldId` に明記して個別に固定できます。子の自動 ID は元の比較用 ID 列から生成されるため、移動する子も個別に確認してください。同じ明示 ID を含む型を複数箇所で再利用すると重複エラーになります。
 
-明示的な Reflection では `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"))` を使います。どちらの入口も任意の `InspectionConfiguration` を受け取り、実効設定の対象だけを列挙します。再帰する定義は構築時に拒否します。選択や値取得の公開契約は検討中です。
+明示的な Reflection では `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"))` を使います。どちらの入口も任意の `InspectionConfiguration` を受け取り、実効設定の対象だけを列挙します。再帰する定義は構築時に拒否します。
+
+### 項目の選択と値取得
+
+上の例でピークを元の位置で選ぶには、次の処理を `Method` の宣言より前に置きます。
+
+```csharp
+var peaks = new FieldReference(catalog.Id, new FieldId("auto:m:Peaks"));
+var selection = catalog.Prepare(new FieldSelection(area, RepeatBinding.ByIndex(peaks, 0)));
+var before = new Method([new Peak(10)]);
+var after = new Method([new Peak(20)]);
+var values = selection.Read(after);
+if (values.Single() is FieldValue.Present present)
+    Console.WriteLine(present.Scalar.Value);
+var changed = selection.Compare(before, after);
+Console.WriteLine(changed.RenderMarkdown());
+```
+
+`Prepare` は同じカタログの単一値を 1 件以上受け取ります。項目、繰り返しの範囲と順序、キー型、重複を確認し、不正な指定は例外で返します。入力を読む前に確認できるため、同じ `PreparedFieldSelection<TSource>` を複数の入力に使えます。
+
+- `All(scope)` は全要素を選びます。空のコレクションでは結果も空です。`ByIndex(scope, index)` はキーのない列の 0 始まりの位置を指定します。
+- `ByKey(scope, key)` はキー付きの列、辞書、集合で宣言された型のキーを指定します。照合には入力側の比較規則を使います。異なる指定が同じ項目の同じ値ノードを指した場合は、遅延評価中に重複を検出します。
+- 入れ子では各 `RepeatBinding` を外側から順に渡します。辞書ではキー定義が `/k`、値の定義が `/e` です。キー自体は読み取り専用で、比較は値側を選択してください。
+
+| 例 | Read の結果 |
+|---|---|
+| 対象項目まで到達 | `FieldValue.Present`。値自体が null の場合を含みます |
+| 指定した位置やキーが存在しない | `FieldValue.Missing`。Path はコレクションまでです |
+| コレクションや途中のオブジェクトが null | `FieldValue.NullAncestor`。Path は null の箇所までです |
+
+どの結果も元の `Selection` と到達した `Path` を持ちます。未知の項目は `Prepare` 時のエラーです。`Read` の戻り値を再列挙すると、入力の Getter とキー索引を共有します。別の `Read` や `Compare` の呼び出しでは新しく評価します。論理比較は指定した値だけを比較し、照合に必要なキーを読み取ります。表示の絞り込みには比較後の `Project` を使います。
 
 ### デバッガ上の確認
 

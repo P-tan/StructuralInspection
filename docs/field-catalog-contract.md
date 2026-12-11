@@ -126,7 +126,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 - All: 現在/将来の全要素。子フィールドは固定選択。全要素選択と全子フィールド選択を区別する。
 - ByIndex: 位置照合Sequenceの0始まり位置（個体IDでない）。KeyedSequenceの表示行番号を永続個体IDにしない。
 - ByKey: Map/Set/KeyedSequenceの元キー。型付き値＋安定codec ID/版＋比較ポリシー契約により現行キーへ解決。任意Comparerの等価類を自動canonicalizeできない。標準対応キーの範囲と独自codec/正規化を別レビュー。キー不在は既知項目のデータ欠損、未知IDとは別。null set要素、特殊文字、型区別、ネスト、Comparer変更を検証。
-- 直和型候補 ElementSelection.All / ByIndex / ByKey。RepeatBinding(FieldReference Scope, ElementSelection Selection)。FieldSelectionはFieldReferenceと外側から内側へ並べた不変RepeatBinding列。Scopeを各束縛に明示して旧設定を別スコープへ誤適用しない。必須scopeの不足/過剰/順序不一致、負のindex、種別不一致は値取得前に拒否。Allは空集合も正常、特定キー/位置不在は欠損。選択集合では同一実行時項目を重複出力しない（重複配置は別のプレースホルダー参照）。Allと具体指定が重複する場合は初期案では検証時に拒否し、カスタムComparerによる実行時重複も検出する。公開型・永続表現はレビュー候補。
+- 実行時の指定は RepeatBinding.All(scope) / ByIndex(scope, index) / ByKey(scope, key)。FieldSelectionはFieldReferenceと外側から内側へ並べた不変RepeatBinding列。Scopeを各束縛に明示して旧設定を別スコープへ誤適用しない。必須scopeの不足/過剰/順序不一致、負のindex、種別不一致は値取得前に拒否。Allは空集合も正常、特定キー/位置不在は欠損。選択集合では同一実行時項目を重複出力しない（重複配置は別のプレースホルダー参照）。Allと具体指定の重複は準備時に拒否し、カスタムComparerによる実行時重複も検出する。永続表現はレビュー候補。
 - FieldDefinitionにRepeatedの要素型・既存GroupKind・キー宣言型を表すメタデータを追加する候補。非Repeatedには適用しない。既存GroupKind.Objectは通常Group、Sequence/KeyedSequence/Map/SetはRepeated。ルートコレクションにも明示scopeが必要。Flags等の合成形状はPoC。要素定義のIDは実キーを含まない。
 - KeyTokenは永続化可能な不変値（安定KeyCodecId、codec版、文字列payload）の候補。型付きキーをカタログのscopeに対応するcodecでencode/decodeする。codecは可逆かつ現行Comparerで等価なキーに復元することが必要。文字列payloadの一致をキーの意味的等価性としない。標準codecはstring、整数、Guid、enum等の必要な型からPoCし、型の取り違えや範囲外/不正payloadは拒否。独自キー型は利用アプリ提供の型付きcodec（IKeyCodec<TKey>等の候補）をscopeに明示登録。任意objectの自動JSON化、CLR型名による復元、ToStringを永続キーにしない。比較ポリシーの安定ID/版はmanifestで検証、異なる契約への読み替えは明示移行。永続化可能なキーcodec未登録の場合もAll選択は利用可能にする。
 - 要素拡張はRepeat scopeを完全修飾IDで指定し、TElement→TViewの型付きmapperで既存の要素に追加する案。例: catalog.ExtendElement<Peak,PeakQualityView>(peakScope, PeakQualityView.FieldCatalog, peak => new PeakQualityView(peak))。要素宣言型の一致を合成時検証し、元scope/キー/照合順序を共有。追加側が別コレクションを作成してキーを再照合しない。外部親指定は同じscope内に限定。ネスト繰り返しでも外側束縛を保持。root mapperで要素を探索する方式は採用しない。具体公開署名、既存scopeの型付きハンドルの必要性はPoCで判断。
@@ -147,13 +147,21 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 ```
 既定は固定葉リスト、順序保存。Group選択のうち将来の子も含める動的選択は明示的な別種別にするか延期。UIの三状態チェックはアプリ責務。Treeは必要祖先を保持し兄弟順、Flatは選択順を表現可能。階層と矛盾する任意順の意味を混同しない。Flatten/AsList/AsEntries/Ignore/changesOnlyとの優先順位、選択外のChangeのVisibility・集計、合成行の参照を#137との統合時に確定。
 
-## 6. 選択の検証と実行計画（APIレビュー3）
+## 6. 選択の検証と値取得
+
+### v4 で承認された実行時の選択
+
+`catalog.Prepare(params FieldSelection[] selections)` が入力から独立した `PreparedFieldSelection<TSource>` を返す。選択時には明示的な FieldReference と、繰り返しごとの RepeatBinding を外側から指定する。入力への評価は Read / Compare ごとに開始する。既存の CatalogPlan、単一の遅延評価と比較処理を利用する。
+
+`Read(source)` は選択順に `IEnumerable<FieldValue>` を返す。各結果に元の選択と到達したパスがある。Present は値が null の場合を含む Scalar と辞書キーかどうかを持つ。特定の位置やキーの欠損は Missing、途中の null は NullAncestor。All で空なら結果 0 件。`Compare(before, after)` は選択範囲の Comparison を返す。キー定義自体は読み取りのみ。[使用例](usage.md#項目の選択と値取得)を参照。
+
+### 永続化と一括診断の設計案
 
 永続化された選択と実行時の型付き選択を区別する。キーcodecは永続参照のencode/decodeに限り必要であり、直接の型付きキー選択やAll/ByIndexには要求しない。利用アプリのレポート設定全体の保存形式・書式設定は対象外。安定参照のラウンドトリップ、未知ID/未知tag検出、世代間互換性はライブラリの契約。特定のJSONファイルに依存しない。標準codecの範囲・型安全な直接指定/永続表現の共通化はPoC後に決める。
 
 - 宣言のID衝突、親/スコープ不整合、静的な型不一致はGenerator/Analyzerと型システムで可能な限り検出。生成する型付きフィールド/繰り返し参照は便利さ・生成コード量・公開契約の費用を比較し、必須とはしない。
 - 動的UI/永続選択の検証と解決はカタログ/選択設定ごとに一括実施。未知Field/Scope、束縛不足/過剰/順序/種別、codec不正、型不一致等の診断を返す。無視しない。プログラマーの明らかな引数契約違反は例外、内部不変条件はassert（公開入力の検証をassertのみにしない）。警告は有効な設定の注意に限る。
-- 正常な設定だけから不変の検証済み計画を構築し、型付きキーをdecode済みの値として保持、選択経路・Getter・比較/書式定義を解決。計画を複数の入力に再利用し、静的設定検証・decodeを各データ/要素で反復しない。カタログや設定の変更時に再構築。元データ/コレクションの状態はキャッシュしない。実データに依存するキー不在、重複キー、循環、Comparer契約・Getter例外は必要に応じ実行時に評価。検証済み計画はデータの妥当性まで保証しない。正式出力は設定不正を既定拒否、欠損は区別。計画の公開型や取得APIは実測で必要性を確認。
+- 正常な設定だけから不変の検証済み計画を構築し、型付きキーをdecode済みの値として保持、選択経路・Getter・比較/書式定義を解決。計画を複数の入力に再利用し、静的設定検証・decodeを各データ/要素で反復しない。カタログや設定の変更時に再構築。元データ/コレクションの状態はキャッシュしない。実データに依存するキー不在、重複キー、循環、Comparer契約・Getter例外は必要に応じ実行時に評価。検証済み計画はデータの妥当性まで保証しない。正式出力は設定不正を既定拒否、欠損は区別。動的な選択の一括診断は、実行時の指定エラーを例外で返す Prepare と分けて検討する。
 - #154（CI成功）: 既存Generatorでの論理View/計算値比較、手書き定義fixtureからの一回だけのキーdecode、Dictionaryの実Comparerによるlookup、未選択Getterの回避、未知参照と欠損の区別。
 - #155（CI成功）: 既存生成済みスキーマに内部記述子を追加し、値なしに宣言メンバー・Scalar/Object・4種類のコレクションの種別/要素型/キー型を探索。テスト用Reflectionでprivate生成領域を参照した限定PoC。実際の自動カタログ生成、動的InspectionConfiguration・Nullable/Flags/再帰・Reflection経路は未検証。
 - #156（CI成功）: 手書きの二階層選択計画（外側Map ByKey、内側KeyedSequence ByKey/All）、型付き要素mapper、null/欠損/空、訪問scopeの重複キー拒否と、明示的に組み立てた論理Viewの変更/追加/順序変更のGenerator/Reflection/実体化比較の一致。汎用合成・外側All・任意ネスト・遅延比較/性能は未実証。キー一意性を保証するため訪問済みKeyedSequenceは全キー走査が必要になる場合がある。値Getterの枝刈りとキー/入力検証の省略は区別する。
@@ -243,4 +251,4 @@ public abstract record FieldValue<T>
 4. 既存の View・Lazy 取得・論理比較の実装を再利用し、公開契約と実パッケージの利用例を検証する。
 5. #193 基本型・値バリアントと数値書式、選択Projection・Field ID Formatter・共通表示名/パス・個別値取得。
 6. Renderer統合と実パッケージ互換性/品質監査。
-未決事項: 型/codec識別、再帰/flags/mapキー/合成行、グループ選択の動的範囲、要素mapper署名、論理比較と元比較の関連表示、選択と既存Projection規則、値解決/欠損API、manifest具体形式。大規模な新規公開面を確定しない。v4.0を次期安定版とし、実装範囲・リリース時期はPoC/レビュー後。#137の既存Renderer契約は別文書で維持し、統合時の変更が必要なら明示レビュー。
+未決事項: 型/codec識別、再帰/flags/mapキー/合成行、グループ選択の動的範囲、要素mapper署名、論理比較と元比較の関連表示、選択と既存Projection規則、設定の一括診断、manifest具体形式。大規模な新規公開面を確定しない。v4.0を次期安定版とし、実装範囲・リリース時期はPoC/レビュー後。#137の既存Renderer契約は別文書で維持し、統合時の変更が必要なら明示レビュー。
