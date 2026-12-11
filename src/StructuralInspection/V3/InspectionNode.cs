@@ -330,6 +330,38 @@ public abstract record InspectionNode
             return Interlocked.CompareExchange(ref keyIndex, created, null) ?? created;
         }
 
+        // A selected logical view retains the original comparison policy and
+        // segment identities, but owns only the selected child accessors.
+        internal Group SelectObjectMemberForProbe(int index, Func<InspectionNode> select)
+        {
+            if (Kind != GroupKind.Object) throw new InvalidOperationException("Expected object.");
+            return DeferredObjectForProbe(Segment, [MemberIdentityForProbe(index)],
+                _ => select(), DeclaredType!);
+        }
+
+        internal Group SelectElementsForProbe(int? index, Func<int, InspectionNode> select)
+        {
+            if (Kind == GroupKind.Sequence)
+            {
+                if (index is not null)
+                    throw new NotSupportedException("Sparse positional selection is not a contiguous sequence.");
+                if (metadata?.Key is not null)
+                    throw new NotSupportedException("Priority sequence selection is not supported.");
+                return DeferredSequence(Segment, Children.Count, select, DeclaredType!, metadata?.Value);
+            }
+
+            if (Kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set))
+                throw new InvalidOperationException("Expected keyed collection.");
+            var keys = index switch
+            {
+                null => Enumerable.Range(0, Children.Count).Select(KeyIdentityForProbe).ToImmutableArray(),
+                >= 0 => ImmutableArray.Create(KeyIdentityForProbe(index.Value)),
+                _ => ImmutableArray<PathSegment.Key>.Empty
+            };
+            return DeferredKeyedForProbe(Segment, Kind, keys, metadata!.Key!,
+                i => select(index ?? i), DeclaredType!, metadata.Value);
+        }
+
         internal int FindKeyForProbe(object? key)
         {
             if (metadata?.Key is not { } policy) throw new InvalidOperationException("No key policy.");

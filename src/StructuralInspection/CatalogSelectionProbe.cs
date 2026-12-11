@@ -101,6 +101,68 @@ internal sealed class CatalogSelectionProbe
     internal sealed class PreparedSelection(Definition definition, ImmutableArray<Binding> bindings)
     {
         internal IEnumerable<Result> Read(InspectionNode root) => Visit(root, InspectionPath.Root, 0, 0);
+
+        // This is a separate logical comparison, not filtering domain Changes.
+        // The normal comparison/projection engine operates on a restricted
+        // tree whose scalar nodes are the existing inspection cache entries.
+        internal SnapshotComparison.DeferredComparisonProbe CompareSelected(InspectionNode before, InspectionNode after)
+        {
+            if (bindings.Any(b => b is Binding.ByIndex))
+                throw new NotSupportedException("Sparse positional logical comparison requires an explicit origin contract.");
+            return SnapshotComparison.CompareDeferredForProbe(
+                Restrict(before, 0, 0), Restrict(after, 0, 0));
+        }
+
+        private InspectionNode Restrict(InspectionNode node, int stepIndex, int bindingIndex)
+        {
+            if (stepIndex == definition.Steps.Length) return node;
+            if (node is not InspectionNode.Group group)
+            {
+                if (node is InspectionNode.Scalar { Value: null }) return node;
+                throw new InvalidOperationException("Catalog shape mismatch.");
+            }
+
+            var step = definition.Steps[stepIndex];
+            if (step.Member is { } member)
+            {
+                if (group.Kind != GroupKind.Object) throw new InvalidOperationException("Expected object.");
+                for (int i = 0; i < group.Children.Count; i++)
+                {
+                    if (group.MemberIdentityForProbe(i).Id != member) continue;
+                    int index = i;
+                    return group.SelectObjectMemberForProbe(index,
+                        () => Restrict(group.Children[index], stepIndex + 1, bindingIndex));
+                }
+                throw new InvalidOperationException("Catalog member missing from bound inspection.");
+            }
+
+            ValidateCollection(group, step);
+            var binding = bindings[bindingIndex];
+            int? selected = binding is Binding.ByKey key ? group.FindKeyForProbe(key.Key) : null;
+            return group.SelectElementsForProbe(selected, index =>
+            {
+                if (step.MapKey)
+                {
+                    var identity = group.KeyIdentityForProbe(index);
+                    return new InspectionNode.Scalar(identity, identity.Value, identity.Policy,
+                        identity.Formatter, identity.StandardFormatter);
+                }
+                return Restrict(group.Children[index], stepIndex + 1, bindingIndex + 1);
+            });
+        }
+
+        private static void ValidateCollection(InspectionNode.Group group, Step step)
+        {
+            bool compatible = step.Kind switch
+            {
+                CatalogKind.Sequence => group.Kind == GroupKind.Sequence,
+                CatalogKind.KeyedSequence => group.Kind == GroupKind.KeyedSequence,
+                CatalogKind.Map => group.Kind is GroupKind.Map or GroupKind.KeyedSequence,
+                CatalogKind.Set => group.Kind == GroupKind.Set,
+                _ => false
+            };
+            if (!compatible || group.KeyType != step.KeyType) throw new InvalidOperationException("Collection contract mismatch.");
+        }
         private IEnumerable<Result> Visit(InspectionNode node, InspectionPath path, int stepIndex, int bindingIndex)
         {
             if (stepIndex == definition.Steps.Length)
@@ -128,15 +190,7 @@ internal sealed class CatalogSelectionProbe
                 }
                 throw new InvalidOperationException("Catalog member missing from bound inspection.");
             }
-            bool compatible = step.Kind switch
-            {
-                CatalogKind.Sequence => group.Kind == GroupKind.Sequence,
-                CatalogKind.KeyedSequence => group.Kind == GroupKind.KeyedSequence,
-                CatalogKind.Map => group.Kind is GroupKind.Map or GroupKind.KeyedSequence,
-                CatalogKind.Set => group.Kind == GroupKind.Set,
-                _ => false
-            };
-            if (!compatible || group.KeyType != step.KeyType) throw new InvalidOperationException("Collection contract mismatch.");
+            ValidateCollection(group, step);
             var binding = bindings[bindingIndex];
             // ByIndex can address the selected child directly.
             int start = binding switch

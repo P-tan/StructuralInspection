@@ -99,6 +99,54 @@ public sealed class V4CatalogSelectionIntegrationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Selected_logical_comparison_reuses_nodes_and_projects_without_reading_other_fields(bool reflection)
+    {
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<CatalogSelectionRow>().Key(x=>x.Id,StringComparer.OrdinalIgnoreCase,"case");
+        var options=builder.Build();
+        var catalog=Catalog(options,reflection);
+        const string scope="auto:m:Rows";
+        var plan=catalog.Prepare(scope+"/e/m:Area",new CatalogSelectionProbe.Binding.All(scope));
+        var before=new CatalogSelectionRoot
+        {
+            Buckets=new Dictionary<string,CatalogSelectionBucket>(),
+            Rows=[new("a",1),new("b",2),new("c",3)]
+        };
+        var after=new CatalogSelectionRoot
+        {
+            Buckets=new Dictionary<string,CatalogSelectionBucket>(),
+            Rows=[new("B",20),new("A",1),new("d",4)]
+        };
+        CatalogSelectionCounts.Reset();
+        var left=Inspect(before,options,reflection);
+        var right=Inspect(after,options,reflection);
+        var actual=plan.CompareSelected(left,right);
+        Assert.Equal(0,CatalogSelectionCounts.Keys+CatalogSelectionCounts.Areas+CatalogSelectionCounts.Other);
+        var changes=actual.Changes.ToArray();
+        Assert.Equal(4,changes.Length);
+        Assert.Single(changes.OfType<Change.Removed>());
+        Assert.Single(changes.OfType<Change.Added>());
+        Assert.Single(changes.OfType<Change.Reordered>());
+        var modified=Assert.Single(changes.OfType<Change.Modified>());
+        var selected=plan.Read(right).Single(x=>x.Node is InspectionNode.Scalar { Value: 20 });
+        Assert.Same(selected.Node,modified.After);
+        Assert.Equal(selected.Path,modified.Path);
+        var projection=ProjectionEngine.ProjectDeferredForProbe(actual,false);
+        _=projection.Changes;
+        Assert.Equal(6,CatalogSelectionCounts.Keys);
+        Assert.Equal(6,CatalogSelectionCounts.Areas);
+        Assert.Equal(0,CatalogSelectionCounts.Other);
+        // No unselected root member is inspected even by complete projection.
+        var materialized=actual.Materialize();
+        Assert.Equal(changes,materialized.Changes.ToArray());
+        var one=catalog.Prepare(scope+"/e/m:Area",new CatalogSelectionProbe.Binding.ByKey(scope,typeof(string),"d"));
+        Assert.IsType<Change.Added>(Assert.Single(one.CompareSelected(left,right).Changes));
+        Assert.Equal(CatalogSelectionProbe.Status.Missing,Assert.Single(one.Read(left)).Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Effective_options_change_the_catalog_without_reading_values(bool reflection)
     {
         CatalogSelectionCounts.Reset();
