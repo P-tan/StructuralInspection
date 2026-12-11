@@ -278,6 +278,31 @@ public abstract record InspectionNode
             }));
         }
 
+        // The sequence identity is validated independently of payloads.
+        internal static Group DeferredKeyedSequenceForProbe(PathSegment segment,
+            ImmutableArray<PathSegment.Key> keys,IInspectionEquality policy,
+            Func<int,InspectionNode> getChild,Type declaredType)
+            => new(segment,keys,policy,getChild,declaredType);
+
+        private Group(PathSegment segment,ImmutableArray<PathSegment.Key> keys,
+            IInspectionEquality policy,Func<int,InspectionNode> getChild,Type declaredType) : base(segment)
+        {
+            var unique=new HashSet<PathSegment.Key>();
+            foreach(var key in keys)
+                if(key.Value is null || !InspectionIdentity.SamePolicy(policy,key.Policy) || !unique.Add(key))
+                    throw new ArgumentException("Invalid or duplicate key.");
+            Kind=GroupKind.KeyedSequence;
+            DeclaredType=declaredType;
+            metadata=new(policy,null,null);
+            Children=new(new DeferredInspectionList<InspectionNode>(keys.Length,i=>
+            {
+                var child=getChild(i);
+                if(!keys[i].Equals(child.Segment))
+                    throw new ArgumentException("Invalid deferred key identity.");
+                return child;
+            }));
+        }
+
         internal CollectionPolicyChange GetPolicyChanges(Group other)
         {
             var result = Kind == other.Kind ? CollectionPolicyChange.None : CollectionPolicyChange.Domain;
