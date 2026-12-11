@@ -15,6 +15,8 @@
 - R08: フィールド単位の型付きFormatterと宣言的既定Formatter、既存多言語機構の再利用。アプリがグループ/個別の設定を実効Formatterに解決できること。丸めや翻訳で表示衝突しても型付き元値・比較結果を維持する。
 - R09: 既存Inspect/Diff/Compare/Projection/Presentationの機能・比較意味論を原則維持。v4ではレビュー済みの非互換API変更を許容。Native AOTは費用対効果に基づく任意の対応目標とし、必須の設計制約にしない。既存生成経路のAOT検証は低コストな限り維持し、新機能に高い追加コストが生じる場合は対象機能と根拠を明示して対応保証から除外できる。既存v3の保証やCIを黙って緩和しない。Source Generatorは型安全性・静的診断・効率性のため引き続き第一選択。Reflectionは明示経路。Simple/Easy、最小公開API、OCP。
 
+- R10（ユーザー合意、#193）: フィールドの基本型と実行時の値バリアントを分離し、数値フィールドが代替文字列・N/A・エラー等を取り得ること。静的基本型で数値書式設定の対象を判定し、型付き数値Formatterは基本値にのみ適用する。元値・状態・欠損の比較意味論と永続互換性を維持する。
+
 対象外: 専用数値丸め・有効数字・書式設定モデル・書式の永続化/継承エンジン、任意delegateのシリアライズ、アプリ固有帳票フォーマット全体の永続化、テンプレート構文/Word等への配置・任意コード実行、pluginロード/DI、汎用ドメインマイグレーション、UIコントロール。数値丸め、書式既定値、グループ設定、永続化/移行は利用アプリ責務（最後のユーザー決定）。ライブラリは安定参照・選択と検証契約を提供する。設定保存全体を保証しない。
 
 ## 2. 3種類の構造と比較の境界
@@ -157,6 +159,27 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 丸め・桁数・グループ継承・書式設定の永続化はアプリが実効Formatterへ変換する。専用NumericFormat/Fixed/FollowDefaults/Formatter registryは導入しない。レポートと差分に同じ実効Formatterを渡すことを既定とし、元値と等価性を変えずDisplayCollisionを保持。
 プレースホルダーはアプリ管理のグローバル一意ID（UUID等）と人間用別名、FieldReference+scope束縛、取得対象（Name/Value/Before/After/Change/部分木）、アプリ書式設定の対応。Field IDと配置IDを分離。同一Fieldの複数配置と同一Placeholderの複数参照可。同ID異定義を拒否。単一値と複数値/部分木を区別。ライブラリは参照解決・値/書式/差分取得と検証を提供し、テンプレート構文や配置・マクロ実行は提供しない。新規Placeholder型の必要性は実装例から判断。
 
+### 基本型と実行時値バリアント（#193、R10）
+
+数値が基本の分析結果でも、N.D.、N/A、計算エラー、任意の代替文字列を返すことがある。基本型をobject/stringに広げない。通常のT型フィールドはそのまま利用できる。値バリアントが必要な場合のみ型付き直和を検討する。公開署名は候補。
+
+```csharp
+public abstract record FieldValue<T>
+{
+    private FieldValue() { }
+    public sealed record Value(T Data) : FieldValue<T>;
+    public sealed record Text(string Data) : FieldValue<T>;
+    public sealed record Unavailable(string Code) : FieldValue<T>;
+    public sealed record Error(string Code, string? Detail) : FieldValue<T>;
+}
+```
+
+- 静的定義は基本型Tと宣言/格納型を区別する。通常Tと直和を同じ基本型としてUIから扱える。IsNumeric等の静的メタデータで数値書式設定の対象をデータ取得前に判定する。整数/浮動小数点/decimal/nullable/enumの境界、独自数値型の拡張を検証。数値型と丸め対応可否は同義ではなく、具体書式・有効数字・小数桁設定の責務はアプリ側。
+- FieldValue<double>のValue(123.456)にだけdouble Formatterを適用し、Text("N.D.")、Unavailable("NotApplicable")、Error("CalculationFailed",...)には別経路を適用。コード翻訳は明示的なPresentationResource等で、任意文字列は勝手に翻訳しない。エラー詳細はデータであり、Getter例外を暗黙に捕捉してError値へ変換しない。
+- 直和は一つの論理Scalarとして比較し、基本値は型付きComparer、バリアント間は区別、同一バリアントは明示payload契約で比較する。数値と同じ文字列、Unavailableと同じ文字列、ErrorとTextは異なる。実データ欠損/Missing、NullAncestor、存在するnull、Unavailable、Errorは別。丸め後に同じ値を表示しても元差分を維持し、DisplayCollisionを検出する。
+- Manifestに基本値型/nullableと許容バリアントの安定契約を追加。バリアント追加を自動的に互換とみなさず、固定選択・値消費者の両面で検証。既存ドメイン独自型との接続は型付きView・既存Scalar/Presentationの再利用を優先し、全フィールドのラッピングは強制しない。
+- 受入: 生成/Reflectionの静的メタデータ一致、基本値・各状態・null/欠損の比較、独自Comparer、型付きFormatterの非数値バリアント非呼出、ローカライズ・表示衝突、未選択Getter非評価、値キャッシュ・差分/Projection共有、Manifest互換性、通常Tの性能退行回避。具体公開型名・バリアント構成・拡張APIは実証後のレビューで確定。
+
 ## 9. 内部設計・PoC
 
 2026-12-11 更新: #167（CI成功）で実生成スキーマのmetadataから自動ID、親先行定義、繰り返しscope、Mapキー定義を構築し、strict UTF-8 percent encoding、重複・再帰拒否を試験。正式な明示ID・生成entry point・構成済みスキーマ・再帰方針は未確定。#169/#170（CI成功）で既存型付きgetter/ScalarEquals/Scalar node生成の再利用と生値キャッシュの有効性を限定flat rowで検証。#171は実効生成planと汎用Lazy Inspection/Compareの統合試験（CI未確定）。Catalogの準備済み選択は独自の評価エンジンを構築せず、この実効スキーマと値取得・identity cacheを共用する設計を第一候補とする。
@@ -176,7 +199,8 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 - #178/#179: v4.0.0-alpha.1のLazy Inspection/Compareをmainへ統合。型付き位置・キー・Scalar比較と共有キャッシュ。#180で旧直接比較カーネルを撤去。全必須CI成功。
 - #181: 実効生成/Reflection planのmetadataから葉・scopeをコンパイルする内部CatalogPlanと、入力ごとのLazy sessionを接続。準備済み選択は同一planのsessionに限定し、別plan/任意rootの混用を拒否する。ドメイン比較と選択取得は同一root・値・キー索引を共有。Mapキーは元パスとroleで区別する。Mapキーの合成Scalarは元値の再取得を伴わない。All/ByIndex/ByKey、欠損/null ancestor、不正scope、設定による形状変更をテスト。CI未確認。
-- 次工程: 選択済み論理比較とProjectionの元パス/論理パス・元位置保持、Map AsEntriesの重複回避、複数選択の統合。独立/拡張View、永続互換性、Nullable/Flags/再帰は公開契約とともに整理する。
+- #183 選択済み論理部分木比較、#189 Nullable構造、#191 永続キー参照、#192 実効CatalogのManifest候補は必須CI成功・main統合済み。
+- 次工程: Map AsEntriesの重複回避と元Path/論理Path、独立/拡張View、永続互換性・明示ID、#193 基本型と値バリアント、Flags/再帰を整理する。
 
 ## 10. レビュー順・完了条件
 
@@ -184,6 +208,6 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 2. 繰り返し定義・束縛・キーcodec・要素拡張・欠損のAPI（現在レビュー案）。
 3. 永続参照/manifest/互換性ゲート・旧版fixture。
 4. 宣言メタデータ・View・Lazy取得/比較のPoC。結果で公開契約/実装順を見直す。
-5. 選択Projection・Field ID Formatter・共通表示名/パス・個別値取得。
+5. #193 基本型・値バリアントと数値書式、選択Projection・Field ID Formatter・共通表示名/パス・個別値取得。
 6. Renderer統合と実パッケージ互換性/品質監査。
 未決事項: 自動ID文法、型/codec識別、再帰/flags/mapキー/合成行、グループ選択の動的範囲、要素mapper署名、論理比較と元比較の関連表示、選択と既存Projection規則、値解決/欠損API、静的プロパティ生成制約、Reflection、manifest具体形式。大規模な新規公開面を確定しない。v4.0を次期安定版とし、実装範囲・リリース時期はPoC/レビュー後。#137の既存Renderer契約は別文書で維持し、統合時の変更が必要なら明示レビュー。
