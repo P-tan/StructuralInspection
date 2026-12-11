@@ -62,6 +62,22 @@ internal sealed class CatalogPlan<TSource>
         this.inspect=inspect;
     }
 
+    // An independent logical view is a typed input adaptation of the same
+    // effective plan. The mapper is invoked by Session.Root only on demand;
+    // all field reads, comparisons and projections share that root.
+    internal CatalogPlan<TInput> MapSource<TInput>(Func<TInput,TSource> map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        var definitions=new Dictionary<string,CatalogPlan<TInput>.Definition>(StringComparer.Ordinal);
+        foreach(var definition in fields.Values)
+        {
+            var steps=definition.Steps.Select(step=>new CatalogPlan<TInput>.Step(
+                step.Member,step.Scope,step.Kind,step.KeyType,step.MapKey)).ToImmutableArray();
+            definitions.Add(definition.Id,new(definition.Id,definition.Type,steps,definition.Variant));
+        }
+        return new(definitions,input=>inspect(map(input)));
+    }
+
     // Bind explicit per-field metadata to the effective schema without
     // evaluating any source. Return a new plan; existing sessions and
     // selections remain bound to their original owner.
