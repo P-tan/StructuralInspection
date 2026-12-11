@@ -59,7 +59,7 @@ internal sealed class TypedRows<T> : ITypedRows
     private readonly ITypedColumn[] columns;
     private readonly int[] order;
     private readonly ImmutableArray<PathSegment.Member> names;
-    private ImmutableArray<PathSegment.Key> keys;
+    private IKeySlots? keys;
     private static readonly bool TrackReference=!typeof(T).IsValueType;
 
     private TypedRows(IReadOnlyList<T> rows,TypedRowPlan<T> plan,TraversalState ancestry)
@@ -108,21 +108,20 @@ internal sealed class TypedRows<T> : ITypedRows
             int slot=Array.FindIndex(storage.members,m=>Equals(m.Getter,declaredGetter));
             if(slot>=0) sharedKey=storage.columns[slot] as ITypedColumn<K>;
         }
-        var identities=ImmutableArray.CreateBuilder<PathSegment.Key>(rows.Count);
-        for(int i=0;i<rows.Count;i++)
+        K ReadKey(int i)
         {
             var row=rows[i];
-            if(row is null) throw new ArgumentException("A keyed sequence element cannot be null.");
-            var value=sharedKey is null ? key(row) : sharedKey.Read(i);
+            if(row is null)throw new ArgumentException("A keyed sequence element cannot be null.");
+            var value=sharedKey is null?key(row):sharedKey.Read(i);
             ArgumentNullException.ThrowIfNull(value);
-            identities.Add(new(value,policy,formatter,standard));
+            return value;
         }
-        storage.keys=identities.MoveToImmutable();
-        return InspectionNode.Group.DeferredKeyed(segment,GroupKind.KeyedSequence,storage.keys,policy,
+        storage.keys=new TypedKeySlots<K>(rows.Count,ReadKey,comparer,policy,formatter,standard);
+        return InspectionNode.Group.DeferredKeyed(segment,storage.keys,
             storage.Row,declaredType,valuePolicy,storage);
     }
 
-    private PathSegment RowSegment(int index)=>keys.IsDefault ? new PathSegment.Index(index) : keys[index];
+    private PathSegment RowSegment(int index)=>keys is null ? new PathSegment.Index(index) : keys.KeyAt(index);
     private bool Valid(T row)=>row is not null && ancestry.CanEnter(row,TrackReference);
 
     private InspectionNode Row(int index)

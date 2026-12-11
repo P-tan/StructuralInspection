@@ -1,0 +1,41 @@
+using System.Globalization;
+
+namespace StructuralInspection;
+
+// Typed keys are stored and validated once; the public path segment is
+// materialized only when a caller requests that key or a change needs it.
+internal interface IKeySlots
+{
+    int Count { get; }
+    IInspectionEquality Policy { get; }
+    PathSegment.Key KeyAt(int index);
+    bool TryFind(object? key,out int index);
+    KeySlotAlignment? TryAlign(IKeySlots after);
+}
+
+internal sealed class TypedKeySlots<K>:IKeySlots where K:notnull
+{
+    private readonly KeyedIndex<K,int> index;
+    private readonly DeferredInspectionList<PathSegment.Key> segments;
+
+    internal TypedKeySlots(int count,Func<int,K> key,IEqualityComparer<K> comparer,IInspectionEquality policy,
+        Func<object?,CultureInfo,string?>? formatter,Func<object?,CultureInfo,string?>? standard)
+    {
+        Policy=policy;
+        index=KeyedIndex<K,int>.Create(Enumerable.Range(0,count),key,comparer);
+        segments=new(count,i=>new(index.KeyAt(i),policy,formatter,standard));
+    }
+
+    public int Count=>segments.Count;
+    public IInspectionEquality Policy { get; }
+    public PathSegment.Key KeyAt(int slot)=>segments[slot];
+    public bool TryFind(object? key,out int slot)
+    {
+        if(key is K typed && index.TryGetValue(typed,out slot))return true;
+        slot=-1;
+        return false;
+    }
+    public KeySlotAlignment? TryAlign(IKeySlots after)
+        =>after is TypedKeySlots<K> typed && InspectionIdentity.SamePolicy(Policy,typed.Policy)
+            ?index.AlignSlots(typed.index):null;
+}
