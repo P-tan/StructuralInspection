@@ -89,7 +89,7 @@ internal static class InspectionDebugView
     };
 
     internal static string Projected(ProjectedNode node)
-        => node.Role + " " + Path(node.Origin.Path) + " (Count = " + node.ChildArray.Length + ")";
+        => node.Role + " " + Path(node.Origin.Path) + " (Count = " + (node.EvaluatedChildCountForProbe?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "deferred") + ")";
 
     internal static string Row(ComparisonRow row)
         => "Before = " + OptionalPath(row.Before?.Origin.Path)

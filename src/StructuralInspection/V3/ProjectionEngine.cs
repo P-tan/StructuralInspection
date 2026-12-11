@@ -80,12 +80,13 @@ public sealed class ProjectedNode
     internal ProjectedNode(ProjectionSource Source,ProjectionOrigin Origin,
         ImmutableArray<ProjectionNamePart> Name,ImmutableArray<ProjectedNode> Children,int? Index,
         ProjectionRole Role=ProjectionRole.Node,ProjectionShape Shape=ProjectionShape.Original,
-        DisplayKeyRule? DisplayKey=null)
+        DisplayKeyRule? DisplayKey=null, Lazy<ImmutableArray<ProjectedNode>>? deferredChildren=null)
     {
         this.Source=Source;
         this.Origin=Origin;
         this.Name=Name;
-        ChildArray=Children;
+        childArray=Children;
+        this.deferredChildren=deferredChildren;
         this.Index=Index;
         this.Role=Role;
         this.Shape=Shape;
@@ -96,7 +97,11 @@ public sealed class ProjectedNode
     /// <summary>この行の片側の元情報。</summary>
     public ProjectionOrigin Origin { get; }
     internal ImmutableArray<ProjectionNamePart> Name { get; }
-    internal ImmutableArray<ProjectedNode> ChildArray { get; }
+    private readonly ImmutableArray<ProjectedNode> childArray;
+    private readonly Lazy<ImmutableArray<ProjectedNode>>? deferredChildren;
+    internal ImmutableArray<ProjectedNode> ChildArray => deferredChildren?.Value ?? childArray;
+    internal int? EvaluatedChildCountForProbe => deferredChildren is { IsValueCreated:false }
+        ? null : ChildArray.Length;
     /// <summary>投影された直下の子。格納形式や参照同一性を保証しません。</summary>
     public IEnumerable<ProjectedNode> Children => ChildArray;
     /// <summary>位置情報。存在しなければnull。</summary>
@@ -108,13 +113,13 @@ public sealed class ProjectedNode
     internal DisplayKeyRule? DisplayKey { get; }
 
     internal ProjectedNode WithPosition(int position,DisplayKeyRule? key)
-        =>new(Source,Origin,Name,ChildArray,position,Role,Shape,key);
+        =>new(Source,Origin,Name,childArray,position,Role,Shape,key,deferredChildren);
 
     internal ProjectedNode WithName(ImmutableArray<ProjectionNamePart> name)
-        =>new(Source,Origin,name,ChildArray,Index,Role,Shape,DisplayKey);
+        =>new(Source,Origin,name,childArray,Index,Role,Shape,DisplayKey,deferredChildren);
 
     internal ProjectedNode AsEntryValue()
-        =>new(Source,Origin,[],ChildArray,1,Role,Shape,DisplayKey);
+        =>new(Source,Origin,[],childArray,1,Role,Shape,DisplayKey,deferredChildren);
 
     /// <summary>この行が直接表す元の差分。合成行や祖先差分の子孫ではnullです。</summary>
     public Change? DirectChange => Role == ProjectionRole.Node ? Source.DirectChange : null;
@@ -148,7 +153,17 @@ internal static class ProjectionEngine
 {
     // The source is built once and reused on both sides, so no additional
     // key equality calls or comparison matching is required for projection.
-    private sealed record SourceTree(ProjectionSource Source, ImmutableArray<SourceTree> Children);
+    private sealed class SourceTree(ProjectionSource source,Func<ImmutableArray<SourceTree>> children,bool deferred)
+    {
+        private readonly Lazy<ImmutableArray<SourceTree>> storage=new(children);
+        internal ProjectionSource Source { get; }=source;
+        internal ImmutableArray<SourceTree> Children => storage.Value;
+        internal SourceTree Initialize()
+        {
+            if(!deferred) _=Children;
+            return this;
+        }
+    }
 
     private sealed class Coverage
     {
@@ -183,8 +198,49 @@ internal static class ProjectionEngine
 
     private static ProjectionRule Default(ProjectionOrigin origin) => ProjectionRules.Empty.Resolve(origin);
 
-    private static SourceTree Build(ProjectionSource source,bool changesOnly)
-        => new(source,source.EnumerateChildren(changesOnly).Select(child=>Build(child,changesOnly)).ToImmutableArray());
+
+    // Internal spike: rows and exact coverage are separate lazy operations.
+    // Coverage uses the same SourceTree and already memoized Inspection nodes,
+    // but currently repeats rendering/rule resolution in a separate pass.
+    internal sealed class DeferredProjectionProbe(ProjectedNode? before,ProjectedNode? after,
+        Func<InspectionArray<(Change Change,ProjectionVisibility Visibility)>> coverage)
+    {
+        private readonly Lazy<InspectionArray<(Change Change,ProjectionVisibility Visibility)>> exact=new(coverage);
+        internal ProjectedNode? Before { get; }=before;
+        internal ProjectedNode? After { get; }=after;
+        internal InspectionArray<(Change Change,ProjectionVisibility Visibility)> Changes => exact.Value;
+    }
+
+    internal static DeferredProjectionProbe ProjectDeferredForProbe(Comparison comparison,bool changesOnly,
+        Func<ProjectionOrigin,ProjectionRule>? beforeRules=null,
+        Func<ProjectionOrigin,ProjectionRule>? afterRules=null)
+    {
+        var tree=Build(ProjectionSource.From(comparison),changesOnly,true);
+        var b=beforeRules??Default;
+        var a=afterRules??Default;
+        var before=Render(tree,ProjectionSide.Before,b,null,true,deferred:true).SingleOrDefault();
+        var after=Render(tree,ProjectionSide.After,a,null,true,deferred:true).SingleOrDefault();
+        return new(before,after,Exact);
+
+        InspectionArray<(Change Change,ProjectionVisibility Visibility)> Exact()
+        {
+            var coverage=new Dictionary<Change,Coverage>(ReferenceEqualityComparer.Instance);
+            foreach(var change in comparison.Changes) coverage.Add(change,new());
+            _=Render(tree,ProjectionSide.Before,b,coverage,true);
+            _=Render(tree,ProjectionSide.After,a,coverage,true);
+            return new(comparison.Changes.Select(change=>
+            {
+                var state=coverage[change];
+                return (change,state.Visible
+                    ? state.Hidden?ProjectionVisibility.PartiallyVisible:ProjectionVisibility.Visible
+                    : ProjectionVisibility.Hidden);
+            }).ToImmutableArray());
+        }
+    }
+
+    private static SourceTree Build(ProjectionSource source,bool changesOnly,bool deferred=false)
+        => new SourceTree(source,()=>source.EnumerateChildren(changesOnly)
+            .Select(child=>Build(child,changesOnly,deferred)).ToImmutableArray(),deferred).Initialize();
 
     private static ProjectionOrigin? Origin(ProjectionSource source,ProjectionSide side)
         => side==ProjectionSide.Before
@@ -245,14 +301,14 @@ internal static class ProjectionEngine
     // Empty groups remain rows so emptiness and structural events are visible.
     private static ImmutableArray<ProjectedNode> Render(SourceTree tree,ProjectionSide side,
         Func<ProjectionOrigin,ProjectionRule> rules,Dictionary<Change,Coverage>? coverage,
-        bool root,GroupKind? parentKind = null, ProjectionRule? resolved = null)
+        bool root,GroupKind? parentKind = null, ProjectionRule? resolved = null,bool deferred=false)
     {
         var origin=Origin(tree.Source,side);
         if(origin is null) return [];
         var rule=resolved??rules(origin);
         if(rule.Ignore)
         {
-            Hide(tree,side,coverage);
+            if(!deferred || coverage is not null) Hide(tree,side,coverage);
             return [];
         }
 
@@ -279,46 +335,58 @@ internal static class ProjectionEngine
         Mark(tree.Source,coverage,true);
         if (group is null)
             return [new(tree.Source,origin,root ? [] : [new(origin.Node.Segment,"",origin)],[],null)];
-        // Use the actual source-side order for unordered groups too. Alignment
-        // enumerates object matches by comparison ID, not source display order.
-        var children = new List<(SourceTree Tree, ProjectionRule Rule, int Position)>();
-        Dictionary<InspectionNode,int>? order = null;
-        if (group.Kind is not (GroupKind.Sequence or GroupKind.KeyedSequence))
-        {
-            order = new(ReferenceEqualityComparer.Instance);
-            for (int i = 0; i < group.Children.Length; i++) order.Add(group.Children[i], i);
-        }
-        bool sorted = true;
-        foreach (var child in tree.Children)
-        {
-            if (Origin(child.Source,side) is not { } item) continue;
-            var childRule = rules(item);
-            int position = item.Index ?? order![item.Node];
-            sorted &= !childRule.Order.HasValue &&
-                (children.Count == 0 || children[^1].Position < position);
-            children.Add((child,childRule,position));
-        }
-        if (!sorted)
-            children.Sort(static (x,y) =>
-            {
-                int priority = y.Rule.Order.HasValue.CompareTo(x.Rule.Order.HasValue);
-                if (priority != 0) return priority;
-                int byOrder = Nullable.Compare(x.Rule.Order,y.Rule.Order);
-                return byOrder != 0 ? byOrder : x.Position.CompareTo(y.Position);
-            });
-        var output=ImmutableArray.CreateBuilder<ProjectedNode>();
-        foreach(var child in children)
-        {
-            foreach(var row in Render(child.Tree,side,rules,coverage,false,group.Kind,child.Rule))
-                output.Add(rule.Shape == ProjectionShape.AsEntries
-                    ? Entry(row,output.Count) : row.WithPosition(output.Count,
-                        rule.DisplayKey ?? (rule.Shape == ProjectionShape.AsList ? ListKey : row.DisplayKey)));
-        }
-        if (tree.Source.DirectChange is Change.Reordered reorder)
-            RecordOrder(coverage![reorder],side,output,reorder);
-
         var name=root ? ImmutableArray<ProjectionNamePart>.Empty :
             ImmutableArray.Create(new ProjectionNamePart(origin.Node.Segment,"",origin));
+        // Flatten can affect the parent row list, so its immediate output must
+        // be known now. Ordinary groups defer their complete child list.
+        if(deferred && !rule.Flatten)
+            return [new ProjectedNode(tree.Source,origin,name,[],null,Shape:rule.Shape,
+                deferredChildren:new Lazy<ImmutableArray<ProjectedNode>>(()=>RenderChildren().ToImmutable()))];
+
+        var output=RenderChildren();
+        ImmutableArray<ProjectedNode>.Builder RenderChildren()
+        {
+            // Use the actual source-side order for unordered groups too. Alignment
+            // enumerates object matches by comparison ID, not source display order.
+            var children = new List<(SourceTree Tree, ProjectionRule Rule, int Position)>();
+            Dictionary<InspectionNode,int>? order = null;
+            if (group.Kind is not (GroupKind.Sequence or GroupKind.KeyedSequence))
+            {
+                order = new(ReferenceEqualityComparer.Instance);
+                for (int i = 0; i < group.Children.Length; i++) order.Add(group.Children[i], i);
+            }
+            bool sorted = true;
+            foreach (var child in tree.Children)
+            {
+                if (Origin(child.Source,side) is not { } item) continue;
+                var childRule = rules(item);
+                int position = item.Index ?? order![item.Node];
+                sorted &= !childRule.Order.HasValue &&
+                    (children.Count == 0 || children[^1].Position < position);
+                children.Add((child,childRule,position));
+            }
+            if (!sorted)
+                children.Sort(static (x,y) =>
+                {
+                    int priority = y.Rule.Order.HasValue.CompareTo(x.Rule.Order.HasValue);
+                    if (priority != 0) return priority;
+                    int byOrder = Nullable.Compare(x.Rule.Order,y.Rule.Order);
+                    return byOrder != 0 ? byOrder : x.Position.CompareTo(y.Position);
+                });
+            var rowsOutput=ImmutableArray.CreateBuilder<ProjectedNode>();
+            foreach(var child in children)
+            {
+                foreach(var row in Render(child.Tree,side,rules,coverage,false,group.Kind,child.Rule,deferred))
+                    rowsOutput.Add(rule.Shape == ProjectionShape.AsEntries
+                        ? Entry(row,rowsOutput.Count) : row.WithPosition(rowsOutput.Count,
+                            rule.DisplayKey ?? (rule.Shape == ProjectionShape.AsList ? ListKey : row.DisplayKey)));
+            }
+            if (coverage is not null && tree.Source.DirectChange is Change.Reordered reorder)
+                RecordOrder(coverage[reorder],side,rowsOutput,reorder);
+
+            return rowsOutput;
+        }
+
         if(rule.Flatten && output.Count!=0)
         {
             // Keep name parts as metadata; localized strings are composed
