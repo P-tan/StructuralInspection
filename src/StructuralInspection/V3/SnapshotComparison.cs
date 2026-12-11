@@ -204,7 +204,7 @@ public static class SnapshotComparison
         private readonly InspectionNode? before, after;
         private readonly InspectionPath? beforePath, afterPath;
         private readonly int? beforeIndex, afterIndex;
-        private readonly Lazy<Expansion> expansion;
+        private Expansion? expansion;
 
         private sealed record Expansion(bool Boundary, Change? Direct,
             IReadOnlyList<DeferredAlignment> Children);
@@ -219,7 +219,7 @@ public static class SnapshotComparison
             this.afterPath = afterPath;
             this.beforeIndex = beforeIndex;
             this.afterIndex = afterIndex;
-            expansion = new(Expand, LazyThreadSafetyMode.ExecutionAndPublication);
+
         }
 
         private DeferredAlignment Child(Match match)
@@ -227,6 +227,22 @@ public static class SnapshotComparison
                 match.Before is null ? null : beforePath!.Append(match.Before.Segment),
                 match.After is null ? null : afterPath!.Append(match.After.Segment),
                 match.BeforeIndex, match.AfterIndex);
+
+        // Avoid a separate Lazy/delegate/monitor allocation per alignment.
+        // This private node is never exposed to callers.
+        private Expansion GetExpansion()
+        {
+            var state = Volatile.Read(ref expansion);
+            if (state is not null) return state;
+            lock (this)
+            {
+                state = expansion;
+                if (state is not null) return state;
+                state = Expand();
+                Volatile.Write(ref expansion,state);
+                return state;
+            }
+        }
 
         private Expansion Expand()
         {
@@ -265,7 +281,7 @@ public static class SnapshotComparison
 
         internal IEnumerable<Change> EnumerateChanges()
         {
-            var state = expansion.Value;
+            var state = GetExpansion();
             foreach (var child in state.Children)
                 foreach (var change in child.EnumerateChanges())
                     yield return change;
@@ -274,7 +290,7 @@ public static class SnapshotComparison
 
         internal AlignmentNode Materialize(ImmutableArray<Change>.Builder changes)
         {
-            var state = expansion.Value;
+            var state = GetExpansion();
             var children = state.Children.Select(child=>child.Materialize(changes)).ToImmutableArray();
             if (state.Direct is not null) changes.Add(state.Direct);
             return new(before, after, beforePath, afterPath, beforeIndex, afterIndex,

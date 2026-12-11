@@ -74,14 +74,20 @@ public readonly struct InspectionArray<T> : IEquatable<InspectionArray<T>>, IRea
     public static bool operator !=(InspectionArray<T> left, InspectionArray<T> right) => !left.Equals(right);
 }
 
-// Spike-only memoized indexed storage. The slots array is allocated once;
-// no per-element Lazy is allocated before that element is accessed.
+// Spike: page allocation is on demand. Cache hits are lock-free;
+// first evaluation is serialized per page, not per individual Lazy object.
 internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
 {
-    // A closed wrapper avoids Lazy<T>'s parameterless-constructor trimming
-    // annotation on the unconstrained element type. Only the explicit factory is used.
-    private sealed record SlotValue(T Value);
-    private readonly Lazy<SlotValue>?[] slots;
+    private const int PageSize = 64;
+    private sealed class Page(int length)
+    {
+        internal readonly T[] Values = new T[length];
+        internal readonly int[] States = new int[length];
+        internal System.Runtime.ExceptionServices.ExceptionDispatchInfo?[]? Errors;
+    }
+
+    private readonly Page?[] pages;
+    private readonly int count;
     private Func<int,T>? factory;
     private int remaining;
 
@@ -89,43 +95,68 @@ internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         ArgumentNullException.ThrowIfNull(factory);
-        slots = new Lazy<SlotValue>?[count];
+        this.count = count;
+        pages = new Page?[count / PageSize + (count % PageSize == 0 ? 0 : 1)];
         remaining = count;
         this.factory = count == 0 ? null : factory;
     }
 
-    public int Count => slots.Length;
+    public int Count => count;
     internal bool HoldsFactory => Volatile.Read(ref factory) is not null;
 
     public T this[int index]
     {
         get
         {
-            var slot = Volatile.Read(ref slots[index]);
-            if (slot is null)
+            if ((uint)index >= (uint)count) throw new IndexOutOfRangeException();
+            int pageIndex = index / PageSize;
+            int offset = index % PageSize;
+            var page = Volatile.Read(ref pages[pageIndex]);
+            if (page is null)
             {
-                var candidate = new Lazy<SlotValue>(()=>new(Evaluate(index)), LazyThreadSafetyMode.ExecutionAndPublication);
-                slot = Interlocked.CompareExchange(ref slots[index], candidate, null) ?? candidate;
+                var candidate = new Page(Math.Min(PageSize,count-pageIndex*PageSize));
+                page = Interlocked.CompareExchange(ref pages[pageIndex],candidate,null) ?? candidate;
             }
-            return slot.Value.Value;
-        }
-    }
-
-    private T Evaluate(int index)
-    {
-        // Only the winning Lazy invokes the factory. Cache failures as well,
-        // so every terminal slot releases its interest in the source.
-        try { return factory!(index); }
-        finally
-        {
-            if (Interlocked.Decrement(ref remaining) == 0)
-                Volatile.Write(ref factory, null);
+            if (Volatile.Read(ref page.States[offset]) == 2)
+                return page.Values[offset];
+            lock (page)
+            {
+                switch (page.States[offset])
+                {
+                    case 2: return page.Values[offset];
+                    case 3:
+                        page.Errors![offset]!.Throw();
+                        throw new InvalidOperationException("Unreachable.");
+                    case 1:
+                        throw new InvalidOperationException("Reentrant deferred slot evaluation.");
+                }
+                page.States[offset] = 1;
+                try
+                {
+                    T value = factory!(index);
+                    page.Values[offset] = value;
+                    Volatile.Write(ref page.States[offset],2);
+                    return value;
+                }
+                catch (Exception ex)
+                {
+                    page.Errors ??= new System.Runtime.ExceptionServices.ExceptionDispatchInfo?[page.Values.Length];
+                    page.Errors[offset] = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
+                    Volatile.Write(ref page.States[offset],3);
+                    throw;
+                }
+                finally
+                {
+                    if (Interlocked.Decrement(ref remaining) == 0)
+                        Volatile.Write(ref factory,null);
+                }
+            }
         }
     }
 
     public IEnumerator<T> GetEnumerator()
     {
-        for (int i = 0; i < Count; i++) yield return this[i];
+        for (int i=0;i<count;i++) yield return this[i];
     }
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
