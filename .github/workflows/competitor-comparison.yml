@@ -10,29 +10,30 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v6.1.0
         with:
-          dotnet-version: 10.0.x
-      - name: Restore fixed stable packages
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Build fixed competitor packages and both SI source versions
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/competitor-feed"
-          curl --fail --location --retry 2 --max-time 60 -o "$RUNNER_TEMP/competitor-feed/StructuralInspection.3.0.0.nupkg" https://github.com/P-tan/StructuralInspection/releases/download/v3.0.0/StructuralInspection.3.0.0.nupkg
-          (cd "$RUNNER_TEMP/competitor-feed" && echo "8a3cdc9fded62585fc1dc0cb1a02230abe786c382fe6e8a00641aefddc01ba1b  StructuralInspection.3.0.0.nupkg" | sha256sum -c -)
-          cat > "$RUNNER_TEMP/competitor.config" <<XML
-          <configuration>
-            <packageSources><clear/><add key="local" value="$RUNNER_TEMP/competitor-feed"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources>
-            <packageSourceMapping><packageSource key="local"><package pattern="StructuralInspection"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping>
-          </configuration>
-          XML
-          dotnet restore benchmarks/CompetitorComparison/CompetitorComparison.csproj --configfile "$RUNNER_TEMP/competitor.config" -warnaserror
-          dotnet build benchmarks/CompetitorComparison/CompetitorComparison.csproj -c Release --no-restore -warnaserror
+          git worktree add --detach "$RUNNER_TEMP/si-v3" df30e847e83b625880810cf7da89ccc991d2a375
+          for version in v3 v4; do
+            dir="$RUNNER_TEMP/consumer-$version"
+            mkdir -p "$dir"
+            cp benchmarks/CompetitorComparison/{Program.cs,CompetitorComparison.csproj} "$dir/"
+            source="$GITHUB_WORKSPACE"
+            if [[ "$version" == v3 ]]; then source="$RUNNER_TEMP/si-v3"; fi
+            dotnet build "$dir/CompetitorComparison.csproj" -c Release -warnaserror -p:InspectionSource="$source" -p:InspectionGeneration="$version"
+          done
       - name: Measure and probe
         shell: bash
         run: |
@@ -40,7 +41,14 @@ jobs:
           mkdir -p competitor-results
           lscpu > competitor-results/environment.txt
           dotnet --info >> competitor-results/environment.txt
-          dotnet run --project benchmarks/CompetitorComparison/CompetitorComparison.csproj -c Release --no-build --no-restore | tee competitor-results/results.md
+          {
+            echo 'v3 baseline df30e847e83b625880810cf7da89ccc991d2a375'
+            echo "v4 candidate $(git rev-parse HEAD)"
+            dotnet "$RUNNER_TEMP/consumer-v3/bin/Release/net10.0/CompetitorComparison.dll" --si-only
+            dotnet "$RUNNER_TEMP/consumer-v4/bin/Release/net10.0/CompetitorComparison.dll"
+            dotnet "$RUNNER_TEMP/consumer-v4/bin/Release/net10.0/CompetitorComparison.dll" --si-only --reverse
+            dotnet "$RUNNER_TEMP/consumer-v3/bin/Release/net10.0/CompetitorComparison.dll" --si-only --reverse
+          } | tee competitor-results/results.md
           cat competitor-results/results.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
