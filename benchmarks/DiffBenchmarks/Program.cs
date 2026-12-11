@@ -23,13 +23,13 @@ foreach (var scenario in new[] { "none", "first", "last", "all" })
     var newA = new NewRoot(keyed ? Array.Empty<int>() : a, keyed ? a.Select((v,i) => new NewItem(i,v)).ToArray() : Array.Empty<NewItem>());
     var newB = new NewRoot(keyed ? Array.Empty<int>() : b, keyed ? b.Select((v,i) => new NewItem(i,v)).ToArray() : Array.Empty<NewItem>());
     var oldCount = oldA.Diff(oldB).Length;
-    var newCount = newA.Diff(newB).Count();
+    var newCount = newA.Compare(newB).Changes.Count();
     if (oldCount != newCount) throw new Exception("Mismatched baseline");
     var expected = scenario == "all" ? size : scenario == "none" ? 0 : 1;
     if (newCount != expected) throw new Exception("Unexpected difference count");
-    Compare(keyed, scenario, "Any", () => oldA.Diff(oldB).Any() ? 1 : 0, () => newA.Diff(newB).Any() ? 1 : 0);
-    Compare(keyed, scenario, "Enumerate", () => CountEager(oldA.Diff(oldB)), () => CountLazy(newA.Diff(newB)));
-    Compare(keyed, scenario, "Full", () => oldA.Diff(oldB).Length, () => newA.Diff(newB).ToImmutableArray().Length);
+    Compare(keyed, scenario, "Any", () => oldA.Diff(oldB).Any() ? 1 : 0, () => newA.Compare(newB).HasChanges ? 1 : 0);
+    Compare(keyed, scenario, "Enumerate", () => CountEager(oldA.Diff(oldB)), () => CountLazy(newA.Compare(newB).Changes));
+    Compare(keyed, scenario, "Full", () => oldA.Diff(oldB).Length, () => newA.Compare(newB).Changes.ToImmutableArray().Length);
 }
 
 Console.WriteLine();
@@ -46,10 +46,10 @@ var formattedB=new FormattedMetadataRoot(changed);
 var builder=InspectionOptions.CreateBuilder();
 builder.For<int>().Equality(policy);
 var options=builder.Build();
-MeasureMetadata("default",()=>plainA.Inspect(),()=>plainA.Diff(plainB));
-MeasureMetadata("format",()=>formattedA.Inspect(),()=>formattedA.Diff(formattedB));
-MeasureMetadata("comparer",()=>plainA.Inspect(options),()=>plainA.Diff(plainB,options));
-MeasureMetadata("both",()=>formattedA.Inspect(options),()=>formattedA.Diff(formattedB,options));
+MeasureMetadata("default",()=>plainA.Inspect(),()=>plainA.Compare(plainB).Changes);
+MeasureMetadata("format",()=>formattedA.Inspect(),()=>formattedA.Compare(formattedB).Changes);
+MeasureMetadata("comparer",()=>plainA.Inspect(options),()=>plainA.Compare(plainB,options).Changes);
+MeasureMetadata("both",()=>formattedA.Inspect(options),()=>formattedA.Compare(formattedB,options).Changes);
 
 // Preliminary typed-index feasibility measurement (not a full v2 Diff benchmark).
 Console.WriteLine();

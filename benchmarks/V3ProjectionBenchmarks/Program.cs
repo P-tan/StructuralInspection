@@ -18,16 +18,16 @@ foreach(bool all in new[]{false,true})
     var after=right.Inspect();
     var comparison=before.Compare(after);
     int expected=all?n:1;
-    if(comparison.Changes.Count!=expected)throw new InvalidOperationException("Unexpected change count");
+    if(comparison.Changes.Count()!=expected)throw new InvalidOperationException("Unexpected change count");
     var full=comparison.Project(changesOnly:false);
     var sparse=comparison.Project();
-    if(full.Changes.Count!=expected || sparse.Changes.Count!=expected ||
+    if(full.Changes.Count()!=expected || sparse.Changes.Count()!=expected ||
         Count(full.After!)!=after.EnumerateNodes().Count() ||
         Count(sparse.After!)!=2+2*expected)
         throw new InvalidOperationException("Unexpected projected row count");
-    Report("Compare",()=>before.Compare(after).Changes.Count);
-    Report("Project full",()=>{var x=comparison.Project(changesOnly:false);GC.KeepAlive(x);return x.Changes.Count;});
-    Report("Project changes",()=>{var x=comparison.Project();GC.KeepAlive(x);return x.Changes.Count;});
+    Report("Compare",()=>before.Compare(after).Changes.Count());
+    Report("Project full",()=>{var x=comparison.Project(changesOnly:false);GC.KeepAlive(x);return x.Changes.Count();});
+    Report("Project changes",()=>{var x=comparison.Project();GC.KeepAlive(x);return x.Changes.Count();});
     Report("Project + first scalar",()=>First(comparison.Project(changesOnly:false).After!));
     Report("Traverse full",()=>Count(full.After!));
     Report("Format full",()=>FormatAll(full.After!,context));
@@ -72,10 +72,10 @@ Console.WriteLine();
 Console.WriteLine("# v3 width / depth (one last scalar change)");
 Console.WriteLine("| Shape | Nodes | Path depth | Operation | Median µs | Allocated B |");
 Console.WriteLine("|---|---:|---:|---|---:|---:|");
-ReportShape("wide-16",new Wide16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),new Wide16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, -1),static x=>x.Inspect(),static (a,b)=>a.Diff(b));
-ReportShape("wide-64",new Wide64(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63),new Wide64(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, -1),static x=>x.Inspect(),static (a,b)=>a.Diff(b));
-ReportShape("deep-4",new Deep4(new Deep3(new Deep2(new Deep1(new DeepLeaf(1))))),new Deep4(new Deep3(new Deep2(new Deep1(new DeepLeaf(2))))),static x=>x.Inspect(),static (a,b)=>a.Diff(b));
-ReportShape("deep-16",new Deep16(new Deep15(new Deep14(new Deep13(new Deep12(new Deep11(new Deep10(new Deep9(new Deep8(new Deep7(new Deep6(new Deep5(new Deep4(new Deep3(new Deep2(new Deep1(new DeepLeaf(1))))))))))))))))),new Deep16(new Deep15(new Deep14(new Deep13(new Deep12(new Deep11(new Deep10(new Deep9(new Deep8(new Deep7(new Deep6(new Deep5(new Deep4(new Deep3(new Deep2(new Deep1(new DeepLeaf(2))))))))))))))))),static x=>x.Inspect(),static (a,b)=>a.Diff(b));
+ReportShape("wide-16",new Wide16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15),new Wide16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, -1),static x=>x.Inspect(),static (a,b)=>a.Compare(b).Changes);
+ReportShape("wide-64",new Wide64(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63),new Wide64(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, -1),static x=>x.Inspect(),static (a,b)=>a.Compare(b).Changes);
+ReportShape("deep-4",new Deep4(new Deep3(new Deep2(new Deep1(new DeepLeaf(1))))),new Deep4(new Deep3(new Deep2(new Deep1(new DeepLeaf(2))))),static x=>x.Inspect(),static (a,b)=>a.Compare(b).Changes);
+ReportShape("deep-16",new Deep16(new Deep15(new Deep14(new Deep13(new Deep12(new Deep11(new Deep10(new Deep9(new Deep8(new Deep7(new Deep6(new Deep5(new Deep4(new Deep3(new Deep2(new Deep1(new DeepLeaf(1))))))))))))))))),new Deep16(new Deep15(new Deep14(new Deep13(new Deep12(new Deep11(new Deep10(new Deep9(new Deep8(new Deep7(new Deep6(new Deep5(new Deep4(new Deep3(new Deep2(new Deep1(new DeepLeaf(2))))))))))))))))),static x=>x.Inspect(),static (a,b)=>a.Compare(b).Changes);
 void ReportShape<T>(string shape,T left,T right,Func<T,InspectionNode> inspect,
     Func<T,T,IEnumerable<Change>> diff)
 {
@@ -94,9 +94,9 @@ void ReportShape<T>(string shape,T left,T right,Func<T,InspectionNode> inspect,
     Report("Direct Diff Any",()=>diff(left,right).Any()?1:0);
     Report("Direct Diff all",()=>diff(left,right).Count());
     Report("Inspect",()=>{var x=inspect(left);GC.KeepAlive(x);return 1;});
-    Report("Compare",()=>before.Compare(after).Changes.Count);
-    Report("Project full",()=>{var x=comparison.Project(changesOnly:false);GC.KeepAlive(x);return x.Changes.Count;});
-    Report("Project changes",()=>{var x=comparison.Project();GC.KeepAlive(x);return x.Changes.Count;});
+    Report("Compare",()=>before.Compare(after).Changes.Count());
+    Report("Project full",()=>{var x=comparison.Project(changesOnly:false);GC.KeepAlive(x);return x.Changes.Count();});
+    Report("Project changes",()=>{var x=comparison.Project();GC.KeepAlive(x);return x.Changes.Count();});
     Report("Format full",()=>FormatAll(full.After!,context));
     Report("Format changes",()=>FormatAll(sparse.After!,context));
     void Report(string op,Func<int> action)
