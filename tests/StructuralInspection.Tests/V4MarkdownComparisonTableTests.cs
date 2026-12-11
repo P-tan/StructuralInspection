@@ -67,4 +67,47 @@ public sealed class V4MarkdownComparisonTableTests
         Assert.Contains("secret",Render(projected,config,config,null));
         Assert.Equal(1,calls);
     }
+    [Fact]
+    public void Labels_follow_UI_culture_and_counts_follow_format_culture()
+    {
+        var view = new V3PresentationSample(1.01).Compare(new V3PresentationSample(1.02));
+        var projection = ProjectionConfiguration.CreateBuilder();
+        projection.For<V3PresentationSample>().Member(x => x.Signal).Ignore();
+        var context = new PresentationContext(CultureInfo.GetCultureInfo("fr-FR"), CultureInfo.GetCultureInfo("ja-JP"));
+        using var writer = new StringWriter(CultureInfo.InvariantCulture);
+        var keys = new HashSet<string>();
+        MarkdownComparisonTable.Write(view.Project(projection.Build(), null), writer, context,
+            resolve: (key, culture) =>
+            {
+                Assert.True(keys.Add(key));
+                Assert.Equal("ja-JP", culture.Name);
+                return key switch
+                {
+                    "RenderLabels.Item" => "<項目>|",
+                    "RenderLabels.NotProjected" => "*未投影*",
+                    "RenderLabels.PartiallyVisibleChangesFormat" => "一部表示 | {0:F1}",
+                    _ => null
+                };
+            });
+        var text = writer.ToString();
+        Assert.StartsWith("| &#60;項目&#62;&#124; | 変更前 | 変更後 | 差分 |", text);
+        Assert.Contains("*&#42;未投影&#42;*", text);
+        Assert.Contains("一部表示 &#124; 1,0", text);
+        Assert.Contains("| 変更 |", text);
+    }
+
+    [Theory]
+    [InlineData("RenderLabels.HiddenChangesFormat", "{{0}}")]
+    [InlineData("RenderLabels.HiddenChangesFormat", "{1}")]
+    [InlineData("RenderLabels.HiddenChangesFormat", "{0:Q}")]
+    [InlineData("RenderLabels.PathTransitionFormat", "{0} {1} {{2}} {3}")]
+    [InlineData("RenderLabels.PathTransitionFormat", "{0} {1} {2} {3} {4}")]
+    public void Invalid_translations_fail_before_output(string key, string text)
+    {
+        using var writer = new StringWriter(CultureInfo.InvariantCulture);
+        var view = Root().Compare(Root()).Project();
+        Assert.Throws<FormatException>(() => MarkdownComparisonTable.Write(view, writer, Context,
+            resolve: (id, _) => id == key ? text : null));
+        Assert.Empty(writer.ToString());
+    }
 }
