@@ -275,7 +275,22 @@ def package():
         project = work/"QuickStart.csproj"
         project.write_text(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>{";".join(frameworks)}</TargetFrameworks><OutputType>Exe</OutputType><RootNamespace>SkillExamples</RootNamespace><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><ItemGroup><PackageReference Include="{ID}" Version="[{current}]"/></ItemGroup></Project>')
         config = work/"nuget.config"
-        config.write_text(f'<configuration><packageSources><clear/><add key="local" value="{ROOT / "artifacts"}"/><add key="github" value="https://nuget.pkg.github.com/P-tan/index.json"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources><packageSourceMapping><packageSource key="local"><package pattern="{ID}"/></packageSource><packageSource key="github"><package pattern="ValueCollections"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping></configuration>')
+        config.write_text(f"""<configuration>
+  <packageSources>
+    <clear/>
+    <add key="local" value="{ROOT / "artifacts"}"/>
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json"/>
+  </packageSources>
+  <auditSources>
+    <clear/>
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json"/>
+  </auditSources>
+  <packageSourceMapping>
+    <packageSource key="local"><package pattern="{ID}"/></packageSource>
+    <packageSource key="nuget.org"><package pattern="*"/></packageSource>
+  </packageSourceMapping>
+</configuration>
+""")
         (work/"Program.cs").write_text((ROOT/"examples/QuickStart/Program.cs").read_text())
         run("dotnet","restore",str(project),"--configfile",str(config),"--packages",str(work/"packages"),"-warnaserror")
         run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
