@@ -101,7 +101,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 既存繰り返しの要素への追加は型付き要素mapper＋元のscope/Identity共有を必要とする。具体署名はPoCと次回レビューで決定。ルートExtendでこの機能を装わない。プラグイン除去による未解決IDは明示。プラグイン自身と合成結果のmanifestを検証。
 
 ### 合成PoCと構成境界
-#165: 型付きgeneric root catalogと単一repeat element catalogの不変合成、外部親参照、重複・循環・非Group親、選択検証、入力ごとの評価sessionにおけるmapper共有を試験。定義・準備段階でmapperを実行しない。既存repeatのキー取得とComparerを所有者に集約し、拡張で再照合しない。CI未確定。ネスト/All、正式欠損型、自動生成、既存比較統合、並列/メモ化、性能は未検証。
+#165: 型付きgeneric root catalogと単一repeat element catalogの不変合成、外部親参照、重複・循環・非Group親、選択検証、入力ごとの評価sessionにおけるmapper共有を試験。定義・準備段階でmapperを実行しない。既存repeatのキー取得とComparerを所有者に集約し、拡張で再照合しない。CI成功（48688512354）。ネスト/All、正式欠損型、自動生成、既存比較統合、並列/メモ化、性能は未検証。
 既存InspectionOptionsにはIgnore/Include、Atomic/Structural、KeyBy等の形状・意味論を変える設定がある。静的カタログと任意の実行時構成を混ぜるとField ID/Kind/scope/key契約が実際の実行と不一致になり得る。初期設計候補はカタログが宣言・合成時に確定した論理スキーマを保持し、準備済み選択はそのカタログに拘束すること。Presentation/Projection設定は表示層として適用可能。形状・キー契約を変える構成を任意に後付けして同一カタログIDの意味を変えない。必要なら明示的な構成済みカタログ生成とmanifest検証を検討し、実行時構成の具体受入範囲はPoCとAPIレビューで決定する。
 
 ## 5. 繰り返しと選択（APIレビュー2）
@@ -158,6 +158,8 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 プレースホルダーはアプリ管理のグローバル一意ID（UUID等）と人間用別名、FieldReference+scope束縛、取得対象（Name/Value/Before/After/Change/部分木）、アプリ書式設定の対応。Field IDと配置IDを分離。同一Fieldの複数配置と同一Placeholderの複数参照可。同ID異定義を拒否。単一値と複数値/部分木を区別。ライブラリは参照解決・値/書式/差分取得と検証を提供し、テンプレート構文や配置・マクロ実行は提供しない。新規Placeholder型の必要性は実装例から判断。
 
 ## 9. 内部設計・PoC
+
+2026-12-11 更新: #167（CI成功）で実生成スキーマのmetadataから自動ID、親先行定義、繰り返しscope、Mapキー定義を構築し、strict UTF-8 percent encoding、重複・再帰拒否を試験。正式な明示ID・生成entry point・構成済みスキーマ・再帰方針は未確定。#169/#170（CI成功）で既存型付きgetter/ScalarEquals/Scalar node生成の再利用と生値キャッシュの有効性を限定flat rowで検証。#171は実効生成planと汎用Lazy Inspection/Compareの統合試験（CI未確定）。Catalogの準備済み選択は独自の評価エンジンを構築せず、この実効スキーマと値取得・identity cacheを共用する設計を第一候補とする。
 
 既存GeneratedSchema<T>/GeneratedMember<T>は型付きgetter/schemaを保持するが、collection binder等のメタデータ分離は未実証。新規公開DSLを先行せず、宣言メタデータと値評価の分離、直接/独立/拡張Viewで共通の内部定義、ID索引・親子・scopeの検証、選択計画（prefix等）、遅延Getter/既存比較/Presentationの再利用を試す。内部索引・キャッシュ・型消去アクセサーを公開しない。Getterの安定性/純粋性、immutable、例外時期、元データ保持寿命、反復評価・並行、循環/重複キーの妥当性を規定。View生成が全計算/全コピーしない前提。全件比較には選択外値も必要な場合があり、任意計算/集計をLazy化だけで省略できない。v3既存リリースのmaterialized契約は維持。v4はimmutable入力・メモ化Lazy Inspection一本化を基本とし、Compare一本化も#96の性能検証後に判断。
 検証: 直接/独立/拡張、旧設定と新catalog、未知ID/版、日英独、同名ラベル、特殊文字、繰り返し/ネスト/null/空/欠損、キーの型/Comparer/codec、計算の相殺、型不一致、Reflectionと低コストな範囲のAOT、getter/formatter呼出数、初期/部分/全件/反復/保持メモリ。#96で全体走査強制の箇所を調べる。
