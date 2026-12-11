@@ -41,11 +41,10 @@ internal sealed class CatalogPlan<TSource>
     // A map key and its value can share a domain path; role disambiguates them.
     internal sealed record Result(Status Status, InspectionPath Path, InspectionNode? Node,bool IsMapKey=false);
     internal sealed record Step(string? Member, string? Scope, CatalogKind Kind, Type? KeyType, bool MapKey = false);
-    internal sealed record Definition(string Id, Type Type, ImmutableArray<Step> Steps)
+    internal sealed record Definition(string Id, Type Type, ImmutableArray<Step> Steps,CatalogVariantDescriptor? Variant=null)
     {
-        // Ordinary scalar fields use their declared type. A variant-aware
-        // descriptor may supply a different basic type in a later revision.
-        internal bool IsNumeric => CatalogNumericType.IsNumeric(Type);
+        internal Type BasicType => Variant?.BasicType??Type;
+        internal bool IsNumeric => CatalogNumericType.IsNumeric(BasicType);
     }
 
     private readonly Dictionary<string, Definition> fields = new(StringComparer.Ordinal);
@@ -55,6 +54,36 @@ internal sealed class CatalogPlan<TSource>
     {
         this.inspect=inspect;
         Visit(root,"",[],new HashSet<Type>());
+    }
+
+    private CatalogPlan(Dictionary<string,Definition> fields,Func<TSource,InspectionNode> inspect)
+    {
+        this.fields=fields;
+        this.inspect=inspect;
+    }
+
+    // Bind explicit per-field metadata to the effective schema without
+    // evaluating any source. Return a new plan; existing sessions and
+    // selections remain bound to their original owner.
+    internal CatalogPlan<TSource> BindVariants(IReadOnlyDictionary<string,CatalogVariantDescriptor> descriptors)
+    {
+        ArgumentNullException.ThrowIfNull(descriptors);
+        if(descriptors.Count==0)return this;
+        var updated=new Dictionary<string,Definition>(fields,StringComparer.Ordinal);
+        foreach(var (id,descriptor) in descriptors)
+        {
+            ArgumentNullException.ThrowIfNull(descriptor);
+            if(!updated.TryGetValue(id,out var definition))
+                throw new ArgumentException("Unknown variant field: "+id,nameof(descriptors));
+            if(definition.Variant is not null)
+                throw new ArgumentException("Duplicate variant binding: "+id,nameof(descriptors));
+            if(definition.Type!=descriptor.StorageType)
+                throw new ArgumentException("Variant storage type mismatch: "+id,nameof(descriptors));
+            if(definition.Steps.Length!=0 && definition.Steps[^1].MapKey)
+                throw new ArgumentException("Map keys do not accept value variants: "+id,nameof(descriptors));
+            updated[id]=definition with {Variant=descriptor};
+        }
+        return new(updated,inspect);
     }
 
     // Sessions bind values to the exact plan used to compile field IDs.
@@ -185,7 +214,7 @@ internal sealed class CatalogPlan<TSource>
                 }
                 repeated.Add(scope);
             }
-            var value=valueContract(definition)??throw new ArgumentException("Missing value contract.");
+            var value=definition.Variant?.Contract??valueContract(definition)??throw new ArgumentException("Missing value contract.");
             result.Add(new(definition.Id,value,repeated.ToImmutable()));
         }
         return new(catalogId,result.MoveToImmutable());
