@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace StructuralInspection;
 
@@ -8,7 +9,8 @@ internal enum RenderLabel
 {
     Item,Value,Before,After,Change,Added,Removed,Modified,Reordered,Unchanged,
     Root,Group,EmptyGroup,Null,EmptyString,Missing,Hidden,NotProjected,Collapsed,
-    DisplayCollision,NoChanges,NoVisibleRows
+    DisplayCollision,NoChanges,NoVisibleRows,CollapsedEventsFormat,HiddenChangesFormat,
+    PartiallyVisibleChangesFormat,UnrepresentedChangesFormat,PathTransitionFormat
 }
 
 internal sealed class RenderLabelSet
@@ -31,9 +33,38 @@ internal sealed class RenderLabelSet
         {
             var text=resolve?.Invoke("RenderLabels."+label,culture)??Default(label,japanese);
             if(string.IsNullOrWhiteSpace(text))throw new ArgumentException("Required render label is empty: "+label,nameof(resolve));
+            switch (label)
+            {
+                case RenderLabel.PathTransitionFormat:
+                    var placeholders = new Placeholder[] { new(), new(), new(), new() };
+                    string.Format(CultureInfo.InvariantCulture, text, (object[])placeholders);
+                    if (placeholders.Any(p => !p.Used))
+                        throw new FormatException("Path translation requires both labels and both paths.");
+                    break;
+                case RenderLabel.CollapsedEventsFormat:
+                case RenderLabel.HiddenChangesFormat:
+                case RenderLabel.PartiallyVisibleChangesFormat:
+                case RenderLabel.UnrepresentedChangesFormat:
+                    var format = CompositeFormat.Parse(text);
+                    if (format.MinimumArgumentCount != 1)
+                        throw new FormatException("Expected a single count placeholder.");
+                    string.Format(CultureInfo.InvariantCulture, format, 1);
+                    break;
+            }
             result.Add(label,text);
         }
         return new(result);
+    }
+
+    // Let composite formatting handle escaped braces, reordered arguments and alignment.
+    private sealed class Placeholder
+    {
+        internal bool Used { get; private set; }
+        public override string ToString()
+        {
+            Used = true;
+            return string.Empty;
+        }
     }
 
     private static string Default(RenderLabel label,bool ja)=>label switch
@@ -60,6 +91,11 @@ internal sealed class RenderLabelSet
         RenderLabel.DisplayCollision=>ja?"表示値一致":"same display",
         RenderLabel.NoChanges=>ja?"変更はありません。":"No changes.",
         RenderLabel.NoVisibleRows=>ja?"表示可能な行はありません。":"No visible rows.",
+        RenderLabel.CollapsedEventsFormat => ja ? "省略した差分は{0}件です。" : "Collapsed events: {0}",
+        RenderLabel.HiddenChangesFormat => ja ? "非表示の差分は{0}件です。" : "Hidden changes: {0}",
+        RenderLabel.PartiallyVisibleChangesFormat => ja ? "一部表示の差分は{0}件です。" : "Partially visible changes: {0}",
+        RenderLabel.UnrepresentedChangesFormat => ja ? "対応する行がない差分は{0}件です。" : "Unrepresented changes: {0}",
+        RenderLabel.PathTransitionFormat => ja ? "{0}：{1} → {2}：{3}" : "{0}: {1} → {2}: {3}",
         _=>throw new ArgumentOutOfRangeException(nameof(label))
     };
 }
