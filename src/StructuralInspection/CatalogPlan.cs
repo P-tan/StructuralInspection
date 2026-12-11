@@ -180,6 +180,57 @@ internal sealed class CatalogPlan<TSource>
     {
         if (!fields.TryAdd(id, new(id, type, steps))) throw new ArgumentException("Duplicate field: " + id);
     }
+    // Persistent references are decoded once, while preparing a plan.
+    // A token does not carry a CLR type name or define key equality.
+    internal abstract record PersistedBinding(string Scope)
+    {
+        internal sealed record All(string Scope):PersistedBinding(Scope);
+        internal sealed record ByIndex(string Scope,int Index):PersistedBinding(Scope);
+        internal sealed record ByToken(string Scope,CatalogKeyToken Token):PersistedBinding(Scope);
+    }
+    internal PreparedSelection PrepareTokens(string field,IReadOnlyList<PersistedBinding> bindings,
+        IReadOnlyDictionary<string,CatalogKeyCodec>? codecs=null)
+    {
+        ArgumentNullException.ThrowIfNull(bindings);
+        if(!fields.TryGetValue(field,out var definition))throw new ArgumentException("Unknown field: "+field);
+        var scopes=definition.Steps.Where(s=>s.Scope is not null).ToArray();
+        if(scopes.Length!=bindings.Count)throw new ArgumentException("Incorrect binding count.");
+        var resolved=new Binding[scopes.Length];
+        // Validate every scope and token contract before calling any decoder.
+        var decoders=new CatalogKeyCodec?[scopes.Length];
+        for(int i=0;i<scopes.Length;i++)
+        {
+            var step=scopes[i];
+            if(bindings[i].Scope!=step.Scope)throw new ArgumentException("Invalid persisted scope.");
+            if(bindings[i] is PersistedBinding.All all)
+            {
+                resolved[i]=new Binding.All(all.Scope);
+                continue;
+            }
+            if(bindings[i] is PersistedBinding.ByIndex index)
+            {
+                if(step.Kind!=CatalogKind.Sequence||index.Index<0)throw new ArgumentException("Invalid persisted index.");
+                resolved[i]=new Binding.ByIndex(index.Scope,index.Index);
+                continue;
+            }
+            if(bindings[i] is not PersistedBinding.ByToken token||step.KeyType is null)
+                throw new ArgumentException("Invalid persisted key scope.");
+            var codec=codecs is not null && codecs.TryGetValue(token.Scope,out var custom)
+                ?custom:CatalogKeyCodec.Standard(step.KeyType);
+            if(codec is null||codec.KeyType!=step.KeyType)
+                throw new NotSupportedException("No codec for the declared key type.");
+            codec.Validate(token.Token);
+            decoders[i]=codec;
+        }
+        for(int i=0;i<scopes.Length;i++)
+            if(decoders[i] is {} codec)
+            {
+                var token=(PersistedBinding.ByToken)bindings[i];
+                resolved[i]=new Binding.ByKey(token.Scope,codec.KeyType,codec.Decode(token.Token));
+            }
+        return Prepare(field,resolved);
+    }
+
     internal PreparedSelection Prepare(string field, params Binding[] bindings)
     {
         if (!fields.TryGetValue(field, out var definition)) throw new ArgumentException("Unknown field: " + field);
