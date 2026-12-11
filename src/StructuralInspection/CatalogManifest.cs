@@ -8,11 +8,21 @@ internal sealed record CatalogValueContract
 {
     internal string Id {get;}
     internal bool Nullable {get;}
-    internal CatalogValueContract(string id,bool nullable)
+    // Stable semantic IDs describe allowed value cases and their payload
+    // contracts, not CLR subtype names or presentation labels.
+    internal InspectionArray<string> VariantContracts {get;}
+    internal CatalogValueContract(string id,bool nullable,IEnumerable<string>? variantContracts=null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         Id=id;
         Nullable=nullable;
+        var variants=(variantContracts??["value-v1"]).ToImmutableArray();
+        if(variants.IsEmpty)throw new ArgumentException("At least one value variant is required.",nameof(variantContracts));
+        foreach(var variant in variants)ArgumentException.ThrowIfNullOrWhiteSpace(variant,nameof(variantContracts));
+        if(variants.Distinct(StringComparer.Ordinal).Count()!=variants.Length)
+            throw new ArgumentException("Duplicate value variant contract.",nameof(variantContracts));
+        // Set semantics and value equality independent of registration order.
+        VariantContracts=new(variants.Sort(StringComparer.Ordinal));
     }
 }
 
