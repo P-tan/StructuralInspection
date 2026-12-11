@@ -87,7 +87,7 @@ internal interface IKeyPlanFactory<T,TPlan>
 {
     TPlan Positional();
     TPlan Keyed<TKey>(Func<T,TKey> key, IEqualityComparer<TKey> comparer,
-        string? policyId,Func<object?,CultureInfo,string?>? standardFormatter) where TKey:notnull;
+        string? policyId,Func<object?,CultureInfo,string?>? standardFormatter,MemberInfo? directMember=null) where TKey:notnull;
 }
 
 internal interface IKeyRule<T>
@@ -111,7 +111,7 @@ internal sealed record KeyRule<T,TKey>(MemberInfo First, MemberInfo? Second,
     internal IInspectionEquality Policy => InspectionIdentity.CreateTyped(Comparer,PolicyId);
     public TPlan Bind<TPlan>(IKeyAccessorSource<T> accessors,IKeyPlanFactory<T,TPlan> factory)
         => factory.Keyed(BindKey(accessors),Comparer,PolicyId,
-            Second is null?accessors.GetKeyFormatter(First):null);
+            Second is null?accessors.GetKeyFormatter(First):null,Second is null?First:null);
 }
 
 internal sealed record ComputedKeyRule<T,TKey>(Func<T,TKey> Selector,

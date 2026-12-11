@@ -101,7 +101,8 @@ public sealed class GeneratedSchema<T>
                     var segment = path.LastSegment ?? PathSegment.Root.Instance;
                     return new Change[] { new Change.Modified(path, InspectScalarNode(a, bs, segment), InspectScalarNode(b, as_, segment)) };
                 }
-                return new GeneratedPlan<T>(InspectScalarNode,DiffScalarNodes,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null,ScalarEquals);
+                return new GeneratedPlan<T>(InspectScalarNode,DiffScalarNodes,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null,ScalarEquals,
+                    IsScalar:static ()=>true);
             }
             if(scalar&&decomposition is Decomposition.Structural)
             {
@@ -175,7 +176,9 @@ public sealed class GeneratedSchema<T>
                 }
                 finally { bs.Exit(a, trackReference); }
             }
-            return new GeneratedPlan<T>(InspectNode,DiffNodes);
+            var rowPlan = new Lazy<TypedRowPlan<T>>(() => new(InspectNode,
+                bound.Select(m=>new TypedRowMember<T>(m.Name,m.IsScalar,m.CreateColumn,m.Getter)).ToArray()));
+            return new GeneratedPlan<T>(InspectNode,DiffNodes,RowPlan:()=>rowPlan.Value);
         });
     }
 }
@@ -234,18 +237,23 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
                 return new Change[] { new Change.Modified(path,plan.InspectNode(before,bs,resolved),plan.InspectNode(after,as_,resolved)) };
             return plan.DiffNodes(before,after,path,bs,as_);
         }
-        return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),DiffMember);
+        return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),DiffMember,
+            ()=>plan.IsScalar?.Invoke()==true,
+            rows=>new TypedColumn<T,TValue>(getter,plan,plan.ScalarEquals!,
+                value=>plan.InspectNode(value,new TraversalState(),resolved),rows),getter);
     }
 }
 
 internal sealed record BoundGeneratedMember<T>(PathSegment.Member Name,
     Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
-    Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes);
+    Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,
+    Func<bool> IsScalar, Func<IReadOnlyList<T>,ITypedColumn> CreateColumn,Delegate Getter);
 
 internal sealed record GeneratedPlan<T>(Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
     Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,
     Func<bool>? NativeScalar = null, Func<IInspectionEquality?>? ScalarPolicy = null,
-    Func<T,T,bool?>? ScalarEquals = null)
+    Func<T,T,bool?>? ScalarEquals = null, Func<bool>? IsScalar=null,
+    Func<TypedRowPlan<T>?>? RowPlan=null)
 {
     internal bool UsesNativeScalarEquality => NativeScalar?.Invoke() ?? false;
     internal IInspectionEquality? ExplicitScalarPolicy => ScalarPolicy?.Invoke();
@@ -314,7 +322,8 @@ internal sealed class GeneratedPlanContext(InspectionOptions options)
         if(plans.TryGetValue(key,out var existing))return (GeneratedPlan<T>)existing;
         if(plans.Count>=4096||depth>=512)throw new NotSupportedException("Generated plan complexity limit exceeded.");
         GeneratedPlan<T>? target=null;
-        var slot=new GeneratedPlan<T>((v,s,segment)=>target!.InspectNode(v,s,segment),(a,b,p,bs,as_)=>target!.DiffNodes(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy,(a,b)=>target!.ScalarEquals?.Invoke(a,b));
+        var slot=new GeneratedPlan<T>((v,s,segment)=>target!.InspectNode(v,s,segment),(a,b,p,bs,as_)=>target!.DiffNodes(a,b,p,bs,as_),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy,(a,b)=>target!.ScalarEquals?.Invoke(a,b),
+            ()=>target!.IsScalar?.Invoke()==true,()=>target!.RowPlan?.Invoke());
         plans.Add(key,slot);
         depth++;
         try { target=build();return slot; }

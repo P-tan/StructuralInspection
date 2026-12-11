@@ -36,15 +36,34 @@ public static class SnapshotComparison
                 current is null ? null : parent.AfterPath!.Append(current.Segment),
                 oldIndex, currentIndex);
 
+        if(parent.RowComparison is {} row)
+        {
+            return new(false,null,new DeferredInspectionList<AlignmentNode>(row.MemberCount,member=>
+            {
+                int slot=row.MemberIndex(member);
+                var child=Child(b.Children[slot],a.Children[slot]);
+                child.BindScalarChange(row.GetChange(parent.RowIndex,member));
+                return child;
+            }));
+        }
+
         if (b.Kind == GroupKind.Sequence)
         {
             int count = Math.Max(b.Children.Count, a.Children.Count);
+            var typed=b.TypedRows is {} left && a.TypedRows is {} right
+                ? left.BindComparison(right,path,Math.Min(b.Children.Count,a.Children.Count)) : null;
             return new(false, null, new DeferredInspectionList<AlignmentNode>(count, i =>
             {
                 bool hasBefore = i < b.Children.Count, hasAfter = i < a.Children.Count;
-                return Child(hasBefore ? b.Children[i] : null, hasAfter ? a.Children[i] : null,
+                var child=Child(hasBefore ? b.Children[i] : null, hasAfter ? a.Children[i] : null,
                     hasBefore ? i : null, hasAfter ? i : null);
-            }));
+                if(typed is not null && typed.SupportsRow(i))
+                {
+                    if(typed.IsScalarElement) child.BindScalarChange(typed.GetChange(i,0));
+                    else child.BindRow(typed,i);
+                }
+                return child;
+            }),typed);
         }
 
         if (b.Kind == GroupKind.Object)
@@ -64,12 +83,17 @@ public static class SnapshotComparison
         Change? reorder = ordered && bk.HasRelativeReorder(ak)
             ? new Change.Reordered(path,bk.SurvivingKeys(ak).ToImmutableArray(),ak.SurvivingKeys(bk).ToImmutableArray())
             : null;
+        var keyedTyped=b.TypedRows is {} oldRows && a.TypedRows is {} newRows
+            ? oldRows.BindComparison(newRows,path,pairs.Length,
+                i=>(pairs[i].Before?.Value??-1,pairs[i].After?.Value??-1)) : null;
         return new(false,reorder,new DeferredInspectionList<AlignmentNode>(pairs.Length,i=>
         {
             var pair = pairs[i];
-            return Child(pair.Before is {} old ? b.Children[old.Value] : null,
+            var child=Child(pair.Before is {} old ? b.Children[old.Value] : null,
                 pair.After is {} current ? a.Children[current.Value] : null,
                 ordered ? pair.Before?.Position : null, ordered ? pair.After?.Position : null);
-        }));
+            if(keyedTyped is not null && keyedTyped.SupportsRow(i)) child.BindRow(keyedTyped,i);
+            return child;
+        }),keyedTyped);
     }
 }

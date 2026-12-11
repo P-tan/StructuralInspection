@@ -113,12 +113,23 @@ internal sealed partial class ReflectionPlanBuilder
     private static ReflectionPlan FlagsPlan<T>() where T:struct,Enum => new ReflectionFlagsPlan<T>();
 
     private static ReflectionPlan SequencePlan<T>(Type type,Func<PathSegment,InspectionNode> nullNode,ReflectionPlan item)
-        => new ReflectionCollectionPlan<IReadOnlyCollection<T>>(type,nullNode,
-            (v,s,segment)=>InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,v,segment,type,
-                (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred),
+    {
+        var rowPlan=new Lazy<TypedRowPlan<T>?>(()=>item.CreateRowPlan<T>());
+        var scalarPlan=new Lazy<ReflectionScalarPlan<T>?>(()=>
+            (item is DeferredReflectionPlan deferred ? deferred.Target : item) as ReflectionScalarPlan<T>);
+        return new ReflectionCollectionPlan<IReadOnlyCollection<T>>(type,nullNode,
+            (v,s,segment)=>
+            {
+                if(s.Deferred && TypedRows<T>.TryCreate(rowPlan.Value,v,s,segment,type) is {} optimized)
+                    return optimized;
+                return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,v,segment,type,
+                    (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred,
+                    scalarPlan.Value is {} scalar ? scalar.TypedEquals : null,item);
+            },
             (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(BclCollectionPolicies.Instance,a,b,p,type,
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                 (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy));
+    }
 
     private sealed class ReflectionKeyAccessors<T> : IKeyAccessorSource<T>
     {
@@ -140,13 +151,19 @@ internal sealed partial class ReflectionPlanBuilder
     {
         public ReflectionPlan Positional()=>SequencePlan<T>(type,nullNode,item);
         public ReflectionPlan Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
-            Func<object?,CultureInfo,string?>? standardFormatter) where K:notnull
+            Func<object?,CultureInfo,string?>? standardFormatter,MemberInfo? directMember=null) where K:notnull
             {
                 var standard=standardFormatter;
                 var custom=ReflectionPresentation.Formatter(collectionMember,PresentationFormatTarget.Key,typeof(K));
+                var rowPlan=new Lazy<TypedRowPlan<T>?>(()=>item.CreateRowPlan<T>());
                 return new ReflectionCollectionPlan<IEnumerable<T>>(type,nullNode,
-                (v,s,segment)=>InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,v,segment,type,key,comparer,policyId,
-                    (x,q)=>item.InspectNode(x,s.ForkForChild(),q),standard,custom,item.ExplicitScalarPolicy,s.Deferred),
+                (v,s,segment)=>
+                {
+                    if(s.Deferred && TypedRows<T>.TryCreateKeyed(rowPlan.Value,v,s,segment,type,key,comparer,policyId,
+                        standard,custom,item.ExplicitScalarPolicy,directMember) is {} optimized) return optimized;
+                    return InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,v,segment,type,key,comparer,policyId,
+                        (x,q)=>item.InspectNode(x,s.ForkForChild(),q),standard,custom,item.ExplicitScalarPolicy,s.Deferred);
+                },
                 (a,b,p,bs,as_)=>InspectionRuntime.DiffConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,a,b,p,key,comparer,policyId,
                     (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
                     (x,y,q)=>item.DiffNodes(x,y,q,bs,as_),standard,custom));
