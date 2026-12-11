@@ -183,6 +183,9 @@ public abstract record InspectionNode
         internal Type? DeclaredType { get; }
         private readonly GroupMetadata? metadata;
         private HashSet<InspectionNode>? unordered;
+        private KeyedIndex<PathSegment.Key,int>? keyIndex;
+        private readonly ImmutableArray<PathSegment.Member> deferredMembers;
+        private readonly ImmutableArray<PathSegment.Key> deferredKeys;
 
         internal Group(PathSegment segment, GroupKind kind, ImmutableArray<InspectionNode> children,
             IInspectionEquality? keyPolicy = null, IInspectionEquality? valuePolicy = null,
@@ -235,6 +238,95 @@ public abstract record InspectionNode
             DeclaredType = declaredType;
             metadata = keyPolicy is null && valuePolicy is null && orderingPolicy is null
                 ? null : new(keyPolicy, valuePolicy, orderingPolicy);
+        }
+
+        // Known positional identity and count. Validate each slot
+        // on demand rather than evaluating the entire sequence in the ctor.
+        internal static Group DeferredSequence(PathSegment segment, int count,
+            Func<int,InspectionNode> getChild, Type declaredType,IInspectionEquality? valuePolicy=null)
+            => new(segment, count, getChild, declaredType,valuePolicy);
+
+        private Group(PathSegment segment, int count, Func<int,InspectionNode> getChild,
+            Type declaredType,IInspectionEquality? valuePolicy) : base(segment)
+        {
+            Kind = GroupKind.Sequence;
+            DeclaredType = declaredType;
+            metadata=valuePolicy is null?null:new(null,valuePolicy,null);
+            Children = new(new DeferredInspectionList<InspectionNode>(count, i =>
+            {
+                var child = getChild(i);
+                if (child is null || child.Segment is not PathSegment.Index index || index.Position != i)
+                    throw new ArgumentException("Invalid deferred sequence identity.");
+                return child;
+            }));
+        }
+
+        // Known declaration identity: construct children on access.
+        internal static Group DeferredObject(PathSegment segment,
+            ImmutableArray<PathSegment.Member> members,Func<int,InspectionNode> getChild,Type declaredType)
+            => new(segment,members,getChild,declaredType);
+
+        private Group(PathSegment segment,ImmutableArray<PathSegment.Member> members,
+            Func<int,InspectionNode> getChild,Type declaredType) : base(segment)
+        {
+            if(members.Select(m=>m.Id).Distinct(StringComparer.Ordinal).Count()!=members.Length)
+                throw new ArgumentException("Duplicate member identities.");
+            Kind=GroupKind.Object;
+            DeclaredType=declaredType;
+            deferredMembers=members;
+            Children=new(new DeferredInspectionList<InspectionNode>(members.Length,i=>
+            {
+                var child=getChild(i);
+                if(!members[i].Equals(child.Segment))
+                    throw new ArgumentException("Invalid deferred member identity.");
+                return child;
+            }));
+        }
+
+        internal static Group DeferredKeyed(PathSegment segment,GroupKind kind,
+            ImmutableArray<PathSegment.Key> keys,IInspectionEquality policy,
+            Func<int,InspectionNode> getChild,Type declaredType,IInspectionEquality? valuePolicy)
+            => new(segment,kind,keys,policy,getChild,declaredType,valuePolicy);
+
+        internal PathSegment.Member MemberIdentity(int index)
+            => deferredMembers.IsDefault?(PathSegment.Member)Children[index].Segment:deferredMembers[index];
+
+        internal PathSegment.Key KeyIdentity(int index)
+            => deferredKeys.IsDefault?(PathSegment.Key)Children[index].Segment:deferredKeys[index];
+
+        internal KeyedIndex<PathSegment.Key,int> KeyIndex()
+        {
+            var current = Volatile.Read(ref keyIndex);
+            if (current is not null) return current;
+            var created = KeyedIndex<PathSegment.Key,int>.Create(Enumerable.Range(0,Children.Count),
+                KeyIdentity, EqualityComparer<PathSegment.Key>.Default);
+            return Interlocked.CompareExchange(ref keyIndex, created, null) ?? created;
+        }
+
+        private Group(PathSegment segment,GroupKind kind,ImmutableArray<PathSegment.Key> keys,
+            IInspectionEquality policy,Func<int,InspectionNode> getChild,Type declaredType,
+            IInspectionEquality? valuePolicy) : base(segment)
+        {
+            if(kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set) || keys.IsDefault)
+                throw new ArgumentException("Invalid keyed group.");
+            foreach(var key in keys)
+                if((kind!=GroupKind.Set && key.Value is null) ||
+                    !InspectionIdentity.SamePolicy(policy,key.Policy))
+                    throw new ArgumentException("Invalid key.");
+            // The index enforces uniqueness and is reused by lookup and comparison.
+            keyIndex = KeyedIndex<PathSegment.Key,int>.Create(Enumerable.Range(0,keys.Length),
+                i=>keys[i], EqualityComparer<PathSegment.Key>.Default);
+            Kind=kind;
+            DeclaredType=declaredType;
+            deferredKeys=keys;
+            metadata=new(policy,valuePolicy,null);
+            Children=new(new DeferredInspectionList<InspectionNode>(keys.Length,i=>
+            {
+                var child=getChild(i);
+                if(!keys[i].Equals(child.Segment))
+                    throw new ArgumentException("Invalid deferred key identity.");
+                return child;
+            }));
         }
 
         internal CollectionPolicyChange GetPolicyChanges(Group other)

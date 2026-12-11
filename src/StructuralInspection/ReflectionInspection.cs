@@ -54,6 +54,10 @@ public static class ReflectionInspection
         return b.Compare(a);
     }
 
+    internal static InspectionNode InspectDeferred<T>(T value, InspectionOptions? options = null)
+        => GetPlan<T>(options ?? InspectionOptions.Empty)
+            .InspectNode(value, new TraversalState(true), PathSegment.Root.Instance);
+
     private static ReflectionPlan GetPlan<T>(InspectionOptions options)
         => options.GetPlan(typeof(T),()=>new ReflectionPlanBuilder(options).Build(typeof(T)));
 }
@@ -63,6 +67,18 @@ internal sealed class TraversalState
     private const int MaxDepth=256;
     private readonly HashSet<object> active=new(ReferenceEqualityComparer.Instance);
     private int depth;
+
+    // Delayed descendants own a stable copy of their parent's ancestry.
+    internal bool Deferred { get; }
+    internal TraversalState(bool deferred=false) => Deferred=deferred;
+    internal TraversalState ForkForChild()
+    {
+        if(!Deferred)return this;
+        var fork=new TraversalState(true) { depth=depth };
+        fork.active.UnionWith(active);
+        return fork;
+    }
+
     internal void Enter(object value,bool trackReference)
     {
         if(depth>=MaxDepth)throw new InvalidOperationException("Inspection depth limit exceeded.");
@@ -136,12 +152,21 @@ internal sealed class ReflectionObjectPlan(Type type,Func<PathSegment,Inspection
     private readonly (BoundReflectionMember Member, PathSegment.Member Segment)[] v3Members =
         members.Select(member => (member, member.Name)).ToArray();
 
+    private readonly ImmutableArray<PathSegment.Member> memberNames = members.Select(member => member.Name).ToImmutableArray();
+
     internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
     {
         if (value is null) return nullNode(segment);
         state.Enter(value, trackReference);
         try
         {
+            if (state.Deferred)
+            {
+                var ancestry = state.ForkForChild();
+                return InspectionNode.Group.DeferredObject(segment,memberNames,
+                    i => v3Members[i].Member.Plan.InspectNode(v3Members[i].Member.Read(value),
+                        ancestry.ForkForChild(), v3Members[i].Segment), type);
+            }
             var children = ImmutableArray.CreateBuilder<InspectionNode>(v3Members.Length);
             foreach (var entry in v3Members)
                 children.Add(entry.Member.Plan.InspectNode(entry.Member.Read(value), state, entry.Segment));
