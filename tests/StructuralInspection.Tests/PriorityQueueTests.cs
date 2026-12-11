@@ -51,7 +51,7 @@ public sealed class PriorityQueueTests
         var p=StringComparer.OrdinalIgnoreCase;
         IReadOnlyCollection<(string Element,string Priority)> a=new ValuePriorityQueue<string,string>([("first","a")],p,p,p);
         IReadOnlyCollection<(string Element,string Priority)> b=new ValuePriorityQueue<string,string>([("FIRST","A")],p,p,p);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<(string Element,string Priority)>().Atomic();
         var options=builder.Build();
         var actual=ReflectionInspection.Compare(a,b,options).Changes.ToArray();

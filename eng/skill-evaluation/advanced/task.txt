@@ -21,6 +21,6 @@ public static class Solution
     public static StructuralInspection.Comparison Compare(Run before, Run after);
     public static StructuralInspection.ProjectedComparison Project(StructuralInspection.Comparison comparison, bool changesOnly);
     public static string Name(StructuralInspection.ProjectedNode row, StructuralInspection.PresentationContext context);
-    public static string? Value(StructuralInspection.ProjectedNode row, StructuralInspection.PresentationContext context, StructuralInspection.PresentationOptions? options = null);
-    public static StructuralInspection.PresentationOptions OverrideMapValue(StructuralInspection.ProjectedNode valueCell);
+    public static string? Value(StructuralInspection.ProjectedNode row, StructuralInspection.PresentationContext context, StructuralInspection.PresentationConfiguration? options = null);
+    public static StructuralInspection.PresentationConfiguration OverrideMapValue(StructuralInspection.ProjectedNode valueCell);
 }

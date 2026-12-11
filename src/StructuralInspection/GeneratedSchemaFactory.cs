@@ -6,7 +6,7 @@ namespace StructuralInspection.Generated;
 
 /// <summary>生成コード専用の型付きスキーマFactory。直接利用は想定しません。</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public static class GeneratedShapes
+public static class GeneratedSchemaFactory
 {
     /// <summary>生成専用。宣言メンバーの比較ID・表示・投影メタデータを構築します。</summary>
     /// <param name="id">比較用ID。</param>

@@ -165,7 +165,7 @@ public sealed class V3ComparisonTests
         Assert.Equal(comparison.Changes,reused.Changes);
         Assert.Equal(2,left.Reads());
         Assert.Equal(2,right.Reads());
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<V3CompareEntrySample>().Member(x=>x.A).Ignore();
         var options=builder.Build();
         var configured=reflection?ReflectionInspection.Compare(left,right,options):left.Compare(right,options);

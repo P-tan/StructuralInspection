@@ -111,7 +111,7 @@ internal sealed class AlignmentNode(InspectionNode? before, InspectionNode? afte
             failure?.Throw();
             try
             {
-                current = SnapshotComparison.Expand(this);
+                current = InspectionComparison.Expand(this);
                 Volatile.Write(ref expansion, current);
                 return current;
             }

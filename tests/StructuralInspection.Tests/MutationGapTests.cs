@@ -58,7 +58,7 @@ public sealed class MutationGapTests
     public void Shared_keyed_sequence_short_circuits_before_key_extraction_or_enumeration()
     {
         var source=new[]{1};
-        var schema=StructuralInspection.Generated.GeneratedShapes.KeyedSequence<int[],int,int>(
+        var schema=StructuralInspection.Generated.GeneratedSchemaFactory.KeyedSequence<int[],int,int>(
             x=>x,()=>StructuralInspection.Generated.GeneratedSchema<int>.Scalar(null,null,null),
             _=>throw new InvalidOperationException("Must not extract a key from the same snapshot."));
         Assert.Empty(schema.Compare(source,source).Changes);

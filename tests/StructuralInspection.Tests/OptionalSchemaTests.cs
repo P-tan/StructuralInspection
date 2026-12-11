@@ -28,7 +28,7 @@ public sealed class OptionalSchemaTests
         var a=new OptionalRoot(1,new(2,[3]),new object());
         var b=new OptionalRoot(1,new(4,[5]),new object());
         Assert.Empty(a.Compare(b).Changes);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<OptionalRoot>().Member(x=>x.Payload).Include();
         var options=builder.Build();
         var before=a.Inspect(options);
@@ -53,7 +53,7 @@ public sealed class OptionalSchemaTests
         Assert.IsType<Group>(tree.Children[1]);
         Assert.Equal(tree,ReflectionInspection.Inspect(a));
         Assert.Equal(a.Compare(b).Changes.ToArray(),ReflectionInspection.Compare(a,b).Changes.ToArray());
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<DecompositionRoot>().Member(x=>x.Expanded).Include();
         Assert.Equal(tree,a.Inspect(builder.Build()));
     }
@@ -62,7 +62,7 @@ public sealed class OptionalSchemaTests
     public void Identity_override_on_atomic_collection_is_rejected_before_traversal()
     {
         var a=new IdentityValidationRoot([]);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<IdentityValidationRoot>().Member(x=>x.Items).Atomic().Elements<OptionalPayload>().Key(x=>x.Count);
         var options=builder.Build();
         Assert.Throws<InvalidOperationException>(()=>a.Inspect(options));

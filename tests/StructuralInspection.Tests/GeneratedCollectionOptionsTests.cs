@@ -18,7 +18,7 @@ public sealed class GeneratedCollectionOptionsTests
     [Fact]
     public void Configured_composite_keys_have_four_path_parity()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<GeneratedKeyItem>().KeyBy(x=>(x.Channel,x.Name),policyId:"pair-v1");
         builder.For<GeneratedKeyRoot>().Member(x=>x.Positional).Elements<GeneratedKeyItem>().Positional();
         builder.For<GeneratedKeyItem>().Member(x=>x.Name).Ignore();
@@ -57,7 +57,7 @@ public sealed class GeneratedCollectionOptionsTests
             new HashSet<string?>(p){"A","b"},
             new Dictionary<string,HashSet<int>>(p) { ["A"]=[3],["b"]=[2] },
             [new(3,1),new(2,2)],SignedFlags.High);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<ReflectionCollectionSample>().Member(x=>x.Map).Include();
         var options=builder.Build();
         var before=a.Inspect(options);

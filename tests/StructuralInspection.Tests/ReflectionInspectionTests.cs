@@ -84,12 +84,12 @@ public sealed class ReflectionInspectionTests
     [Fact]
     public void Options_control_projection_equality_and_display_without_reading_excluded_getters()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<Configured>().Member(x=>x.ZIgnored).Ignore();
         builder.For<Configured>().Member(x=>x.Hidden).Include();
         builder.For<Configured>().Member(x=>x.Text)
             .Equality(StringComparer.OrdinalIgnoreCase,"text-v1");
-        var presentationBuilder=PresentationOptions.CreateBuilder();
+        var presentationBuilder=PresentationConfiguration.CreateBuilder();
         presentationBuilder.For<Configured>().Member(x=>x.Text)
             .Formatter((v,_)=>v.ToUpperInvariant()).DisplayName("Label");
         var presentation=presentationBuilder.Build();
@@ -114,7 +114,7 @@ public sealed class ReflectionInspectionTests
     {
         var a=new Tracked(1,10);
         var b=new Tracked(2,20);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<Tracked>().Member(x=>x.Reads).Ignore();
         var changes=ReflectionInspection.Compare(a,b,builder.Build()).Changes;
         Assert.Equal(0,a.Reads);
@@ -148,10 +148,10 @@ public sealed class ReflectionInspectionTests
     {
         Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Compare(new Empty(),new Empty()).Changes);
         Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Compare(new int[1,1],new int[1,1]).Changes);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<Node>().Equality(EqualityComparer<Node>.Default);
         Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(new Node(),new Node(),builder.Build()).Changes);
-        var emptyBuilder=InspectionOptions.CreateBuilder();
+        var emptyBuilder=InspectionConfiguration.CreateBuilder();
         emptyBuilder.For<Base>().Member(x=>x.BaseValue).Ignore();
         Assert.Empty(Assert.IsType<Group>(ReflectionInspection.Inspect(new Base(),emptyBuilder.Build())).Children);
         Assert.Single(Assert.IsType<Group>(ReflectionInspection.Inspect(new UnsupportedMember())).Children);
@@ -160,7 +160,7 @@ public sealed class ReflectionInspectionTests
     [Fact]
     public void Explicit_atomic_decomposition_preserves_typed_domain()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<SampleStruct>().Atomic();
         var options=builder.Build();
         var a=new SampleStruct(1);

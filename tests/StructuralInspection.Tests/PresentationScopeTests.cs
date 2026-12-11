@@ -68,7 +68,7 @@ public sealed class PresentationScopeTests
     {
         var a=new DisplayFlattenRoot(new(1),new(2));
         var b=new DisplayFlattenRoot(new(3),new(4));
-        var builder=PresentationOptions.CreateBuilder();
+        var builder=PresentationConfiguration.CreateBuilder();
         builder.For<DisplayFlattenRoot>().Member(x=>x.Second).DisplayName("");
         var options=builder.Build();
         var tree=a.Inspect();
@@ -91,7 +91,7 @@ public sealed class PresentationScopeTests
     {
         var a=new MultiMapPresentationRoot(new Dictionary<int,SetPresentationPayload>{{1,new(new HashSet<double>{1.2345})}});
         var b=new MultiMapPresentationRoot(new Dictionary<int,SetPresentationPayload>{{1,new(new HashSet<double>{2.3456})}});
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<MultiMapPresentationRoot>().Member(x=>x.Values).Include();
         var options=builder.Build();
         var trees=new[]{a.Inspect(),a.Inspect(options),ReflectionInspection.Inspect(a),ReflectionInspection.Inspect(a,options)};

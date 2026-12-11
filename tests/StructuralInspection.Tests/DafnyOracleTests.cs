@@ -28,7 +28,7 @@ public sealed class DafnyOracleTests
             foreach(var pair in expected)Assert.Equal(pair.Value,actual[pair.Key]);
             expected=actual;
         }
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<ConformanceItem>().Key(x=>x.Id);
         var options=builder.Build();
         var before=new ConformanceRoot([new(0,10),new(1,20),new(2,30),new(3,40),new(8,80)]);
@@ -109,8 +109,8 @@ public sealed class DafnyOracleTests
                 for(int l=0;l<(1<<total);l++)
                 for(int r=0;r<(1<<total);r++)
                 {
-                    var lb=ProjectionOptions.CreateBuilder();
-                    var rb=ProjectionOptions.CreateBuilder();
+                    var lb=ProjectionConfiguration.CreateBuilder();
+                    var rb=ProjectionConfiguration.CreateBuilder();
                     foreach(var row in left.Children)
                     {
                         int key=(int)((PathSegment.Key)row.Origin.Node.Segment).Value!;

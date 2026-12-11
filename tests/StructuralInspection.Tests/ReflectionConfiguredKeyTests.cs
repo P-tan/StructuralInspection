@@ -24,7 +24,7 @@ public sealed class ReflectionConfiguredKeyTests
     [Fact]
     public void Composite_keys_match_typed_values_and_report_survivor_order()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<Item>().KeyBy(x=>(x.Channel,x.Name),new CompositeComparer(),"channel-name-v1");
         builder.For<Item>().Member(x=>x.Name).Ignore();
         var options=builder.Build();
@@ -66,7 +66,7 @@ public sealed class ReflectionConfiguredKeyTests
     [Fact]
     public void Single_key_and_member_override_use_separate_identity_policies()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<Item>().Key(x=>x.Name,StringComparer.OrdinalIgnoreCase,"name-v1");
         builder.For<Document>().Member(x=>x.Positional).Elements<Item>().Positional();
         var options=builder.Build();
@@ -89,7 +89,7 @@ public sealed class ReflectionConfiguredKeyTests
     [Fact]
     public void Invalid_keys_fail_during_traversal_and_not_by_silent_positional_fallback()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<Item>().KeyBy(x=>(x.Channel,x.Name),new CompositeComparer());
         var options=builder.Build();
         Item[] valid=[new(1,"a",1)];
@@ -108,8 +108,8 @@ public sealed class ReflectionConfiguredKeyTests
     [Fact]
     public void Empty_key_domains_retain_explicit_policy_identity()
     {
-        var a=InspectionOptions.CreateBuilder();
-        var b=InspectionOptions.CreateBuilder();
+        var a=InspectionConfiguration.CreateBuilder();
+        var b=InspectionConfiguration.CreateBuilder();
         a.For<Item>().KeyBy(x=>(x.Channel,x.Name),new CompositeComparer(),"a");
         b.For<Item>().KeyBy(x=>(x.Channel,x.Name),new CompositeComparer(),"b");
         var x=ReflectionInspection.Inspect(Array.Empty<Item>(),a.Build());

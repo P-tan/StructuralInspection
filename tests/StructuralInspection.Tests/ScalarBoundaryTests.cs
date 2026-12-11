@@ -31,7 +31,7 @@ public sealed class ScalarBoundaryTests
             Half.PositiveInfinity,float.PositiveInfinity,double.PositiveInfinity,decimal.MaxValue,BigInteger.Pow(2,256),
             new Complex(1,2),DateTime.MaxValue,DateTimeOffset.MaxValue,DateOnly.MaxValue,TimeOnly.MaxValue,TimeSpan.MaxValue,
             Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"),(BoundaryMode)255);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<ScalarBoundaryRoot>().Member(x=>x.Text).Include();
         var options=builder.Build();
         var at=Assert.IsType<Group>(a.Inspect(options));

@@ -24,12 +24,12 @@ public sealed class GeneratedObjectOptionsTests
     [Fact]
     public void Configured_generated_and_reflection_scalar_object_plans_agree()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<GeneratedOptionRoot>().Member(x=>x.Hidden).Include();
         builder.For<GeneratedOptionRoot>().Member(x=>x.Count).Ignore();
         builder.For<GeneratedOptionChild>().Member(x=>x.Text)
             .Equality(StringComparer.OrdinalIgnoreCase,"text-v1");
-        var presentation=PresentationOptions.CreateBuilder();
+        var presentation=PresentationConfiguration.CreateBuilder();
         presentation.For<GeneratedOptionChild>().Member(x=>x.Text)
             .Formatter((v,_)=>v.ToUpperInvariant()).DisplayName("Label");
         var display= presentation.Build();
@@ -51,8 +51,8 @@ public sealed class GeneratedObjectOptionsTests
             Assert.Equal("Label",text.GetDisplayName(PresentationContext.Current,display));
             Assert.Equal("A",text.GetDisplayValue(PresentationContext.Current,display));
         }
-        Assert.Equal(a.Inspect(),a.Inspect(InspectionOptions.Empty));
-        Assert.Equal(a.Compare(b).Changes.ToArray(),a.Compare(b,InspectionOptions.Empty).Changes.ToArray());
+        Assert.Equal(a.Inspect(),a.Inspect(InspectionConfiguration.Empty));
+        Assert.Equal(a.Compare(b).Changes.ToArray(),a.Compare(b,InspectionConfiguration.Empty).Changes.ToArray());
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class GeneratedObjectOptionsTests
     {
         var a=new GeneratedOptionTracked(1);
         var b=new GeneratedOptionTracked(2);
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<GeneratedOptionTracked>().Member(x=>x.AFirst).Include();
         var changes=a.Compare(b,builder.Build()).Changes;
         Assert.Equal(0,a.Reads);
@@ -73,14 +73,14 @@ public sealed class GeneratedObjectOptionsTests
     [Fact]
     public void Atomic_override_and_collection_projection_are_explicit()
     {
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<GeneratedOptionChild>().Atomic();
         var a=new GeneratedOptionRoot(new(1,"a"),1,1);
         var b=a with {Child=new(2,"a")};
         var modified=Assert.IsType<Modified>(Assert.Single(a.Compare(b,builder.Build()).Changes));
         Assert.Equal(Scalar.Create(new Member("Child"),a.Child),modified.Before);
         Assert.Equal(Scalar.Create(new Member("Child"),b.Child),modified.After);
-        var configured=PresentationOptions.CreateBuilder();
+        var configured=PresentationConfiguration.CreateBuilder();
         configured.For<DescriptorRoot>().Member(x=>x.Values).DisplayName("Configured values");
         var collection=new DescriptorRoot([],[]);
         var group=collection.Inspect().Project()!;
@@ -97,9 +97,9 @@ public sealed class GeneratedObjectOptionsTests
         var value=new GeneratedOptionRoot(new(1,"a"),2,3);
         GeneratedOptionRoot before=reverse?value:null!;
         GeneratedOptionRoot after=reverse?null!:value;
-        var builder=InspectionOptions.CreateBuilder();
+        var builder=InspectionConfiguration.CreateBuilder();
         builder.For<GeneratedOptionRoot>().Member(x=>x.Hidden).Include();
-        var options=configured?builder.Build():InspectionOptions.Empty;
+        var options=configured?builder.Build():InspectionConfiguration.Empty;
         var b=before.Inspect(options);
         var a=after.Inspect(options);
         Assert.Equal(b,ReflectionInspection.Inspect(before,options));

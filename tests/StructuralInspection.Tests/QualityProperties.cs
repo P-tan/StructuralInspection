@@ -67,21 +67,21 @@ public sealed class QualityProperties
         _=>throw new InvalidOperationException()
     };
 
-    private static InspectionOptions[] Configurations()
+    private static InspectionConfiguration[] Configurations()
     {
-        var composite=InspectionOptions.CreateBuilder();
+        var composite=InspectionConfiguration.CreateBuilder();
         composite.For<QualityRow>().KeyBy(x=>(x.Id,x.Tag),new PairComparer(),"case-insensitive-pair");
         composite.For<QualityRow>().Member(x=>x.Tag).Ignore();
-        var positional=InspectionOptions.CreateBuilder();
+        var positional=InspectionConfiguration.CreateBuilder();
         positional.For<QualityRow>().Positional();
         positional.For<QualityPayload>().Member(x=>x.Weight).Ignore();
-        var atomic=InspectionOptions.CreateBuilder();
+        var atomic=InspectionConfiguration.CreateBuilder();
         atomic.For<QualityPayload?>().Atomic();
         atomic.For<QualityRow>().Member(x=>x.Tag).Ignore();
-        return [InspectionOptions.Empty,composite.Build(),positional.Build(),atomic.Build()];
+        return [InspectionConfiguration.Empty,composite.Build(),positional.Build(),atomic.Build()];
     }
 
-    private static readonly InspectionOptions[] Options=Configurations();
+    private static readonly InspectionConfiguration[] Options=Configurations();
 
     [Property(MaxTest=144,Replay="123,457",Arbitrary=new[]{typeof(Inputs)})]
     public void Mixed_nested_models_obey_equality_inverse_and_backend_parity(int[] input)
@@ -109,7 +109,7 @@ public sealed class QualityProperties
         Assert.Equal(left.Length,left.Select(x=>x.Origin.Path).Distinct().Count());
         Assert.Equal(right.Length,right.Select(x=>x.Origin.Path).Distinct().Count());
 
-        var hidden=ProjectionOptions.CreateBuilder();
+        var hidden=ProjectionConfiguration.CreateBuilder();
         hidden.At(InspectionPath.Root).Ignore();
         var asymmetric=comparison.Project(hidden.Build(),null,changesOnly:false);
         Assert.Null(asymmetric.Before);
@@ -119,7 +119,7 @@ public sealed class QualityProperties
         Assert.Null(allHidden.After);
         Assert.All(allHidden.Changes,x=>Assert.Equal(ProjectionVisibility.Hidden,x.Visibility));
 
-        var formats=PresentationOptions.CreateBuilder();
+        var formats=PresentationConfiguration.CreateBuilder();
         formats.For<double>().Formatter((v,c)=>v.ToString("F2",c));
         formats.For<int>().Formatter((v,c)=>v.ToString("D3",c));
         var presentation=formats.Build();
@@ -209,7 +209,7 @@ public sealed class QualityProperties
             var reverse=b.Compare(a,option).Changes.ToArray();
             Assert.Equal(direct.Length,reverse.Length);
             Assert.True(reverse.ToHashSet().SetEquals(direct.Select(Inverse)),"Inverse changes must agree.");
-            if(ReferenceEquals(option,InspectionOptions.Empty))Assert.Equal(direct,a.Compare(b).Changes.ToArray());
+            if(ReferenceEquals(option,InspectionConfiguration.Empty))Assert.Equal(direct,a.Compare(b).Changes.ToArray());
         }
         var caseVariant=Clone(a,true);
         Assert.Empty(a.Compare(caseVariant,options[1]).Changes);
