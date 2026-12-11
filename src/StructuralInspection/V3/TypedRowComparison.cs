@@ -9,6 +9,7 @@ internal interface ITypedRows
 
 internal interface ITypedRowComparison
 {
+    bool IsScalarElement => false;
     int MemberCount { get; }
     bool SupportsRow(int index);
     int MemberIndex(int orderedMember);

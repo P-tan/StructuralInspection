@@ -115,13 +115,16 @@ internal sealed partial class ReflectionPlanBuilder
     private static ReflectionPlan SequencePlan<T>(Type type,Func<PathSegment,InspectionNode> nullNode,ReflectionPlan item)
     {
         var rowPlan=new Lazy<TypedRowPlan<T>?>(()=>item.CreateRowPlan<T>());
+        var scalarPlan=new Lazy<ReflectionScalarPlan<T>?>(()=>
+            (item is DeferredReflectionPlan deferred ? deferred.Target : item) as ReflectionScalarPlan<T>);
         return new ReflectionCollectionPlan<IReadOnlyCollection<T>>(type,nullNode,
             (v,s,segment)=>
             {
                 if(s.Deferred && TypedRows<T>.TryCreate(rowPlan.Value,v,s,segment,type) is {} optimized)
                     return optimized;
                 return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,v,segment,type,
-                    (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred);
+                    (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred,
+                    scalarPlan.Value is {} scalar ? scalar.TypedEquals : null,item);
             },
             (a,b,p,bs,as_)=>InspectionRuntime.DiffSequenceV3(BclCollectionPolicies.Instance,a,b,p,type,
                 (x,q)=>item.InspectNode(x,bs,q),(x,q)=>item.InspectNode(x,as_,q),
