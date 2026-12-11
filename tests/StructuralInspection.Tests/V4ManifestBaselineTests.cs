@@ -86,7 +86,7 @@ public sealed class V4ManifestBaselineTests
     public void Unknown_versions_kinds_duplicate_properties_and_inconsistent_scopes_are_rejected()
     {
         var json=Fixture();
-        Assert.Throws<NotSupportedException>(()=>CatalogManifestSnapshot.Read(json.Replace("\"formatVersion\": 1","\"formatVersion\": 2",StringComparison.Ordinal)));
+        Assert.Throws<NotSupportedException>(()=>CatalogManifestSnapshot.Read(json.Replace("\"formatVersion\": 1","\"formatVersion\": 3",StringComparison.Ordinal)));
         Assert.Throws<NotSupportedException>(()=>CatalogManifestSnapshot.Read(json.Replace("keyed-sequence","unknown-kind",StringComparison.Ordinal)));
         Assert.Throws<FormatException>(()=>CatalogManifestSnapshot.Read(json.Replace("\"catalogId\": \"method\"","\"catalogId\": \"method\", \"catalogId\": \"duplicate\"",StringComparison.Ordinal)));
         Assert.Throws<FormatException>(()=>CatalogManifestSnapshot.Read(json.Replace("\"catalogId\": \"method\"","\"catalogId\": \"method\", \"unknown\": true",StringComparison.Ordinal)));

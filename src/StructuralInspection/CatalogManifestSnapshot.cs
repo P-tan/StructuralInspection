@@ -17,7 +17,7 @@ internal static class CatalogManifestSnapshot
         using(var writer=new Utf8JsonWriter(buffer,new JsonWriterOptions {Indented=true}))
         {
             writer.WriteStartObject();
-            writer.WriteNumber("formatVersion",1);
+            writer.WriteNumber("formatVersion",2);
             writer.WriteString("catalogId",manifest.CatalogId);
             writer.WriteStartArray("fields");
             foreach(var field in manifest.Fields.OrderBy(f=>f.Id,StringComparer.Ordinal))
@@ -30,6 +30,7 @@ internal static class CatalogManifestSnapshot
                 writer.WriteBoolean("storageNullable",field.Value.StorageNullable);
                 writer.WriteString("meaningId",field.Value.MeaningId);
                 writer.WriteString("unitId",field.Value.UnitId);
+                writer.WriteString("comparisonId",field.Value.ComparisonId);
                 writer.WriteStartArray("variants");
                 foreach(var variant in field.Value.VariantContracts)writer.WriteStringValue(variant);
                 writer.WriteEndArray();
@@ -70,7 +71,7 @@ internal static class CatalogManifestSnapshot
         var root=document.RootElement;
         if(root.ValueKind!=JsonValueKind.Object)throw new FormatException("Expected manifest object.");
         if(!root.TryGetProperty("formatVersion",out var version)||version.ValueKind!=JsonValueKind.Number||
-            !version.TryGetInt32(out int n)||n!=1)
+            !version.TryGetInt32(out int n)||n is not (1 or 2))
             throw new NotSupportedException("Unknown manifest format version.");
         RequireProperties(root,"formatVersion","catalogId","fields");
         var fields=ImmutableArray.CreateBuilder<CatalogFieldContract>();
@@ -79,12 +80,14 @@ internal static class CatalogManifestSnapshot
         {
             RequireProperties(field,"id","value","scopes");
             var value=field.GetProperty("value");
-            RequireProperties(value,"typeId","nullable","storageNullable","meaningId","unitId","variants");
+            if(n==1)RequireProperties(value,"typeId","nullable","storageNullable","meaningId","unitId","variants");
+            else RequireProperties(value,"typeId","nullable","storageNullable","meaningId","unitId","comparisonId","variants");
             var contract=new CatalogValueContract(RequiredString(value,"typeId"),
                 value.GetProperty("nullable").GetBoolean(),
                 value.GetProperty("variants").EnumerateArray().Select(v=>v.GetString()??throw new FormatException("Null variant.")),
                 value.GetProperty("storageNullable").GetBoolean(),
-                value.GetProperty("meaningId").GetString(),value.GetProperty("unitId").GetString());
+                value.GetProperty("meaningId").GetString(),value.GetProperty("unitId").GetString(),
+                n==1?null:value.GetProperty("comparisonId").GetString());
             var scopes=ImmutableArray.CreateBuilder<CatalogScopeContract>();
             var scopeIds=new HashSet<string>(StringComparer.Ordinal);
             foreach(var entry in field.GetProperty("scopes").EnumerateArray())
