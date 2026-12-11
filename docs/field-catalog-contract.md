@@ -231,14 +231,16 @@ public abstract record FieldValue<T>
 - #203（必須CI成功、48790632372、main統合）: Field ID単位の型付きFormatter、Culture/UICulture、Value(null)/格納null、表示衝突・既存Presentationの再利用。Mapキーと独立由来の表示、公開優先順位は別レビュー。
 - #204（必須CI成功、48790841002、main統合）: 型付き入力mapperによる独立Viewを同じCatalogPlanへ接続。mapperは評価session内でメモ化し、選択・比較・Projectionが同じ値を共有。元ドメイン比較と論理比較を混同しない。
 - 独立namespace合成の製品内部候補: 同一入力型のCatalogPlanを決定的なnamespace順に構成し、Field/Scopeを完全修飾する。各componentをLazy rootとしてmountし、非選択componentのmapperを実行しない。既存比較・選択・Field Formatter・Manifestを共用。完全修飾参照の内部文字列encodingと合成rootのPathは公開永続契約ではない。既存Groupへの配置、要素拡張・キー索引共有、独立した元Path/論理Pathは別工程。CI未確認。
-- 次工程: 既存Groupへの追加・要素View合成、型付きComparerの接続、反復scopeの欠損、Map AsEntriesの重複回避と元Path/論理Path、永続互換性・明示ID、Flags/再帰、性能検証と公開APIレビュー。
+- #204〜#237 で独立 View、既存 Group・要素への合成、明示 ID、Manifest、型付き Comparer を内部に統合。#240 で値バリアントから Markdown と HTML までを検証した。進捗は #150 に集約する。
+- 複数選択の検証は入力から独立させる。同じ項目の異なるキーがどちらも欠損すると取得できた親 Path が同じになる。選択順と各結果の対応を保ち、Path だけで選択を特定しない。キー索引や Getter は入力ごとの遅延評価に残す。Map キー定義の読み取りは可能で、単独の論理比較は元 Path と役割の対応が決まるまで拒否する。
+
 
 ## 10. レビュー順・完了条件
 
-1. 本書の統合と宣言/完全修飾ID骨格をレビュー（現在）。
+1. #239 と #242 で完全修飾 ID、生成・Reflection による定義取得と検索、自動 ID と明示固定を実装。
 2. 繰り返し定義・束縛・キーcodec・要素拡張・欠損のAPI（現在レビュー案）。
 3. 永続参照/manifest/互換性ゲート・旧版fixture。
-4. 宣言メタデータ・View・Lazy取得/比較のPoC。結果で公開契約/実装順を見直す。
+4. 既存の View・Lazy 取得・論理比較の実装を再利用し、公開契約と実パッケージの利用例を検証する。
 5. #193 基本型・値バリアントと数値書式、選択Projection・Field ID Formatter・共通表示名/パス・個別値取得。
 6. Renderer統合と実パッケージ互換性/品質監査。
-未決事項: 自動ID文法、型/codec識別、再帰/flags/mapキー/合成行、グループ選択の動的範囲、要素mapper署名、論理比較と元比較の関連表示、選択と既存Projection規則、値解決/欠損API、静的プロパティ生成制約、Reflection、manifest具体形式。大規模な新規公開面を確定しない。v4.0を次期安定版とし、実装範囲・リリース時期はPoC/レビュー後。#137の既存Renderer契約は別文書で維持し、統合時の変更が必要なら明示レビュー。
+未決事項: 型/codec識別、再帰/flags/mapキー/合成行、グループ選択の動的範囲、要素mapper署名、論理比較と元比較の関連表示、選択と既存Projection規則、値解決/欠損API、manifest具体形式。大規模な新規公開面を確定しない。v4.0を次期安定版とし、実装範囲・リリース時期はPoC/レビュー後。#137の既存Renderer契約は別文書で維持し、統合時の変更が必要なら明示レビュー。

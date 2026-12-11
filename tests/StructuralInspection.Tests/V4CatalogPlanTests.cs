@@ -51,6 +51,59 @@ public sealed class V4CatalogPlanTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Missing_keys_keep_the_request_ordinal_even_when_their_paths_match(bool reflection)
+    {
+        CatalogPlanCounts.Reset();
+        var catalog = Create(reflection);
+        const string scope = "auto:m:Buckets";
+        CatalogPlan<CatalogPlanRoot>.PreparedSelection Key(string key)
+            => catalog.Prepare(scope + "/k", new CatalogPlan<CatalogPlanRoot>.Binding.ByKey(scope, typeof(string), key));
+        var batch = new CatalogPlan<CatalogPlanRoot>.PreparedBatch(catalog, [Key("z"), Key("a"), Key("q")]);
+        var input = catalog.Open(Root(2));
+        var values = batch.Read(input).ToArray();
+        Assert.Equal(new[] { 0, 1, 2 }, values.Select(v => v.SelectionIndex));
+        Assert.Equal(CatalogPlan<CatalogPlanRoot>.Status.Missing, values[0].Result.Status);
+        Assert.Equal(values[0].Result, values[2].Result);
+        Assert.True(values[1].Result.IsMapKey);
+        Assert.Equal("A", Assert.IsType<InspectionNode.Scalar>(values[1].Result.Node).Value);
+        Assert.Throws<NotSupportedException>(() => batch.Compare(input, input));
+        Assert.Equal(0, CatalogPlanCounts.Areas + CatalogPlanCounts.Keys + CatalogPlanCounts.Other);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Prepared_batch_snapshots_selections_and_reuses_only_the_supplied_sessions(bool reflection)
+    {
+        CatalogPlanCounts.Reset();
+        var catalog = Create(reflection);
+        const string scope = "auto:m:Rows";
+        const string field = scope + "/e/m:Area";
+        var first = catalog.Prepare(field, new CatalogPlan<CatalogPlanRoot>.Binding.ByKey(scope, typeof(string), "x"));
+        var other = catalog.Prepare(field, new CatalogPlan<CatalogPlanRoot>.Binding.ByKey(scope, typeof(string), "y"));
+        var selections = new[] { other, first };
+        var batch = new CatalogPlan<CatalogPlanRoot>.PreparedBatch(catalog, selections);
+        selections[1] = other;
+        Assert.Throws<ArgumentException>(() => new CatalogPlan<CatalogPlanRoot>.PreparedBatch(catalog, selections));
+        var before = catalog.Open(Root(5));
+        var after = catalog.Open(Root(7));
+        var values = batch.Read(before);
+        var comparison = batch.Compare(before, after);
+        Assert.Equal(0, CatalogPlanCounts.Areas + CatalogPlanCounts.Keys + CatalogPlanCounts.Other);
+        Assert.Equal(new[] { 2, 5 }, values.Select(v => (int)Assert.IsType<InspectionNode.Scalar>(v.Result.Node).Value!));
+        var change = Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
+        Assert.Same(change.Before, values.Last().Result.Node);
+        Assert.Same(change.After, batch.Read(after).Last().Result.Node);
+        Assert.Equal(new[] { 0, 1 }, values.Select(v => v.SelectionIndex));
+        Assert.Equal(4, CatalogPlanCounts.Areas);
+        Assert.Equal(0, CatalogPlanCounts.Other);
+        Assert.Equal(9, Assert.IsType<InspectionNode.Scalar>(batch.Read(catalog.Open(Root(9))).Last().Result.Node).Value);
+        Assert.Throws<ArgumentException>(() => batch.Read(Create(reflection).Open(Root(7))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Nested_selection_reuses_the_exact_bound_lazy_plan_and_domain_comparison(bool reflection)
     {
         CatalogPlanCounts.Reset();
