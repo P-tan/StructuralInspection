@@ -200,6 +200,40 @@ public sealed class V4CatalogPlanTests
         Assert.Throws<ArgumentException>(()=>catalog.CompareSelected(b,a,[all,first]));
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Persistent_tokens_decode_once_and_use_actual_key_comparer(bool reflection)
+    {
+        CatalogPlanCounts.Reset();
+        var builder=InspectionOptions.CreateBuilder();
+        builder.For<CatalogPlanRow>().Key(x=>x.Id,StringComparer.OrdinalIgnoreCase,"case");
+        var catalog=Create(reflection,builder.Build());
+        const string outer="auto:m:Buckets";
+        const string inner=outer+"/e/m:Rows";
+        const string field=inner+"/e/m:Area";
+        int calls=0;
+        var custom=new CatalogKeyCodec.Typed<string>("custom",2,x=>x,x=>{calls++;return x;});
+        var codecs=new Dictionary<string,CatalogKeyCodec>{{inner,custom}};
+        var selected=catalog.PrepareTokens(field,[
+            new CatalogPlan<CatalogPlanRoot>.PersistedBinding.ByToken(outer,new("string",1,"a")),
+            new CatalogPlan<CatalogPlanRoot>.PersistedBinding.ByToken(inner,new("custom",2,"X"))],codecs);
+        Assert.Equal(1,calls);
+        Assert.Equal(0,CatalogPlanCounts.Areas+CatalogPlanCounts.Keys);
+        Assert.Equal(1,Assert.IsType<InspectionNode.Scalar>(Assert.Single(selected.Read(catalog.Open(Root(1)))).Node).Value);
+        Assert.Equal(20,Assert.IsType<InspectionNode.Scalar>(Assert.Single(selected.Read(catalog.Open(Root(20)))).Node).Value);
+        Assert.Equal(1,calls);
+        Assert.Equal(0,CatalogPlanCounts.Other);
+        Assert.Throws<NotSupportedException>(()=>catalog.PrepareTokens(field,[
+            new CatalogPlan<CatalogPlanRoot>.PersistedBinding.ByToken(outer,new("string",1,"a")),
+            new CatalogPlan<CatalogPlanRoot>.PersistedBinding.ByToken(inner,new("custom",1,"X"))],codecs));
+        Assert.Throws<ArgumentException>(()=>catalog.PrepareTokens(field,[
+            new CatalogPlan<CatalogPlanRoot>.PersistedBinding.ByToken(inner,new("custom",2,"X")),
+            new CatalogPlan<CatalogPlanRoot>.PersistedBinding.All(outer)],codecs));
+        Assert.Equal(1,calls);
+    }
+
 }
 
 
@@ -249,5 +283,29 @@ public sealed class V4NullableCatalogTests
         var modified=Assert.IsType<Change.Modified>(Assert.Single(again.Changes));
         Assert.Same(present.Node,modified.Before);
         Assert.Equal(12,Assert.IsType<InspectionNode.Scalar>(modified.After).Value);
+    }
+}
+
+
+public sealed class V4CatalogKeyCodecTests
+{
+    [Fact]
+    public void Builtin_codecs_roundtrip_exact_types_and_reject_incompatible_tokens()
+    {
+        object[] values=[(byte)255,(sbyte)-128,(short)-32768,(ushort)65535,int.MinValue,uint.MaxValue,
+            long.MinValue,ulong.MaxValue,Guid.Parse("e5b84762-8992-411f-bab1-5c5156287db7"),"日本語/%"];
+        foreach(var value in values)
+        {
+            var codec=CatalogKeyCodec.Standard(value.GetType())!;
+            Assert.Equal(value.GetType(),codec.KeyType);
+            var token=codec.Encode(value);
+            Assert.Equal(value,codec.Decode(token));
+            Assert.Throws<NotSupportedException>(()=>codec.Decode(token with {Version=2}));
+        }
+        var integer=CatalogKeyCodec.Standard(typeof(int))!;
+        Assert.Throws<OverflowException>(()=>integer.Decode(new("int32",1,"2147483648")));
+        Assert.Throws<FormatException>(()=>integer.Decode(new("int32",1,"1,000")));
+        Assert.Throws<ArgumentException>(()=>integer.Encode(1L));
+        Assert.Null(CatalogKeyCodec.Standard(typeof(double)));
     }
 }
