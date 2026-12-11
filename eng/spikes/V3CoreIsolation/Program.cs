@@ -6,9 +6,9 @@ static InspectionNode.Scalar Item(string name, int value) =>
 var before = new InspectionNode.Group(PathSegment.Root.Instance, GroupKind.Object, [Item("A", 1), Item("B", 2)]);
 var equivalent = new InspectionNode.Group(PathSegment.Root.Instance, GroupKind.Object, [Item("B", 2), Item("A", 1)]);
 var after = new InspectionNode.Group(PathSegment.Root.Instance, GroupKind.Object, [Item("A", 3), Item("B", 2)]);
-if (!before.Equals(equivalent) || before.GetHashCode() != equivalent.GetHashCode() || before.Diff(equivalent).Any())
+if (!before.Equals(equivalent) || before.GetHashCode() != equivalent.GetHashCode() || before.Compare(equivalent).HasChanges)
     throw new InvalidOperationException("Unordered structural equality mismatch.");
-if (before.Diff(after).Single() is not Change.Modified modified ||
+if (before.Compare(after).Changes.Single() is not Change.Modified modified ||
     modified.Path.Count != 1 ||
     !after.TryGetNode(modified.Path, out var changed) ||
     !ReferenceEquals(changed, modified.After))
