@@ -53,4 +53,33 @@ public sealed class V4CatalogVariantManifestTests
         Assert.Throws<ArgumentException>(()=>new CatalogValueContract("double-v1",false,[" "]));
         Assert.Throws<ArgumentNullException>(()=>new CatalogValueContract("double-v1",false,[null!]));
     }
+
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(false,true)]
+    [InlineData(true,false)]
+    [InlineData(true,true)]
+    public void Base_and_storage_nullability_are_independent_contract_axes(bool basicNullable,bool storageNullable)
+    {
+        string[] variants=["value-v1","text-v1"];
+        var contract=new CatalogValueContract("double-v1",basicNullable,variants,storageNullable);
+        Assert.Equal(basicNullable,contract.Nullable);
+        Assert.Equal(storageNullable,contract.StorageNullable);
+        var baseline=Manifest(contract);
+        Assert.Empty(baseline.CheckCompatibility(Manifest(new("double-v1",basicNullable,variants,storageNullable))));
+        Assert.Equal(CatalogManifest.DifferenceKind.ValueContract,Assert.Single(
+            baseline.CheckCompatibility(Manifest(new("double-v1",!basicNullable,variants,storageNullable)))).Kind);
+        Assert.Equal(CatalogManifest.DifferenceKind.ValueContract,Assert.Single(
+            baseline.CheckCompatibility(Manifest(new("double-v1",basicNullable,variants,!storageNullable)))).Kind);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Ordinary_scalar_nullability_retains_existing_default(bool nullable)
+    {
+        var contract=new CatalogValueContract("double-v1",nullable);
+        Assert.Equal(nullable,contract.StorageNullable);
+        Assert.Equal(contract,new CatalogValueContract("double-v1",nullable,storageNullable:nullable));
+    }
 }
