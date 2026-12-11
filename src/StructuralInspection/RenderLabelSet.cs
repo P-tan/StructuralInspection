@@ -7,7 +7,7 @@ namespace StructuralInspection;
 // until the renderer configuration surface has been reviewed.
 internal enum RenderLabel
 {
-    Item,Value,Before,After,Change,Added,Removed,Modified,Reordered,Unchanged,
+    Item,Key,Value,InlineSeparator,Before,After,Change,Added,Removed,Modified,Reordered,Unchanged,
     Root,Group,EmptyGroup,Null,EmptyString,Missing,Hidden,NotProjected,Collapsed,
     DisplayCollision,NoChanges,NoVisibleRows,CollapsedEventsFormat,HiddenChangesFormat,
     PartiallyVisibleChangesFormat,UnrepresentedChangesFormat,PathTransitionFormat
@@ -70,6 +70,8 @@ internal sealed class RenderLabelSet
     private static string Default(RenderLabel label,bool ja)=>label switch
     {
         RenderLabel.Item=>ja?"項目":"Item",
+        RenderLabel.Key => ja ? "キー" : "Key",
+        RenderLabel.InlineSeparator => "→",
         RenderLabel.Value=>ja?"値":"Value",
         RenderLabel.Before=>ja?"変更前":"Before",
         RenderLabel.After=>ja?"変更後":"After",
