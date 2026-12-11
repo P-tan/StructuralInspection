@@ -37,19 +37,34 @@ public sealed class V3GeneratedIntegrationTests
         var a=after.Inspect();
         Assert.Equal(b,ReflectionInspection.Inspect(before));
         Assert.Equal(a,ReflectionInspection.Inspect(after));
-        // Keep an independent transition oracle while the old direct
-        // kernels are still present. Do not compare the unified engine
-        // with itself as a substitute for v3 compatibility.
-        var storage=typeof(GeneratedInspectionExtensions).GetNestedType("ConfiguredSchemas",System.Reflection.BindingFlags.NonPublic)!;
-        var field=Assert.Single(storage.GetFields(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic),
-            f=>f.FieldType==typeof(GeneratedSchema<V3GeneratedIntegrationModel>));
-        var schema=Assert.IsType<GeneratedSchema<V3GeneratedIntegrationModel>>(field.GetValue(null));
-        var generatedPlan=schema.Bind(new GeneratedPlanContext(InspectionOptions.Empty),default);
-        var reflectionPlan=new ReflectionPlanBuilder(InspectionOptions.Empty).Build(typeof(V3GeneratedIntegrationModel));
-        var expected=generatedPlan.DiffNodes(before,after,InspectionPath.Root,new TraversalState(),new TraversalState()).ToArray();
-        Assert.NotEmpty(expected);
-        Assert.Equal(expected,reflectionPlan.DiffNodes(before,after,InspectionPath.Root,new TraversalState(),new TraversalState()).ToArray());
-        Assert.Equal(expected,before.Compare(after).Changes.ToArray());
+        // Independent fixture oracle: specify events and operand values without
+        // deriving the expected change set from any comparison engine.
+        var changes=before.Compare(after).Changes.ToArray();
+        Assert.Equal(9,changes.Length);
+        Assert.Collection(changes,
+            x=>Assert.IsType<Delta.Removed>(x),
+            x=>Assert.IsType<Delta.Added>(x),
+            x=>Assert.IsType<Delta.Added>(x),
+            x=>Assert.IsType<Delta.Modified>(x),
+            x=>Assert.IsType<Delta.Modified>(x),
+            x=>Assert.IsType<Delta.Modified>(x),
+            x=>Assert.IsType<Delta.Modified>(x),
+            x=>Assert.IsType<Delta.Reordered>(x),
+            x=>Assert.IsType<Delta.Modified>(x));
+        Assert.Equal(new[]{"Bits","Bits","Bits","Map","Number","Optional","Peaks","Peaks","Set"},
+            changes.Select(x=>Assert.IsType<PathSegment.Member>(x.Path.First()).Id));
+        Assert.Equal(new object?[]{1,1,null,2d,"x"},changes.OfType<Delta.Modified>()
+            .Select(x=>Assert.IsType<Node.Scalar>(x.Before).Value));
+        Assert.Equal(new object?[]{2,2,4,3d,"X"},changes.OfType<Delta.Modified>()
+            .Select(x=>Assert.IsType<Node.Scalar>(x.After).Value));
+        Assert.Equal(V3GeneratedIntegrationModel.Flags.First,
+            Assert.IsType<Node.Scalar>(Assert.IsType<Delta.Removed>(changes[0]).Before).Value);
+        Assert.Equal(new object[]{V3GeneratedIntegrationModel.Flags.Second,(V3GeneratedIntegrationModel.Flags)4},
+            changes.OfType<Delta.Added>().Select(x=>Assert.IsType<Node.Scalar>(x.After).Value));
+        var reorder=Assert.Single(changes.OfType<Delta.Reordered>());
+        Assert.Equal(new object[]{1,2},reorder.BeforeOrder.Select(k=>k.Value));
+        Assert.Equal(new object[]{2,1},reorder.AfterOrder.Select(k=>k.Value));
+        var expected=changes;
         Assert.Equal(expected,ReflectionInspection.Compare(before,after).Changes.ToArray());
         Assert.Equal(expected,b.Compare(a).Changes.ToArray());
     }

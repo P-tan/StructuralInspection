@@ -78,12 +78,13 @@ public sealed class OperandSnapshotTests
     [Fact]
     public void Shared_matching_projects_the_corresponding_operand()
     {
-        var root=InspectionPath.Root;
         Scalar Before(int x,PathSegment s)=>Scalar.Create(s,$"before:{x}");
         Scalar After(int x,PathSegment s)=>Scalar.Create(s,$"after:{x}");
-        IEnumerable<Change> Diff(int[] a,int[] b)=>InspectionRuntime.DiffSequenceV3(
-            BclCollectionPolicies.Instance,a,b,root,typeof(int[]),Before,After,
-            (_,_,_)=>throw new InvalidOperationException("Scalar fast path expected."),true,null);
+        IEnumerable<Change> Diff(int[] a,int[] b)=>
+            InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,a,PathSegment.Root.Instance,
+                typeof(int[]),Before,false,null,true).Compare(
+            InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,b,PathSegment.Root.Instance,
+                typeof(int[]),After,false,null,true)).Changes;
         var changes=Diff([1,2],[3]).ToArray();
         Assert.Equal(Before(1,new Index(0)),Assert.IsType<Modified>(changes[0]).Before);
         Assert.Equal(After(3,new Index(0)),Assert.IsType<Modified>(changes[0]).After);
