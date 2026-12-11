@@ -91,7 +91,7 @@ public sealed class InspectionTests
     public void Duplicate_keys_are_rejected()
     {
         var b = Sample with { Peaks = new[] { new Peak(1, 2), new Peak(1, 3) } };
-        Assert.Throws<ArgumentException>(() => b.Inspect());
+        Assert.Throws<ArgumentException>(() => b.Inspect().EnumerateNodes().ToArray());
         Assert.Throws<ArgumentException>(() => Sample.Compare(b).Changes.ToArray());
     }
 }

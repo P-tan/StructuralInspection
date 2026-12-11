@@ -78,20 +78,20 @@ public sealed class ReflectionCollectionTests
     }
 
     [Fact]
-    public void Positional_diff_stops_early_and_disposes_both_inputs()
+    public void Positional_compare_captures_and_disposes_both_sources_once()
     {
         var a=new Tracked(1,2,3);
         var b=new Tracked(4,2,5);
         var changes=ReflectionInspection.Compare<IReadOnlyCollection<int>>(a,b).Changes;
         Assert.Equal(0,a.Reads);
         Assert.True(changes.Any());
-        Assert.Equal(1,a.Reads);
-        Assert.Equal(1,b.Reads);
+        Assert.Equal(3,a.Reads);
+        Assert.Equal(3,b.Reads);
         Assert.Equal(1,a.Disposals);
         Assert.Equal(1,b.Disposals);
         Assert.Equal(2,changes.Count());
-        Assert.Equal(2,a.Disposals);
-        Assert.Equal(2,b.Disposals);
+        Assert.Equal(1,a.Disposals);
+        Assert.Equal(1,b.Disposals);
     }
 
     private sealed class Node
@@ -107,7 +107,7 @@ public sealed class ReflectionCollectionTests
         Assert.IsType<Group>(ReflectionInspection.Inspect(dag));
         var a=new Node();a.Children=[a];
         var b=new Node();b.Children=[b];
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(a));
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(a).EnumerateNodes().ToArray());
         Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(a,b).Changes.ToArray());
         Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(new Node(),b).Changes.ToArray());
     }

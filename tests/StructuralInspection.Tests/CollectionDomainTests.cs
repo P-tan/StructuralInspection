@@ -62,9 +62,9 @@ public sealed class CollectionDomainTests
         Assert.Equal(a.Inspect().Compare(b.Inspect()).Changes.ToArray(),a.Compare(b).Changes.ToArray());
         Assert.Equal(a.Compare(b).Changes.ToArray(),ReflectionInspection.Compare(a,b).Changes.ToArray());
         var unsupported = new DomainMulti(new ValueMultiMap<string,int>([new("a",1)]));
-        Assert.Throws<NotSupportedException>(()=>unsupported.Inspect());
-        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Inspect(unsupported));
-        Assert.Throws<NotSupportedException>(()=>new ErasedSequence(new ValueSet<int>([1])).Inspect());
+        Assert.Throws<NotSupportedException>(()=>unsupported.Inspect().EnumerateNodes().ToArray());
+        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Inspect(unsupported).EnumerateNodes().ToArray());
+        Assert.Throws<NotSupportedException>(()=>new ErasedSequence(new ValueSet<int>([1])).Inspect().EnumerateNodes().ToArray());
         Assert.Throws<NotSupportedException>(()=>new ErasedSequence([1]).Compare(new ErasedSequence(new HashSet<int>{1})).Changes.ToArray());
         var erased = new ErasedPriority(new ValuePriorityQueue<int,int>([(1,1)]));
         var builder=InspectionOptions.CreateBuilder();
@@ -93,7 +93,7 @@ public sealed class CollectionDomainTests
         Assert.Same(p,Assert.IsType<SegmentKey>(child.Segment).Policy.Comparer);
         Assert.Same(p,child.Policy.Comparer);
         Assert.Equal(typeof(string),child.DeclaredType);
-        Assert.Throws<NotSupportedException>(()=>new PolicyMap(new ValueDictionary<string,string>([new("A","X")],p,p)).Inspect());
+        Assert.Throws<NotSupportedException>(()=>new PolicyMap(new ValueDictionary<string,string>([new("A","X")],p,p)).Inspect().EnumerateNodes().ToArray());
     }
 
     [Fact]
