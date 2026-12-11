@@ -80,8 +80,11 @@ internal sealed class CatalogPlan<TSource>
     private static string Qualify(string catalogId, string localId)
         => Qualify(new FieldReference(new(catalogId), new(localId)));
 
+    internal static string NamespacePrefix(CatalogId catalog)
+        => "catalog:" + Encode(catalog.Value) + "/";
+
     internal static string Qualify(FieldReference reference)
-        => "catalog:" + Encode(reference.CatalogId.Value) + "/" + reference.FieldId.Value;
+        => NamespacePrefix(reference.CatalogId) + reference.FieldId.Value;
 
     internal static CatalogPlan<TSource> Compose(params (string CatalogId,CatalogPlan<TSource> Plan)[] components)
     {

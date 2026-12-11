@@ -79,6 +79,7 @@ public sealed class FieldDefinition
 public sealed class FieldCatalog<TSource>
 {
     private readonly Dictionary<FieldReference, FieldDefinition> index;
+    private readonly Dictionary<CatalogId, string> prefixes;
     internal CatalogPlan<TSource> Plan { get; }
 
     internal FieldCatalog(CatalogId id, Func<CatalogMetadata, CatalogPlan<TSource>> build)
@@ -89,6 +90,51 @@ public sealed class FieldCatalog<TSource>
         Plan = build(metadata);
         Fields = metadata.Fields.AsReadOnly();
         index = Fields.ToDictionary(f => f.Reference);
+        prefixes = new() { [id] = "" };
+    }
+
+    private FieldCatalog(CatalogId id, IReadOnlyList<FieldDefinition> fields,
+        Dictionary<CatalogId, string> prefixes, CatalogPlan<TSource> plan)
+    {
+        Id = id;
+        Fields = fields;
+        index = fields.ToDictionary(f => f.Reference);
+        this.prefixes = prefixes;
+        Plan = plan;
+    }
+
+    internal string Resolve(FieldReference reference)
+        => prefixes[reference.CatalogId] + reference.FieldId.Value;
+
+    /// <summary>別の入力型からこのカタログの値を取得します。変換は入力の評価時に行います。</summary>
+    /// <typeparam name="TInput">変換前の入力ルートの宣言型。</typeparam>
+    public FieldCatalog<TInput> MapSource<TInput>(Func<TInput, TSource> map)
+        => new(Id, Fields, prefixes, Plan.MapSource(map));
+
+    /// <summary>オブジェクトのルートに別の名前空間の項目を追加したカタログを返します。</summary>
+    /// <typeparam name="TView">追加する項目の入力型。</typeparam>
+    /// <remarks>既存項目のパスは変わりません。追加項目には拡張の名前空間を示す親が付きます。</remarks>
+    public FieldCatalog<TSource> Extend<TView>(FieldCatalog<TView> extension, Func<TSource, TView> map)
+    {
+        ArgumentNullException.ThrowIfNull(extension);
+        ArgumentNullException.ThrowIfNull(map);
+        var combined = new Dictionary<CatalogId, string>(prefixes);
+        var prefix = CatalogPlan<TSource>.NamespacePrefix(extension.Id);
+        foreach (var (id, suffix) in extension.prefixes)
+            if (!combined.TryAdd(id, prefix + suffix))
+                throw new ArgumentException("Duplicate catalog namespace: " + id.Value, nameof(extension));
+
+        // Qualify the original IDs once, including repeat scopes. An explicit local ID may
+        // look exactly like an encoded extension ID. Its physical member path stays unchanged.
+        var original = Plan;
+        if (prefixes.Count == 1)
+        {
+            combined[Id] = CatalogPlan<TSource>.NamespacePrefix(Id);
+            original = original.BindIds(Fields.ToDictionary(f => f.Reference.FieldId.Value,
+                f => CatalogPlan<TSource>.Qualify(f.Reference), StringComparer.Ordinal));
+        }
+        var mounted = original.MountGroup("auto:", extension.Id.Value, extension.Plan.MapSource(map));
+        return new(Id, Array.AsReadOnly(Fields.Concat(extension.Fields).ToArray()), combined, mounted);
     }
 
     /// <summary>カタログの名前空間です。</summary>

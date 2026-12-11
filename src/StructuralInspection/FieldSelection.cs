@@ -34,11 +34,11 @@ public sealed class RepeatBinding
     public static RepeatBinding ByKey<TKey>(FieldReference scope, TKey key)
         => new(scope, keyType: typeof(TKey), key: key);
 
-    internal CatalogPlan<TSource>.Binding Bind<TSource>(CatalogId catalog)
+    internal CatalogPlan<TSource>.Binding Bind<TSource>(FieldCatalog<TSource> catalog)
     {
-        if (Scope.CatalogId != catalog)
-            throw new ArgumentException("Unknown repeat catalog: " + Scope.CatalogId.Value);
-        var id = Scope.FieldId.Value;
+        if (!catalog.TryGetField(Scope, out var definition) || definition.Kind != FieldKind.Repeated)
+            throw new ArgumentException("Expected a known repeat scope: " + Scope.FieldId.Value);
+        var id = catalog.Resolve(Scope);
         if (keyType is not null) return new CatalogPlan<TSource>.Binding.ByKey(id, keyType, key);
         if (index is int position) return new CatalogPlan<TSource>.Binding.ByIndex(id, position);
         return new CatalogPlan<TSource>.Binding.All(id);
@@ -69,7 +69,7 @@ public sealed class FieldSelection
     {
         if (!catalog.TryGetField(Reference, out var definition) || definition.Kind != FieldKind.Scalar)
             throw new ArgumentException("Expected a known scalar field: " + Reference.FieldId.Value);
-        return catalog.Plan.Prepare(Reference.FieldId.Value,
-            Bindings.Select(b => b.Bind<TSource>(catalog.Id)).ToArray());
+        return catalog.Plan.Prepare(catalog.Resolve(Reference),
+            Bindings.Select(b => b.Bind(catalog)).ToArray());
     }
 }
