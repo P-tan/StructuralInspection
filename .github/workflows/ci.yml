@@ -261,8 +261,19 @@ jobs:
           name: v3-public-api-inventory
           path: public-api-net*.txt
           if-no-files-found: error
+  benchmarks:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
       - name: Measure lazy and eager Diff
-        if: github.event_name == 'pull_request'
         shell: bash
         run: |
           set -o pipefail
@@ -270,7 +281,7 @@ jobs:
           dotnet run --project benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release --no-build | tee diff-benchmark.md
           cat diff-benchmark.md >> "$GITHUB_STEP_SUMMARY"
       - name: Measure v3 projection and presentation
-        if: github.event_name == 'pull_request' && (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
+        if: (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
         shell: bash
         run: |
           set -o pipefail
@@ -289,17 +300,17 @@ jobs:
           PY
           cat v3-projection-benchmark.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7.0.2
-        if: github.event_name == 'pull_request' && (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
+        if: (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
         with:
           name: v3-projection-benchmark
           path: v3-projection-benchmark.md
           if-no-files-found: error
       # v2/v3 package comparison is run from a trusted local environment with a private baseline.
       - uses: actions/upload-artifact@v7.0.2
-        if: github.event_name == 'pull_request'
         with:
           name: diff-benchmark
           path: diff-benchmark.md
+          if-no-files-found: error
   windows:
     runs-on: windows-latest
     env:
