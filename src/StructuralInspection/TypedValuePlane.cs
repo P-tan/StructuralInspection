@@ -1,10 +1,12 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Reflection;
 
 namespace StructuralInspection;
 
 internal sealed record TypedRowMember<TSource>(PathSegment.Member Name,
-    Func<bool> IsScalar, Func<IReadOnlyList<TSource>, ITypedColumn> CreateColumn);
+    Func<bool> IsScalar, Func<IReadOnlyList<TSource>, ITypedColumn> CreateColumn,
+    Delegate? Getter = null);
 
 internal sealed record TypedRowPlan<TSource>(
     Func<TSource, TraversalState, PathSegment, InspectionNode> InspectNode,
@@ -18,7 +20,12 @@ internal interface ITypedColumn
     InspectionNode Node(int index);
 }
 
-internal sealed class TypedColumn<TSource,TValue> : ITypedColumn
+internal interface ITypedColumn<TValue>
+{
+    TValue Read(int index);
+}
+
+internal sealed class TypedColumn<TSource,TValue> : ITypedColumn,ITypedColumn<TValue>
 {
     private readonly object plan;
     private readonly Func<TValue,TValue,bool?> equal;
@@ -38,6 +45,7 @@ internal sealed class TypedColumn<TSource,TValue> : ITypedColumn
         => other is TypedColumn<TSource,TValue> typed && ReferenceEquals(plan,typed.plan)
             ? equal(values[index],typed.values[otherIndex]) : null;
     public InspectionNode Node(int index)=>nodes[index];
+    public TValue Read(int index)=>values[index];
 }
 
 // Flat scalar positional rows can avoid materializing groups, alignment
@@ -80,19 +88,32 @@ internal sealed class TypedRows<T> : ITypedRows
     internal static InspectionNode.Group? TryCreateKeyed<K>(TypedRowPlan<T>? plan,IEnumerable<T> values,
         TraversalState ancestry,PathSegment segment,Type declaredType,Func<T,K> key,
         IEqualityComparer<K> comparer,string? policyId,Func<object?,CultureInfo,string?>? standard,
-        Func<object?,CultureInfo,string?>? formatter,IInspectionEquality? valuePolicy) where K:notnull
+        Func<object?,CultureInfo,string?>? formatter,IInspectionEquality? valuePolicy,
+        MemberInfo? directMember=null,Func<T,K>? declaredGetter=null) where K:notnull
     {
         if(plan is null || plan.Members.Length==0 || plan.Members.Any(m=>!m.IsScalar())) return null;
         BclCollectionPolicies.Instance.RequireDefaultSequencePolicy(values);
         var rows=values as IReadOnlyList<T> ?? values.ToArray();
         var storage=new TypedRows<T>(rows,plan,ancestry);
         var policy=InspectionIdentity.CreateTyped(comparer,policyId);
+        ITypedColumn<K>? sharedKey=null;
+        if(directMember is not null)
+        {
+            int slot=Array.FindIndex(storage.members,m=>m.Name.DeclaringType==directMember.DeclaringType &&
+                StringComparer.Ordinal.Equals(m.Name.OriginalName,directMember.Name));
+            if(slot>=0) sharedKey=storage.columns[slot] as ITypedColumn<K>;
+        }
+        else if(declaredGetter is not null)
+        {
+            int slot=Array.FindIndex(storage.members,m=>Equals(m.Getter,declaredGetter));
+            if(slot>=0) sharedKey=storage.columns[slot] as ITypedColumn<K>;
+        }
         var identities=ImmutableArray.CreateBuilder<PathSegment.Key>(rows.Count);
         for(int i=0;i<rows.Count;i++)
         {
             var row=rows[i];
             if(row is null) throw new ArgumentException("A keyed sequence element cannot be null.");
-            var value=key(row);
+            var value=sharedKey is null ? key(row) : sharedKey.Read(i);
             ArgumentNullException.ThrowIfNull(value);
             identities.Add(new(value,policy,formatter,standard));
         }

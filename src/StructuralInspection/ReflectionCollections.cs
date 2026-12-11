@@ -151,7 +151,7 @@ internal sealed partial class ReflectionPlanBuilder
     {
         public ReflectionPlan Positional()=>SequencePlan<T>(type,nullNode,item);
         public ReflectionPlan Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
-            Func<object?,CultureInfo,string?>? standardFormatter) where K:notnull
+            Func<object?,CultureInfo,string?>? standardFormatter,MemberInfo? directMember=null) where K:notnull
             {
                 var standard=standardFormatter;
                 var custom=ReflectionPresentation.Formatter(collectionMember,PresentationFormatTarget.Key,typeof(K));
@@ -160,7 +160,7 @@ internal sealed partial class ReflectionPlanBuilder
                 (v,s,segment)=>
                 {
                     if(s.Deferred && TypedRows<T>.TryCreateKeyed(rowPlan.Value,v,s,segment,type,key,comparer,policyId,
-                        standard,custom,item.ExplicitScalarPolicy) is {} optimized) return optimized;
+                        standard,custom,item.ExplicitScalarPolicy,directMember) is {} optimized) return optimized;
                     return InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,v,segment,type,key,comparer,policyId,
                         (x,q)=>item.InspectNode(x,s.ForkForChild(),q),standard,custom,item.ExplicitScalarPolicy,s.Deferred);
                 },

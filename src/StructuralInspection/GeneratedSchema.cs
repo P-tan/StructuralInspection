@@ -177,7 +177,7 @@ public sealed class GeneratedSchema<T>
                 finally { bs.Exit(a, trackReference); }
             }
             var rowPlan = new Lazy<TypedRowPlan<T>>(() => new(InspectNode,
-                bound.Select(m=>new TypedRowMember<T>(m.Name,m.IsScalar,m.CreateColumn)).ToArray()));
+                bound.Select(m=>new TypedRowMember<T>(m.Name,m.IsScalar,m.CreateColumn,m.Getter)).ToArray()));
             return new GeneratedPlan<T>(InspectNode,DiffNodes,RowPlan:()=>rowPlan.Value);
         });
     }
@@ -240,14 +240,14 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
         return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),DiffMember,
             ()=>plan.IsScalar?.Invoke()==true,
             rows=>new TypedColumn<T,TValue>(getter,plan,plan.ScalarEquals!,
-                value=>plan.InspectNode(value,new TraversalState(),resolved),rows));
+                value=>plan.InspectNode(value,new TraversalState(),resolved),rows),getter);
     }
 }
 
 internal sealed record BoundGeneratedMember<T>(PathSegment.Member Name,
     Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
     Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,
-    Func<bool> IsScalar, Func<IReadOnlyList<T>,ITypedColumn> CreateColumn);
+    Func<bool> IsScalar, Func<IReadOnlyList<T>,ITypedColumn> CreateColumn,Delegate Getter);
 
 internal sealed record GeneratedPlan<T>(Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
     Func<T,T,InspectionPath,TraversalState,TraversalState,IEnumerable<Change>> DiffNodes,
