@@ -69,9 +69,11 @@ public sealed class MutationGapTests
     {
         var before=new Dictionary<int,int>{{1,10}};
         var after=new Dictionary<int,int>{{2,20}};
-        var changes=InspectionRuntime.DiffMapV3(BclCollectionPolicies.Instance,before,after,InspectionPath.Root,typeof(Dictionary<int,int>),
-            static (x,s)=>Scalar.Create(s,$"before:{x}"),static (x,s)=>Scalar.Create(s,$"after:{x}"),
-            static (_,_,_)=>Array.Empty<Change>(),false,null,null,null).ToArray();
+        var left=InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,before,PathSegment.Root.Instance,
+            typeof(Dictionary<int,int>),static (x,s)=>Scalar.Create(s,$"before:{x}"),false,null,null,null,true);
+        var right=InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,after,PathSegment.Root.Instance,
+            typeof(Dictionary<int,int>),static (x,s)=>Scalar.Create(s,$"after:{x}"),false,null,null,null,true);
+        var changes=left.Compare(right).Changes.ToArray();
         Assert.Collection(changes,
             x=>Assert.Equal(Scalar.Create(Element.Create(1),"before:10"),Assert.IsType<Removed>(x).Before),
             x=>Assert.Equal(Scalar.Create(Element.Create(2),"after:20"),Assert.IsType<Added>(x).After));
