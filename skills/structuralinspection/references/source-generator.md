@@ -12,14 +12,16 @@
 
 `[GenerateFieldCatalog("method", TypedFields = true)]` を指定すると、宣言上の項目に `Method.Fields` からアクセスできる。既定は false。実行時の項目一覧は `catalog.Fields`。生成される対象はルート直下の単一値と、直下の `IReadOnlyList<TRow>` などの行リストおよび各行直下の単一値。行に直接の単一値がない場合は生成されない。既存の `Fields` や生成する行の `Reference` などと名前が衝突したら、名前を変更するか `TypedFields` を省略する。
 
-- ルートの値は `Method.Fields.Name.Select()`。行の列は `var peaks = Method.Fields.Peaks;` として `peaks.Area.Select(peaks.ByKey(7))`。キーを宣言しないリストには `ByIndex(0)`、全行には `All()`。別のリストの行と列は組み合わせられない。
+- 定義をツリー表示するときは `var children = catalog.Fields.ToLookup(f => f.Parent);` を作り、`children[null]` から `children[field.Reference]` をたどる。ID の文字列を分割しない。値を含むツリーは `prepared.Inspect(input)` で得る。
+- `FieldColumn` は繰り返し内の単一値、`FieldRow` は同じ繰り返しの要素指定。投影行や表示位置とは別に扱う。
+- ルートの値は `Method.Fields.Name.Select()`。繰り返し内の値は `var peaks = Method.Fields.Peaks;` として `peaks.Area.Select(peaks.ByKey(7))`。キーを宣言しないリストには `ByIndex(0)`、全要素には `All()`。別の繰り返しの指定とは組み合わせられない。
 - 通常の列は `area.Format((value, c) => value.ToString("F2", c.Culture))` を `catalog.CreatePresentation` に渡す。状態を持つ列は `FieldFormat.Variant<TStorage, TBasic>(area.Reference, ...)`。項目の比較規則を指定する場合は `area.WithComparer(catalog, comparer)` が返すカタログを使う。
 - `Select` が返す `FieldSelection` は `catalog.Prepare(...)` に渡す。実効カタログとの型の不一致は準備時に検出する。保存データに CLR 型は含まれない。
 - 列が実行時に決まる場合や深い入れ子では `FieldReference` と `RepeatBinding` を使う。生成済みの列参照は `area.Reference`、行指定は `peaks.ByKey(7).Binding` で取り出せる。
 
 ### 繰り返しから選ぶ
 
-`FieldDefinition.Repetition` が null なら通常項目。繰り返しの場合、位置で選ぶ列は ByIndex、キー付きの列・辞書・集合は ByKey を使う。キーが分かっている場合は ByKey で直接指定すると全行に条件関数を適用せずに済む。入れ子は外側から順に指定する。Prepare で参照や型を確認し、Read では値を取得できた Present、行がない Missing、途中が null の NullAncestor を区別する。値自体が null なら Present になる。
+`FieldDefinition.Repetition` が null なら通常項目。繰り返しの場合、位置で選ぶ列は ByIndex、キー付きの列・辞書・集合は ByKey を使う。キーが分かっている場合は ByKey で直接指定すると全行に条件関数を適用せずに済む。`FieldSelection` は `Scalar` の参照を選ぶ。経路上の `Repeated` ごとに外側から順に `RepeatBinding` を一つずつ渡す。`Group` には渡さない。Prepare で参照や型を確認し、Read では値を取得できた Present、行がない Missing、途中が null の NullAncestor を区別する。値自体が null なら Present になる。
 
 ### 条件検索
 
