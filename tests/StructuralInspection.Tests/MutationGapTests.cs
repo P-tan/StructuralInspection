@@ -10,6 +10,18 @@ namespace StructuralInspection.Tests;
 
 public sealed class MutationGapTests
 {
+    [Theory]
+    [InlineData(2)]
+    [InlineData(8)]
+    [InlineData(9)]
+    public void Deferred_objects_reject_duplicate_member_ids_without_reading_children(int width)
+    {
+        var members = Enumerable.Range(1, width).Select(i => new Member($"m{i}")).ToArray();
+        members[^1] = new Member("m1", originalName: "Alias");
+        Assert.Throws<ArgumentException>(() => Group.DeferredObject(PathSegment.Root.Instance,
+            [.. members], _ => throw new InvalidOperationException(), typeof(object)));
+    }
+
     [Fact]
     public void Sparse_positional_comparison_visits_each_selected_origin_once_in_original_order()
     {
