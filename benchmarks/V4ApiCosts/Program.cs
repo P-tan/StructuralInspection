@@ -44,17 +44,23 @@ Fixed("Restore", () => Observe(catalog.Restore(saved)), 3072, 12288);
 Fixed("CreatePresentation", () => Observe(catalog.CreatePresentation(presentation)), 2048, 6144);
 
 // One repeated binary shape, 8 branching levels, 767 distinct definitions.
-// Count and opening a branch must not expand the full set of paths.
+// Checking recursion and opening a branch must not expand the full set of paths.
 const int definitions = 3 * (1 << 8) - 1;
 var definitionTree = BinaryTree.CreateFieldCatalog();
 var top = definitionTree.GetChildren().Single().Reference;
-Meter.Check("Shared.Default", definitions, () => BinaryTree.CreateFieldCatalog().Fields.Count,
-    definitions, 1024, 4096);
-Meter.Check("Shared.Create", definitions, () => BinaryTree.CreateFieldCatalog(InspectionConfiguration.Empty).Fields.Count,
-    definitions, 196608, 524288);
+Meter.Check("Shared.Default", definitions, () => BinaryTree.CreateFieldCatalog().IsRecursive ? 1 : 0,
+    0, 1024, 4096);
+Meter.Check("Shared.Create", definitions, () => BinaryTree.CreateFieldCatalog(InspectionConfiguration.Empty).IsRecursive ? 1 : 0,
+    0, 196608, 524288);
 Meter.Check("Shared.GetChildren", definitions, () => definitionTree.GetChildren(top).Count(), 2, 8192, 24576);
-Meter.Check("Shared.Last", definitions, () => definitionTree.Fields[^1].ValueType == typeof(int) ? 1 : 0,
+var rightmost = new FieldReference(definitionTree.Id,
+    new("auto:m:Node" + string.Concat(Enumerable.Repeat("/m:Right", 8)) + "/m:Value"));
+Meter.Check("Shared.Last", definitions, () =>
+    definitionTree.TryGetField(rightmost, out var last) && last.ValueType == typeof(int) ? 1 : 0,
     1, 16384, 49152);
+
+Meter.Check("Shared.Enumerate", definitions, () => definitionTree.EnumerateFields(maxDepth: 2).Count(),
+    3, 16384, 49152);
 
 foreach (int n in new[] { 32, 512 })
 {

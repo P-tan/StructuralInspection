@@ -1,32 +1,19 @@
-using System.Collections;
 using System.Runtime.CompilerServices;
 
 namespace StructuralInspection;
 
-// The list is virtual. Indexing and lookup allocate only the requested
-// definition. Enumerating every definition deliberately retains no cache.
-internal sealed class CatalogList(int count, Func<int, FieldDefinition> at,
-    Func<FieldReference, FieldDefinition?> find, Func<FieldReference?, IEnumerable<FieldDefinition>> children) : IReadOnlyList<FieldDefinition>
-{
-    public int Count => count;
-    public FieldDefinition this[int index] => at(index);
-    internal FieldDefinition? Find(FieldReference reference) => find(reference);
-    internal IEnumerable<FieldDefinition> Children(FieldReference? parent) => children(parent);
-    public IEnumerator<FieldDefinition> GetEnumerator()
-    {
-        for (int i = 0; i < Count; i++) yield return this[i];
-    }
-    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-}
+// Shared declaration metadata. Selection owners and evaluation state stay private.
+internal sealed record CatalogIndex(bool IsRecursive, Func<FieldReference, FieldDefinition?> Find,
+    Func<FieldReference?, IEnumerable<FieldDefinition>> Children);
 
 public sealed partial class FieldCatalog<TSource>
 {
     // Reuse the regular catalog operations on just the union of requested paths.
     // Each reduction creates an ordinary immutable catalog, never an input cache.
-    private sealed class Sparse(CatalogList list, Func<HashSet<FieldReference>, FieldCatalog<TSource>> reduce)
+    private sealed class Sparse(CatalogIndex index, Func<HashSet<FieldReference>, FieldCatalog<TSource>> reduce)
     {
-        internal CatalogList List => list;
-        internal Sparse NewOwner() => new(list, reduce);
+        internal CatalogIndex Index => index;
+        internal Sparse NewOwner() => new(index, reduce);
         internal FieldCatalog<TSource> Reduce(HashSet<FieldReference> paths) => reduce(paths);
         internal readonly object Owner = new();
         private ConditionalWeakTable<InspectionPath, FieldCatalog<TSource>>? origins;
@@ -35,12 +22,13 @@ public sealed partial class FieldCatalog<TSource>
     }
 
     private readonly Sparse? sparse;
+    internal bool SharesDefinitionsWith(FieldCatalog<TSource> other) => sparse is null
+        ? ReferenceEquals(index, other.index) : ReferenceEquals(sparse.Index, other.sparse?.Index);
 
     private FieldCatalog(CatalogId id, Sparse sparse)
     {
         Id = id;
         this.sparse = sparse;
-        Fields = sparse.List;
     }
 
     private FieldCatalog<TSource> Reduce(HashSet<FieldReference> paths) => sparse?.Reduce(paths) ?? this;
@@ -81,7 +69,7 @@ public sealed partial class FieldCatalog<TSource>
     private FieldCatalog<TInput> MapSparse<TInput>(Func<TInput, TSource> map)
     {
         ArgumentNullException.ThrowIfNull(map);
-        return new(Id, new FieldCatalog<TInput>.Sparse(sparse!.List, paths => Reduce(paths).MapSource(map)));
+        return new(Id, new FieldCatalog<TInput>.Sparse(sparse!.Index, paths => Reduce(paths).MapSource(map)));
     }
 
     private FieldCatalog<TSource> Configure(FieldReference field,
@@ -90,10 +78,10 @@ public sealed partial class FieldCatalog<TSource>
         var configured = apply(Reduce([field]));
         var replacement = configured.RequireScalar(field);
         FieldDefinition Replace(FieldDefinition f) => f.Reference == field ? replacement : f;
-        var list = new CatalogList(Fields.Count, i => Replace(Fields[i]),
-            r => r == field ? replacement : sparse!.List.Find(r),
+        var configuredIndex = new CatalogIndex(IsRecursive,
+            r => r == field ? replacement : sparse!.Index.Find(r),
             parent => Children(parent).Select(Replace));
-        return new(Id, new Sparse(list, paths => paths.Contains(field) ? apply(Reduce(paths)) : Reduce(paths)));
+        return new(Id, new Sparse(configuredIndex, paths => paths.Contains(field) ? apply(Reduce(paths)) : Reduce(paths)));
     }
 
     private FieldCatalog<TSource> ExtendSparse<TInput, TView>(FieldReference? scope,
@@ -121,10 +109,7 @@ public sealed partial class FieldCatalog<TSource>
             if (group == parent) return current.Concat(extension.Children(null).Select(Under));
             return group is null ? current : current.Concat(extension.Children(group));
         }
-        long count = (long)Fields.Count + extension.Fields.Count;
-        if (count > int.MaxValue) throw new NotSupportedException("Catalog exceeds Int32.MaxValue field definitions.");
-        var list = new CatalogList((int)count,
-            i => i < Fields.Count ? Fields[i] : Under(extension.Fields[i - Fields.Count]), Find, MountedChildren);
-        return new(Id, new Sparse(list, Combine));
+        var combined = new CatalogIndex(IsRecursive || extension.IsRecursive, Find, MountedChildren);
+        return new(Id, new Sparse(combined, Combine));
     }
 }

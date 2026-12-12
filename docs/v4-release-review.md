@@ -37,6 +37,8 @@
 
 | 旧開発版 | 更新後 |
 |---|---|
+| `catalog.Fields` | `catalog.EnumerateFields()`。再帰時は `catalog.EnumerateFields(maxDepth: 3)` のように表示する深さを指定。型付きの `Model.Fields` は維持 |
+| `catalog.Fields.Count`、添字による探索 | ツリーの直下は `GetChildren`、既知の項目は `TryGetField`。列挙位置を永続化せず `FieldReference` を保存 |
 | `catalog.ExtendElement(scope, view, map)` | `catalog.Extend(scope, view, map)`。元の 2 引数の `Extend(view, map)` はそのまま使う |
 | `catalog.Prepare(name.Select())` | `catalog.Prepare(name)` |
 | `peaks.Area.Select(peaks.All())` | `peaks.All().Area` |

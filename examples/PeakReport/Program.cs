@@ -8,7 +8,7 @@ var calculated = PeakResult.CreateFieldCatalog();
 var peaks = Method.Fields.Peaks;
 var catalog = methods.Extend(peaks.Reference, calculated, (Peak peak) => new PeakResult(peak));
 var context = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("ja-JP"));
-foreach (var field in catalog.Fields.Where(f => f.Kind == FieldKind.Scalar))
+foreach (var field in catalog.EnumerateFields().Where(f => f.Kind == FieldKind.Scalar))
     Console.WriteLine($"{field.GetDisplayName(context)}  {field.ValueType}");
 
 // 2. 元の面積と追加した補正後面積に、同じピーク ID を指定する。

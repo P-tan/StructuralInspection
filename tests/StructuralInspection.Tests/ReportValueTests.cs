@@ -19,7 +19,7 @@ public sealed class ReportValueTests
     {
         var catalog = reflection ? ReflectionInspection.CreateFieldCatalog<LabResult>(Area.CatalogId)
             : LabResult.CreateFieldCatalog();
-        var definition = Assert.Single(catalog.Fields);
+        var definition = Assert.Single(catalog.EnumerateFields());
         Assert.Equal(typeof(Result), definition.ValueType);
         Assert.Equal(typeof(decimal?), definition.BasicType);
         Assert.True(definition.IsNumeric);

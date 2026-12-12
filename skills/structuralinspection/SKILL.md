@@ -16,7 +16,7 @@ description: Use when implementing or reviewing .NET StructuralInspection code f
 | モデル全体を検査・比較 | [Source Generator](references/source-generator.md) を優先。ルートに `[GenerateInspection]`、利用側に `using StructuralInspection;`。単一は `input.Inspect()`、比較は `before.CompareStructure(after)`。Native AOT / trimming は生成経路で検証 |
 | 型を変更できず生成用ルートも宣言できない | [明示的な Reflection](references/reflection.md) の `ReflectionInspection.CompareStructure<T>(before, after, options)`。暗黙の切り替えなし。AOT / trimming は保証外 |
 | 固定の計算結果だけを比較 | 計算プロパティを持つ View をモデルと同様に比較。選択不要ならカタログ不要 |
-| 入力を読む前に選択候補を列挙 | [生成](references/source-generator.md#項目定義だけを取得する場合) は partial 型に `[GenerateFieldCatalog("method")]` → `Method.CreateFieldCatalog()`。または `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"), options)`。Fields / TryGetField / Repetition を参照 |
+| 入力を読む前に選択候補を列挙 | [生成](references/source-generator.md#項目定義だけを取得する場合) は partial 型に `[GenerateFieldCatalog("method")]` → `Method.CreateFieldCatalog()`。または `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"), options)`。GetChildren / TryGetField / Repetition を参照。再帰時は EnumerateFields に maxDepth 必須 |
 | ツリーから対象の項目を指定 | [型付きの項目選択](references/source-generator.md#型付きの項目選択) は `[GenerateFieldCatalog("method", TypedFields = true)]`。例は `var peaks = Method.Fields.Peaks;` と `catalog.Prepare(peaks.ByKey(7).Area)`。全件は `peaks.All().Area`。各繰り返しで要素を明示 |
 | 既存の項目を選択・再利用 | [選択と復元](references/source-generator.md#繰り返しから選ぶ)。Prepare 後、欠損も扱う個別値は Read、単一ツリーは Inspect、選択範囲の差分は CompareStructure |
 | 選択できる計算項目を追加 | [計算項目](references/source-generator.md#計算項目)。独立 View は MapSource、ルートには `Extend(view, map)`、各要素には `Extend(scope, view, map)` |

@@ -80,10 +80,15 @@ public sealed class SavedReportTests
     }
 
     [Fact]
-    public void Nonfinite_or_dynamic_schemas_are_rejected_before_getters_run()
+    public void Recursive_schemas_are_navigable_and_unsupported_schemas_are_rejected_before_getters_run()
     {
-        Assert.Throws<NotSupportedException>(() => RecursiveReport.CreateFieldCatalog());
-        Assert.Throws<NotSupportedException>(() => ReflectionInspection.CreateFieldCatalog<RecursiveReport>(new("tree")));
+        foreach (var catalog in new[] { RecursiveReport.CreateFieldCatalog(),
+            ReflectionInspection.CreateFieldCatalog<RecursiveReport>(new("tree")) })
+        {
+            Assert.True(catalog.IsRecursive);
+            Assert.Equal(12, catalog.EnumerateFields(12).Count());
+            Assert.Throws<InvalidOperationException>(() => catalog.EnumerateFields());
+        }
         Assert.Throws<NotSupportedException>(() => ExpandedReport.CreateFieldCatalog());
         Assert.Throws<NotSupportedException>(() => ReflectionInspection.CreateFieldCatalog<ExpandedReport>(new("expanded")));
     }

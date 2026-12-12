@@ -61,6 +61,23 @@ if (secondMeasurement.Read(new Series([before, after])).Single()
     is not FieldValue.Present { Scalar.Value: 135d })
     throw new InvalidOperationException("2 番目の測定で ID 1 の面積を取得できません。");
 
+// 6. 再帰する部品表の定義を子の重さまで表示し、その項目だけを読む。
+var parts = Part.CreateFieldCatalog();
+if (!parts.IsRecursive)
+    throw new InvalidOperationException("部品は子部品を持ちます。");
+var preview = parts.EnumerateFields(maxDepth: 3).ToArray();
+var children = parts.GetChildren().Single(f => f.Kind == FieldKind.Repeated);
+var child = parts.GetChildren(children.Reference).Single();
+var weight = parts.GetChildren(child.Reference).Single(f => f.Kind == FieldKind.Scalar);
+var weights = parts.Prepare(new FieldSelection(weight.Reference, ElementSelector.All(children.Reference)));
+var assembly = new Part(10, [new Part(7, [new Part(4, [])])]);
+if (!preview.Any(f => f.Reference == weight.Reference) ||
+    weights.Read(assembly).Single() is not FieldValue.Present { Scalar.Value: 7 })
+    throw new InvalidOperationException("子部品の重さだけを取得できません。");
+
+[GenerateFieldCatalog("parts")]
+public sealed partial record Part(int Weight, IReadOnlyList<Part> Children);
+
 [GenerateFieldCatalog("document", TypedFields = true)]
 public sealed partial record Document([property: FieldId("peaks")] IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property: InspectionKey] int Id, [property: FieldId("area")] double Area);

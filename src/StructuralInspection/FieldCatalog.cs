@@ -124,7 +124,7 @@ public sealed class FieldDefinition
         RenderLabelSet.FromCulture(System.Globalization.CultureInfo.GetCultureInfo("ja")));
 }
 
-/// <summary>入力値を読まずに構築した論理項目の一覧です。</summary>
+/// <summary>入力値を読まずにたどれる論理項目の定義です。</summary>
 /// <typeparam name="TSource">入力ルートの宣言型。</typeparam>
 public sealed partial class FieldCatalog<TSource>
 {
@@ -142,9 +142,8 @@ public sealed partial class FieldCatalog<TSource>
         var plan = build(metadata);
         if (metadata.Graph is { } graph)
         {
-            var list = new CatalogList(graph.Count, graph.At, graph.Find, graph.Children);
-            sparse = new(list, plan.PathSelector(id, graph));
-            Fields = list;
+            var shared = new CatalogIndex(graph.IsRecursive, graph.Find, graph.Children);
+            sparse = new(shared, plan.PathSelector(id, graph));
             return;
         }
         this.plan = plan;
@@ -240,10 +239,51 @@ public sealed partial class FieldCatalog<TSource>
     /// <summary>カタログの名前空間です。</summary>
     public CatalogId Id { get; }
 
-    /// <summary>仮想ルートを除く定義を親が先に現れる順序で取得します。</summary>
-    public IReadOnlyList<FieldDefinition> Fields { get; }
+    // Only small or reduced catalogs store a flat list.
+    private IReadOnlyList<FieldDefinition> Fields { get; } = [];
 
-    /// <summary>指定した定義の直下だけを Fields と同じ順序で返します。入力値は読みません。</summary>
+    /// <summary>項目定義をたどると再帰する経路があるかを返します。実データは読みません。</summary>
+    public bool IsRecursive => sparse?.Index.IsRecursive ?? false;
+
+    /// <summary>親を先に、各親の直下を GetChildren の順で深さ優先に遅延列挙します。</summary>
+    /// <param name="maxDepth">最上位を 1 とする最大の深さ。0 なら空。省略時は全件。</param>
+    /// <exception cref="InvalidOperationException">再帰する定義で深さを省略しました。</exception>
+    /// <exception cref="ArgumentOutOfRangeException">深さが負です。</exception>
+    public IEnumerable<FieldDefinition> EnumerateFields(int? maxDepth = null)
+    {
+        if (maxDepth is null && IsRecursive)
+            throw new InvalidOperationException("Specify maxDepth to enumerate a recursive catalog.");
+        if (maxDepth < 0) throw new ArgumentOutOfRangeException(nameof(maxDepth));
+        return maxDepth == 0 ? [] : Traverse(maxDepth ?? int.MaxValue);
+    }
+
+    // Iterative traversal keeps the call stack bounded even for a deep schema.
+    private IEnumerable<FieldDefinition> Traverse(int limit)
+    {
+        var stack = new Stack<IEnumerator<FieldDefinition>>();
+        stack.Push(Children(null).GetEnumerator());
+        try
+        {
+            while (stack.TryPeek(out var siblings))
+            {
+                if (!siblings.MoveNext())
+                {
+                    stack.Pop().Dispose();
+                    continue;
+                }
+                var field = siblings.Current;
+                yield return field;
+                if (field.Kind != FieldKind.Scalar && stack.Count < limit)
+                    stack.Push(Children(field.Reference).GetEnumerator());
+            }
+        }
+        finally
+        {
+            while (stack.TryPop(out var remaining)) remaining.Dispose();
+        }
+    }
+
+    /// <summary>指定した定義の直下だけを返します。入力値は読みません。</summary>
     /// <param name="parent">親の参照。省略または null なら最上位の定義を返します。</param>
     /// <exception cref="ArgumentException">このカタログに親の定義がありません。</exception>
     public IEnumerable<FieldDefinition> GetChildren(FieldReference? parent = null)
@@ -254,15 +294,17 @@ public sealed partial class FieldCatalog<TSource>
     }
 
     private IEnumerable<FieldDefinition> Children(FieldReference? parent)
-        => sparse?.List.Children(parent) ?? Fields.Where(field => field.Parent == parent);
+        => sparse?.Index.Children(parent) ?? Fields.Where(field => field.Parent == parent);
 
     /// <summary>選択対象、繰り返しの順序と型、指定の重複を入力値を読まずに確認します。</summary>
-    /// <remarks>入力のキー比較規則に依存する重複は実際の値の取得時に判定します。</remarks>
+    /// <remarks>再帰する定義も参照できますが、実データの検査上限を超える経路は選択できません。
+    /// 入力のキー比較規則に依存する重複は実際の値の取得時に判定します。</remarks>
     public PreparedFieldSelection<TSource> Prepare(params FieldSelection[] selections)
         => new(sparse is null ? this : ForSelection(selections), selections);
 
     /// <summary>保存順を維持し、入力を読まずに全項目を検証して選択を復元します。</summary>
-    /// <exception cref="FieldSelectionRestoreException">設定全体または一つ以上の項目を復元できません。</exception>
+    /// <exception cref="FieldSelectionRestoreException">検査の深さの上限を超えるなど、
+    /// 設定全体または一つ以上の項目を復元できません。</exception>
     public PreparedFieldSelection<TSource> Restore(FieldSelectionSnapshot snapshot)
         => PreparedFieldSelection<TSource>.Restore(sparse is null ? this : ForRestore(snapshot), snapshot);
 
@@ -274,7 +316,7 @@ public sealed partial class FieldCatalog<TSource>
     {
         if (index is not null) return index.TryGetValue(reference, out field);
         ArgumentNullException.ThrowIfNull(reference);
-        field = sparse!.List.Find(reference);
+        field = sparse!.Index.Find(reference);
         return field is not null;
     }
 }

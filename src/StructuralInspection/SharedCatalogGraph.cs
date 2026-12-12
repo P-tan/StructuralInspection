@@ -7,61 +7,48 @@ namespace StructuralInspection;
 internal sealed class SharedCatalogGraph
 {
     private sealed record Edge(string Segment, CatalogMember? Member, Node Child);
-    private sealed class Node(CatalogShape shape, Edge[] children, long size, bool hasPinnedId)
+    private sealed class Node(CatalogShape shape)
     {
         internal CatalogShape Shape => shape;
-        internal Edge[] Children => children;
-        internal long Size => size;
-        internal bool HasPinnedId => hasPinnedId;
+        internal Edge[] Children { get; private set; } = [];
+        internal bool Complete { get; private set; }
+        internal bool HasPinnedId { get; private set; }
+        private Dictionary<string, Edge>? byName;
 
-        // Avoid scanning a wide group once per field during full enumeration.
-        private readonly Dictionary<string, Edge>? byName = children.Length > 8
-            ? children.ToDictionary(e => e.Segment, StringComparer.Ordinal) : null;
-        private readonly long[]? ends = children.Length > 8 ? Ends(children) : null;
-
-        private static long[] Ends(Edge[] edges)
+        internal void Link(Edge[] children)
         {
-            long sum = 0;
-            return edges.Select(e => sum += e.Child.Size).ToArray();
+            Children = children;
+            HasPinnedId = children.Any(e => e.Member?.FieldId != null || e.Child.HasPinnedId);
+            if (children.Length > 8)
+                byName = children.ToDictionary(e => e.Segment, StringComparer.Ordinal);
+            Complete = true;
         }
 
         internal Edge? Find(string part)
         {
             if (byName is not null) return byName.GetValueOrDefault(part);
-            foreach (var child in children)
+            foreach (var child in Children)
                 if (child.Segment == part) return child;
             return null;
         }
-
-        internal Edge At(ref long offset)
-        {
-            if (ends is not null)
-            {
-                int i = Array.BinarySearch(ends, offset + 1);
-                if (i < 0) i = ~i;
-                if (i > 0) offset -= ends[i - 1];
-                return children[i];
-            }
-            foreach (var child in children)
-            {
-                if (offset < child.Child.Size) return child;
-                offset -= child.Child.Size;
-            }
-            throw new ArgumentOutOfRangeException(nameof(offset));
-        }
     }
+
     private readonly Node root;
     private readonly CatalogId id;
     private readonly Dictionary<string, string> pinned = new(StringComparer.Ordinal);
-    internal int Count { get; }
+    internal bool IsRecursive { get; private set; }
 
-    internal SharedCatalogGraph(CatalogId id, CatalogShape shape, bool finite)
+    internal SharedCatalogGraph(CatalogId id, CatalogShape shape)
     {
         this.id = id;
         var nodes = new Dictionary<Func<CatalogShape>, Node>();
-        var active = new HashSet<Type>();
-        root = Build(shape, "auto:");
-        Count = (int)(root.Size - (shape.Kind == CatalogKind.Object ? 1 : 0));
+        var reused = new HashSet<Node>();
+        root = new(shape);
+        Build(root, "auto:");
+        // Check after linking: an absolute ID behind a back edge would
+        // otherwise refer to infinitely many occurrences of the same member.
+        if (reused.Any(node => node.HasPinnedId))
+            throw new ArgumentException("Duplicate field or group identity in a reused definition.");
         foreach (var (name, path) in pinned)
             if (name != path && Locate(name) is { } edge && edge.Member?.FieldId is null) throw Duplicate(name);
 
@@ -69,20 +56,24 @@ internal sealed class SharedCatalogGraph
         {
             if (nodes.TryGetValue(describe, out var existing))
             {
-                // A fixed local ID is absolute, even under an unpinned parent.
-                if (existing.HasPinnedId) throw Duplicate(path);
+                if (!existing.Complete) IsRecursive = true;
+                reused.Add(existing);
                 return existing;
             }
-            var node = Build(describe(), path);
+            var node = new Node(describe());
             nodes.Add(describe, node);
+            Build(node, path);
             return node;
         }
 
-        Node Build(CatalogShape current, string path)
+        void Build(Node node, string path)
         {
-            if (current.Kind == CatalogKind.Scalar) return new(current, [], 1, false);
-            if (!finite && !active.Add(current.Type))
-                throw new NotSupportedException("Recursive catalog path: " + path);
+            var current = node.Shape;
+            if (current.Kind == CatalogKind.Scalar)
+            {
+                node.Link([]);
+                return;
+            }
             var children = new List<Edge>();
             if (current.Kind == CatalogKind.Object)
             {
@@ -102,15 +93,15 @@ internal sealed class SharedCatalogGraph
             else if (current.Kind is CatalogKind.Sequence or CatalogKind.KeyedSequence or CatalogKind.Map or CatalogKind.Set)
             {
                 if (current.Kind == CatalogKind.Map)
-                    children.Add(new("k", null, new(new(current.KeyType!, CatalogKind.Scalar), [], 1, false)));
+                {
+                    var key = new Node(new(current.KeyType!, CatalogKind.Scalar));
+                    key.Link([]);
+                    children.Add(new("k", null, key));
+                }
                 children.Add(new("e", null, Resolve(current.Element!, Append(path, "e"))));
             }
             else throw new NotSupportedException("Unsupported catalog shape: " + path);
-            active.Remove(current.Type);
-            long size = 1 + children.Sum(e => e.Child.Size);
-            if (size > int.MaxValue + (path == "auto:" && current.Kind == CatalogKind.Object ? 1L : 0L))
-                throw new NotSupportedException("Catalog exceeds Int32.MaxValue field definitions.");
-            return new(current, children.ToArray(), size, children.Any(e => e.Member?.FieldId != null || e.Child.HasPinnedId));
+            node.Link(children.ToArray());
         }
     }
 
@@ -155,23 +146,6 @@ internal sealed class SharedCatalogGraph
             yield return Describe(Append(path, edge.Segment));
     }
 
-    internal FieldDefinition At(int index)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
-        long offset = index + (root.Shape.Kind == CatalogKind.Object ? 1L : 0L);
-        var node = root;
-        var path = "auto:";
-        while (offset > 0)
-        {
-            offset--;
-            var edge = node.At(ref offset);
-            path = Append(path, edge.Segment);
-            node = edge.Child;
-        }
-        return Describe(path);
-    }
-
     private FieldDefinition Describe(string path)
     {
         var edge = Locate(path)!;
@@ -205,7 +179,15 @@ internal sealed class SharedCatalogGraph
         var paths = new HashSet<string>(StringComparer.Ordinal);
         foreach (var reference in requested)
         {
+            // A schema may be navigated arbitrarily far. Only materialize
+            // paths that can be evaluated within the existing input limit.
             if (PathOf(reference) is not { } path) continue;
+            int segments = path == "auto:" ? 0 : path.AsSpan().Count('/') + 1;
+            if (segments > TraversalState.MaxDepth) continue;
+            // A scalar needs only its ancestors. A collection selected as an
+            // extension point also needs the collection and an object element.
+            if (segments > TraversalState.MaxDepth - 2 && Locate(path)!.Child.Shape.Kind != CatalogKind.Scalar)
+                continue;
             while (paths.Add(path) && path.LastIndexOf('/') is >= 0 and var slash)
                 path = path[..slash];
         }
@@ -216,7 +198,16 @@ internal sealed class SharedCatalogGraph
             var shape = node.Shape;
             if (shape.Kind == CatalogKind.Scalar) return shape;
             if (shape.Kind != CatalogKind.Object)
-                return shape with { Element = () => SelectNode(node.Children[^1].Child, Append(path, "e"), paths.Contains(path)) };
+            {
+                var element = node.Children[^1].Child;
+                var next = Append(path, "e");
+                // A map key can be selected without its value. Never follow
+                // an unrequested collection edge (the value may itself be a map).
+                // Object members are still needed to check extension placement.
+                return shape with { Element = () => element.Shape.Kind != CatalogKind.Object && !paths.Contains(next)
+                    ? new(element.Shape.Type, CatalogKind.Omitted)
+                    : SelectNode(element, next, paths.Contains(path)) };
+            }
             var members = new List<CatalogMember>();
             foreach (var edge in node.Children)
             {

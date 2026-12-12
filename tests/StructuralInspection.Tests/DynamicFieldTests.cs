@@ -30,8 +30,11 @@ public sealed class DynamicFieldTests
         var expected = a.Restore(selection).CompareStructure(before, after).Changes.Single().Path;
         foreach (var catalog in new[] { a, b, c })
         {
-            Assert.Equal(a.Fields.Select(f => (f.Reference, f.Parent, f.Kind, f.ValueType)),
-                catalog.Fields.Select(f => (f.Reference, f.Parent, f.Kind, f.ValueType)));
+            Assert.False(catalog.IsRecursive);
+            Assert.Equal(new[] { Ref("Rows"), Ref("auto:m:Rows/e") },
+                catalog.EnumerateFields(maxDepth: 2).Select(f => f.Reference));
+            Assert.Equal(a.EnumerateFields().Select(f => (f.Reference, f.Parent, f.Kind, f.ValueType)),
+                catalog.EnumerateFields().Select(f => (f.Reference, f.Parent, f.Kind, f.ValueType)));
             var prepared = catalog.Restore(selection);
             var change = Assert.IsType<Change.Modified>(Assert.Single(prepared.CompareStructure(before, after).Changes));
             Assert.Equal(expected, change.Path);
@@ -181,7 +184,7 @@ public sealed class DynamicFieldTests
             root.Field(new("amount"), x => x);
         });
         Assert.Throws<InvalidOperationException>(() => captured!.Field(new("extra"), x => x));
-        Assert.Single(catalog.Fields);
+        Assert.Single(catalog.EnumerateFields());
         Assert.Throws<ArgumentException>(() => FieldCatalog<int>.Define(Id, root =>
         {
             root.Field(new("amount"), x => x);

@@ -57,7 +57,7 @@ public static class ReflectionInspection
 // Only entering a structural node adds a frame. Scalar leaves share it.
 internal sealed class TraversalState
 {
-    private const int MaxDepth = 256;
+    internal const int MaxDepth = 256;
     private readonly TraversalState? parent;
     private readonly object? tracked;
     private readonly int depth;
