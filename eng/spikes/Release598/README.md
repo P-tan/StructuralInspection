@@ -19,3 +19,15 @@
 ## 隔離した再実行
 
 候補のローカルパッケージだけをソースにした NuGet 設定と空のパッケージキャッシュを使い、FirstUse と Projection のプロジェクトを個別に restore、Release build する。FirstUse は両 TFM で実行。Projection は .NET 10 で `DOTNET_TieredCompilation=0` を設定し、引数なしと `--reverse` の別プロセスで実行する。候補のパッケージを公開する必要はない。
+
+## main 統合後の再確認
+
+[4dbeab1](https://github.com/P-tan/StructuralInspection/commit/4dbeab190af4d571bd3ae97f9930732235c3e7e7) は 598f3a2 から競合の比較資料だけを更新した。4.0.0-alpha.1 をクリーンな作業ツリーから再ビルド。テスト用の ValueCollections はクラウドのローカルフィードから復元した。警告をエラーにして Release ビルドし、pack と `python3 eng/validate.py --package` が成功した。パッケージの SHA-256 は `8eb0dcc4dff7f600cf3fe84367ad116dc349b0b32aab2f20474e64178a1ea142`。
+
+別の初見セッションに課題と同梱 Skill だけを渡した。モデルの厳密なビルド番号は不明。参照先は SKILL.md と references の results、entrypoints、projection、source-generator。保存媒体を使わず FieldSelectionSnapshot を直接復元し、Getter の呼び出し回数は試験のためだけに記録した。
+
+[無修正の初稿](MainFirstUse/Program.cs) の SHA-256 は `7a445cbb5d08020ca7691c69ae3f8580756eb197454c5c9d733c03f5897c601c`。上記の隔離手順で MainFirstUse を実行した。両 TFM で警告 0、エラー 0。固定 ID と表示名、保存復元、差分と投影行からの逆引き、比較結果と計算回数の検査がすべて成功した。
+
+```text
+送液量（volume）40 → 42。変更 1 件、左右各 1 回計算。Noise のみの変更は 0 件。
+```
