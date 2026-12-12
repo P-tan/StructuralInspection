@@ -162,7 +162,7 @@ foreach (var row in full.EnumerateRows(ComparisonRowOrder.Before))
     Console.WriteLine($"{row.BeforeDepth} / {row.AfterDepth}");
 ```
 
-`ProjectedComparison.EnumerateRows()` の既定はAfter優先。優先側順序を保存し、非優先側のみの行は非優先側の次の対応行の直前（なければ末尾）に配置する。行のBefore/Afterと各Depthは独立してnullable。合成MapEntry/MapKeyと元Nodeは別々に照合する。片側の行なしは元データ欠損とは限らない。元情報はSourceで確認する。比較行は平坦な一覧であって共通ツリーではない。書式化・再比較なし。両側が存在する場合は列挙開始時に照合用索引を構築する。
+`ProjectedComparison.EnumerateRows()` の既定はAfter優先。優先側順序を保存し、非優先側のみの行は非優先側の次の対応行の直前（なければ末尾）に配置する。行のBefore/Afterと各Depthは独立してnullable。合成MapEntry/MapKeyと元Nodeは別々に照合する。片側の行なしは元データ欠損とは限らない。元情報はSourceで確認する。比較行は平坦な一覧であって共通ツリーではない。書式化・再比較なし。先頭から左右の行が対応する間は順に返す。対応がずれたときに残りの行を照合するための索引を構築する。
 
 ## 4. 表示とローカライズ
 
@@ -314,7 +314,7 @@ ID 1 の面積の変更 120 → 135 だけが残ります。`catalog.Prepare(pea
 - 要素を決める前の `peaks.Area` は `FieldColumn` です。`peaks.Area.Format((value, c) => value.ToString("F2", c.Culture))` で書式を作り、`catalog.CreatePresentation(...)` に渡せます。`peaks.Area.WithComparer(catalog, comparer)` は面積の比較規則を指定したカタログを返します。
 - `Document.Fields` はモデルの宣言に沿って生成されます。`catalog.Fields` は設定を適用した項目一覧です。`Prepare` は選択をこの定義と照合し、選択した項目・要素の指定・値の型を確認します。準備した選択は `Read`・`Inspect`・`CompareStructure` で再利用できます。
 - 型付きでたどれるのはオブジェクトと、オブジェクトを要素とする `IReadOnlyList<T>` などのリストです。辞書、実行時に追加した項目、Reflection 経路などでは識別子を使います。既存の `Fields` やリスト要素の `Reference` などと生成名が衝突するときは、メンバー名を変更するか `TypedFields` を省略します。
-- 大きなモデルでは、同じ型を多くの経路から参照すると生成量が増えます。生成するグループと一覧の型の展開が 4,096 回、またはモデルの深さが 128 を超える場合は、診断 `SI001` を返します。`TypedFields` を省略して参照を指定するか、カタログを分けてください。
+- 大きなモデルでは、同じ型を多くの経路から参照すると生成量が増えます。生成するグループと一覧の型の展開が 4,096 回、またはモデルの深さが 128 を超える場合は、診断 `SI001` を返します。カタログを分けるか、必要な項目だけを持つ View を用意してください。`TypedFields` を省略すると選択用コードの生成は省けますが、実行時に作るカタログは経路ごとに項目を展開するため、同じ型の再利用が多い場合は構築コストが残ります。
 
 ### 同じ名前の項目が別の親にある場合
 
@@ -492,7 +492,9 @@ string html = view.RenderHtml(context);
 
 ### 辞書のキーを比較する
 
-大文字小文字を区別しない辞書が `{ A: 10, B: 20 }` から `{ a: 15, C: 30 }` に変わる例です。キーのみの選択では B の削除と C の追加の 2 件です。値も選択すると、対応する A と a の値の変更を合わせて 3 件です。C の追加は 1 件で、`AsEntries` ではキー C と値 30 を別の行に表示できます。キーの表記が同じかどうかは辞書の照合規則に従います。
+大文字小文字を区別しない通常の `Dictionary<string, int>` が `{ A: 10, B: 20 }` から `{ a: 15, C: 30 }` に変わる例です。キーのみの選択では B の削除と C の追加の 2 件です。値も選択すると、対応する A と a の値の変更を合わせて 3 件です。C の追加は 1 件で、`AsEntries` ではキー C と値 30 を別の行に表示できます。キーの表記が同じかどうかは辞書の照合規則に従います。
+
+`OrderedDictionary<TKey, TValue>` は順序も比較します。宣言が `IReadOnlyDictionary<TKey, TValue>` で項目定義が `Map` でも、実データがこの順序付き辞書なら、展開結果は `KeyedSequence` です。すべてのキーだけを選んで順序を入れ替えると `Reordered` が発生します。表示には既定の投影か `AsList` を使ってください。`AsEntries` は展開結果が `Map` の場合に限ります。
 
 ### 計算項目の View
 
@@ -553,6 +555,8 @@ public sealed partial class TaxView(Order order)
 ### 数値と測定不能を同じ列に表示する
 
 [計測帳票の実行例](../examples/MeasurementReport/Program.cs) では、`ReportValue<decimal?>` を宣言するだけで基本型が決まります。`Value(1.234m)`、`Text("N.D.")`、`Unavailable("N/A")`、`Error("E01", "詳細")` は別の状態です。この4状態は固定です。独自の状態は独自の型と `WithVariant` で定義します。既定では代替文字列をそのまま表示し、測定不能とエラーにはコードを表示します。エラー詳細も比較対象です。画面で必要なときだけ明示的に表示します。値自体の null、Value(null)、行がない場合、途中の親が null の場合も区別します。
+
+独自の構造体 `Money` を単一値に指定した場合も、`Money?` 型の項目には `Money?` の書式と比較器を設定します。値が入っていても `Scalar.DeclaredType` は `typeof(Money?)` です。取得済みの `Money` と `Money?` を直接比べると、同額でも宣言型の違いが変更になります。
 
 既存の独自型は `[InspectionAtomic]` で一つの値とし、抽出関数を指定します。たとえば次のように既存の型を維持できます。
 

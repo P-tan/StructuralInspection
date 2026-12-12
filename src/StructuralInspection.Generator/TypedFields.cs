@@ -78,7 +78,7 @@ public sealed partial class InspectionGenerator
                 if (hasUnsupported) return;
                 if (active.Count > MaxTypeComponents || ++expanded > MaxGeneratedShapes)
                 {
-                    Error(root, "Typed fields exceed the safe expansion limit. Fix: omit TypedFields or split the model into smaller catalogs.");
+                    Error(root, "Typed fields exceed the safe expansion limit. Fix: split the model into smaller catalogs or define a smaller view.");
                     return;
                 }
                 var columns = Columns(fields);

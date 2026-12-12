@@ -55,6 +55,25 @@ internal sealed class InspectionEquality<T> : IInspectionEquality
 
 internal static class InspectionIdentity
 {
+    // Boxing a present Nullable<T> produces a T. Keep the declared domain of
+    // the outer scalar while using the inner policy for its boxed values.
+    internal static InspectionNode LiftNullable(InspectionNode node, Type declaredType)
+        => node is InspectionNode.Scalar scalar
+            ? new InspectionNode.Scalar(scalar.Segment, scalar.Value,
+                new NullablePolicy(declaredType, scalar.Policy), scalar.Formatter, scalar.StandardFormatter)
+            : node;
+
+    private sealed class NullablePolicy(Type declaredType, IInspectionEquality inner) : IInspectionEquality
+    {
+        public Type ValueType => declaredType;
+        public object Comparer => inner.Comparer;
+        public EqualityPolicyKind Kind => inner.Kind;
+        public string? ExplicitId => inner.ExplicitId;
+        public bool SameValue(object? a, object? b) => inner.SameValue(a, b);
+        public bool SameKey(object? a, object? b) => inner.SameValue(a, b);
+        public int Hash(object? value) => inner.Hash(value);
+    }
+
     // Optional collection-level policy metadata omits the declared default.
     internal static IInspectionEquality? Create<T>(IEqualityComparer<T> comparer)
         => ReferenceEquals(comparer, EqualityComparer<T>.Default) ? null : new InspectionEquality<T>(comparer);

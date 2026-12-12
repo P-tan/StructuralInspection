@@ -4,6 +4,8 @@
 
 ## 4.0.0-alpha.1
 
+- 単一値として扱う独自の値型 `T` で、`T?` の値がある場合にも宣言型を維持するよう修正。生成・Reflection ともに `T?` 用の書式と比較器を使用できる。取得済みの `T` と `T?` の直接比較では、値が同じでも型の違いを変更として検出する。
+
 - `[GenerateFieldCatalog("method", TypedFields = true)]` で [親から葉までたどる項目選択](docs/usage.md#ツリーから比較する項目を選ぶ) を生成します。繰り返しでは `peaks.ByKey(7).Area` や `peaks.All().Area` のように対象を明示します。
 - 旧開発版の `Select`、`FieldRow`、`Binding` を廃止しました。実行時に組み立てる要素指定は `ElementSelector` を使います。[旧開発版からの移行](docs/v4-release-review.md#以前の-v4-開発版からの移行) で保存用プロパティの改名も確認してください。
 

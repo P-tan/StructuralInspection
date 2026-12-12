@@ -67,6 +67,29 @@ public sealed class MapRoleTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Ordered_map_key_selection_retains_order_and_requires_keyed_projection(bool reflection)
+    {
+        var catalog = reflection
+            ? ReflectionInspection.CreateFieldCatalog<MatchingRoleInput>(new("same-role-values"))
+            : MatchingRoleInput.CreateFieldCatalog();
+        var scope = new FieldReference(catalog.Id, new("auto:m:Map"));
+        var selection = catalog.Prepare(new FieldSelection(new(catalog.Id, new("auto:m:Map/k")),
+            ElementSelector.All(scope)));
+        var left = new MatchingRoleInput(new OrderedDictionary<int, int> { [1] = 1, [2] = 2 });
+        var right = new MatchingRoleInput(new OrderedDictionary<int, int> { [2] = 7, [1] = 4 });
+        var comparison = selection.CompareStructure(left, right);
+        Assert.IsType<Change.Reordered>(Assert.Single(comparison.Changes));
+        var entries = ProjectionConfiguration.CreateBuilder();
+        entries.For<MatchingRoleInput>().Member(x => x.Map).AsEntries();
+        Assert.Throws<InvalidOperationException>(() => comparison.Project(entries.Build()));
+        var list = ProjectionConfiguration.CreateBuilder();
+        list.For<MatchingRoleInput>().Member(x => x.Map).AsList();
+        Assert.Single(comparison.Project(list.Build()).Changes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Changing_selection_from_key_to_equal_value_preserves_both_roles(bool reflection)
     {
         var catalog = reflection

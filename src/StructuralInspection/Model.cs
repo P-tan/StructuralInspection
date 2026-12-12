@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace StructuralInspection;
 
-/// <summary>宣言型のInspect・Diff・Compare拡張メソッドを生成します。</summary>
+/// <summary>宣言型の Inspect と CompareStructure の拡張メソッドを生成します。</summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Interface)]
 public sealed class GenerateInspectionAttribute : Attribute;
 /// <summary>宣言メンバーの既定表示リソース型とキー命名規則を指定します。</summary>
