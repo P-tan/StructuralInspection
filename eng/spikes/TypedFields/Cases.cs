@@ -71,7 +71,7 @@ static void Reject(Action action)
 public sealed partial record Experiment(
     [property: InspectionId("a/µ"), FieldId("old")] IReadOnlyList<Reading>? Rows,
     IReadOnlyList<Counter> Others, string Name);
-public sealed record Reading([property: InspectionKey] int Id, decimal Area,
+public sealed record Reading([property: InspectionKey, InspectionIgnore] int Id, decimal Area,
     [property: FieldId("pinned")] string? Note);
 public sealed record Counter(int Count);
 internal sealed class SameBucket : IEqualityComparer<decimal>

@@ -45,8 +45,10 @@ public sealed partial class InspectionGenerator
                 // No synthetic navigation for unknown, nested or dynamic shapes.
                 if (Interface(MemberType(member), "IReadOnlyList", 1)?.TypeArguments[0] is not INamedTypeSymbol item ||
                     ScalarShape(item)) continue;
-                var columns = Members(item).Where(m => Attr(m, "InspectionIgnore") is null && Scalar(m)).ToArray();
-                var key = columns.SingleOrDefault(c => Attr(c, "InspectionKey") != null);
+                // [InspectionIgnore] can hide a value while [InspectionKey] still identifies the row.
+                var members = Members(item);
+                var columns = members.Where(m => Attr(m, "InspectionIgnore") is null && Scalar(m)).ToArray();
+                var key = members.SingleOrDefault(c => Attr(c, "InspectionKey") != null);
                 var scope = Prop(member) + "Scope";
                 var row = bound ? "Selection" : si + "RepeatBinding";
                 code.AppendLine($"public static {scope} {Prop(member)} {{ get; }} = new();");
