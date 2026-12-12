@@ -206,6 +206,36 @@ view.WriteMarkdown(Console.Out, context, report);
 
 モデル全体を比較する場合はカタログを用意する必要はありません。比較対象を利用者が選ぶ場合や、実行時に計算項目を定義する場合はカタログを使います。[三つの構造定義の使い分け](logical-structure.md) も参照してください。
 
+### コードで比較する列を指定する
+
+[クイックスタート](../README.md#クイックスタート) の入力で、**ID 1 の面積だけ**を比較します。次の例は独立した `Program.cs` です。ルートを `partial` にし、`TypedFields = true` を指定すると、列を C# のメンバー名で選べます。
+
+```csharp
+using StructuralInspection;
+
+var before = new Document([new Peak(1, 120), new Peak(2, 200)]);
+var after = new Document([new Peak(1, 135), new Peak(3, 300)]);
+
+var catalog = Document.CreateFieldCatalog();
+var peaks = Document.Fields.Peaks;
+var row = peaks.ByKey(1);
+var selected = catalog.Prepare(peaks.Area.Select(row));
+var comparison = selected.Compare(before, after);
+Console.WriteLine(comparison.Changes.Single().GetType().Name); // Modified
+Console.WriteLine(comparison.RenderMarkdown());
+
+[GenerateInspection, GenerateFieldCatalog("document", TypedFields = true)]
+public sealed partial record Document(IReadOnlyList<Peak> Peaks);
+public sealed record Peak([property: InspectionKey] int Id, double Area);
+```
+
+面積の変更 120 → 135 だけが残ります。`peaks.All()` を渡すと ID 2 の削除と ID 3 の追加も対象です。キーを宣言していないリストでは `peaks.ByIndex(0)` で先頭行を選べます。同じ要素型のリストが複数あっても、別のリストの行をこの列に渡すとコンパイル時に分かります。
+
+- ルート直下の単一値は `Model.Fields.Name.Select()` のように行指定を省きます。列の型を使って `peaks.Area.Format((value, c) => value.ToString("F2", c.Culture))` で書式を作り、`catalog.CreatePresentation(...)` に渡せます。項目ごとの比較規則は `column.WithComparer(catalog, comparer)` が返すカタログに適用されます。
+- 型付きの参照は、ルートの単一値と、直下の `IReadOnlyList<TRow>` などの行リストとその行の単一値に生成されます。行に直接の単一値がない一覧には生成されません。入れ子の繰り返し、動的な列、Reflection や画面で選んだ項目は、次節の `FieldReference` と `RepeatBinding` を使います。
+- `Document.Fields` はコードから参照するための宣言です。`catalog.Fields` は設定適用後の項目一覧です。型付きの選択も `Prepare` に渡し、実際に使える項目、行の指定、値の型を確認します。保存データの版 1 に CLR 型は含まれません。
+- 既存の `Fields` や、行の `Reference` などと生成名が衝突するときは、メンバー名を変更するか `TypedFields` を省略し、次節の識別子で指定します。
+
 ### カタログ識別子
 
 `var area = new FieldReference(new CatalogId("method"), new FieldId("area"));` は所属と項目を組み合わせます。大文字小文字と Unicode 表現を保持して比較します。構築時は各 ID の null、空、空白だけの値を拒否します。カタログ上の存在確認は別の操作です。
@@ -291,23 +321,20 @@ using System.Globalization;
 using StructuralInspection;
 
 var catalog = Report.CreateFieldCatalog();
-FieldReference Field(string id) => new(catalog.Id, new FieldId(id));
-var rows = Field("auto:m:Rows");
-var name = Field("auto:m:Rows/e/m:Name");
-var amount = Field("auto:m:Rows/e/m:Amount");
+var rows = Report.Fields.Rows;
 var context = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("ja-JP"));
 var display = PresentationConfiguration.CreateBuilder();
 display.For<Row>().Member(x => x.Name).Formatter((code, _) =>
     code == "P" ? "ポンプ" : "バルブ");
-var filter = RepeatBinding.WhereDisplayValue(rows, name, context,
+var filter = rows.WhereDisplayValue(rows.Name, context,
     text => text.Contains("ポンプ", StringComparison.Ordinal), display.Build());
-var selected = catalog.Prepare(new FieldSelection(amount, filter));
+var selected = catalog.Prepare(rows.Amount.Select(filter));
 var before = new Report([new Row(1, "P", 100m)]);
 var after = new Report([new Row(1, "V", 120m)]);
 var change = selected.Compare(before, after).Changes.Single(); // Modified
-var codeFilter = RepeatBinding.Where<string>(rows, name, code => code == "P");
+var codeFilter = rows.Where(rows.Name, code => code == "P");
 
-[GenerateFieldCatalog("report")]
+[GenerateFieldCatalog("report", TypedFields = true)]
 public sealed partial record Report(IReadOnlyList<Row> Rows);
 public sealed record Row([property: InspectionKey] int Id, string Name, decimal Amount);
 ```
@@ -384,7 +411,7 @@ public sealed partial class TaxView(Order order)
 [実行できるサンプル](../examples/PeakReport/Program.cs) で、項目選択から設定の読み込み、帳票出力までを確認できます。
 
 1. `ExtendElement` で各ピークに計算項目を追加します。対象は列、辞書の値、集合のオブジェクト要素です。変換の引数型と要素の宣言型は合成時に確認します。
-2. 画面で元の面積と補正後面積を選び、両方に `ByKey(peaks, 7)` を適用します。計算項目は追加側のカタログ ID、繰り返しは元のカタログ ID を使います。
+2. `var row = peaks.ByKey(7);` で行を指定します。元の面積は `peaks.Area.Select(row)` で選びます。追加した View の補正後面積は `new FieldSelection(corrected.Reference, row.Binding)` として同じ行に結び付けます。計算項目は追加側のカタログ ID、繰り返しは元のカタログ ID を使います。
 3. `prepared.Export()` の戻り値をアプリ側で保存します。サンプルでは JSON を使用します。保存先やファイル形式はアプリが決めます。
 4. `catalog.Restore(snapshot)` はデータを開く前に全件を確認します。失敗時は `FieldSelectionRestoreException.Errors` に各選択の最初の不備を保存順で返します。位置は 0 始まりです。未知版など設定全体の問題では位置が null になります。旧設定を保持して修正し、有効な項目だけの帳票を黙って出力しないでください。
 5. 復元した選択で Read / Compare を実行します。ピーク ID 7 の面積は 100 のまま、補正係数が 1.0 から 1.2 になり、補正後面積 100 → 120 の変更 1 件が出ます。別の試料に ID 7 がなければ Read は Missing を返します。

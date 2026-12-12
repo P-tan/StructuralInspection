@@ -5,17 +5,18 @@ using StructuralInspection;
 // 1. 分析メソッドに帳票専用の列を加える。試料を開く前に選択画面を作れる。
 var methods = Method.CreateFieldCatalog();
 var calculated = PeakResult.CreateFieldCatalog();
-var peaks = new FieldReference(methods.Id, new("peaks"));
-var catalog = methods.ExtendElement(peaks, calculated, (Peak peak) => new PeakResult(peak));
+var peaks = Method.Fields.Peaks;
+var catalog = methods.ExtendElement(peaks.Reference, calculated, (Peak peak) => new PeakResult(peak));
 var context = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("ja-JP"));
 foreach (var field in catalog.Fields.Where(f => f.Kind == FieldKind.Scalar))
     Console.WriteLine($"{field.GetDisplayName(context)}  {field.ValueType}");
 
-// 2. 画面で選んだピーク ID と列。実際の画面では各列の FieldDefinition.Reference を使う。
-var area = new FieldReference(methods.Id, new("area"));
-var corrected = new FieldReference(calculated.Id, new("corrected-area"));
-var row = RepeatBinding.ByKey(peaks, 7);
-var selected = catalog.Prepare(new FieldSelection(area, row), new FieldSelection(corrected, row));
+// 2. 元の面積と追加した補正後面積に、同じピーク ID を指定する。
+var row = peaks.ByKey(7);
+var corrected = PeakResult.Fields.CorrectedArea;
+var selected = catalog.Prepare(
+    peaks.Area.Select(row),
+    new FieldSelection(corrected.Reference, row.Binding));
 
 // 3. アプリの設定に保存。JSON の読み書きはアプリ側の一例。
 string json = JsonSerializer.Serialize(selected.Export());
@@ -57,11 +58,11 @@ if (comparison.Changes.Single() is not Change.Modified
     throw new InvalidOperationException("補正後面積の変更 1 件を期待しています。");
 return 0;
 
-[GenerateFieldCatalog("method")]
+[GenerateFieldCatalog("method", TypedFields = true)]
 public sealed partial record Method([property: FieldId("peaks")] IReadOnlyList<Peak>? Peaks);
 public sealed record Peak([property: InspectionKey] int Id, [property: FieldId("area")] decimal Area, decimal Factor);
 
-[GenerateFieldCatalog("analysis")]
+[GenerateFieldCatalog("analysis", TypedFields = true)]
 public sealed partial class PeakResult(Peak peak)
 {
     [FieldId("corrected-area")]
