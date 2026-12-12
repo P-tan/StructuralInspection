@@ -533,7 +533,7 @@ internal sealed class CatalogPlan<TSource>
                 for (int i = 1; i < entries.Length; i++)
                     for (int j = 0; j < i; j++)
                         if (entries[i].Item.Bindings.Zip(entries[j].Item.Bindings).All(p =>
-                            p.First is Binding.All || p.Second is Binding.All || p.First.Equals(p.Second)))
+                            OverlapKnown(p.First, p.Second)))
                         {
                             if (reportOverlap is null)
                                 throw new ArgumentException("Overlapping field selection.", nameof(selections));
@@ -541,6 +541,19 @@ internal sealed class CatalogPlan<TSource>
                             break;
                         }
             }
+        }
+
+        private static bool OverlapKnown(Binding first, Binding second)
+        {
+            if (first is Binding.All || second is Binding.All) return true;
+            if (first is not Binding.ByKey left || second is not Binding.ByKey right)
+                return first.Equals(second);
+            // The same field and binding depth already imply the same scope and key type.
+            if (ReferenceEquals(left.Key, right.Key)) return true;
+            // Preserve duplicate detection for standard, value-based saved keys.
+            // Other key types (e.g. DateTimeOffset) can compare equal by default
+            // but designate distinct entries. Resolve them against the actual index.
+            return CatalogKeyCodec.Standard(left.KeyType) is not null && Equals(left.Key, right.Key);
         }
 
         internal IEnumerable<(int SelectionIndex, Result Result)> Read(Session input)
@@ -609,13 +622,14 @@ internal sealed class CatalogPlan<TSource>
             return null;
         }
 
-        internal IEnumerable<int> MatchingSlots(InspectionNode.Group group, Binding.Filter filter)
+        internal IEnumerable<int> MatchingSlots(InspectionNode.Group group, Binding.Filter filter, bool keysOnly)
         {
             var current = Current.Matches(group, filter, Path);
+            var ignored = keysOnly ? CollectionPolicyChange.ValueEquality : CollectionPolicyChange.None;
             // A single inspection has no peer. Only a comparison includes rows
             // whose counterpart matched on the other side.
             if (Other is null || !Other.LogicalRoot.TryGetNode(Path, out var node) ||
-                node is not InspectionNode.Group peer || group.GetPolicyChanges(peer) != CollectionPolicyChange.None)
+                node is not InspectionNode.Group peer || (group.GetPolicyChanges(peer) & ~ignored) != CollectionPolicyChange.None)
             {
                 for (int i = 0; i < current.Count; i++)
                     if (current[i]) yield return i;
@@ -713,10 +727,10 @@ internal sealed class CatalogPlan<TSource>
             int[]? matches = binding switch
             {
                 Binding.All => null,
-                Binding.Filter filter => context!.MatchingSlots(group, filter).ToArray(),
+                Binding.Filter filter => context!.MatchingSlots(group, filter, cursors[0].Step.MapKey).ToArray(),
                 _ => FindSlot(binding) is >= 0 and var index ? [index] : []
             };
-            return group.SelectElements(matches, i => Select(i, singleChild));
+            return group.SelectElements(matches, i => Select(i, singleChild), cursors[0].Step.MapKey);
         }
 
         int FindSlot(Binding binding) => binding switch
@@ -726,6 +740,7 @@ internal sealed class CatalogPlan<TSource>
             _ => -1
         };
 
+        var keysOnly = cursors.All(c => c.Step.MapKey);
         var all = cursors.Where(c => c.Binding is Binding.All).ToArray();
         var specific=new Dictionary<int,List<Cursor>>();
         void Include(int index, Cursor cursor)
@@ -738,7 +753,7 @@ internal sealed class CatalogPlan<TSource>
         {
             if (cursor.Binding is Binding.Filter filter)
             {
-                foreach (int slot in context!.MatchingSlots(group, filter)) Include(slot, cursor);
+                foreach (int slot in context!.MatchingSlots(group, filter, keysOnly)) Include(slot, cursor);
                 continue;
             }
             Include(FindSlot(cursor.Binding), cursor);
@@ -752,7 +767,7 @@ internal sealed class CatalogPlan<TSource>
             var selection = specific.TryGetValue(i, out var additional)
                 ? PrepareElement(all.Concat(additional).ToArray()) : common.Value;
             return Select(i, selection);
-        });
+        }, keysOnly);
 
         InspectionNode Select(int index, Restriction? selection)
             => selection is null
@@ -834,7 +849,10 @@ internal sealed class CatalogPlan<TSource>
                     ? ApplyPolicies(group.Children[i], selected, depth + 1) : group.Children[i], group.DeclaredType!);
         }
         foreach (var rule in rules) PreparedSelection.ValidateCollection(group, rule.Steps[depth]);
-        return group.MapElementViews(i => ApplyPolicies(group.Children[i], rules, depth + 1));
+        // A direct element override must also govern alignment. A rule on a
+        // descendant does not replace the enclosing collection's value policy.
+        var direct = rules.Length == 1 && rules[0].Steps.Length == depth + 1 ? rules[0].Policy : null;
+        return group.MapElementViews(i => ApplyPolicies(group.Children[i], rules, depth + 1), direct);
     }
 
     // Compile field rules once, independently of concrete row indices and keys.
