@@ -4,6 +4,13 @@ namespace StructuralInspection.Tests;
 
 public sealed class V4RenderPathIndexTests
 {
+    private static ProjectedNode[] Segments(RenderPathIndex.Entry entry)
+    {
+        var segments = new RenderPathIndex.Entry[entry.Depth];
+        entry.CopySegments(segments);
+        return segments.Select(segment => segment.Row).ToArray();
+    }
+
     [Fact]
     public void Asymmetric_entries_preserve_actual_visible_ancestry_and_roles()
     {
@@ -20,10 +27,14 @@ public sealed class V4RenderPathIndexTests
         Assert.Equal(2,b.Depth);
         Assert.Equal(3,a.Depth);
         Assert.False(b.SamePlacement(a));
-        Assert.Equal(new[]{ProjectionRole.Node,ProjectionRole.Node},b.Segments().Select(n=>n.Role));
-        Assert.Equal(new[]{ProjectionRole.Node,ProjectionRole.MapEntry,ProjectionRole.Node},a.Segments().Select(n=>n.Role));
+        Assert.Equal(new[]{ProjectionRole.Node,ProjectionRole.Node},Segments(b).Select(n=>n.Role));
+        Assert.Equal(new[]{ProjectionRole.Node,ProjectionRole.MapEntry,ProjectionRole.Node},Segments(a).Select(n=>n.Role));
         Assert.Same(a.Row.Source,b.Row.Source);
-        Assert.Same(a.Row,a.Segments().Last());
+        Assert.Same(a.Row,Segments(a).Last());
+        var suffix = new RenderPathIndex.Entry[2];
+        a.CopySegments(suffix);
+        Assert.Same(a.Parent, suffix[0]);
+        Assert.Same(a, suffix[1]);
         Assert.Throws<KeyNotFoundException>(()=>left[row.After!]);
     }
 
@@ -38,10 +49,12 @@ public sealed class V4RenderPathIndexTests
             var b=left[row.Before!];
             var a=right[row.After!];
             Assert.True(b.SamePlacement(a));
-            Assert.Equal(b.Depth,b.Segments().Count());
-            Assert.Equal(a.Depth,a.Segments().Count());
+            Assert.Equal(row.BeforeDepth, b.Depth);
+            Assert.Equal(row.AfterDepth, a.Depth);
+            Assert.DoesNotContain(view.Before!, Segments(b));
+            Assert.DoesNotContain(view.After!, Segments(a));
         }
-        Assert.Empty(left[view.Before!].Segments());
+        Assert.Empty(Segments(left[view.Before!]));
         Assert.Throws<KeyNotFoundException>(()=>new RenderPathIndex(null)[view.Before!]);
     }
 }

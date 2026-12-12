@@ -13,6 +13,7 @@ public sealed class V4MarkdownCellEncodingTests
     [InlineData("日本語😀","日本語😀")]
     [InlineData("&#124;","&#38;#124;")]
     [InlineData("a\tb","a&#9;b")]
+    [InlineData("a &x\r\ny\u0085z ~ ", "a &#38;x<br>y&#133;z &#126;&#32;")]
     [InlineData("","")]
     public void Text_cannot_create_table_delimiters_raw_HTML_or_renderer_status_markup(string value,string expected)
         =>Assert.Equal(expected,MarkdownCellEncoding.Escape(value));

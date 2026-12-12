@@ -9,7 +9,7 @@ internal abstract class ReportWriter
     internal abstract string Escape(string text);
     internal abstract string State(string label);
     internal abstract void Header(params string[] labels);
-    internal abstract void Row(string name, params string[] values);
+    internal abstract void Row(string name, params ReadOnlySpan<string> values);
     internal abstract void ListItem(int depth, string name, string value);
     internal abstract void Heading(string text);
     internal abstract void Note(string text);
@@ -29,8 +29,24 @@ internal sealed class MarkdownReportWriter(TextWriter writer) : ReportWriter
         writer.WriteLine($"| {string.Join(" | ", Enumerable.Repeat("---", labels.Length))} |");
     }
 
-    internal override void Row(string name, params string[] values) =>
-        writer.WriteLine($"| {name} | {string.Join(" | ", values)} |");
+    internal override void Row(string name, params ReadOnlySpan<string> values)
+    {
+        // Only split writes for the in-memory writer. A caller's writer can
+        // flush on every call or override how complete lines are handled.
+        if (writer.GetType() != typeof(StringWriter))
+        {
+            writer.WriteLine($"| {name} | {string.Join(" | ", values)} |");
+            return;
+        }
+        writer.Write("| ");
+        writer.Write(name);
+        foreach (var value in values)
+        {
+            writer.Write(" | ");
+            writer.Write(value);
+        }
+        writer.WriteLine(" |");
+    }
 
     internal override void ListItem(int depth, string name, string value) =>
         writer.WriteLine($"{new string(' ', 2 * depth)}- {name} — {value}");
@@ -69,10 +85,24 @@ internal sealed class HtmlReportWriter(TextWriter writer) : ReportWriter
         table = true;
     }
 
-    internal override void Row(string name, params string[] values)
+    internal override void Row(string name, params ReadOnlySpan<string> values)
     {
-        writer.Write($"<tr><th scope=\"row\">{name}</th>");
-        foreach (var value in values) writer.Write($"<td>{value}</td>");
+        if (writer.GetType() != typeof(StringWriter))
+        {
+            writer.Write($"<tr><th scope=\"row\">{name}</th>");
+            foreach (var value in values) writer.Write($"<td>{value}</td>");
+            writer.WriteLine("</tr>");
+            return;
+        }
+        writer.Write("<tr><th scope=\"row\">");
+        writer.Write(name);
+        writer.Write("</th>");
+        foreach (var value in values)
+        {
+            writer.Write("<td>");
+            writer.Write(value);
+            writer.Write("</td>");
+        }
         writer.WriteLine("</tr>");
     }
 

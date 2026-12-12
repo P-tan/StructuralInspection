@@ -6,32 +6,44 @@ internal sealed class RenderPaths(ProjectedNode? root, PresentationContext conte
     PresentationConfiguration? configuration, RenderLabelSet labels, PathFormatConfiguration format)
 {
     private readonly RenderPathIndex index = new(root);
-    private readonly Dictionary<ProjectedNode, string> names = new(ReferenceEqualityComparer.Instance);
+    // Scratch space belongs to one side of one render, never to the projection.
+    private RenderPathIndex.Entry[] segments = [];
+    private string[] names = [];
 
     internal RenderPathIndex.Entry this[ProjectedNode node] => index[node];
 
-    private string Name(ProjectedNode row)
+    private string Name(RenderPathIndex.Entry entry)
     {
-        if (names.TryGetValue(row, out var name)) return name;
-        name = row.Role switch
+        if (entry.DisplaySegment is { } cached) return cached;
+        var row = entry.Row;
+        var name = row.Role switch
         {
             ProjectionRole.MapEntry => row.Index!.Value.ToString(context.Culture),
             ProjectionRole.MapKey => labels.Key,
-            _ when index[row].Parent?.Row.Role == ProjectionRole.MapEntry => labels.Value,
+            _ when entry.Parent?.Row.Role == ProjectionRole.MapEntry => labels.Value,
             _ when row.Origin.Node.Segment is PathSegment.Key or PathSegment.Index =>
                 row.GetDisplayKey(context, configuration) ?? row.GetDisplayName(context, configuration),
             _ => row.GetDisplayName(context, configuration)
         };
         name = format.SegmentPrefix + name + format.SegmentSuffix;
-        names.Add(row, name);
+        entry.DisplaySegment = name;
         return name;
     }
 
     internal string Path(RenderPathIndex.Entry entry, int skip = 0)
     {
         if (entry.Depth == 0) return labels.Root;
-        if (skip >= entry.Depth - 1) return Name(entry.Row);
-        return string.Join(format.Separator, entry.Segments().Skip(skip).Select(Name));
+        if (skip >= entry.Depth - 1) return Name(entry);
+        int count = entry.Depth - skip;
+        if (segments.Length < count)
+        {
+            int capacity = Math.Max(count, Math.Max(4, segments.Length * 2));
+            segments = new RenderPathIndex.Entry[capacity];
+            names = new string[capacity];
+        }
+        entry.CopySegments(segments.AsSpan(0, count));
+        for (int i = 0; i < count; i++) names[i] = Name(segments[i]);
+        return string.Join(format.Separator, names, 0, count);
     }
 
     internal static RenderPathIndex.Entry Group(RenderPathIndex.Entry entry, int depth)
