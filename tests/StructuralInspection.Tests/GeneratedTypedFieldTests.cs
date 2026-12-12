@@ -1,0 +1,215 @@
+using System.Globalization;
+using System.Text.Json;
+using Xunit;
+
+namespace StructuralInspection.Tests;
+
+[GenerateFieldCatalog("experiment", TypedFields = true)]
+public sealed partial record TypedExperiment(
+    [property: InspectionId("a/µ"), FieldId("old")] IReadOnlyList<TypedReading>? Rows,
+    IReadOnlyList<TypedCounter> Counters, string Name);
+
+public sealed record TypedReading([property: InspectionKey, InspectionIgnore] int Id, decimal Area,
+    [property: FieldId("pinned")] string? Note);
+
+public sealed record TypedCounter(int Count);
+
+[GenerateFieldCatalog("experiment", TypedFields = true)]
+public sealed partial record RenamedExperiment([property: FieldId("auto:m:Name")] string Title);
+
+public sealed class GeneratedTypedFieldTests
+{
+    private static readonly CatalogId Id = new("experiment");
+    private static FieldReference Ref(string id) => new(Id, new(id));
+    private static FieldCatalog<TypedExperiment> Create(bool reflection) => reflection
+        ? ReflectionInspection.CreateFieldCatalog<TypedExperiment>(Id)
+        : TypedExperiment.CreateFieldCatalog();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Typed_and_existing_selections_produce_identical_v1_bytes_and_restore_on_both_paths(bool reflection)
+    {
+        var rows = TypedExperiment.Fields.Rows;
+        var counters = TypedExperiment.Fields.Counters;
+        var seventh = rows.ByKey(7);
+        Assert.Equal(Ref("old"), rows.Reference);
+        Assert.Equal(Ref("auto:m:a%2F%C2%B5/e/m:Area"), rows.Area.Reference);
+        Assert.Equal(Ref("pinned"), rows.Note.Reference);
+        Assert.Equal(Ref("auto:m:Name"), TypedExperiment.Fields.Name.Reference);
+        Assert.Equal(rows.Reference, seventh.Binding.Scope);
+
+        var originalCatalog = TypedExperiment.CreateFieldCatalog();
+        var original = originalCatalog.Prepare(
+            new FieldSelection(Ref("auto:m:Name")),
+            new FieldSelection(Ref("auto:m:a%2F%C2%B5/e/m:Area"), RepeatBinding.ByKey(Ref("old"), 7)),
+            new FieldSelection(Ref("pinned"), RepeatBinding.All(Ref("old"))),
+            new FieldSelection(Ref("auto:m:Counters/e/m:Count"), RepeatBinding.ByIndex(Ref("auto:m:Counters"), 1)));
+        var expected = JsonSerializer.SerializeToUtf8Bytes(original.Export());
+        var catalog = Create(reflection);
+        var typed = catalog.Prepare(TypedExperiment.Fields.Name.Select(), rows.Area.Select(seventh),
+            rows.Note.Select(rows.All()), counters.Count.Select(counters.ByIndex(1)));
+        var actual = JsonSerializer.SerializeToUtf8Bytes(typed.Export());
+        Assert.Equal(expected, actual);
+        var snapshot = JsonSerializer.Deserialize<FieldSelectionSnapshot>(actual)!;
+        Assert.Equal(1, snapshot.Version);
+        var restored = catalog.Restore(snapshot);
+        Assert.Equal(expected, JsonSerializer.SerializeToUtf8Bytes(restored.Export()));
+
+        var before = new TypedExperiment([new(7, 90m, null)], [new(3), new(4)], "A");
+        var after = before with { Rows = [new(7, 120m, null)] };
+        foreach (var (owner, view) in new[] { (originalCatalog, original), (catalog, typed), (catalog, restored) })
+        {
+            Assert.Collection(view.Read(after),
+                v => Assert.Equal("A", Assert.IsType<FieldValue.Present>(v).Scalar.Value),
+                v => Assert.Equal(120m, Assert.IsType<FieldValue.Present>(v).Scalar.Value),
+                v => Assert.Null(Assert.IsType<FieldValue.Present>(v).Scalar.Value),
+                v => Assert.Equal(4, Assert.IsType<FieldValue.Present>(v).Scalar.Value));
+            var change = Assert.IsType<Change.Modified>(Assert.Single(view.Compare(before, after).Changes));
+            Assert.True(owner.TryGetField(change, out var field));
+            Assert.Equal(rows.Area.Reference, field.Reference);
+        }
+    }
+
+    [Fact]
+    public void Pinning_the_previous_auto_id_keeps_saved_selections_valid_after_a_rename()
+    {
+        var saved = TypedExperiment.CreateFieldCatalog().Prepare(TypedExperiment.Fields.Name.Select()).Export();
+        var title = RenamedExperiment.Fields.Title;
+        Assert.Equal(TypedExperiment.Fields.Name.Reference, title.Reference);
+        var renamed = RenamedExperiment.CreateFieldCatalog();
+        var restored = renamed.Restore(saved);
+        Assert.Equal("B", Assert.IsType<FieldValue.Present>(Assert.Single(restored.Read(new("B")))).Scalar.Value);
+        Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(saved),
+            JsonSerializer.SerializeToUtf8Bytes(renamed.Prepare(title.Select()).Export()));
+    }
+
+    [Fact]
+    public void Prepare_checks_the_effective_value_type_in_mixed_selections_but_v1_data_carries_no_type()
+    {
+        var name = TypedExperiment.Fields.Name;
+        var typed = name.Select();
+        var untyped = new FieldSelection(name.Reference);
+        var other = new FieldSelection(Ref("other"));
+        var reads = 0;
+        var replaced = FieldCatalog<TypedExperiment>.Define(Id, fields =>
+        {
+            fields.Field(name.Reference.FieldId, x => { reads++; return x.Name.Length; });
+            fields.Field(other.Reference.FieldId, x => x.Name);
+        });
+        Assert.Throws<ArgumentException>(() => replaced.Prepare(typed));
+        Assert.Throws<ArgumentException>(() => replaced.Prepare(typed, other));
+        Assert.Throws<ArgumentException>(() => replaced.Prepare(other, typed));
+        var direct = replaced.Prepare(other, untyped);
+        var saved = TypedExperiment.CreateFieldCatalog().Prepare(typed).Export();
+        var restored = replaced.Restore(saved);
+        Assert.Equal(0, reads);
+        var input = new TypedExperiment(null, [], "abc");
+        Assert.Collection(direct.Read(input),
+            v => Assert.Equal("abc", Assert.IsType<FieldValue.Present>(v).Scalar.Value),
+            v => Assert.Equal(3, Assert.IsType<FieldValue.Present>(v).Scalar.Value));
+        Assert.Equal(3, Assert.IsType<FieldValue.Present>(Assert.Single(restored.Read(input))).Scalar.Value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Raw_and_localized_filters_keep_both_sides_of_matching_rows_and_cannot_be_exported(bool reflection)
+    {
+        var rows = TypedExperiment.Fields.Rows;
+        var catalog = Create(reflection);
+        var context = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("fr-FR"));
+        var presentation = catalog.CreatePresentation(rows.Area.Format((n, c) => n.ToString("F2", c.Culture)));
+        var raw = rows.Where(rows.Area, n => n > 100m);
+        var display = rows.WhereDisplayValue(rows.Area, context, text => text == "120,50", presentation);
+        var before = new TypedExperiment([new(7, 120.5m, "old"), new(8, 10m, "skip")], [], "A");
+        var after = before with { Rows = [new(8, 11m, "ignored"), new(7, 90m, "new")] };
+        foreach (var binding in new[] { raw, display })
+        {
+            var selected = catalog.Prepare(rows.Note.Select(binding));
+            Assert.Throws<NotSupportedException>(() => selected.Export());
+            Assert.Equal("old", Assert.IsType<FieldValue.Present>(Assert.Single(selected.Read(before))).Scalar.Value);
+            Assert.Empty(selected.Read(after));
+            var changed = Assert.IsType<Change.Modified>(Assert.Single(selected.Compare(before, after).Changes));
+            Assert.Equal("old", Assert.IsType<InspectionNode.Scalar>(changed.Before).Value);
+            Assert.Equal("new", Assert.IsType<InspectionNode.Scalar>(changed.After).Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_typed_comparer_affects_only_the_configured_catalog_and_preserves_key_selection(bool reflection)
+    {
+        var catalog = Create(reflection);
+        var rows = TypedExperiment.Fields.Rows;
+        var comparer = EqualityComparer<decimal>.Create(
+            (a, b) => decimal.Truncate(a) == decimal.Truncate(b), v => decimal.Truncate(v).GetHashCode());
+        var rounded = rows.Area.WithComparer(catalog, comparer);
+        var area = rows.Area.Select(rows.ByKey(7));
+        var before = new TypedExperiment([new(7, 90.1m, null)], [], "A");
+        var after = before with { Rows = [new(7, 90.2m, null)] };
+        Assert.False(rounded.Prepare(area).Compare(before, after).HasChanges);
+        Assert.True(catalog.Prepare(area).Compare(before, after).HasChanges);
+        var manual = rounded.Prepare(new FieldSelection(rows.Area.Reference, rows.ByKey(7).Binding));
+        Assert.IsType<FieldValue.Missing>(Assert.Single(manual.Read(before with { Rows = [new(8, 90.1m, null)] })));
+        Assert.IsType<FieldValue.NullAncestor>(Assert.Single(manual.Read(before with { Rows = null })));
+    }
+
+    [Fact]
+    public void Generated_columns_still_require_membership_in_the_effective_schema()
+    {
+        var options = InspectionConfiguration.CreateBuilder();
+        options.For<TypedExperiment>().Member(x => x.Rows).Ignore();
+        var catalog = TypedExperiment.CreateFieldCatalog(options.Build());
+        var rows = TypedExperiment.Fields.Rows;
+        Assert.Throws<ArgumentException>(() => catalog.Prepare(rows.Area.Select(rows.ByKey(7))));
+    }
+}
+
+[InspectionAtomic]
+public readonly record struct TypedAmount(int Cents);
+
+public readonly record struct TypedNullableRow(int Area);
+
+[GenerateFieldCatalog("nullable", TypedFields = true)]
+public sealed partial record TypedNullableInput(TypedAmount? Price, TypedNullableRow?[] Rows);
+
+[GenerateFieldCatalog("publication", TypedFields = true)]
+public sealed partial record PublicationModel(int First, TypedCounter[] Rows);
+
+public sealed class TypedNullableTests
+{
+    [Fact]
+    public void Concurrent_column_access_publishes_one_reference_per_declaration()
+    {
+        var columns = new object[128];
+        var roots = new object[128];
+        Parallel.For(0, columns.Length, i =>
+        {
+            columns[i] = PublicationModel.Fields.Rows.Count;
+            roots[i] = PublicationModel.Fields.First;
+        });
+        Assert.All(columns, column => Assert.Same(PublicationModel.Fields.Rows.Count, column));
+        Assert.All(roots, root => Assert.Same(PublicationModel.Fields.First, root));
+        Assert.Throws<InvalidOperationException>(() => PublicationModel.Fields.Rows.Count.Select(default));
+    }
+
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Nullable_fields_use_the_underlying_schema_and_original_position(bool reflection)
+    {
+        var catalog = reflection
+            ? ReflectionInspection.CreateFieldCatalog<TypedNullableInput>(new("nullable"))
+            : TypedNullableInput.CreateFieldCatalog();
+        var rows = TypedNullableInput.Fields.Rows;
+        var report = catalog.Prepare(TypedNullableInput.Fields.Price.Select(), rows.Area.Select(rows.ByIndex(1)));
+        var input = new TypedNullableInput(new(41), [null, new(17)]);
+        Assert.Collection(report.Read(input),
+            value => Assert.Equal(new TypedAmount(41), Assert.IsType<FieldValue.Present>(value).Scalar.Value),
+            value => Assert.Equal(17, Assert.IsType<FieldValue.Present>(value).Scalar.Value));
+        Assert.Null(rows.GetType().GetProperty("HasValue"));
+    }
+}

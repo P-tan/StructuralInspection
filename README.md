@@ -45,6 +45,7 @@ public sealed record Peak([property: InspectionKey] int Id, double Area);
 ### 次に何をしたいですか
 
 - **変更があるかだけ知りたい**ときは `before.Compare(after).HasChanges` を使います。最初の差分で判定できます。
+- **ID 1 の面積だけを比較したい**ときは [型付きの項目選択](docs/usage.md#コードで比較する列を指定する) を使います。行を `peaks.ByKey(1)` で指定し、`peaks.Area.Select(row)` で列を選ぶと、ID 2 の削除と ID 3 の追加は比較対象から外れます。
 - **入力の中身をたどる**には `after.Inspect()` が返すツリーを使います。必要になった値から読み取り、結果を保持します。
 - **同じ差分を画面と帳票に出す**には `before.Compare(after)` の戻り値を保持し、そこから `Changes`、`Project()`、`RenderMarkdown()` や `RenderHtml()` を使います。表示から項目を隠しても元の差分は残ります。
 

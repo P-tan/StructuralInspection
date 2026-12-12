@@ -9,6 +9,9 @@ public sealed class GenerateFieldCatalogAttribute(string catalogId) : Attribute
 {
     /// <summary>宣言したカタログの識別子です。</summary>
     public string CatalogId { get; } = catalogId;
+
+    /// <summary>単一値と一覧の列を型付きで選ぶための Fields を生成します。既定は false です。</summary>
+    public bool TypedFields { get; set; }
 }
 
 /// <summary>メンバーの自動 ID をカタログ内の絶対 ID で置き換えます。比較用 ID には影響しません。</summary>
