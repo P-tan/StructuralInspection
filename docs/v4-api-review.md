@@ -142,11 +142,11 @@ R10 (#193) 検証結果: #195（48776489587）でアプリ所有atomic直和と�
 - 実行時の選択は FieldSelection と RepeatBinding、検証済みの PreparedFieldSelection<TSource> に決定。FieldValue.Present / Missing / NullAncestor を区別し、Compare の戻り値には既存の Comparison を使う。
 - Field Catalog 生成入口は独立した GenerateFieldCatalog と partial 型の CreateFieldCatalog() に決定。生成専用 GeneratedSchema の取得メソッドと GeneratedMember.Create の fieldId 引数を追加。共有スキーマにより両属性指定時の重複を避ける。定義取得の範囲は [契約](field-catalog-contract.md) を参照。
 
-### 一連の利用例で検討する公開候補
+### 分析レポートから決めた公開 API
 
-[実行できる分析レポート](../examples/PeakReport/Program.cs) を先に読む。装置データとは独立した計算列を追加し、利用者の選択を保存する。別の入力で復元して比較し、同じ差分から Markdown と HTML を作る。個別の署名と保存する型は [#249](https://github.com/P-tan/StructuralInspection/pull/249) でレビュー中。
+[実行できる分析レポート](../examples/PeakReport/Program.cs) を先に読む。装置データとは独立した計算列を追加し、利用者の選択を保存する。別の入力で復元して比較し、同じ差分から Markdown と HTML を作る。個別の署名と保存する型は [#249](https://github.com/P-tan/StructuralInspection/pull/249) で合意し、製品に統合した。
 
-| 誰が何をするか | 組み合わせる候補 | 別の利用場面・省ける処理 |
+| 誰が何をするか | 組み合わせる API | 別の利用場面・省ける処理 |
 |---|---|---|
 | 画面でピークを選び、補正後面積も扱う | ExtendElement と既存の FieldDefinition / RepeatBinding | 注文行に税額を加えるときも同じ。計算が不要なら元のカタログを使う |
 | 選択した列を次回も使う | Export → FieldSelectionSnapshot → Restore | JSON と DB の入出力はアプリ側。今回だけの選択なら Prepare だけでよい |
@@ -160,8 +160,8 @@ R10 (#193) 検証結果: #195（48776489587）でアプリ所有atomic直和と�
 
 ### 追加のレビュー対象
 
-- 通常Tをそのまま扱い、代替値が必要な項目だけFieldValue<T>候補またはアプリ独自型を使う。基本型、格納型、数値カテゴリ、null/許容variant契約の明示。型付き基本値Comparer/Formatterを既存契約へ合成。
-- FormatterはPresentationContext全体を受ける方式を優先評価する。数値Cultureとコード翻訳UICultureの分離、Field ID単位の型検証と優先順位、元Scalar/投影/Rendererの同一結果を検証。
+- [計測結果の帳票](../examples/MeasurementReport/Program.cs) では格納型をアプリが定義する。通常列はそのまま扱い、状態を含む列だけ WithVariant で基本型を宣言する。取得結果の FieldValue とアプリの状態を区別し、ライブラリで状態の種類を固定しない。
+- [項目ごとの比較と表示](usage.md#数値と測定不能を同じ列に表示する) は互いに独立させる。同じ抽出関数を WithVariantComparer と FieldFormat.Variant が使う。翻訳後の検索と比較結果の出力に同じ PresentationConfiguration を渡す。基本型の宣言から永続的な意味や単位を推測しない。
 - RendererのMarkdown/HTML、設定名、ラベル集合、public/protected inventoryの実パッケージ照合。丸め設定・保存・UI・テンプレートはアプリ責務のまま。
 
 公開型名・署名・意味論は最終レビューで承認する。内部PoCの成功を公開契約の承認とみなさない。v4安定版・タグ・パッケージ配布は別承認。

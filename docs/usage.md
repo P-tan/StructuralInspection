@@ -349,6 +349,15 @@ public sealed partial class TaxView(Order order)
 
 標準キー、保存対象と制約は [保存用データ](field-catalog-contract.md#保存用データと検証) を参照してください。
 
+### 数値と測定不能を同じ列に表示する
+
+[計測帳票の実行例](../examples/MeasurementReport/Program.cs) では、アプリの `Reading` を `[InspectionAtomic]` で一つの値とし、`WithVariant<Reading?, decimal?>` に基本値を取り出す関数を渡します。作成したカタログで `ValueType` は元の型、`BasicType` は書式を選ぶ型です。通常の列では両者が一致します。`IsNumeric` は整数、浮動小数点、decimal、BigInteger、Complex とその Nullable を含み、列挙型を除きます。対応する桁数や丸め方はアプリで決めます。
+
+- 計測値がある場合は `(true, value)`、その他の状態は `(false, default)` を返します。格納値が null なら抽出を省きます。数値の null と、格納値の null は区別できます。Getter の例外は状態に変換しません。
+- 論理比較に独自の等価性が必要な場合は、格納型全体に `WithComparer`、または基本値とその他の状態に `WithVariantComparer` を選びます。後者は区分の違いを変更として扱います。同じ項目への重複指定はできません。照合キーとドメイン比較は元の規則を使います。
+- 合成後のカタログで `CreatePresentation` に `FieldFormat.For<T>` や `FieldFormat.Variant<TStorage, TBasic>` をまとめて渡します。入力前に参照と型を確認します。辞書キーには既存のキー表示規則を使います。項目書式を既存の表示規則より優先し、数値には Culture、状態の翻訳には UICulture を使えます。任意の文字列の翻訳や丸めは自動では行いません。
+- 同じカタログの取得結果の `GetDisplayValue`、`WhereDisplayValue`、`RenderConfiguration.Presentation` にその設定を渡します。表示時には元のパスで書式を引くため、別のカタログには流用しません。抽出と表示は必要な都度行うため、副作用のない関数を使ってください。保存するのは選択で、関数や単位の意味はアプリで管理します。
+
 ### デバッガ上の確認
 
 InspectionNode、InspectionPath、InspectionArray、Change、Comparison、ProjectedNode、ProjectedComparison、ComparisonRow等のデバッガ表示では、既存の比較用ID・パス・種別・件数・安全なScalar値のプレビューを表示する。任意の型は型名を表示し、必要に応じValueを展開して確認する。長い文字列・深いパスは省略する。通常のToString、比較、Projection、Presentationは変更しない。暗黙のデバッグ表示でユーザーFormatterや任意オブジェクトのToStringを呼ばない。Visual Studio等での表示方法はデバッガに依存する。

@@ -41,6 +41,7 @@ Simple は、入力・出力・失敗条件が明確で、単独でも他の処�
 | モデルで比較範囲と照合方法を宣言 | `InspectionAtomicAttribute` `InspectionStructuralAttribute` `InspectionIgnoreAttribute` `InspectionIdAttribute` `InspectionKeyAttribute` | [比較設定](../skills/structuralinspection/references/inspection.md)。値単位と構造展開、対象外、メンバーの改名と行のキーを別々に指定 |
 | 同じモデルに用途別の比較規則を適用 | `InspectionConfiguration` `InspectionConfigurationBuilder` `InspectionTypeScope` `InspectionMemberScope` `InspectionElementScope` | [動的な比較設定](../skills/structuralinspection/references/inspection.md)。既定のまま、型全体、特定のメンバーと要素に対する対象範囲・等価性・位置や複合キーを選ぶ |
 | 項目を値から独立して識別し、移動後も参照 | `GenerateFieldCatalogAttribute` `FieldIdAttribute` `CatalogId` `FieldId` `FieldReference` | [宣言例](usage.md#カタログ識別子)。partial 型の CreateFieldCatalog を生成。ローカル ID を明示固定でき、別カタログと組み合わせる場合は完全修飾する |
+| 測定結果を検索し、回復した行を出力 | `FieldFormat` | [計測帳票](../examples/MeasurementReport/Program.cs)。WithVariant で基本型を定義し、WithVariantComparer で状態を区別。CreatePresentation に通常列の For と状態を持つ列の Variant を組み合わせ、取得・検索・出力で共用する |
 | 選択画面の列を組み立て、必要なら計算列を合成 | `FieldCatalog` `FieldDefinition` `FieldKind` `FieldRepetition` | [項目選択](usage.md#項目の選択と値取得) で親・表示名・値型と繰り返し種別を取得。既知の列を TryGetField で検索し、[独立・拡張・行ごとの View](usage.md#計算項目の-view) を選べる |
 | 指定した行や条件に合う行だけを読み取り、または比較 | `FieldSelection` `RepeatBinding` `PreparedFieldSelection` | [条件検索](usage.md#表示文字列や元の値で要素を絞り込む)。全件、位置、キー、元値、翻訳後の値を使い分ける。Prepare の結果を Read と Compare に再利用 |
 | 選択画面から保存用データを渡し、別の入力で復元 | `FieldSelectionSnapshot` `SavedFieldSelection` | [分析レポート](../examples/PeakReport/Program.cs)。Export と Restore で版、選択順、完全修飾参照と繰り返しの順序を引き継ぐ。保存媒体はアプリが選ぶ |

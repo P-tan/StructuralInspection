@@ -133,27 +133,38 @@ StructuralInspection.DisplayKeyKind field Public, Static, Literal, HasDefault Id
 StructuralInspection.DisplayKeyKind field Public, Static, Literal, HasDefault Member : StructuralInspection.DisplayKeyKind[NotNull/NotNull] 3
 StructuralInspection.DisplayKeyKind field Public, Static, Literal, HasDefault ProjectedIndex : StructuralInspection.DisplayKeyKind[NotNull/NotNull] 2
 StructuralInspection.DisplayKeyKind field Public, Static, Literal, HasDefault SourceIndex : StructuralInspection.DisplayKeyKind[NotNull/NotNull] 1
+StructuralInspection.FieldCatalog`1<TSource> method public instance   CreatePresentation (None defaults:StructuralInspection.PresentationConfiguration[NotNull/NotNull], None formats:StructuralInspection.FieldFormat[][NotNull/NotNull]{StructuralInspection.FieldFormat[NotNull/NotNull]}) -> StructuralInspection.PresentationConfiguration[NotNull/NotNull]
+StructuralInspection.FieldCatalog`1<TSource> method public instance   CreatePresentation (None formats:StructuralInspection.FieldFormat[][NotNull/NotNull]{StructuralInspection.FieldFormat[NotNull/NotNull]}) -> StructuralInspection.PresentationConfiguration[NotNull/NotNull]
 StructuralInspection.FieldCatalog`1<TSource> method public instance   ExtendElementTElement:None:;TView:None: (None scope:StructuralInspection.FieldReference[NotNull/NotNull], None extension:StructuralInspection.FieldCatalog`1<TView>[NotNull/NotNull]<TView[Nullable/Nullable]>, None map:System.Func`2<TElement,TView>[NotNull/NotNull]<TElement[Nullable/Nullable],TView[Nullable/Nullable]>) -> StructuralInspection.FieldCatalog`1<TSource>[NotNull/NotNull]<TSource[Nullable/Nullable]>
 StructuralInspection.FieldCatalog`1<TSource> method public instance   ExtendTView:None: (None extension:StructuralInspection.FieldCatalog`1<TView>[NotNull/NotNull]<TView[Nullable/Nullable]>, None map:System.Func`2<TSource,TView>[NotNull/NotNull]<TSource[Nullable/Nullable],TView[Nullable/Nullable]>) -> StructuralInspection.FieldCatalog`1<TSource>[NotNull/NotNull]<TSource[Nullable/Nullable]>
 StructuralInspection.FieldCatalog`1<TSource> method public instance   MapSourceTInput:None: (None map:System.Func`2<TInput,TSource>[NotNull/NotNull]<TInput[Nullable/Nullable],TSource[Nullable/Nullable]>) -> StructuralInspection.FieldCatalog`1<TInput>[NotNull/NotNull]<TInput[Nullable/Nullable]>
 StructuralInspection.FieldCatalog`1<TSource> method public instance   Prepare (None selections:StructuralInspection.FieldSelection[][NotNull/NotNull]{StructuralInspection.FieldSelection[NotNull/NotNull]}) -> StructuralInspection.PreparedFieldSelection`1<TSource>[NotNull/NotNull]<TSource[Nullable/Nullable]>
 StructuralInspection.FieldCatalog`1<TSource> method public instance   Restore (None snapshot:StructuralInspection.FieldSelectionSnapshot[NotNull/NotNull]) -> StructuralInspection.PreparedFieldSelection`1<TSource>[NotNull/NotNull]<TSource[Nullable/Nullable]>
 StructuralInspection.FieldCatalog`1<TSource> method public instance   TryGetField (None reference:StructuralInspection.FieldReference[NotNull/NotNull], Out field:StructuralInspection.FieldDefinition&[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.FieldCatalog`1<TSource> method public instance   WithComparerTValue:None: (None field:StructuralInspection.FieldReference[NotNull/NotNull], None comparer:System.Collections.Generic.IEqualityComparer`1<TValue>[NotNull/NotNull]<TValue[Nullable/Nullable]>) -> StructuralInspection.FieldCatalog`1<TSource>[NotNull/NotNull]<TSource[Nullable/Nullable]>
+StructuralInspection.FieldCatalog`1<TSource> method public instance   WithVariantComparerTStorage:None:;TBasic:None: (None field:StructuralInspection.FieldReference[NotNull/NotNull], None basic:System.Collections.Generic.IEqualityComparer`1<TBasic>[NotNull/NotNull]<TBasic[Nullable/Nullable]>, None other:System.Collections.Generic.IEqualityComparer`1<TStorage>[NotNull/NotNull]<TStorage[Nullable/Nullable]>) -> StructuralInspection.FieldCatalog`1<TSource>[NotNull/NotNull]<TSource[Nullable/Nullable]>
+StructuralInspection.FieldCatalog`1<TSource> method public instance   WithVariantTStorage:None:;TBasic:None: (None field:StructuralInspection.FieldReference[NotNull/NotNull], None extract:System.Func`2<TStorage,System.ValueTuple`2<System.Boolean,TBasic>>[NotNull/NotNull]<TStorage[Nullable/Nullable],System.ValueTuple`2<System.Boolean,TBasic>[NotNull/NotNull]<System.Boolean[NotNull/NotNull],TBasic[Nullable/Nullable]>>) -> StructuralInspection.FieldCatalog`1<TSource>[NotNull/NotNull]<TSource[Nullable/Nullable]>
 StructuralInspection.FieldCatalog`1<TSource> method public instance   get_Fields () -> System.Collections.Generic.IReadOnlyList`1<StructuralInspection.FieldDefinition>[NotNull/NotNull]<StructuralInspection.FieldDefinition[NotNull/NotNull]>
 StructuralInspection.FieldCatalog`1<TSource> method public instance   get_Id () -> StructuralInspection.CatalogId[NotNull/NotNull]
 StructuralInspection.FieldCatalog`1<TSource> property Fields () : System.Collections.Generic.IReadOnlyList`1<StructuralInspection.FieldDefinition>[NotNull/Unknown]<StructuralInspection.FieldDefinition[NotNull/NotNull]> accessors=get_Fields:public instance
 StructuralInspection.FieldCatalog`1<TSource> property Id () : StructuralInspection.CatalogId[NotNull/Unknown] accessors=get_Id:public instance
 StructuralInspection.FieldDefinition method public instance   GetDisplayName (None context:StructuralInspection.PresentationContext[NotNull/NotNull]) -> System.String[NotNull/NotNull]
+StructuralInspection.FieldDefinition method public instance   get_BasicType () -> System.Type[Nullable/Nullable]
+StructuralInspection.FieldDefinition method public instance   get_IsNumeric () -> System.Boolean[NotNull/NotNull]
 StructuralInspection.FieldDefinition method public instance   get_Kind () -> StructuralInspection.FieldKind[NotNull/NotNull]
 StructuralInspection.FieldDefinition method public instance   get_Parent () -> StructuralInspection.FieldReference[Nullable/Nullable]
 StructuralInspection.FieldDefinition method public instance   get_Reference () -> StructuralInspection.FieldReference[NotNull/NotNull]
 StructuralInspection.FieldDefinition method public instance   get_Repetition () -> StructuralInspection.FieldRepetition[Nullable/Nullable]
 StructuralInspection.FieldDefinition method public instance   get_ValueType () -> System.Type[Nullable/Nullable]
+StructuralInspection.FieldDefinition property BasicType () : System.Type[Nullable/Unknown] accessors=get_BasicType:public instance
+StructuralInspection.FieldDefinition property IsNumeric () : System.Boolean[NotNull/Unknown] accessors=get_IsNumeric:public instance
 StructuralInspection.FieldDefinition property Kind () : StructuralInspection.FieldKind[NotNull/Unknown] accessors=get_Kind:public instance
 StructuralInspection.FieldDefinition property Parent () : StructuralInspection.FieldReference[Nullable/Unknown] accessors=get_Parent:public instance
 StructuralInspection.FieldDefinition property Reference () : StructuralInspection.FieldReference[NotNull/Unknown] accessors=get_Reference:public instance
 StructuralInspection.FieldDefinition property Repetition () : StructuralInspection.FieldRepetition[Nullable/Unknown] accessors=get_Repetition:public instance
 StructuralInspection.FieldDefinition property ValueType () : System.Type[Nullable/Unknown] accessors=get_ValueType:public instance
+StructuralInspection.FieldFormat method public static   ForTValue:None: (None field:StructuralInspection.FieldReference[NotNull/NotNull], None format:System.Func`3<TValue,StructuralInspection.PresentationContext,System.String>[NotNull/NotNull]<TValue[Nullable/Nullable],StructuralInspection.PresentationContext[NotNull/NotNull],System.String[Nullable/Nullable]>) -> StructuralInspection.FieldFormat[NotNull/NotNull]
+StructuralInspection.FieldFormat method public static   VariantTStorage:None:;TBasic:None: (None field:StructuralInspection.FieldReference[NotNull/NotNull], None basic:System.Func`3<TBasic,StructuralInspection.PresentationContext,System.String>[NotNull/NotNull]<TBasic[Nullable/Nullable],StructuralInspection.PresentationContext[NotNull/NotNull],System.String[Nullable/Nullable]>, None other:System.Func`3<TStorage,StructuralInspection.PresentationContext,System.String>[NotNull/NotNull]<TStorage[Nullable/Nullable],StructuralInspection.PresentationContext[NotNull/NotNull],System.String[Nullable/Nullable]>) -> StructuralInspection.FieldFormat[NotNull/NotNull]
 StructuralInspection.FieldId constructor public instance   (None value:System.String[NotNull/NotNull])
 StructuralInspection.FieldId method public instance   <Clone>$ () -> StructuralInspection.FieldId[NotNull/NotNull]
 StructuralInspection.FieldId method public instance   get_Value () -> System.String[NotNull/NotNull]
@@ -223,6 +234,7 @@ StructuralInspection.FieldValue method public instance   get_Path () -> Structur
 StructuralInspection.FieldValue method public instance   get_Selection () -> StructuralInspection.FieldSelection[NotNull/NotNull]
 StructuralInspection.FieldValue property Path () : StructuralInspection.InspectionPath[NotNull/Unknown] accessors=get_Path:public instance
 StructuralInspection.FieldValue property Selection () : StructuralInspection.FieldSelection[NotNull/Unknown] accessors=get_Selection:public instance
+StructuralInspection.FieldValue+Present method public instance   GetDisplayValue (None context:StructuralInspection.PresentationContext[NotNull/NotNull], Optional, HasDefault options:StructuralInspection.PresentationConfiguration[Nullable/Nullable]=null) -> System.String[NotNull/NotNull]
 StructuralInspection.FieldValue+Present method public instance   get_IsMapKey () -> System.Boolean[NotNull/NotNull]
 StructuralInspection.FieldValue+Present method public instance   get_Scalar () -> StructuralInspection.InspectionNode+Scalar[NotNull/NotNull]
 StructuralInspection.FieldValue+Present property IsMapKey () : System.Boolean[NotNull/Unknown] accessors=get_IsMapKey:public instance
@@ -836,6 +848,7 @@ type StructuralInspection.ComparisonValueLayout+SideBySide sealed class base=Str
 type StructuralInspection.DisplayKeyKind enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
 type StructuralInspection.FieldCatalog`1<TSource> sealed class base=System.Object interfaces= TSource:None:
 type StructuralInspection.FieldDefinition sealed class base=System.Object interfaces=
+type StructuralInspection.FieldFormat sealed class base=System.Object interfaces=
 type StructuralInspection.FieldId sealed class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.FieldId>
 type StructuralInspection.FieldIdAttribute sealed class base=System.Attribute interfaces=
 type StructuralInspection.FieldKind enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable
