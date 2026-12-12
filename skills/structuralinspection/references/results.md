@@ -26,6 +26,7 @@ GetChildren は Scalar では空。EnumerateNodes / EnumerateScalars は起点�
 
 ```csharp
 using StructuralInspection;
+using System.Text.Json;
 
 var before = new Report([new(1, 10), new(2, 20), new(3, 30)], 1);
 var after = new Report([new(2, 21), new(1, 10), new(4, 40)], 2);
@@ -82,11 +83,29 @@ foreach (var output in new[] { report.RenderMarkdown(context), report.RenderHtml
     if (!output.Contains("20") || !output.Contains("21") || !output.Contains("Hidden changes: 1"))
         throw new InvalidOperationException("Unexpected selected report.");
 
+// 実行時に選べる計算列。保存するのは選択だけで、式はアプリが定義する。
+var computed = FieldCatalog<Row>.Define(new("calculation"), fields =>
+    fields.Field(new("double"), row => row.Value * 2, _ => "Double"));
+var column = new FieldReference(computed.Id, new("double"));
+var json = JsonSerializer.Serialize(computed.Prepare(new FieldSelection(column)).Export());
+var snapshot = JsonSerializer.Deserialize<FieldSelectionSnapshot>(json)
+    ?? throw new InvalidOperationException("Empty selection.");
+var diff = computed.Restore(snapshot).Compare(new Row(2, 20), new Row(2, 21));
+var changeLog = diff.Changes.Single();
+var clicked = diff.Project().EnumerateRows().Single(r => r.After?.DirectChange is Change.Modified).After!;
+if (!computed.TryGetField(changeLog, out var logged) || logged.Reference != column ||
+    !computed.TryGetField(clicked, out var visible) || visible.Reference != column)
+    throw new InvalidOperationException("Unexpected column.");
+
 [GenerateInspection, GenerateFieldCatalog("report")]
 public sealed partial record Report(IReadOnlyList<Row> Rows, int Revision);
 public sealed record Row([property: InspectionKey] int Id, int Value);
 ```
 
-後半は ID 2 の値と Revision だけを選ぶ。比較の対象は 20 → 21 とリビジョンの変更の 2 件。投影で Revision を非表示にしても、両形式に非表示の差分 1 件が注記される。集計と出力は同じ Comparison を使う。
+生成したカタログでは ID 2 の値と Revision だけを選ぶ。比較の対象は 20 → 21 とリビジョンの変更の 2 件。投影で Revision を非表示にしても、両形式に非表示の差分 1 件が注記される。集計と出力は同じ Comparison を使う。
+
+最後の計算列は 40 → 42 に変わる。比較に使ったカタログの**同一インスタンス**で TryGetField を呼ぶと、差分と投影行から field.Reference を取得できる。Read の再実行は不要。同じ ID で作り直したカタログや、単一の項目に対応しない行では false が返る。
+
+例の JSON 変換は通常の .NET 向け。Native AOT やトリミングを使う場合は System.Text.Json のソース生成を使う。保存先はアプリが決める。
 
 親と子の合計をさらに足すと子のイベントが重複する。Modified の PolicyChanges は付随情報として扱う。左右非対称の投影では `ProjectedComparison.Changes` の Visibility から Visible / PartiallyVisible / Hidden を数える。

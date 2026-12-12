@@ -17,6 +17,22 @@ if (!catalog.TryGetField(new(new("model"), new("auto:m:Peaks/e/m:Value")), out v
 
 var left = new Model(1, [new(1,1),new(2,2)], new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["AA"] = 2 });
 var right = new Model(2, [new(2,3),new(1,1)], new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["aa"] = 3 });
+// Exercise typed runtime definitions and origin lookup in the trimmed Native AOT consumer too.
+var calls = 0;
+var computed = FieldCatalog<Model>.Define(new("computed"), fields =>
+    fields.Field(new("double"), model => { calls++; return model.Id * 2; }, _ => "Double"));
+var column = new FieldReference(computed.Id, new("double"));
+var prepared = computed.Prepare(new FieldSelection(column));
+var computedDiff = computed.Restore(prepared.Export()).Compare(left, right);
+if (calls != 0 || computedDiff.Changes.Single() is not Change.Modified
+    { Before: InspectionNode.Scalar { Value: 2 }, After: InspectionNode.Scalar { Value: 4 } } modified ||
+    !computed.TryGetField(modified, out var logged) || logged.Reference != column)
+    throw new InvalidOperationException("Dynamic column comparison or lookup failed.");
+var clicked = computedDiff.Project().EnumerateRows().Single(row => row.After?.DirectChange is Change.Modified).After!;
+if (!computed.TryGetField(clicked, out var visible) || visible.Reference != column ||
+    catalog.TryGetField(clicked, out _) || calls != 2)
+    throw new InvalidOperationException("Projected field lookup failed or re-evaluated the column.");
+
 var peaks = new FieldReference(catalog.Id, new FieldId("auto:m:Peaks"));
 if (!catalog.TryGetField(peaks, out var peakList) ||
     peakList.Repetition is not { Kind: GroupKind.KeyedSequence } repeat ||
