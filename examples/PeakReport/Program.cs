@@ -8,8 +8,8 @@ var calculated = PeakResult.CreateFieldCatalog();
 var peaks = new FieldReference(methods.Id, new("peaks"));
 var catalog = methods.ExtendElement(peaks, calculated, (Peak peak) => new PeakResult(peak));
 var context = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("ja-JP"));
-foreach (var field in catalog.Fields)
-    Console.WriteLine($"{field.GetDisplayName(context)}  {field.ValueType ?? field.Repetition?.ElementType}");
+foreach (var field in catalog.Fields.Where(f => f.Kind == FieldKind.Scalar))
+    Console.WriteLine($"{field.GetDisplayName(context)}  {field.ValueType}");
 
 // 2. 画面で選んだピーク ID と列。実際の画面では各列の FieldDefinition.Reference を使う。
 var area = new FieldReference(methods.Id, new("area"));
