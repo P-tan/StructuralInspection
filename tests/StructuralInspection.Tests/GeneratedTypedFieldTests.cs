@@ -203,6 +203,21 @@ public sealed class TypedNullableTests
     }
 
     [Fact]
+    public void Generated_default_definitions_are_shared_but_owners_and_explicit_settings_are_independent()
+    {
+        var catalogs = new FieldCatalog<ScopeOwner>[64];
+        Parallel.For(0, catalogs.Length, i => catalogs[i] = ScopeOwner.CreateFieldCatalog());
+        Assert.All(catalogs, catalog => Assert.Same(catalogs[0].Fields, catalog.Fields));
+        Assert.NotSame(catalogs[0], catalogs[1]);
+        var options = InspectionConfiguration.CreateBuilder();
+        options.For<ScopePair>().Member(x => x.Left).Ignore();
+        var configured = ScopeOwner.CreateFieldCatalog(options.Build());
+        var field = ScopeOwner.Fields.Pair.Left.Value;
+        Assert.False(configured.TryGetField(field.Reference, out _));
+        Assert.True(ScopeOwner.CreateFieldCatalog().TryGetField(field.Reference, out _));
+    }
+
+    [Fact]
     public void Concurrent_column_access_publishes_one_reference_per_declaration()
     {
         var columns = new object[128];

@@ -21,6 +21,7 @@ public sealed class GeneratedSchema<T>
     private readonly GeneratedMember<T>[]? members;
     private readonly Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder;
     private readonly Lazy<GeneratedPlan<T>> defaultPlan;
+    private FieldCatalog<T>? defaultCatalog;
     private readonly Func<GeneratedSchema<T>>? structural;
     private readonly bool hasScalarFormatter;
     private readonly Func<object?,CultureInfo,string?>? scalarFormatter;
@@ -79,6 +80,30 @@ public sealed class GeneratedSchema<T>
 
     /// <summary>入力値を読まずに宣言型の実効カタログを構築します。</summary>
     public FieldCatalog<T> CreateFieldCatalog(CatalogId id, InspectionConfiguration? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        if (options is not null || FiniteDefinition) return BuildCatalog(id, options);
+
+        // The generator supplies one fixed catalog ID per schema. Keep at
+        // most one default definition, even if the runtime helper is called
+        // with arbitrary IDs. No input, selection or result is cached here.
+        var template = Volatile.Read(ref defaultCatalog);
+        if (template is null)
+        {
+            lock (defaultPlan)
+            {
+                template = defaultCatalog;
+                if (template is null)
+                {
+                    template = BuildCatalog(id, null);
+                    Volatile.Write(ref defaultCatalog, template);
+                }
+            }
+        }
+        return template.Id == id ? new(template) : BuildCatalog(id, null);
+    }
+
+    private FieldCatalog<T> BuildCatalog(CatalogId id, InspectionConfiguration? options)
         => new(id, metadata => CreateCatalogPlan(options, metadata));
 
     internal CatalogPlan<T> CreateCatalogPlan(InspectionConfiguration? options=null, CatalogMetadata? metadata=null)

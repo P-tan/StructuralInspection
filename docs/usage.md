@@ -322,6 +322,18 @@ ID 1 の面積の変更、ID 2 の削除、ID 3 の追加が各 1 件です。`d
 
 `Document.CreateFieldCatalog()` は `FieldCatalog<Document>` を返します。生成した `Document.Fields` は型付きの指定を作る入口で、実行時のカタログ設定には依存しません。グループにアクセスするだけで配下のグループをすべて初期化することはありません。生成した指定でも、実効設定で除外した項目を `Prepare` に渡すと拒否されます。
 
+属性だけを使う場合、生成した型の既定のカタログ定義と索引は初回に構築し、次回から共有します。`CreateFieldCatalog()` が返すカタログ自体は呼び出しごとに別です。差分や投影行を逆引きするときは、選択を準備したカタログを手元に残してください。入力の値や計算結果をカタログが記憶することはありません。明示的な設定を渡す場合や、追加項目を合成する場合は、完成したカタログをアプリで使い回せます。
+
+同じ項目設定をアプリ全体で使うなら、利用側で一つのインスタンスを保持できます。次はクラスのフィールドとして定義する例です。
+
+```csharp
+private static readonly FieldCatalog<Document> Catalog = Document.CreateFieldCatalog();
+private static readonly PreparedFieldSelection<Document> Areas =
+    Catalog.Prepare(Document.Fields.Peaks.All().Area);
+```
+
+`Areas.CompareStructure(before, after)` の変更を `Catalog.TryGetField(change, out var field)` に渡せます。リクエストごとの入力や条件を変える場合、共有する定義や Getter にその値を閉じ込めず、入力に含めてください。
+
 #### 大きなカタログで項目を探す
 
 同じ型の項目が左と右にある場合、定義の内部表現を共有しても左右の `FieldReference` は別です。項目の同一性は `Reference` で判定してください。大きなカタログでは定義を必要なときに作るため、同じ項目でも毎回同じオブジェクトを返す保証はありません。

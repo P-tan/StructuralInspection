@@ -27,6 +27,7 @@
 
 入力は不変・非循環。Getter、Comparer、キーセレクターは安定し副作用がないこと。宣言型の public 読み取り可能なインスタンスプロパティ・フィールドが対象。対応する class / struct / interface、既知 Scalar、Nullable、enum / Flags、1次元配列と対応する読み取り専用シーケンス・辞書・集合を構造化する。多次元配列、未知の Map/Set 比較ポリシー、任意の実行時派生型への自動展開、循環参照は対象外。非対応のモデルは明示的に失敗する。入力オブジェクトの深いコピーや変更監視は行わない。
 
+- 生成された既定の定義は共有されるが、CreateFieldCatalog() の戻り値は毎回別。逆引きには Prepare / Restore したときの同じインスタンスを保持する。同じ設定ならカタログや準備済み選択を再利用し、変化する条件は入力として渡す。
 - 既知の ID の検索は TryGetField、保存済みの選択は Restore を使う。項目の同一性は FieldDefinition.Reference で判定。定義数が int.MaxValue を超えると構築できない。
 - 再帰型の有限木全体にはモデルの Inspect / CompareStructure を使う。構造の深さは一覧を含めて 256 段まで。循環は到達時に失敗するため HasChanges で検証しない。自動カタログは再帰する定義を拒否する。必要な深さだけ Define で定義するか有限の View を用意する。
 - 単一値の構造体 `T` を `T?` で宣言した項目は、非 null でも `T?` のままカタログの `FieldFormat.For<T?>` と `WithComparer<T?>` を使う。`Scalar.Value.GetType()` で型を推定せず、`DeclaredType` を使う。

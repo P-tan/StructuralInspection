@@ -21,6 +21,19 @@ public sealed class V3ObjectPlanTests
             () => ChildSchema));
 
     [Fact]
+    public void Default_catalog_does_not_leak_the_first_id_into_another_namespace()
+    {
+        var schema = GeneratedSchema<Child>.Object(
+            GeneratedMember<Child>.Create(new PathSegment.Member("Count"), x => x.Count, () => Number));
+        var first = schema.CreateFieldCatalog(new("one"));
+        var second = schema.CreateFieldCatalog(new("two"));
+        var again = schema.CreateFieldCatalog(new("one"));
+        Assert.Same(first.Fields, again.Fields);
+        Assert.Equal(new CatalogId("two"), Assert.Single(second.Fields).Reference.CatalogId);
+        Assert.False(second.TryGetField(Assert.Single(first.Fields).Reference, out _));
+    }
+
+    [Fact]
     public void Bound_generated_and_reflection_plans_produce_v3_nodes_and_equal_changes()
     {
         var builder = InspectionConfiguration.CreateBuilder();
