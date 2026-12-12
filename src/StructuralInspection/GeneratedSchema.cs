@@ -103,15 +103,9 @@ public sealed class GeneratedSchema<T>
             {
                 if(context.HasMemberRule(address,OptionAxis.Identity))
                     throw new InvalidOperationException("Sequence identity override cannot be applied to an atomic collection.");
-                var comparer=equality?.Comparer??EqualityComparer<T>.Default;
-                var policy=equality?.Policy;
-                InspectionNode InspectScalarNode(T value, TraversalState state, PathSegment segment)
-                    => new InspectionNode.Scalar(segment,value,policy ?? InspectionEquality<T>.Default,
-                        scalarFormatter,scalarStandardFormatter);
-                bool? ScalarEquals(T a,T b)
-                    => a is null || b is null ? a is null && b is null : comparer.Equals(a,b);
-                return new GeneratedPlan<T>(InspectScalarNode,()=>policy is null,()=>policy is {Kind:not EqualityPolicyKind.Default}?policy:null,ScalarEquals,
-                    IsScalar:static ()=>true,Catalog:static ()=>new(typeof(T),CatalogKind.Scalar));
+                var binding=new ScalarBinding<T>(equality,scalarFormatter,scalarStandardFormatter);
+                return new GeneratedPlan<T>((value,_,segment)=>binding.CreateNode(value,segment),
+                    ()=>binding,Catalog:static ()=>new(typeof(T),CatalogKind.Scalar));
             }
             if(scalar&&decomposition is Decomposition.Structural)
             {
@@ -213,9 +207,8 @@ internal sealed class TypedGeneratedMember<T,TValue>(PathSegment.Member name,Fun
         var plan=schema().Bind(context,address);
         var resolved=name;
         return new(resolved,(value,state,segment)=>plan.InspectNode(getter(value),state,segment),
-            ()=>plan.IsScalar?.Invoke()==true,
-            rows=>new TypedColumn<T,TValue>(getter,plan,plan.ScalarEquals!,
-                value=>plan.InspectNode(value,new TraversalState(),resolved),rows),getter,plan.DescribeCatalog,fieldId);
+            ()=>plan.Scalar is not null,
+            rows=>new TypedColumn<T,TValue>(getter,plan.Scalar!,resolved,rows),getter,plan.DescribeCatalog,fieldId);
     }
 }
 
@@ -224,13 +217,13 @@ internal sealed record BoundGeneratedMember<T>(PathSegment.Member Name,
     Func<bool> IsScalar, Func<IReadOnlyList<T>,ITypedColumn> CreateColumn,Delegate Getter,Func<CatalogShape> Catalog,string? FieldId);
 
 internal sealed record GeneratedPlan<T>(Func<T,TraversalState,PathSegment,InspectionNode> InspectNode,
-    Func<bool>? NativeScalar = null, Func<IInspectionEquality?>? ScalarPolicy = null,
-    Func<T,T,bool?>? ScalarEquals = null, Func<bool>? IsScalar=null,
+    Func<ScalarBinding<T>?>? GetScalar=null,
     Func<TypedRowPlan<T>?>? RowPlan=null,Func<CatalogShape>? Catalog=null)
 {
     internal CatalogShape DescribeCatalog()=>Catalog?.Invoke()??new(typeof(T),CatalogKind.Unsupported);
-    internal bool UsesNativeScalarEquality => NativeScalar?.Invoke() ?? false;
-    internal IInspectionEquality? ExplicitScalarPolicy => ScalarPolicy?.Invoke();
+    internal ScalarBinding<T>? Scalar => GetScalar?.Invoke();
+    internal bool UsesNativeScalarEquality => Scalar?.UsesNativeScalarEquality ?? false;
+    internal IInspectionEquality? ExplicitScalarPolicy => Scalar?.ExplicitScalarPolicy;
 }
 
 internal sealed class GeneratedKeyAccessors<T>(GeneratedMember<T>[] members):IKeyAccessorSource<T>
@@ -296,8 +289,8 @@ internal sealed class GeneratedPlanContext(InspectionConfiguration options)
         if(plans.TryGetValue(key,out var existing))return (GeneratedPlan<T>)existing;
         if(plans.Count>=4096||depth>=512)throw new NotSupportedException("Generated plan complexity limit exceeded.");
         GeneratedPlan<T>? target=null;
-        var slot=new GeneratedPlan<T>((v,s,segment)=>target!.InspectNode(v,s,segment),()=>target!.UsesNativeScalarEquality,()=>target!.ExplicitScalarPolicy,(a,b)=>target!.ScalarEquals?.Invoke(a,b),
-            ()=>target!.IsScalar?.Invoke()==true,()=>target!.RowPlan?.Invoke(),()=>target!.DescribeCatalog());
+        var slot=new GeneratedPlan<T>((v,s,segment)=>target!.InspectNode(v,s,segment),
+            ()=>target!.Scalar,()=>target!.RowPlan?.Invoke(),()=>target!.DescribeCatalog());
         plans.Add(key,slot);
         depth++;
         try { target=build();return slot; }

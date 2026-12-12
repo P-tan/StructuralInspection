@@ -10,7 +10,12 @@ internal sealed record TypedRowMember<TSource>(PathSegment.Member Name,
 
 internal sealed record TypedRowPlan<TSource>(
     Func<TSource, TraversalState, PathSegment, InspectionNode> InspectNode,
-    TypedRowMember<TSource>[] Members);
+    TypedRowMember<TSource>[] Members)
+{
+    internal int[] Order { get; }=Enumerable.Range(0,Members.Length)
+        .OrderBy(i=>Members[i].Name.Id,StringComparer.Ordinal).ToArray();
+    internal ImmutableArray<PathSegment.Member> Names { get; }=Members.Select(m=>m.Name).ToImmutableArray();
+}
 
 // A typed single-side value cache owned by the inspection tree. The scalar
 // node is a lazy view of the same slot, not a separate evaluation.
@@ -22,25 +27,23 @@ internal interface ITypedColumn
 
 internal sealed class TypedColumn<TSource,TValue> : ITypedColumn
 {
-    private readonly object plan;
-    private readonly Func<TValue,TValue,bool?> equal;
+    private readonly ScalarBinding<TValue> plan;
     private IReadOnlyList<TValue> values;
     internal Func<TSource,TValue> Getter { get; }
     private readonly DeferredInspectionList<InspectionNode> nodes;
 
-    internal TypedColumn(Func<TSource,TValue> getter,object plan,
-        Func<TValue,TValue,bool?> equal,Func<TValue,InspectionNode> createNode,IReadOnlyList<TSource> rows)
+    internal TypedColumn(Func<TSource,TValue> getter,ScalarBinding<TValue> plan,
+        PathSegment.Member member,IReadOnlyList<TSource> rows)
     {
         this.plan=plan;
-        this.equal=equal;
         Getter=getter;
         values=new DeferredInspectionList<TValue>(rows.Count,i=>getter(rows[i]));
-        nodes=new(rows.Count,i=>createNode(values[i]));
+        nodes=new(rows.Count,i=>plan.CreateNode(values[i],member));
     }
 
     public bool? TryEqual(int index,ITypedColumn other,int otherIndex)
         => other is TypedColumn<TSource,TValue> typed && ReferenceEquals(plan,typed.plan)
-            ? equal(values[index],typed.values[otherIndex]) : null;
+            ? ScalarBinding<TValue>.PolicyEquals(values[index],typed.values[otherIndex],plan.Comparer) : null;
     public InspectionNode Node(int index)=>nodes[index];
 
     // Only called during construction, before this column is published. The
@@ -57,8 +60,6 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
     private readonly TraversalState ancestry;
     private readonly TypedRowMember<T>[] members;
     private readonly ITypedColumn[] columns;
-    private readonly int[] order;
-    private readonly ImmutableArray<PathSegment.Member> names;
     private IKeySlots? keys;
     private static readonly bool TrackReference=!typeof(T).IsValueType;
 
@@ -69,8 +70,6 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
         this.ancestry=ancestry;
         members=plan.Members;
         columns=members.Select(m=>m.CreateColumn(rows)).ToArray();
-        order=Enumerable.Range(0,members.Length).OrderBy(i=>members[i].Name.Id,StringComparer.Ordinal).ToArray();
-        names=members.Select(m=>m.Name).ToImmutableArray();
     }
 
     internal static InspectionNode.Group? TryCreate(TypedRowPlan<T>? plan,IReadOnlyCollection<T> values,
@@ -133,7 +132,7 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
         var value=rows[index];
         var segment=RowSegment(index);
         if(!Valid(value)) return plan.InspectNode(value,ancestry.ForkForChild(),segment);
-        return InspectionNode.Group.DeferredObject(segment,names,
+        return InspectionNode.Group.DeferredObject(segment,plan.Names,
             column=>columns[column].Node(index),typeof(T));
     }
 
@@ -156,7 +155,7 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
             this.after=after;
             this.count=count;
             this.match=match;
-            changes=before.order.Select(column=>new DeferredInspectionList<Change?>(count,index=>
+            changes=before.plan.Order.Select(column=>new DeferredInspectionList<Change?>(count,index=>
             {
                 var left=before.columns[column];
                 var right=after.columns[column];
@@ -169,7 +168,7 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
         }
 
         public int MemberCount=>changes.Length;
-        public int MemberIndex(int orderedMember)=>before.order[orderedMember];
+        public int MemberIndex(int orderedMember)=>before.plan.Order[orderedMember];
         private (int Before,int After) Pair(int index)=>match?.Invoke(index) ?? (index,index);
         public bool SupportsRow(int index)
         {

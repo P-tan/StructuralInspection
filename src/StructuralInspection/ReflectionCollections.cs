@@ -97,8 +97,7 @@ internal sealed partial class ReflectionPlanBuilder
                 if(s.Deferred && TypedRows<T>.TryCreate(rowPlan.Value,v,s,segment,type) is {} optimized)
                     return optimized;
                 return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,v,segment,type,
-                    (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred,
-                    scalarPlan.Value is {} scalar ? scalar.TypedEquals : null,item);
+                    (x,p)=>item.InspectNode(x,s.ForkForChild(),p),scalarPlan.Value?.Scalar,s.Deferred);
             },()=>new(type,CatalogKind.Sequence,Element:item.DescribeCatalog));
     }
 

@@ -7,9 +7,6 @@ public static partial class InspectionRuntime
     private static IEqualityComparer<T> EffectiveValueComparer<T>(IEqualityComparer<T> comparer, bool scalar)
         => scalar ? comparer : EqualityComparer<T>.Default;
 
-    private static bool PolicyEquals<T>(T before, T after, IEqualityComparer<T> comparer)
-        => before is null || after is null ? before is null && after is null : comparer.Equals(before, after);
-
     // Native sets may contain null keys. Preserve them without a sentinel.
     private readonly record struct SetKey<T>(T Value);
     // Enumerate set bits in ascending bit order, including unnamed bits.
