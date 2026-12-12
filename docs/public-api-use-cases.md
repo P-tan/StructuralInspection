@@ -16,7 +16,7 @@
 
 - アプリが View の計算式、業務上の意味、単位、桁数、テンプレート、保存先を決める。標準の ReportValue は値の状態を表す任意の型で、既存の独自型にも通常の数値にも変換義務はない。
 - カタログは入力を開く前に列の定義を提示する。FieldReference は列、InspectionPath は実際の出現位置を表す。選択の保存データは入力データを含まない。復元時の構造検査では計算式の意味や単位の変更は検出しない。
-- 選択結果の Read は項目ごとに値・欠損・途中の null を区別する。単独の入力から選択項目のツリーを返す入口はない。固定 View のツリーには View 自体の Inspect が使える。
+- 選択結果の Read は項目ごとに値・欠損・途中の null を区別する。同じ選択の Inspect は単一の入力を元の階層で返し、存在しない行は作らない。固定 View のツリーには View 自体の Inspect が使える。
 - 選択した Compare は選択範囲を決めてから共通の比較処理に渡す。同じ Comparison であれば Before / After、差分、投影を再利用できる。独立に呼んだ Read と Compare、元のモデルと別の View の Getter 実行は共有されない。View が計算で読む入力の範囲はアプリが決める。
 - WhereDisplayValue は表示された値で選択するため、言語・書式によって対象行が変わる。対象を言語によらず固定するには Where や ByKey を使う。どちらも行の照合規則と値の等価性は変えない。
 
@@ -61,8 +61,9 @@ Simple は、入力・出力・失敗条件が明確で、単独でも他の処�
 | 項目を値から独立して識別し、移動後も参照 | `GenerateFieldCatalogAttribute` `FieldIdAttribute` `CatalogId` `FieldId` `FieldReference` | [宣言例](usage.md#カタログ識別子)。partial 型の CreateFieldCatalog を生成。ローカル ID を明示固定でき、別カタログと組み合わせる場合は完全修飾する |
 | 数値・代替文字・測定不能・エラーを同じ列に記録 | `ReportValue` `ReportValue.Value` `ReportValue.Text` `ReportValue.Unavailable` `ReportValue.Error` | [計測帳票のモデル](../examples/MeasurementReport/Program.cs) と [状態の区別](../tests/StructuralInspection.Tests/ReportValueTests.cs)。数値とその表示文字列、エラーと理由コードを混同しない |
 | 測定結果を検索し、回復した行を出力 | `FieldFormat` | [計測帳票](../examples/MeasurementReport/Program.cs)。[独自型](../tests/StructuralInspection.Tests/FieldFormatTests.cs) は WithVariant で基本型を定義し、必要なときだけ WithVariantComparer で等価性を指定。CreatePresentation に通常列の For と状態を持つ列の Variant を組み合わせ、取得・検索・出力で共用する |
+| 装置の設定に応じて計算列や入れ子の行を定義 | `FieldBuilder` | [動的な分析帳票](../examples/DynamicReport/Program.cs)。Define の中で Field / Group / Repeat を組み合わせる |
 | 選択画面の列を組み立て、必要なら計算列を合成 | `FieldCatalog` `FieldDefinition` `FieldKind` `FieldRepetition` | [項目選択](usage.md#項目の選択と値取得) で親・表示名・値型と繰り返し種別を取得。既知の列を TryGetField で検索し、[独立・拡張・行ごとの View](usage.md#計算項目の-view) を選べる |
-| 指定した行や条件に合う行だけを読み取り、または比較 | `FieldSelection` `RepeatBinding` `PreparedFieldSelection` | [条件検索](usage.md#表示文字列や元の値で要素を絞り込む)。全件、位置、キー、元値、翻訳後の値を使い分ける。Prepare の結果を Read と Compare に再利用 |
+| 指定した行を読み取り、ツリーに展開、または比較 | `FieldSelection` `RepeatBinding` `PreparedFieldSelection` | [条件検索](usage.md#表示文字列や元の値で要素を絞り込む)。全件、位置、キー、元値、翻訳後の値を使い分ける。Prepare の結果を Read と Compare に再利用 |
 | 選択画面から保存用データを渡し、別の入力で復元 | `FieldSelectionSnapshot` `SavedFieldSelection` | [分析レポート](../examples/PeakReport/Program.cs)。Export と Restore で版、選択順、完全修飾参照と繰り返しの順序を引き継ぐ。保存媒体はアプリが選ぶ |
 | DB の列に行指定を分けて保存し、読み込み時に元の型に戻す | `SavedRepeatBinding` `SavedRepeatKind` `CatalogKeyToken` | [保存用データ](field-catalog-contract.md#保存用データと検証)。全件と位置、キーを区別し、キー方式と版と値を維持。入力側の等価性を変更しない |
 | 読めない設定の箇所をまとめて画面に戻す | `FieldSelectionRestoreException` `FieldSelectionError` | [設定の修正](usage.md#ピーク別の補正後面積を帳票にする)。無効な項目の位置、参照、原因を表示する。未解決のまま出力しない |

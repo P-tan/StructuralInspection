@@ -116,7 +116,7 @@ public sealed class PreparedFieldSelection<TSource>
 
     /// <summary>単一の入力から選択した項目を元の階層と位置を保ったツリーとして取得します。</summary>
     /// <remarks>条件はこの入力だけで判定し、欠損した行は作成しません。項目ごとの欠損の確認には Read を使用します。</remarks>
-    internal InspectionNode Inspect(TSource source) => batch.Inspect(plan.Open(source));
+    public InspectionNode Inspect(TSource source) => batch.Inspect(plan.Open(source));
 
     /// <summary>選択した項目だけを対象に左右の入力を遅延比較します。</summary>
     /// <remarks>辞書のキーだけを選ぶと実効キーの増減を比較します。条件を指定すると対応する左右の一方でも一致した行を比較します。</remarks>
