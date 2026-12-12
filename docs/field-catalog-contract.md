@@ -186,6 +186,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 - FieldSelectionSnapshot の版 1 は SavedFieldSelection の順序と対象の FieldReference を維持する。SavedRepeatBinding は各繰り返しの完全修飾参照を外側から順に持つ。SavedRepeatKind は All = 1、ByIndex = 2、ByKey = 3。Index は ByIndex の場合のみ、Key は ByKey の場合のみ指定する。
 - CatalogKeyToken は CodecId、Version、Payload を持つ。標準方式の版は 1。string は文字列そのもの、guid は D 形式、int8 / uint8 / int16 / uint16 / int32 / uint32 / int64 / uint64 は InvariantCulture の十進表記で書き出す。照合には実データ側の規則を使う。null キー、未対応型、実行時の条件関数があれば Export は NotSupportedException を返す。実行時に選択できる範囲は変更しない。
+- 文字列キーと識別子（カタログ、項目、繰り返し範囲）は正しい UTF-16 を正規化せず保存する。孤立サロゲートは Export で NotSupportedException、Restore で該当する選択のエラーになる。実行時の ByKey では選択できる。文字列の参照同一性は保存できない。同じ文字列の重複指定は Prepare で拒否する。
 - 版と空設定を先に検証する。未知の項目、繰り返しの数・順序・指定方法の不一致、キーの型・版・表現、静的な選択の重複などがあれば、項目ごとの最初の不備をまとめて FieldSelectionRestoreException で返し、実行を許さない。実データのキー比較規則に依存する重複は評価時に検出する。数値の単位や意味の変更には別に世代間の契約検査が必要。
 - 選択の復元で取得済みの値は再利用しない。デコードしたキーと選択の定義を再利用し、値の評価は入力ごとに行う。
 
@@ -224,7 +225,7 @@ v4.0 の保証は[版付きの選択データとその検証](#保存用デー�
 
 ### 基本型と実行時値バリアント（#193、R10）
 
-数値が基本の分析結果でも、N.D.、N/A、計算エラー、任意の代替文字列を返すことがある。基本型をobject/stringに広げない。通常のT型フィールドはそのまま利用できる。標準の [ReportValue<T>](../src/StructuralInspection/ReportValue.cs) は Value(T)、Text(string)、Unavailable(code)、Error(code, detail) を表す。既存の独自型は WithVariant で基本値を宣言できる。[計測帳票のコード](../examples/MeasurementReport/Program.cs) と [利用ガイド](usage.md#数値と測定不能を同じ列に表示する) を参照。FieldValue は項目への到達結果を示す。
+数値が基本の分析結果でも、N.D.、N/A、計算エラー、任意の代替文字列を返すことがある。基本型をobject/stringに広げない。通常のT型フィールドはそのまま利用できる。標準の [ReportValue<T>](../src/StructuralInspection/ReportValue.cs) は Value(T)、Text(string)、Unavailable(code)、Error(code, detail) の4状態に閉じる。既存の独自型は WithVariant で基本値を宣言できる。[計測帳票のコード](../examples/MeasurementReport/Program.cs) と [利用ガイド](usage.md#数値と測定不能を同じ列に表示する) を参照。FieldValue は項目への到達結果を示す。
 
 - 静的定義は基本型Tと宣言/格納型を区別する。通常Tと直和を同じ基本型としてUIから扱える。IsNumeric等の静的メタデータで数値書式設定の対象をデータ取得前に判定する。整数/浮動小数点/decimal/nullable/enumの境界、独自数値型の拡張を検証。数値型と丸め対応可否は同義ではなく、具体書式・有効数字・小数桁設定の責務はアプリ側。
 - ReportValue<double>のValue(123.456)にだけdouble Formatterを適用し、Text("N.D.")、Unavailable("NotApplicable")、Error("CalculationFailed",...)には別経路を適用。コード翻訳は明示的なPresentationResource等で、任意文字列は勝手に翻訳しない。エラー詳細はデータであり、Getter例外を暗黙に捕捉してError値へ変換しない。

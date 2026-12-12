@@ -38,7 +38,9 @@ internal abstract class CatalogKeyCodec
            type==typeof(long)?Integer<long>.Codec:
            type==typeof(ulong)?Integer<ulong>.Codec:null;
 
-    private static readonly CatalogKeyCodec StringCodec=new Typed<string>("string",1,x=>x,x=>x);
+    private static readonly CatalogKeyCodec StringCodec=new Typed<string>("string",1,
+        FieldSelectionSnapshot.RequireText, FieldSelectionSnapshot.RequireText);
+
     private static readonly CatalogKeyCodec GuidCodec=new Typed<Guid>("guid",1,
         x=>x.ToString("D"),x=>Guid.ParseExact(x,"D"));
 
