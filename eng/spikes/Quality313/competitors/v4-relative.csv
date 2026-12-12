@@ -1,0 +1,161 @@
+N,Scenario,Library,Version,Operation,MeanMedianUs,TimeRatio,MeanAllocatedBytes,AllocationRatio,Baseline,SIVersion,SICommit
+128,none,SI v4 generated,4.0.0-alpha.1,Full,160.6375,1.000000,23312,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,none,SI v4 generated,4.0.0-alpha.1,Any,145.480,1.000000,23248,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,none,SI v4 reflection,4.0.0-alpha.1,Full,147.455,0.917936,23436.5,1.005341,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,none,SI v4 reflection,4.0.0-alpha.1,Any,81.2225,0.558307,23336,1.003785,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,none,CompareNETObjects,4.84.0,Full,2636.025,16.409774,631088,27.071380,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,none,CompareNETObjects,4.84.0,Any,2160.459,14.850557,631112,27.146937,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,none,SmartObjectDiffKit,1.0.1,Full,414.691,2.581533,69016,2.960535,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,none,SmartObjectDiffKit,1.0.1,Any,420.1375,2.887940,69040,2.969718,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,none,ObjectDiff.NET,0.3.0,Full,578.1995,3.599405,89728,3.849005,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,none,ObjectDiff.NET,0.3.0,Any,331.248,2.276932,89736,3.859945,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,none,aqua-graphcompare,1.4.0,Full,166608.850,1037.172827,56737492,2433.832018,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,none,aqua-graphcompare,1.4.0,Any,157451.100,1082.286912,56737516,2440.533207,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,SI v4 generated,4.0.0-alpha.1,Full,60.879,1.000000,25616,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,SI v4 generated,4.0.0-alpha.1,Any,11.7585,1.000000,20480,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,SI v4 reflection,4.0.0-alpha.1,Full,56.6415,0.930395,25608,0.999688,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,SI v4 reflection,4.0.0-alpha.1,Any,11.5305,0.980610,20472,0.999609,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,CompareNETObjects,4.84.0,Full,2604.747,42.785640,631296,24.644597,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,CompareNETObjects,4.84.0,Any,324.6125,27.606625,174736.5,8.532056,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,SmartObjectDiffKit,1.0.1,Full,227.5775,3.738194,69180,2.700656,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,SmartObjectDiffKit,1.0.1,Any,81.0365,6.891738,69193,3.378564,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,ObjectDiff.NET,0.3.0,Full,80.0255,1.314501,89832,3.506871,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,ObjectDiff.NET,0.3.0,Any,70.193,5.969554,89824,4.385938,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,aqua-graphcompare,1.4.0,Full,87661.200,1439.925097,56737660,2214.930512,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,first,aqua-graphcompare,1.4.0,Any,87287.300,7423.336310,56737684,2770.394727,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,SI v4 generated,4.0.0-alpha.1,Full,53.917,1.000000,25616,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,SI v4 generated,4.0.0-alpha.1,Any,51.9365,1.000000,25368,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,SI v4 reflection,4.0.0-alpha.1,Full,44.1905,0.819602,25608,0.999688,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,SI v4 reflection,4.0.0-alpha.1,Any,52.737,1.015413,25360,0.999685,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,CompareNETObjects,4.84.0,Full,447.490,8.299609,539216,21.049969,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,CompareNETObjects,4.84.0,Any,440.1225,8.474243,537072,21.171239,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,SmartObjectDiffKit,1.0.1,Full,54.761,1.015654,69180,2.700656,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,SmartObjectDiffKit,1.0.1,Any,56.037,1.078952,69204,2.728004,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,ObjectDiff.NET,0.3.0,Full,92.0095,1.706503,89832,3.506871,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,ObjectDiff.NET,0.3.0,Any,88.2795,1.699758,89824,3.540839,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,aqua-graphcompare,1.4.0,Full,106051.550,1966.940854,56737728,2214.933167,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,last,aqua-graphcompare,1.4.0,Any,127878.400,2462.206733,56737684,2236.584831,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,SI v4 generated,4.0.0-alpha.1,Full,75.0185,1.000000,32128,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,SI v4 generated,4.0.0-alpha.1,Any,11.3065,1.000000,20480,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,SI v4 reflection,4.0.0-alpha.1,Full,68.0665,0.907330,32120,0.999751,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,SI v4 reflection,4.0.0-alpha.1,Any,11.505,1.017556,20472,0.999609,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,CompareNETObjects,4.84.0,Full,658.3335,8.775615,541280,16.847610,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,CompareNETObjects,4.84.0,Any,202.921,17.947287,174360,8.513672,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,SmartObjectDiffKit,1.0.1,Full,57.0555,0.760552,70956,2.208541,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,SmartObjectDiffKit,1.0.1,Any,100.394,8.879317,70980,3.465820,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,ObjectDiff.NET,0.3.0,Full,89.8585,1.197818,90648,2.821464,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,ObjectDiff.NET,0.3.0,Any,89.2955,7.897714,90640,4.425781,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,aqua-graphcompare,1.4.0,Full,120699.400,1608.928464,56739244,1766.037226,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,sparse,aqua-graphcompare,1.4.0,Any,88364.050,7815.331889,56739364,2770.476758,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,SI v4 generated,4.0.0-alpha.1,Full,87.1505,1.000000,77104,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,SI v4 generated,4.0.0-alpha.1,Any,11.530,1.000000,20480,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,SI v4 reflection,4.0.0-alpha.1,Full,112.587,1.291869,77096,0.999896,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,SI v4 reflection,4.0.0-alpha.1,Any,11.716,1.016132,20472,0.999609,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,CompareNETObjects,4.84.0,Full,551.166,6.324301,560624,7.271011,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,CompareNETObjects,4.84.0,Any,150.717,13.071726,174360,8.513672,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,SmartObjectDiffKit,1.0.1,Full,65.950,0.756737,87540,1.135350,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,SmartObjectDiffKit,1.0.1,Any,60.7075,5.265178,87564,4.275586,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,ObjectDiff.NET,0.3.0,Full,92.4525,1.060837,98032,1.271426,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,ObjectDiff.NET,0.3.0,Any,89.564,7.767910,98024,4.786328,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,aqua-graphcompare,1.4.0,Full,120459.700,1382.203200,56753988,736.070606,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+128,all,aqua-graphcompare,1.4.0,Any,89458.900,7758.794449,56753972,2771.190039,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,none,SI v4 generated,4.0.0-alpha.1,Full,323.4085,1.000000,130048,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,none,SI v4 generated,4.0.0-alpha.1,Any,342.9315,1.000000,129984,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,none,SI v4 reflection,4.0.0-alpha.1,Full,330.535,1.022036,130040,0.999938,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,none,SI v4 reflection,4.0.0-alpha.1,Any,319.974,0.933055,129976,0.999938,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,none,CompareNETObjects,4.84.0,Full,4213.6815,13.028976,4287416,32.967950,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,none,CompareNETObjects,4.84.0,Any,4148.4315,12.096968,4287440,32.984367,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,none,SmartObjectDiffKit,1.0.1,Full,426.0235,1.317292,607588,4.672029,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,none,SmartObjectDiffKit,1.0.1,Any,433.702,1.264690,607612,4.674514,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,none,ObjectDiff.NET,0.3.0,Full,532.8095,1.647481,769632,5.918061,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,none,ObjectDiff.NET,0.3.0,Any,533.0565,1.554411,769624,5.920913,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,first,SI v4 generated,4.0.0-alpha.1,Full,317.1175,1.000000,132352,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,first,SI v4 generated,4.0.0-alpha.1,Any,38.1635,1.000000,84320,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,first,SI v4 reflection,4.0.0-alpha.1,Full,639.538,2.016723,132344,0.999940,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,first,SI v4 reflection,4.0.0-alpha.1,Any,39.2185,1.027644,84312,0.999905,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,first,CompareNETObjects,4.84.0,Full,4177.3565,13.172898,4287636.5,32.395706,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,first,CompareNETObjects,4.84.0,Any,1112.855,29.160192,1363792,16.174004,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,first,SmartObjectDiffKit,1.0.1,Full,448.725,1.415012,607772,4.592088,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,first,SmartObjectDiffKit,1.0.1,Any,432.544,11.333971,607796,7.208207,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,first,ObjectDiff.NET,0.3.0,Full,704.6595,2.222077,769736,5.815824,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,first,ObjectDiff.NET,0.3.0,Any,531.8915,13.937178,769728,9.128653,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,last,SI v4 generated,4.0.0-alpha.1,Full,310.6995,1.000000,132352,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,last,SI v4 generated,4.0.0-alpha.1,Any,310.8655,1.000000,132104,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,last,SI v4 reflection,4.0.0-alpha.1,Full,313.799,1.009976,132344,0.999940,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,last,SI v4 reflection,4.0.0-alpha.1,Any,311.983,1.003595,132096,0.999939,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,last,CompareNETObjects,4.84.0,Full,3898.0875,12.546166,4287656,32.395853,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,last,CompareNETObjects,4.84.0,Any,3962.0125,12.745102,4285512,32.440441,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,last,SmartObjectDiffKit,1.0.1,Full,423.837,1.364138,607772,4.592088,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,last,SmartObjectDiffKit,1.0.1,Any,413.419,1.329897,607796,4.600890,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,last,ObjectDiff.NET,0.3.0,Full,522.5885,1.681974,769736,5.815824,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,last,ObjectDiff.NET,0.3.0,Any,506.321,1.628746,769728,5.826682,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,sparse,SI v4 generated,4.0.0-alpha.1,Full,411.6175,1.000000,199816,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,sparse,SI v4 generated,4.0.0-alpha.1,Any,52.9675,1.000000,84320,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,sparse,SI v4 reflection,4.0.0-alpha.1,Full,365.457,0.887856,199808,0.999960,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,sparse,SI v4 reflection,4.0.0-alpha.1,Any,47.3685,0.894294,84312,0.999905,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,sparse,CompareNETObjects,4.84.0,Full,4087.769,9.930989,4307568,21.557673,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,sparse,CompareNETObjects,4.84.0,Any,1052.869,19.877642,1363792,16.174004,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,sparse,SmartObjectDiffKit,1.0.1,Full,424.046,1.030194,622932,3.117528,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,sparse,SmartObjectDiffKit,1.0.1,Any,451.681,8.527512,622956,7.387998,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,sparse,ObjectDiff.NET,0.3.0,Full,527.0555,1.280450,776736,3.887256,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,sparse,ObjectDiff.NET,0.3.0,Any,659.3565,12.448322,776728,9.211670,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,all,SI v4 generated,4.0.0-alpha.1,Full,757.8025,1.000000,559672,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,all,SI v4 generated,4.0.0-alpha.1,Any,58.5005,1.000000,84320,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,all,SI v4 reflection,4.0.0-alpha.1,Full,1268.6375,1.674100,559664,0.999986,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,all,SI v4 reflection,4.0.0-alpha.1,Any,51.268,0.876369,84312,0.999905,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,all,CompareNETObjects,4.84.0,Full,6991.181,9.225598,4482832,8.009749,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,all,CompareNETObjects,4.84.0,Any,1997.317,34.141879,1363792,16.174004,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,all,SmartObjectDiffKit,1.0.1,Full,590.986,0.779868,755228,1.349412,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,all,SmartObjectDiffKit,1.0.1,Any,642.160,10.977000,755252,8.956973,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,all,ObjectDiff.NET,0.3.0,Full,815.432,1.076048,835352,1.492574,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+1024,all,ObjectDiff.NET,0.3.0,Any,692.000,11.828959,835344,9.906831,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,none,SI v4 generated,4.0.0-alpha.1,Full,1937.9035,1.000000,519824,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,none,SI v4 generated,4.0.0-alpha.1,Any,1771.0565,1.000000,519760,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,none,SI v4 reflection,4.0.0-alpha.1,Full,1979.764,1.021601,519816,0.999985,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,none,SI v4 reflection,4.0.0-alpha.1,Any,1699.1015,0.959372,519752,0.999985,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,none,CompareNETObjects,4.84.0,Full,36951.650,19.067848,17206296,33.100234,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,none,CompareNETObjects,4.84.0,Any,35165.900,19.855888,17206320,33.104356,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,none,SmartObjectDiffKit,1.0.1,Full,2745.394,1.416683,2211100,4.253555,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,none,SmartObjectDiffKit,1.0.1,Any,2908.2435,1.642095,2211124,4.254125,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,none,ObjectDiff.NET,0.3.0,Full,3636.4595,1.876492,3192072,6.140678,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,none,ObjectDiff.NET,0.3.0,Any,4504.5465,2.543423,3192064,6.141419,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,first,SI v4 generated,4.0.0-alpha.1,Full,2656.277,1.000000,522128,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,first,SI v4 generated,4.0.0-alpha.1,Any,294.3535,1.000000,327024,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,first,SI v4 reflection,4.0.0-alpha.1,Full,2015.534,0.758782,522120,0.999985,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,first,SI v4 reflection,4.0.0-alpha.1,Any,421.177,1.430854,327016,0.999976,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,first,CompareNETObjects,4.84.0,Full,36834.900,13.867116,17206504,32.954571,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,first,CompareNETObjects,4.84.0,Any,6450.7065,21.914829,5511422,16.853265,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,first,SmartObjectDiffKit,1.0.1,Full,8263.544,3.110950,2211284,4.235138,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,first,SmartObjectDiffKit,1.0.1,Any,3209.9845,10.905202,2211308,6.761913,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,first,ObjectDiff.NET,0.3.0,Full,4286.3875,1.613682,3192176,6.113781,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,first,ObjectDiff.NET,0.3.0,Any,8090.4375,27.485447,3192168,9.761265,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,last,SI v4 generated,4.0.0-alpha.1,Full,1609.9625,1.000000,522128,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,last,SI v4 generated,4.0.0-alpha.1,Any,1667.031,1.000000,521880,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,last,SI v4 reflection,4.0.0-alpha.1,Full,1649.4595,1.024533,522120,0.999985,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,last,SI v4 reflection,4.0.0-alpha.1,Any,2238.5015,1.342807,521872,0.999985,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,last,CompareNETObjects,4.84.0,Full,39116.950,24.296808,17206536,32.954632,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,last,CompareNETObjects,4.84.0,Any,30327.850,18.192733,17204392,32.966184,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,last,SmartObjectDiffKit,1.0.1,Full,3025.550,1.879267,2211284,4.235138,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,last,SmartObjectDiffKit,1.0.1,Any,3205.038,1.922603,2211308,4.237196,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,last,ObjectDiff.NET,0.3.0,Full,6424.125,3.990233,3192176,6.113781,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,last,ObjectDiff.NET,0.3.0,Any,4959.4815,2.975039,3192168,6.116670,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,sparse,SI v4 generated,4.0.0-alpha.1,Full,2069.097,1.000000,797768,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,sparse,SI v4 generated,4.0.0-alpha.1,Any,369.2545,1.000000,327024,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,sparse,SI v4 reflection,4.0.0-alpha.1,Full,2425.3935,1.172199,797760,0.999990,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,sparse,SI v4 reflection,4.0.0-alpha.1,Any,407.524,1.103640,327016,0.999976,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,sparse,CompareNETObjects,4.84.0,Full,62253.750,30.087400,17289128,21.671875,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,sparse,CompareNETObjects,4.84.0,Any,23660.7935,64.077197,5510321,16.849898,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,sparse,SmartObjectDiffKit,1.0.1,Full,4858.800,2.348271,2271932,2.847861,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,sparse,SmartObjectDiffKit,1.0.1,Any,8047.9435,21.795113,2271956,6.947368,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,sparse,ObjectDiff.NET,0.3.0,Full,6153.125,2.973821,3220104,4.036392,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,sparse,ObjectDiff.NET,0.3.0,Any,5599.6875,15.164846,3220096,9.846666,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,all,SI v4 generated,4.0.0-alpha.1,Full,12408.100,1.000000,2237816,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,all,SI v4 generated,4.0.0-alpha.1,Any,734.9985,1.000000,327024,1.000000,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,all,SI v4 reflection,4.0.0-alpha.1,Full,6446.275,0.519522,2237808,0.999996,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,all,SI v4 reflection,4.0.0-alpha.1,Any,679.700,0.924764,327016,0.999976,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,all,CompareNETObjects,4.84.0,Full,84970.450,6.847982,18016160,8.050778,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,all,CompareNETObjects,4.84.0,Any,14059.375,19.128440,5509040,16.845981,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,all,SmartObjectDiffKit,1.0.1,Full,4607.1185,0.371299,2801156,1.251737,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,all,SmartObjectDiffKit,1.0.1,Any,5391.7065,7.335670,2801180,8.565671,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,all,ObjectDiff.NET,0.3.0,Full,4405.581,0.355057,3454448,1.543669,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3
+4096,all,ObjectDiff.NET,0.3.0,Any,4874.044,6.631366,3454440,10.563261,SI v4 generated,4.0.0-alpha.1,fa6d6d8d14f229833ae9c3dc120a239017e321f3

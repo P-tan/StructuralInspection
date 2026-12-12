@@ -83,3 +83,18 @@ python3 eng/quality_cost_audit.py --stryker "$(command -v dotnet-stryker)"
 | KeyedIndex.cs 72 | `old <= previous` に変更。対応済みの元位置は重複せず、未照合の負値は判定前に除外するので等号は成立しない。 |
 | KeyedIndex.cs 75 | 全件照合時に長さ 0 の配列を新規確保する。削除位置の件数と内容は同じで、割当量が変わり得る。 |
 | ProjectionEngine.cs 236 | `position <= maximum` に変更。表示された対応行の元位置は一意で、過去の最大位置との等号は成立しない。 |
+
+## 競合比較の再実行
+
+同じ fa6d6d8 のローカル測定。[比較表](competitors/summary.md)、[SI v4 基準の相対値と絶対値](competitors/v4-relative.csv)、[実行順 A](competitors/forward.md)、[実行順 B](competitors/reverse.md)、[バージョンとパッケージハッシュ](competitors/dependencies.json)。他の検査と並行して測ったため時間の揺れが大きい。再現手順と意味の異なる処理の確認用で、公開版の順位や採用判断に用いない。[GitHub の測定ジョブ](https://github.com/P-tan/StructuralInspection/actions/runs/48970875080) は成功したが、成果物を取得できなかったため、その結果を転記した表ではない。
+
+リポジトリのルートで別の作業ツリーを用意し、再現スクリプトにこの測定の版を渡す。
+
+```sh
+target=$(mktemp -d)
+git worktree add --detach "$target/si" fa6d6d8d14f229833ae9c3dc120a239017e321f3
+cp eng/spikes/Quality313/competitors/dependencies.json "$target/si/benchmarks/CompetitorComparison/"
+cd "$target/si"
+bash benchmarks/CompetitorComparison/reproduce.sh "$target/output"
+python3 benchmarks/CompetitorComparison/report.py --from-run "$target/output"
+```
