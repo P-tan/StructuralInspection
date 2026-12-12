@@ -923,45 +923,6 @@ internal sealed class CatalogPlan<TSource>
         }});
     }
 
-    // Contract identifiers are application-declared; a CLR type name or the
-    // runtime hash of a comparer is not a persistent semantic identifier.
-    internal CatalogManifest CreateManifest(string catalogId,
-        Func<Definition,CatalogValueContract> valueContract,
-        Func<Step,CatalogKeyContract> keyContract)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(catalogId);
-        ArgumentNullException.ThrowIfNull(valueContract);
-        ArgumentNullException.ThrowIfNull(keyContract);
-        var scopes=new Dictionary<string,CatalogScopeContract>(StringComparer.Ordinal);
-        var result=ImmutableArray.CreateBuilder<CatalogFieldContract>(fields.Count);
-        foreach(var definition in fields.Values.OrderBy(f=>f.Id,StringComparer.Ordinal))
-        {
-            var repeated=ImmutableArray.CreateBuilder<CatalogScopeContract>();
-            foreach(var step in definition.Steps)
-            {
-                if(step.Scope is not {} id)continue;
-                if(!scopes.TryGetValue(id,out var scope))
-                {
-                    var key=step.KeyType is null?null:keyContract(step);
-                    if(step.KeyType is not null && key is null)
-                        throw new ArgumentException("Keyed scope requires an explicit key contract.");
-                    scope=new(id,step.Kind,key);
-                    scopes.Add(id,scope);
-                }
-                repeated.Add(scope);
-            }
-            var value=definition.Variant?.Contract??valueContract(definition)??throw new ArgumentException("Missing value contract.");
-            if (definition.Policy?.ExplicitId is { } comparisonId)
-            {
-                if (value.ComparisonId is not null && value.ComparisonId != comparisonId)
-                    throw new ArgumentException($"Conflicting comparison contracts for field '{definition.Id}'.");
-                value = value with { ComparisonId = comparisonId };
-            }
-            result.Add(new(definition.Id,value,repeated.ToImmutable()));
-        }
-        return new(catalogId,result.MoveToImmutable());
-    }
-
     private static string Append(string path, string segment) => path.Length == 0 ? segment : path + "/" + segment;
     private void Visit(CatalogShape shape, string path, ImmutableArray<Step> steps, HashSet<Type>? active,
         CatalogMetadata? metadata, FieldReference? parent = null, CatalogMember? origin = null)
