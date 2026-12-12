@@ -24,7 +24,7 @@ v4 の現行 API は [公開範囲と制約](v4-surface.md)、[利用ガイド](
 
 ドメイン構造（実データと比較）、論理項目構造（カタログの定義と型付き値取得）、表示構造（Projection/Presentation/Renderer）を分離。カタログは静的で値を持たない。ドメイン型と独立View型と拡張View型は同一内部定義/アクセサー表現へ収束する。
 
-重要: ドメイン比較と論理比較は別の意味論。直接方式でも拡張/選択が元CompareのChangeを変えない。独立Viewの計算フィールドは論理Viewの型付き値を左右で比較することを推奨し、元Changeの自動対応・依存関係推論・元イベントとの件数合算は保証しない。選択により比較対象を限定する操作は全件比較の表示フィルターとは異なると明示する。元Changeの関連表示が必要なら明示的な由来を将来検討。計算結果が同じなら論理値の変更なし。全件比較後の非表示と未評価/未比較を区別する。
+重要: ドメイン比較と論理比較は別の意味論。直接方式でも、拡張や選択によって元モデルの CompareStructure が返す Change は変わらない。独立Viewの計算フィールドは論理Viewの型付き値を左右で比較することを推奨し、元Changeの自動対応・依存関係推論・元イベントとの件数合算は保証しない。選択により比較対象を限定する操作は全件比較の表示フィルターとは異なると明示する。元Changeの関連表示が必要なら明示的な由来を将来検討。計算結果が同じなら論理値の変更なし。全件比較後の非表示と未評価/未比較を区別する。
 
 ### Field 単位の値比較
 
@@ -166,9 +166,9 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 ### v4 で承認された実行時の選択
 
-`catalog.Prepare(params FieldSelection[] selections)` が入力から独立した `PreparedFieldSelection<TSource>` を返す。選択時には明示的な FieldReference と、繰り返しごとの RepeatBinding を外側から指定する。入力への評価は Read / Compare ごとに開始する。既存の CatalogPlan、単一の遅延評価と比較処理を利用する。
+`catalog.Prepare(params FieldSelection[] selections)` が入力から独立した `PreparedFieldSelection<TSource>` を返す。選択時には明示的な FieldReference と、繰り返しごとの RepeatBinding を外側から指定する。入力の評価は Read / Inspect / CompareStructure を呼ぶたびに開始する。既存の CatalogPlan、単一の遅延評価と比較処理を利用する。
 
-`Read(source)` は選択順に `IEnumerable<FieldValue>` を返す。各結果に元の選択と到達したパスがある。Present は値が null の場合を含む Scalar と辞書キーかどうかを持つ。特定の位置やキーの欠損は Missing、途中の null は NullAncestor。All で空なら結果 0 件。`Compare(before, after)` は選択範囲の Comparison を返す。キー定義だけを選ぶと辞書の照合規則で増減を比較する。値も選んだ同じエントリは元の変更を一度だけ数える。[使用例](usage.md#項目の選択と値取得)を参照。
+`Read(source)` は選択順に `IEnumerable<FieldValue>` を返す。各結果に元の選択と到達したパスがある。Present は値が null の場合を含む Scalar と辞書キーかどうかを持つ。特定の位置やキーの欠損は Missing、途中の null は NullAncestor。All で空なら結果 0 件。`CompareStructure(before, after)` は選択範囲の Comparison を返す。キー定義だけを選ぶと辞書の照合規則で増減を比較する。値も選んだ同じエントリは元の変更を一度だけ数える。[使用例](usage.md#項目の選択と値取得)を参照。
 
 ### 条件による要素の絞り込み
 

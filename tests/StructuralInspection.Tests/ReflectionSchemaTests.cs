@@ -101,7 +101,7 @@ public sealed class ReflectionSchemaTests
         var nullable=Assert.IsType<Scalar>(tree.Children.Single(c=>c.Segment is Member m && m.Id=="Optional"));
         Assert.Equal(typeof(int?),nullable.DeclaredType);
         Assert.Equal(Scalar.Create<int?>(nullable.Segment,9),nullable);
-        Assert.Equal(a.Compare(b).Changes.ToArray(),a.Inspect().Compare(b.Inspect()).Changes.ToArray());
-        Assert.Equal(3,a.Compare(b).Changes.Count());
+        Assert.Equal(a.CompareStructure(b).Changes.ToArray(),a.Inspect().CompareStructure(b.Inspect()).Changes.ToArray());
+        Assert.Equal(3,a.CompareStructure(b).Changes.Count());
     }
 }

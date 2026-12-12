@@ -31,9 +31,9 @@ public sealed class V4TypedPositionalValuesTests
         public int GetHashCode(int value)=>value;
     }
 
-    private static Comparison Compare(TypedPositionalRoot before,TypedPositionalRoot after,bool reflection,InspectionConfiguration? options=null)
-        => reflection ? ReflectionInspection.Compare(before,after,options) :
-            options is null ? before.Compare(after) : before.Compare(after,options);
+    private static Comparison CompareStructure(TypedPositionalRoot before,TypedPositionalRoot after,bool reflection,InspectionConfiguration? options=null)
+        => reflection ? ReflectionInspection.CompareStructure(before,after,options) :
+            options is null ? before.CompareStructure(after) : before.CompareStructure(after,options);
 
     [Theory]
     [InlineData(false)]
@@ -45,7 +45,7 @@ public sealed class V4TypedPositionalValuesTests
         var comparer=new Counter();
         var builder=InspectionConfiguration.CreateBuilder();
         builder.For<int>().Equality(comparer);
-        var comparison=Compare(new(left),new(right),reflection,builder.Build());
+        var comparison=CompareStructure(new(left),new(right),reflection,builder.Build());
         Assert.Equal(0,left.Sum(x=>x.AReads()+x.BReads()));
         Assert.True(comparison.HasChanges);
         Assert.Equal(1,comparer.Calls);
@@ -91,9 +91,9 @@ public sealed class V4TypedPositionalValuesTests
         var leftInput=new TypedPositionalRoot(new NonIndexable<TypedPositionalRow?>(left));
         var rightInput=new TypedPositionalRoot(new NonIndexable<TypedPositionalRow?>(right));
         var expected=reflection
-            ? ReflectionInspection.Inspect(leftInput).Compare(ReflectionInspection.Inspect(rightInput,builder.Build()))
-            : leftInput.Inspect().Compare(rightInput.Inspect(builder.Build()));
-        var actual=Compare(new(left),new(right),reflection);
+            ? ReflectionInspection.Inspect(leftInput).CompareStructure(ReflectionInspection.Inspect(rightInput,builder.Build()))
+            : leftInput.Inspect().CompareStructure(rightInput.Inspect(builder.Build()));
+        var actual=CompareStructure(new(left),new(right),reflection);
         Assert.Equal(expected.Changes.ToArray(),actual.Changes.ToArray());
         Assert.Equal(expected.Before,actual.Before);
         Assert.Equal(expected.After,actual.After);
@@ -135,8 +135,8 @@ public sealed class V4TypedKeyedValuesTests
         }
         var before=new TypedKeyedRoot(left);
         var after=new TypedKeyedRoot(right);
-        var comparison=reflection?ReflectionInspection.Compare(before,after,options):
-            configured?before.Compare(after,options!):before.Compare(after);
+        var comparison=reflection?ReflectionInspection.CompareStructure(before,after,options):
+            configured?before.CompareStructure(after,options!):before.CompareStructure(after);
         Assert.Equal(0,left.Concat(right).Sum(x=>x.KeyReads()));
         var changes=comparison.Changes.ToArray();
         Assert.Single(changes.OfType<Change.Removed>());
@@ -210,7 +210,7 @@ public sealed class V4TypedScalarSequenceTests
         var builder=InspectionConfiguration.CreateBuilder();
         if(configured)builder.For<int>().Equality(new ModuloComparer());
         var options=builder.Build();
-        var comparison=reflection?ReflectionInspection.Compare(b,a,options):b.Compare(a,options);
+        var comparison=reflection?ReflectionInspection.CompareStructure(b,a,options):b.CompareStructure(a,options);
         Assert.True(comparison.HasChanges);
         Assert.Equal(1,left.Reads(0));
         Assert.Equal(0,left.Reads(1));
@@ -242,7 +242,7 @@ public sealed class V4TypedScalarSequenceTests
         right[255]=-1;right[256]=-2;right[1027]=-3;
         var b=new TypedScalarRoot(left);
         var a=new TypedScalarRoot(right);
-        var comparison=reflection?ReflectionInspection.Compare(b,a):b.Compare(a);
+        var comparison=reflection?ReflectionInspection.CompareStructure(b,a):b.CompareStructure(a);
         Assert.True(comparison.HasChanges);
         var changes=comparison.Changes.ToArray();
         Assert.Equal(new[]{255,256,1027,1028,1029},changes.Select(x=>Assert.IsType<PathSegment.Index>(x.Path.LastSegment).Position));
@@ -258,7 +258,7 @@ public sealed class V4TypedScalarSequenceTests
         var projection=comparison.Project(changesOnly:false);
         foreach(var change in changes)Assert.Contains(projection.Changes,x=>ReferenceEquals(x.Change,change));
         var equal=new TypedScalarRoot((int[])left.Clone());
-        var noChanges=reflection?ReflectionInspection.Compare(b,equal):b.Compare(equal);
+        var noChanges=reflection?ReflectionInspection.CompareStructure(b,equal):b.CompareStructure(equal);
         Assert.False(noChanges.HasChanges);Assert.Empty(noChanges.Changes);
     }
 
@@ -273,7 +273,7 @@ public sealed class V4TypedScalarSequenceTests
         var options=builder.Build();
         var b=new TypedScalarRoot(new[]{1,2,3});
         var a=new TypedScalarRoot(new[]{11,12,4});
-        var comparison=reflection?ReflectionInspection.Compare(b,a,options):b.Compare(a,options);
+        var comparison=reflection?ReflectionInspection.CompareStructure(b,a,options):b.CompareStructure(a,options);
         Assert.True(comparison.HasChanges);
         Assert.Single(comparison.Changes);
         Assert.Equal(3,comparer.Calls);
@@ -294,7 +294,7 @@ public sealed class V4TypedScalarSequenceTests
         right[599]=double.PositiveInfinity;
         var b=new TypedDoubleRoot(left);
         var a=new TypedDoubleRoot(right);
-        var comparison=reflection?ReflectionInspection.Compare(b,a):b.Compare(a);
+        var comparison=reflection?ReflectionInspection.CompareStructure(b,a):b.CompareStructure(a);
         var change=Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
         Assert.Equal(599,Assert.IsType<PathSegment.Index>(change.Path.LastSegment).Position);
         Assert.Equal(0d,Assert.IsType<InspectionNode.Scalar>(change.Before).Value);

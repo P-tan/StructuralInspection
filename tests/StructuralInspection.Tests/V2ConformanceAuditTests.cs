@@ -79,10 +79,10 @@ public sealed class V2ConformanceAuditTests
             for(int j=0;j<roots.Length;j++)
             {
                 var expected=Oracle(inputs[i],inputs[j]);
-                Assert.Equal(expected,roots[i].Compare(roots[j]).Changes.ToArray());
-                Assert.Equal(expected,roots[i].Compare(roots[j],options).Changes.ToArray());
-                Assert.Equal(expected,ReflectionInspection.Compare(roots[i],roots[j],options).Changes.ToArray());
-                Assert.Equal(expected,trees[i].Compare(trees[j]).Changes.ToArray());
+                Assert.Equal(expected,roots[i].CompareStructure(roots[j]).Changes.ToArray());
+                Assert.Equal(expected,roots[i].CompareStructure(roots[j],options).Changes.ToArray());
+                Assert.Equal(expected,ReflectionInspection.CompareStructure(roots[i],roots[j],options).Changes.ToArray());
+                Assert.Equal(expected,trees[i].CompareStructure(trees[j]).Changes.ToArray());
                 Assert.Equal(expected.Length==0,trees[i].Equals(trees[j]));
                 if(expected.Length==0)Assert.Equal(trees[i].GetHashCode(),trees[j].GetHashCode());
             }
@@ -98,14 +98,14 @@ public sealed class V2ConformanceAuditTests
         var bt=b.Inspect();
         Assert.Equal(at,bt);
         Assert.Equal(at.GetHashCode(),bt.GetHashCode());
-        Assert.Empty(at.Compare(bt).Changes);
+        Assert.Empty(at.CompareStructure(bt).Changes);
         Assert.Equal(at,ReflectionInspection.Inspect(a));
         Assert.Equal(bt,ReflectionInspection.Inspect(b));
-        Assert.Empty(a.Compare(new ConformanceMultiInt(new Dictionary<string,HashSet<int>>())).Changes);
+        Assert.Empty(a.CompareStructure(new ConformanceMultiInt(new Dictionary<string,HashSet<int>>())).Changes);
         var custom=new ConformanceMultiInt(new Dictionary<string,HashSet<int>>(StringComparer.OrdinalIgnoreCase));
-        var change=Assert.IsType<Modified>(Assert.Single(a.Compare(custom).Changes));
+        var change=Assert.IsType<Modified>(Assert.Single(a.CompareStructure(custom).Changes));
         Assert.Equal(CollectionPolicyChange.KeyEquality,change.PolicyChanges);
-        Assert.Equal(change,Assert.Single(at.Compare(custom.Inspect()).Changes));
-        Assert.Equal(change,Assert.Single(ReflectionInspection.Compare(a,custom).Changes));
+        Assert.Equal(change,Assert.Single(at.CompareStructure(custom.Inspect()).Changes));
+        Assert.Equal(change,Assert.Single(ReflectionInspection.CompareStructure(a,custom).Changes));
     }
 }

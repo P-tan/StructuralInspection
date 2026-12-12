@@ -85,18 +85,18 @@ public sealed class FieldRepetitionTests
             { ["A"] = 10, ["B"] = 20 });
         var after = new InventoryCatalog(new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase)
             { ["a"] = 15, ["C"] = 30 });
-        var membership = catalog.Prepare(keys).Compare(before, after);
+        var membership = catalog.Prepare(keys).CompareStructure(before, after);
         var changes = membership.Changes.ToArray();
         Assert.Equal(2, changes.Length);
         Assert.Equal("C", Assert.IsType<InspectionNode.Scalar>(Assert.Single(changes.OfType<Change.Added>()).After).Value);
         Assert.Equal("B", Assert.IsType<InspectionNode.Scalar>(Assert.Single(changes.OfType<Change.Removed>()).Before).Value);
-        Assert.False(catalog.Prepare(keys).Compare(Stock("A", 10), Stock("a", 15)).HasChanges);
+        Assert.False(catalog.Prepare(keys).CompareStructure(Stock("A", 10), Stock("a", 15)).HasChanges);
         var entry = Assert.Single(membership.Project(Entries()).After!.EnumerateRows(),
             row => row.Node.Role == ProjectionRole.MapEntry);
         Assert.Equal(ProjectionRole.MapKey, Assert.Single(entry.Node.Children).Role);
         foreach (var selection in new[] { catalog.Prepare(prices), catalog.Prepare(keys, prices) })
         {
-            var comparison = selection.Compare(before, after);
+            var comparison = selection.CompareStructure(before, after);
             Assert.Equal(3, comparison.Changes.Count());
             Assert.Single(comparison.Changes.OfType<Change.Modified>());
             Assert.Single(comparison.Changes.OfType<Change.Removed>());
@@ -144,7 +144,7 @@ public sealed class FieldRepetitionTests
         Assert.Equal("A", name.Scalar.Value);
         Assert.Null(price.Scalar.Value);
         Assert.Equal(name.Path, price.Path);
-        var comparison = catalog.Prepare(value).Compare(input, Stock("a", 20));
+        var comparison = catalog.Prepare(value).CompareStructure(input, Stock("a", 20));
         Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
         var projected = comparison.Project(Entries());
         var rows = projected.After!.EnumerateRows().Select(r => r.Node).ToArray();

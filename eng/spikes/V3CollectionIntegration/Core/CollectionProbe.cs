@@ -51,7 +51,7 @@ public static class CoreProbe
     {
         var b = Sequence(before, policies);
         var a = Sequence(after, policies);
-        return b.Equals(a) && b.GetHashCode() == a.GetHashCode() && !b.Compare(a).HasChanges;
+        return b.Equals(a) && b.GetHashCode() == a.GetHashCode() && !b.CompareStructure(a).HasChanges;
     }
 
     private static MapPolicy<K,V> ReadMap<K,V>(IReadOnlyDictionary<K,V> source, ICollectionPolicies? policies) where K : notnull
@@ -74,7 +74,7 @@ public static class CoreProbe
 
     public static string[] MapChanges<K,V>(IReadOnlyDictionary<K,V> before, IReadOnlyDictionary<K,V> after, ICollectionPolicies? policies)
         where K : notnull
-        => Map(before, policies).Compare(Map(after, policies)).Changes.Select(c => c.GetType().Name).ToArray();
+        => Map(before, policies).CompareStructure(Map(after, policies)).Changes.Select(c => c.GetType().Name).ToArray();
 
     private static InspectionNode.Group Set<T>(IReadOnlySet<T> source, StructuralInspection.PathSegment segment, ICollectionPolicies? policies)
     {
@@ -89,7 +89,7 @@ public static class CoreProbe
 
     public static string[] SetChanges<T>(IReadOnlySet<T> before, IReadOnlySet<T> after, ICollectionPolicies? policies)
         => Set(before, StructuralInspection.PathSegment.Root.Instance, policies)
-            .Compare(Set(after, StructuralInspection.PathSegment.Root.Instance, policies)).Changes.Select(c => c.GetType().Name).ToArray();
+            .CompareStructure(Set(after, StructuralInspection.PathSegment.Root.Instance, policies)).Changes.Select(c => c.GetType().Name).ToArray();
 
     private static InspectionNode.Group MultiMap<K,V,TSet>(MultiMapView<K,V,TSet> view, ICollectionPolicies? policies)
         where K : notnull where TSet : IReadOnlySet<V>
@@ -100,7 +100,7 @@ public static class CoreProbe
 
     public static string[] MultiMapChanges<K,V,TSet>(MultiMapView<K,V,TSet> before, MultiMapView<K,V,TSet> after, ICollectionPolicies? policies)
         where K : notnull where TSet : IReadOnlySet<V>
-        => MultiMap(before, policies).Compare(MultiMap(after, policies)).Changes.Select(c => c.GetType().Name).ToArray();
+        => MultiMap(before, policies).CompareStructure(MultiMap(after, policies)).Changes.Select(c => c.GetType().Name).ToArray();
 
     private static InspectionNode.Group Priority<E,P>(PriorityView<E,P> view) where P : notnull
     {
@@ -116,5 +116,5 @@ public static class CoreProbe
     }
 
     public static string[] PriorityChanges<E,P>(PriorityView<E,P> before, PriorityView<E,P> after) where P : notnull
-        => Priority(before).Compare(Priority(after)).Changes.Select(c => c.GetType().Name).ToArray();
+        => Priority(before).CompareStructure(Priority(after)).Changes.Select(c => c.GetType().Name).ToArray();
 }

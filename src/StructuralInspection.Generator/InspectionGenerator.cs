@@ -862,14 +862,14 @@ public sealed partial class InspectionGenerator : IIncrementalGenerator
                 source.AppendLine("/// <param name=\"after\">変更後。</param>");
                 source.AppendLine("/// <returns>左右のルートノードとメモ化された差分を保持する比較結果。</returns>");
                 source.AppendLine("/// <remarks>入力は不変・非循環で、結果の利用中は安定している必要があります。投影・表示設定の変更時に再比較する必要はありません。</remarks>");
-                source.AppendLine($"public static Comparison Compare(this {n.Name} before, {n.Name} after) => {descriptor}.Compare(before,after);");
+                source.AppendLine($"public static Comparison CompareStructure(this {n.Name} before, {n.Name} after) => {descriptor}.CompareStructure(before,after);");
                 source.AppendLine("/// <summary>左右の元スナップショットと差分を保持し、再投影・再表示に利用します。</summary>");
                 source.AppendLine("/// <param name=\"before\">変更前。</param>");
                 source.AppendLine("/// <param name=\"after\">変更後。</param>");
                 source.AppendLine("/// <param name=\"options\">比較設定。nullは既定設定。</param>");
                 source.AppendLine("/// <returns>左右のルートノードとメモ化された差分を保持する比較結果。</returns>");
                 source.AppendLine("/// <remarks>入力は不変・非循環で、結果の利用中は安定している必要があります。投影・表示設定の変更時に再比較する必要はありません。</remarks>");
-                source.AppendLine($"public static Comparison Compare(this {n.Name} before, {n.Name} after, InspectionConfiguration options) => {descriptor}.Compare(before,after,options);");
+                source.AppendLine($"public static Comparison CompareStructure(this {n.Name} before, {n.Name} after, InspectionConfiguration options) => {descriptor}.CompareStructure(before,after,options);");
             }
             source.AppendLine("internal static class ConfiguredSchemas {");
             foreach(var n in nodes)

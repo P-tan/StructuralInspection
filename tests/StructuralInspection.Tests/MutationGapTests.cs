@@ -38,7 +38,7 @@ public sealed class MutationGapTests
         for (int before = 0; before < 1 << width; before++)
         for (int after = 0; after < 1 << width; after++)
         {
-            using var changes = Select(before, 10).Compare(Select(after, 20)).Changes.GetEnumerator();
+            using var changes = Select(before, 10).CompareStructure(Select(after, 20)).Changes.GetEnumerator();
             for (int i = 0; i < width; i++)
             {
                 bool left = (before & (1 << i)) != 0, right = (after & (1 << i)) != 0;
@@ -70,7 +70,7 @@ public sealed class MutationGapTests
         }, typeof(object));
         Group Root(int n) => new(PathSegment.Root.Instance, GroupKind.Object,
             [shared, Scalar.Create(new Member("other"), n)]);
-        var comparison = Root(1).Compare(Root(2));
+        var comparison = Root(1).CompareStructure(Root(2));
         Assert.IsType<Modified>(Assert.Single(comparison.Changes));
         Assert.Equal(0, reads);
         Assert.Equal(42, Assert.IsType<Scalar>(shared.Children[0]).Value);
@@ -82,15 +82,15 @@ public sealed class MutationGapTests
     {
         var child = Scalar.Create(new Member("shared"), 1, new ThrowingComparer());
         Group Root() => new(PathSegment.Root.Instance, GroupKind.Object, [child]);
-        Assert.Empty(Root().Compare(Root()).Changes);
+        Assert.Empty(Root().CompareStructure(Root()).Changes);
     }
 
     [Fact]
     public void Tree_diff_rejects_each_null_operand_at_call()
     {
         InspectionNode value=Scalar.Create(PathSegment.Root.Instance,1);
-        Assert.Throws<ArgumentNullException>(()=>{_=((InspectionNode)null!).Compare(value).Changes;});
-        Assert.Throws<ArgumentNullException>(()=>{_=value.Compare(null!).Changes;});
+        Assert.Throws<ArgumentNullException>(()=>{_=((InspectionNode)null!).CompareStructure(value).Changes;});
+        Assert.Throws<ArgumentNullException>(()=>{_=value.CompareStructure(null!).Changes;});
     }
 
     [Theory]
@@ -109,8 +109,8 @@ public sealed class MutationGapTests
             ? new Member("Value") : PathSegment.Root.Instance, 2);
         var error = Assert.Throws<ArgumentException>(() =>
         {
-            if (compare) _ = before.Compare(after);
-            else _ = before.Compare(after).Changes;
+            if (compare) _ = before.CompareStructure(after);
+            else _ = before.CompareStructure(after).Changes;
         });
         Assert.Contains("root", error.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -120,7 +120,7 @@ public sealed class MutationGapTests
     {
         var comparer=new ThrowingComparer();
         var value=Scalar.Create(PathSegment.Root.Instance,1,comparer);
-        Assert.Empty(value.Compare(value).Changes);
+        Assert.Empty(value.CompareStructure(value).Changes);
     }
 
     private sealed class ThrowingComparer : IEqualityComparer<int>
@@ -136,7 +136,7 @@ public sealed class MutationGapTests
         var schema=StructuralInspection.Generated.GeneratedSchemaFactory.KeyedSequence<int[],int,int>(
             x=>x,()=>StructuralInspection.Generated.GeneratedSchema<int>.Scalar(null,null,null),
             _=>throw new InvalidOperationException("Must not extract a key from the same snapshot."));
-        Assert.Empty(schema.Compare(source,source).Changes);
+        Assert.Empty(schema.CompareStructure(source,source).Changes);
     }
 
     [Fact]
@@ -148,7 +148,7 @@ public sealed class MutationGapTests
             typeof(Dictionary<int,int>),static (x,s)=>Scalar.Create(s,$"before:{x}"),false,null,null,null,true);
         var right=InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,after,PathSegment.Root.Instance,
             typeof(Dictionary<int,int>),static (x,s)=>Scalar.Create(s,$"after:{x}"),false,null,null,null,true);
-        var changes=left.Compare(right).Changes.ToArray();
+        var changes=left.CompareStructure(right).Changes.ToArray();
         Assert.Collection(changes,
             x=>Assert.Equal(Scalar.Create(Element.Create(1),"before:10"),Assert.IsType<Removed>(x).Before),
             x=>Assert.Equal(Scalar.Create(Element.Create(2),"after:20"),Assert.IsType<Added>(x).After));

@@ -45,7 +45,7 @@ public sealed class V4MarkdownLayoutTests
     [InlineData("Grouped", true)]
     public void Comparison_keeps_both_values_and_original_event(string layout, bool inline)
     {
-        var view = Root("before").Compare(Root("after")).Project(changesOnly: false);
+        var view = Root("before").CompareStructure(Root("after")).Project(changesOnly: false);
         var change = Assert.Single(view.Changes).Change;
         using var writer = new StringWriter { NewLine = "\n" };
         view.WriteMarkdown(writer, Context, new()
@@ -79,7 +79,7 @@ public sealed class V4MarkdownLayoutTests
         var builder = ProjectionConfiguration.CreateBuilder();
         builder.For<V3PresentationCollections>().Member(x => x.Map).AsEntries();
         using var writer = new StringWriter();
-        before.Compare(after).Project(null, builder.Build()).WriteMarkdown(writer, Context);
+        before.CompareStructure(after).Project(null, builder.Build()).WriteMarkdown(writer, Context);
         var text = writer.ToString();
         Assert.Contains("Map / 0 / Key | *Not projected* | K |", text);
         Assert.Contains("Before: Map / K → After: Map / 0 / Value | 1 | 2 | Modified", text);

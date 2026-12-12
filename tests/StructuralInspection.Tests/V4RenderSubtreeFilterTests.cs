@@ -19,7 +19,7 @@ public sealed class V4RenderSubtreeFilterTests
     [InlineData(null,5)]
     public void Added_subtree_uses_original_relative_depth_and_keeps_independent_changes(int? depth,int expectedRows)
     {
-        var comparison=Root(Scalar("Independent",1)).Compare(
+        var comparison=Root(Scalar("Independent",1)).CompareStructure(
             Root(Scalar("Independent",2),Group("Added",Group("Inner",Scalar("Leaf",3)))));
         var projected=comparison.Project();
         var original=projected.Changes.ToArray();
@@ -36,7 +36,7 @@ public sealed class V4RenderSubtreeFilterTests
     [Fact]
     public void Empty_added_group_does_not_create_omission_and_negative_depth_is_invalid()
     {
-        var projected=Root().Compare(Root(Group("Empty"))).Project();
+        var projected=Root().CompareStructure(Root(Group("Empty"))).Project();
         Assert.Empty(RenderSubtreeFilter.Select(projected,0).OmittedEvents);
         Assert.Throws<ArgumentOutOfRangeException>(()=>RenderSubtreeFilter.Select(projected,-1));
     }

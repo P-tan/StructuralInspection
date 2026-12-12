@@ -69,7 +69,7 @@ public sealed class GeneratedSchema<T>
             .InspectNode(value, TraversalState.Root, PathSegment.Root.Instance);
 
     /// <summary>左右のドメインオブジェクトの構造と差分を取得します。</summary>
-    public Comparison Compare(T before, T after, InspectionConfiguration? options = null)
+    public Comparison CompareStructure(T before, T after, InspectionConfiguration? options = null)
     {
         var plan = options is null ? defaultPlan.Value : GetPlan(options);
         return new(() => plan.InspectNode(before, TraversalState.Root, PathSegment.Root.Instance),

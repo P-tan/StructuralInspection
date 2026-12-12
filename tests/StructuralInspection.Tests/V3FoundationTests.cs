@@ -42,13 +42,13 @@ public sealed class V3FoundationTests
         var c = Group(GroupKind.Object, Scalar("A", 2), Scalar("B", 1));
         Assert.Equal(a, b);
         Assert.Equal(a.GetHashCode(), b.GetHashCode());
-        Assert.Empty(a.Compare(b).Changes);
+        Assert.Empty(a.CompareStructure(b).Changes);
         Assert.NotEqual(a, c);
-        Assert.Equal(2, a.Compare(c).Changes.Count());
+        Assert.Equal(2, a.CompareStructure(c).Changes.Count());
         var named = new Node.Group(new Segment.Member("Other"), GroupKind.Object, a.Children.Storage);
         Assert.True(a.ContentEquals(named));
         Assert.NotEqual(a, named);
-        Assert.Throws<ArgumentException>(() => a.Compare(named).Changes);
+        Assert.Throws<ArgumentException>(() => a.CompareStructure(named).Changes);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class V3FoundationTests
         {
             var b = Sequence(before);
             var a = Sequence(after);
-            var changes = b.Compare(a).Changes.ToArray();
+            var changes = b.CompareStructure(a).Changes.ToArray();
             var expected = Enumerable.Range(0, Math.Max(before.Length, after.Length))
                 .Where(i => i >= before.Length || i >= after.Length || before[i] != after[i]).ToArray();
             Assert.Equal(expected, changes.Select(c => ((Segment.Index)c.Path.LastSegment!).Position).ToArray());
@@ -102,7 +102,7 @@ public sealed class V3FoundationTests
         Node.Group Make(params Node[] nodes) => new(Segment.Root.Instance, GroupKind.KeyedSequence, nodes.ToImmutableArray(), policy);
         var b = Make(Item("A", 1), Item("B", 2), Item("C", 3));
         var a = Make(Item("b", 20), Item("a", 1), Item("D", 4));
-        var changes = b.Compare(a).Changes.ToArray();
+        var changes = b.CompareStructure(a).Changes.ToArray();
         Assert.Equal(4, changes.Length);
         var removal = Assert.IsType<Delta.Removed>(changes[0]);
         Assert.Equal(2, removal.BeforeIndex);
@@ -117,7 +117,7 @@ public sealed class V3FoundationTests
         Assert.True(a.TryGetNode(Path.Create([Segment.Key.Create("B", StringComparer.OrdinalIgnoreCase)]), out var matched));
         Assert.Same(a.Children[0], matched);
         Assert.False(a.TryGetNode(Path.Create([Segment.Key.Create("B", StringComparer.Ordinal)]), out _));
-        Assert.Empty(Make(Item("A", 1)).Compare(Make(Item("a", 1))).Changes);
+        Assert.Empty(Make(Item("A", 1)).CompareStructure(Make(Item("a", 1))).Changes);
     }
 
     [Fact]
@@ -128,11 +128,11 @@ public sealed class V3FoundationTests
         var insensitive = new Node.Group(Segment.Root.Instance, GroupKind.Map, Array.Empty<Node>().ToImmutableArray(),
             InspectionIdentity.CreateTyped<string>(StringComparer.OrdinalIgnoreCase));
         Assert.NotEqual(ordinal, insensitive);
-        var modified = Assert.IsType<Delta.Modified>(Assert.Single(ordinal.Compare(insensitive).Changes));
+        var modified = Assert.IsType<Delta.Modified>(Assert.Single(ordinal.CompareStructure(insensitive).Changes));
         Assert.Equal(CollectionPolicyChange.KeyEquality, modified.PolicyChanges);
         var empty = Group(GroupKind.Object);
         var present = Group(GroupKind.Object, Scalar<string?>("N", null));
-        var added = Assert.IsType<Delta.Added>(Assert.Single(empty.Compare(present).Changes));
+        var added = Assert.IsType<Delta.Added>(Assert.Single(empty.CompareStructure(present).Changes));
         Assert.Null(Assert.IsType<Node.Scalar>(added.After).Value);
         Assert.True(present.TryGetNode(Path.Create([new Segment.Member("N")]), out var found));
         Assert.Same(added.After, found);

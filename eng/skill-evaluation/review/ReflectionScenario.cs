@@ -18,8 +18,8 @@ ib.For<Run>().Member(x => x.Active).Elements<Reading>().KeyBy(x => (x.Channel, x
 ib.For<Reading>().Positional();
 ib.For<string>().Equality(StringComparer.OrdinalIgnoreCase);
 var inspection = ib.Build();
-var comparison = ReflectionInspection.Compare<Run>(before, after, inspection);
-var changes = ReflectionInspection.Compare<Run>(before, after, inspection).Changes.ToArray();
+var comparison = ReflectionInspection.CompareStructure<Run>(before, after, inspection);
+var changes = ReflectionInspection.CompareStructure<Run>(before, after, inspection).Changes.ToArray();
 if (changes.Length != 5 || !changes.SequenceEqual(comparison.Changes) ||
     changes.OfType<Change.Reordered>().Count() != 1 ||
     changes.OfType<Change.Modified>().Count() != 4 ||

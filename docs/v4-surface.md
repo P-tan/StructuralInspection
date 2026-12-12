@@ -10,8 +10,8 @@
 
 | 利用者の目的 | 定義の入口 | 実行と結果 |
 |---|---|---|
-| 機器の設定全体を監査 | モデルに GenerateInspection。変更できない場合は ReflectionInspection | model.Inspect() と before.Compare(after) |
-| 固定の帳票だけを比較 | [独立した View](../examples/ViewComparison/Program.cs) を作成 | 通常の Inspect、Compare。項目を選ぶなら CreateFieldCatalog と MapSource |
+| 機器の設定全体を監査 | モデルに GenerateInspection。変更できない場合は ReflectionInspection | model.Inspect() と before.CompareStructure(after) |
+| 固定の帳票だけを比較 | [独立した View](../examples/ViewComparison/Program.cs) を作成 | 通常の Inspect、CompareStructure。項目を選ぶなら CreateFieldCatalog と MapSource |
 | 既存の列に計算列を加える | [Extend または ExtendElement](../examples/PeakReport/Program.cs) | 元の行の位置・キーで照合 |
 | 装置の仕様から列を作る | [FieldCatalog&lt;T&gt;.Define](../examples/DynamicReport/Program.cs) | 生成済みカタログにも合成可能。以下の選択操作は共通 |
 | 統計値の対象を変える | [データと条件を入力として渡す](../examples/AggregateReport/Program.cs) | カタログを使い回し、左右別々に集計する |
@@ -36,12 +36,12 @@ var saved = catalog.Prepare(new FieldSelection(corrected, row.Binding)).Export()
 var view = catalog.Restore(saved);
 var values = view.Read(after);           // 欠損を説明する
 var tree = view.Inspect(after);          // 単一帳票に使う
-var diff = view.Compare(before, after);  // 選択の範囲で変更を調べる
+var diff = view.CompareStructure(before, after);  // 選択の範囲で変更を調べる
 var html = tree.RenderHtml();
 var markdown = diff.RenderMarkdown();
 ```
 
-`Read`、`Inspect`、`Compare` はそれぞれ新しい評価を開始する。比較と前後の帳票が必要なら、`Compare` を 1 回呼び、`diff.Before` と `diff.After` を再利用できる。
+`Read`、`Inspect`、`CompareStructure` はそれぞれ新しい評価を開始する。比較と前後の帳票が必要なら、`CompareStructure` を 1 回呼び、`diff.Before` と `diff.After` を再利用できる。
 表示形状は Project、翻訳や書式は Presentation、媒体ごとの出力は Renderer が扱う。
 
 ## 動的定義と単一ツリーの公開 API

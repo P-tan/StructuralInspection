@@ -29,7 +29,7 @@ public sealed class V4RenderCellTests
     [Fact]
     public void Hidden_side_is_not_missing_and_never_formats_hidden_value()
     {
-        var view=new V3PresentationSample(1.01).Compare(new V3PresentationSample(1.02));
+        var view=new V3PresentationSample(1.01).CompareStructure(new V3PresentationSample(1.02));
         var projection=ProjectionConfiguration.CreateBuilder();
         projection.For<V3PresentationSample>().Member(x=>x.Signal).Ignore();
         var row=Assert.Single(view.Project(projection.Build(),null).EnumerateRows(),r=>r.AfterDepth==1);
@@ -42,7 +42,7 @@ public sealed class V4RenderCellTests
         Assert.Equal(new RenderCell(RenderCellKind.Value,"same"),pair.After);
         Assert.False(pair.HasDisplayCollision);
         Assert.Equal(1,calls);
-        var added=Assert.Single(Root().Compare(Root(Scalar("A",2))).Project().EnumerateRows(),
+        var added=Assert.Single(Root().CompareStructure(Root(Scalar("A",2))).Project().EnumerateRows(),
             r=>r.AfterDepth==1);
         Assert.Equal(RenderCellKind.Missing,RenderCellPair.From(added,Context).Before.Kind);
     }
@@ -50,7 +50,7 @@ public sealed class V4RenderCellTests
     [Fact]
     public void Modified_scalar_collision_uses_each_visible_formatter_once()
     {
-        var row=Assert.Single(new V3PresentationSample(1.01).Compare(new V3PresentationSample(1.02))
+        var row=Assert.Single(new V3PresentationSample(1.01).CompareStructure(new V3PresentationSample(1.02))
             .Project().EnumerateRows(),r=>r.AfterDepth==1);
         int left=0,right=0;
         var before=PresentationConfiguration.CreateBuilder();

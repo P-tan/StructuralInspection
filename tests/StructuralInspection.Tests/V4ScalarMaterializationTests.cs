@@ -32,7 +32,7 @@ public sealed class V4ScalarMaterializationTests
     {
         var left = new ScalarMaterializationRoot([new(7, LocalizedMode.Enabled)], []);
         var right = new ScalarMaterializationRoot([new(7, null)], []);
-        var comparison = reflection ? ReflectionInspection.Compare(left, right) : left.Compare(right);
+        var comparison = reflection ? ReflectionInspection.CompareStructure(left, right) : left.CompareStructure(right);
         var path = InspectionPath.Root.Append(new PathSegment.Member("Rows"))
             .Append(PathSegment.Key.Create(7)).Append(new PathSegment.Member("Mode"));
 
@@ -56,7 +56,7 @@ public sealed class V4ScalarMaterializationTests
         var options = builder.Build();
         var left = new ScalarMaterializationRoot([], new double?[] { 1, null });
         var right = new ScalarMaterializationRoot([], new double?[] { -1, 2.5 });
-        var comparison = reflection ? ReflectionInspection.Compare(left, right, options) : left.Compare(right, options);
+        var comparison = reflection ? ReflectionInspection.CompareStructure(left, right, options) : left.CompareStructure(right, options);
         var index = new PathSegment.Index(1);
         var path = InspectionPath.Root.Append(new PathSegment.Member("Values")).Append(index);
 

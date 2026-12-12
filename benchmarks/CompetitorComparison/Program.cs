@@ -31,10 +31,10 @@ cnoFirst.Config.CollectionMatchingSpec.Add(typeof(Peak), new[] { nameof(Peak.Id)
 var adapters = new Adapter[]
 {
 #if V4
-    new("SI v4 generated", (b,a) => b.Compare(a).Changes.ToArray(), (b,a) => b.Compare(a).HasChanges,
-        (b,a) => b.Compare(a).Changes.Select(SiFact).ToArray()),
-    new("SI v4 reflection", (b,a) => ReflectionInspection.Compare(b,a).Changes.ToArray(), (b,a) => ReflectionInspection.Compare(b,a).HasChanges,
-        (b,a) => ReflectionInspection.Compare(b,a).Changes.Select(SiFact).ToArray()),
+    new("SI v4 generated", (b,a) => b.CompareStructure(a).Changes.ToArray(), (b,a) => b.CompareStructure(a).HasChanges,
+        (b,a) => b.CompareStructure(a).Changes.Select(SiFact).ToArray()),
+    new("SI v4 reflection", (b,a) => ReflectionInspection.CompareStructure(b,a).Changes.ToArray(), (b,a) => ReflectionInspection.CompareStructure(b,a).HasChanges,
+        (b,a) => ReflectionInspection.CompareStructure(b,a).Changes.Select(SiFact).ToArray()),
 #else
     new("SI v3 generated", (b,a) => b.Diff(a).ToArray(), (b,a) => b.Diff(a).Any(),
         (b,a) => b.Diff(a).Select(SiFact).ToArray()),
@@ -136,8 +136,8 @@ if (!args.Contains("--si-only"))
     })
     {
         Console.WriteLine($"### {name}");
-        Probe("SI v4 generated", () => before.Compare(after).Changes.Count());
-        Probe("SI v4 reflection", () => ReflectionInspection.Compare(before,after).Changes.Count());
+        Probe("SI v4 generated", () => before.CompareStructure(after).Changes.Count());
+        Probe("SI v4 reflection", () => ReflectionInspection.CompareStructure(before,after).Changes.Count());
         Probe("CompareNETObjects", () => cno.Compare(before,after).Differences.Count());
         Probe("SmartObjectDiffKit", () => smart.Compare(before,after).Differences.Count());
         Probe("ObjectDiff.NET", () => ObjectDiffer.Compare(before,after,options).Changes.Count());
@@ -151,7 +151,7 @@ if (!args.Contains("--si-only"))
     })
     {
         Console.WriteLine($"### {name}");
-        Probe("SI v4 reflection", () => ReflectionInspection.Compare(matrix,other).Changes.Count());
+        Probe("SI v4 reflection", () => ReflectionInspection.CompareStructure(matrix,other).Changes.Count());
         Probe("CompareNETObjects", () => cno.Compare(matrix,other).Differences.Count());
         Probe("SmartObjectDiffKit", () => smart.Compare(matrix,other).Differences.Count());
         Probe("ObjectDiff.NET", () => ObjectDiffer.Compare(matrix,other,options).Changes.Count());

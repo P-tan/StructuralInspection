@@ -5,7 +5,7 @@ var before = new Run([new(7, 5), new(8, 2)]);
 var after = new Run([new(8, 3), new(7, 6)]);
 
 // 1. 全体の監査には選択や帳票の設定は要らない。
-var audit = before.Compare(after);
+var audit = before.CompareStructure(after);
 if (!audit.HasChanges) throw new InvalidOperationException("入力の変更がありません。");
 
 // 2. 装置の列定義だけを実行時に追加。係数の変更で ID は変えない。
@@ -29,7 +29,7 @@ if (view.Read(new Run([])).Single() is not FieldValue.Missing)
 
 // 4. 一つの測定の帳票と、二つの測定の差分。各結果を複数の出力で再利用できる。
 var tree = view.Inspect(after);
-var comparison = view.Compare(before, after);
+var comparison = view.CompareStructure(before, after);
 if (comparison.Changes.Single() is not Change.Modified
     { Before: InspectionNode.Scalar { Value: 10m }, After: InspectionNode.Scalar { Value: 12m } })
     throw new InvalidOperationException("選択したピークの補正値だけが比較対象です。");

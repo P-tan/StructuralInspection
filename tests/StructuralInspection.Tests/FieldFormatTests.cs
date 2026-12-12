@@ -67,7 +67,7 @@ public sealed class FieldFormatTests
         Assert.Equal(2, calls);
         var left = new Meter(new FieldBindingValue.Number(1.234), "left");
         var right = new Meter(new FieldBindingValue.Text("1,23"), "right");
-        var comparison = selected.Compare(left, right);
+        var comparison = selected.CompareStructure(left, right);
         Assert.Equal(0, left.Reads);
         Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
         Assert.Equal(2, calls);
@@ -77,7 +77,7 @@ public sealed class FieldFormatTests
         Assert.Contains("1,23", view.RenderHtml(Context, settings));
         Assert.Equal(1, left.Reads);
         Assert.Equal(1, right.Reads);
-        Assert.Single(selected.Compare(new(null, ""), new(new FieldBindingValue.Number(null), "")).Changes);
+        Assert.Single(selected.CompareStructure(new(null, ""), new(new FieldBindingValue.Number(null), "")).Changes);
     }
 
     [Theory]
@@ -91,8 +91,8 @@ public sealed class FieldFormatTests
         var selected = catalog.Prepare(new FieldSelection(Name));
         var before = new FilterReport([new FilterRow("A", 0)]);
         var after = new FilterReport([new FilterRow("a", 0)]);
-        Assert.False(selected.Compare(before, after).HasChanges);
-        Assert.True(source.Prepare(new FieldSelection(Name)).Compare(new(null, "A"), new(null, "a")).HasChanges);
+        Assert.False(selected.CompareStructure(before, after).HasChanges);
+        Assert.True(source.Prepare(new FieldSelection(Name)).CompareStructure(new(null, "A"), new(null, "a")).HasChanges);
         var display = catalog.CreatePresentation(FieldFormat.For<string>(Name, (v, _) => "meter=" + v));
         var value = Assert.IsType<FieldValue.Present>(Assert.Single(selected.Read(after)));
         Assert.Equal("meter=a", value.GetDisplayValue(Context, display));

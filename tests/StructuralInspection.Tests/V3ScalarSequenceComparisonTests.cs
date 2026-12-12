@@ -30,13 +30,13 @@ public sealed class V3ScalarSequenceComparisonTests
         {
             var before=new V3SequenceSample(b);
             var after=new V3SequenceSample(a);
-            var expected=before.Inspect().Compare(after.Inspect()).Changes.ToArray();
-            Assert.Equal(expected,before.Compare(after).Changes.ToArray());
-            Assert.Equal(expected,ReflectionInspection.Compare(before,after).Changes.ToArray());
+            var expected=before.Inspect().CompareStructure(after.Inspect()).Changes.ToArray();
+            Assert.Equal(expected,before.CompareStructure(after).Changes.ToArray());
+            Assert.Equal(expected,ReflectionInspection.CompareStructure(before,after).Changes.ToArray());
             var wrappedBefore=new V3SequenceSample(new Collection<int>(b));
             var wrappedAfter=new V3SequenceSample(new Collection<int>(a));
-            Assert.Equal(expected,wrappedBefore.Compare(wrappedAfter).Changes.ToArray());
-            Assert.Equal(expected,ReflectionInspection.Compare(wrappedBefore,wrappedAfter).Changes.ToArray());
+            Assert.Equal(expected,wrappedBefore.CompareStructure(wrappedAfter).Changes.ToArray());
+            Assert.Equal(expected,ReflectionInspection.CompareStructure(wrappedBefore,wrappedAfter).Changes.ToArray());
         }
     }
 
@@ -50,9 +50,9 @@ public sealed class V3ScalarSequenceComparisonTests
         var a=new V3StringSequenceSample(["A","",null,null]);
         var before=b.Inspect(options);
         var after=a.Inspect(options);
-        var changes=b.Compare(a,options).Changes.ToArray();
-        Assert.Equal(before.Compare(after).Changes.ToArray(),changes);
-        Assert.Equal(changes,ReflectionInspection.Compare(b,a,options).Changes.ToArray());
+        var changes=b.CompareStructure(a,options).Changes.ToArray();
+        Assert.Equal(before.CompareStructure(after).Changes.ToArray(),changes);
+        Assert.Equal(changes,ReflectionInspection.CompareStructure(b,a,options).Changes.ToArray());
         Assert.Collection(changes,
             change=>{var m=Assert.IsType<Delta.Modified>(change);Assert.Null(Assert.IsType<Node.Scalar>(m.Before).Value);},
             change=>{var m=Assert.IsType<Delta.Modified>(change);Assert.Null(Assert.IsType<Node.Scalar>(m.After).Value);},
@@ -69,10 +69,10 @@ public sealed class V3ScalarSequenceComparisonTests
         a.For<string?>().Equality(StringComparer.OrdinalIgnoreCase);
         var before=empty.Inspect(b.Build());
         var after=empty.Inspect(a.Build());
-        var change=Assert.IsType<Delta.Modified>(Assert.Single(before.Compare(after).Changes));
+        var change=Assert.IsType<Delta.Modified>(Assert.Single(before.CompareStructure(after).Changes));
         Assert.Equal(CollectionPolicyChange.ValueEquality,change.PolicyChanges);
-        Assert.Equal(change,Assert.Single(before.Compare(after).Changes));
-        Assert.Equal(change,Assert.Single(ReflectionInspection.Inspect(empty,b.Build()).Compare(ReflectionInspection.Inspect(empty,a.Build())).Changes));
+        Assert.Equal(change,Assert.Single(before.CompareStructure(after).Changes));
+        Assert.Equal(change,Assert.Single(ReflectionInspection.Inspect(empty,b.Build()).CompareStructure(ReflectionInspection.Inspect(empty,a.Build())).Changes));
     }
 
     private sealed class Tracked(int first,Action read,Action disposed):IReadOnlyCollection<int>
@@ -100,7 +100,7 @@ public sealed class V3ScalarSequenceComparisonTests
         int reads=0,disposed=0;
         var before=new V3SequenceSample(new Tracked(1,()=>reads++,()=>disposed++));
         var after=new V3SequenceSample(new Tracked(2,()=>reads++,()=>disposed++));
-        var changes=reflection?ReflectionInspection.Compare(before,after).Changes:before.Compare(after).Changes;
+        var changes=reflection?ReflectionInspection.CompareStructure(before,after).Changes:before.CompareStructure(after).Changes;
         Assert.Equal(0,reads);
         Assert.True(changes.Any());
         Assert.Equal(4,reads);

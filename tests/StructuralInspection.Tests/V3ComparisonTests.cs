@@ -24,7 +24,7 @@ public sealed class V3ComparisonTests
         {
             var b = Sequence(before);
             var a = Sequence(after);
-            var result = b.Compare(a);
+            var result = b.CompareStructure(a);
             var expectedCount=Enumerable.Range(0,Math.Max(before.Length,after.Length)).Count(i=>i>=before.Length||i>=after.Length||before[i]!=after[i]);
             Assert.Equal(expectedCount,result.Changes.Count());
             Assert.Equal(expectedCount!=0,result.HasChanges);
@@ -72,8 +72,8 @@ public sealed class V3ComparisonTests
             [Item("A",1),Item("B",2),Item("C",3)],policy);
         var a = new Node.Group(Segment.Root.Instance,GroupKind.KeyedSequence,
             [Item("b",20),Item("a",1),Item("D",4)],policy);
-        var result = b.Compare(a);
-        Assert.Equal(b.Compare(a).Changes.ToArray(),result.Changes.ToArray());
+        var result = b.CompareStructure(a);
+        Assert.Equal(b.CompareStructure(a).Changes.ToArray(),result.Changes.ToArray());
         Assert.IsType<Delta.Reordered>(result.Root.DirectChange);
         Assert.Equal(4,result.Changes.Count());
         var row = Assert.Single(result.Root.Children,x => x.After?.Segment is Segment.Key { Value: "b" });
@@ -101,8 +101,8 @@ public sealed class V3ComparisonTests
         var empty = new Node.Group(new Segment.Member("Empty"),GroupKind.Object,[]);
         var b = new Node.Group(Segment.Root.Instance,GroupKind.Object,[old]);
         var a = new Node.Group(Segment.Root.Instance,GroupKind.Object,[replacement,empty]);
-        var result = b.Compare(a);
-        Assert.Equal(b.Compare(a).Changes.ToArray(),result.Changes.ToArray());
+        var result = b.CompareStructure(a);
+        Assert.Equal(b.CompareStructure(a).Changes.ToArray(),result.Changes.ToArray());
         var changed = Assert.Single(result.Root.Children,x => ReferenceEquals(x.Before,old));
         Assert.True(changed.IsBoundary);
         Assert.Same(replacement,changed.After);
@@ -113,8 +113,8 @@ public sealed class V3ComparisonTests
         Assert.Null(added.BeforePath);
         Assert.Same(empty,Assert.IsType<Delta.Added>(added.DirectChange).After);
         Assert.Empty(added.Children);
-        Assert.False(b.Compare(b).Root.HasChanges);
-        Assert.Single(b.Compare(b).Root.Children);
+        Assert.False(b.CompareStructure(b).Root.HasChanges);
+        Assert.Single(b.CompareStructure(b).Root.Children);
     }
 
     private sealed class CounterComparer : IEqualityComparer<int>
@@ -132,7 +132,7 @@ public sealed class V3ComparisonTests
             values.Select((v,i) => (Node)Node.Scalar.Create(new Segment.Index(i),v,comparer)).ToImmutableArray());
         var b = Make([1,2,3]);
         var a = Make([9,2,8]);
-        var result = b.Compare(a);
+        var result = b.CompareStructure(a);
         Assert.Equal(0,comparer.Calls);
         Assert.True(result.HasChanges);
         Assert.Equal(1,comparer.Calls);
@@ -149,7 +149,7 @@ public sealed class V3ComparisonTests
     {
         var left=new V3CompareEntrySample(1,2);
         var right=new V3CompareEntrySample(3,2);
-        var comparison=reflection?ReflectionInspection.Compare(left,right):left.Compare(right);
+        var comparison=reflection?ReflectionInspection.CompareStructure(left,right):left.CompareStructure(right);
         Assert.Equal(0,left.Reads());
         Assert.Equal(0,right.Reads());
         Assert.True(comparison.HasChanges);
@@ -159,7 +159,7 @@ public sealed class V3ComparisonTests
         Assert.Equal("A",Assert.IsType<Segment.Member>(change.Path.LastSegment).Id);
         Assert.Equal(1,Assert.IsType<Node.Scalar>(change.Before).Value);
         Assert.Equal(3,Assert.IsType<Node.Scalar>(change.After).Value);
-        var reused=comparison.Before.Compare(comparison.After);
+        var reused=comparison.Before.CompareStructure(comparison.After);
         Assert.Same(comparison.Before,reused.Before);
         Assert.Same(comparison.After,reused.After);
         Assert.Equal(comparison.Changes,reused.Changes);
@@ -168,7 +168,7 @@ public sealed class V3ComparisonTests
         var builder=InspectionConfiguration.CreateBuilder();
         builder.For<V3CompareEntrySample>().Member(x=>x.A).Ignore();
         var options=builder.Build();
-        var configured=reflection?ReflectionInspection.Compare(left,right,options):left.Compare(right,options);
+        var configured=reflection?ReflectionInspection.CompareStructure(left,right,options):left.CompareStructure(right,options);
         Assert.Empty(configured.Changes);
         Assert.Single(Assert.IsType<Node.Group>(configured.Before).Children);
     }
@@ -178,13 +178,13 @@ public sealed class V3ComparisonTests
     {
         var before=new V3CompareEntrySample(1,2);
         var after=new V3CompareEntrySample(3,4);
-        var result=before.Compare(after);
-        var reflected=ReflectionInspection.Compare(before,after);
-        Assert.Equal(before.Compare(after).Changes.ToArray(),result.Changes.ToArray());
+        var result=before.CompareStructure(after);
+        var reflected=ReflectionInspection.CompareStructure(before,after);
+        Assert.Equal(before.CompareStructure(after).Changes.ToArray(),result.Changes.ToArray());
         Assert.Equal(result.Before,reflected.Before);
         Assert.Equal(result.After,reflected.After);
         Assert.Equal(result.Changes,reflected.Changes);
-        Assert.Equal(result.Changes,result.Before.Compare(result.After).Changes);
+        Assert.Equal(result.Changes,result.Before.CompareStructure(result.After).Changes);
     }
 }
 

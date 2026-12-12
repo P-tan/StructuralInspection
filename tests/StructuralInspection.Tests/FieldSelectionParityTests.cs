@@ -51,12 +51,12 @@ public sealed class FieldSelectionParityTests
 
             foreach (var after in inputs)
             {
-                var expected = reference.Compare(before, after);
+                var expected = reference.CompareStructure(before, after);
                 var events = expected.Changes.Select(c => (c.GetType(), c.Path)).ToArray();
                 var markdown = expected.RenderMarkdown(context);
                 foreach (var view in alternatives)
                 {
-                    var actual = view.Compare(before, after);
+                    var actual = view.CompareStructure(before, after);
                     Assert.Equal(events, actual.Changes.Select(c => (c.GetType(), c.Path)));
                     Assert.Equal(markdown, actual.RenderMarkdown(context));
                 }

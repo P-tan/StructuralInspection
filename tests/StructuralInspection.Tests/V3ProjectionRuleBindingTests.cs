@@ -25,10 +25,10 @@ public sealed class V3ProjectionRuleBindingTests
         var plain=Root(Value("Hidden",1),Value("Last",2),Value("First",3));
         Assert.Equal(plain,b);
         Assert.Equal(plain.GetHashCode(),b.GetHashCode());
-        Assert.Empty(plain.Compare(b).Changes);
+        Assert.Empty(plain.CompareStructure(b).Changes);
 
         Assert.Equal(new[]{"First","Last"},Ids(ProjectionEngine.Project(b)!));
-        var comparison=b.Compare(a);
+        var comparison=b.CompareStructure(a);
         var hidden=ProjectionEngine.Project(comparison,true);
         Assert.Equal(ProjectionVisibility.Hidden,Assert.Single(hidden.Changes).Visibility);
         var settings=ProjectionRules.Empty with { UseDefaults=false };

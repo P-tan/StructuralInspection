@@ -21,7 +21,7 @@ public sealed class V3DisplayKeyTests
             InspectionIdentity.CreateTyped<int>());
         var old = List(Item(1,"same"),Item(2,"same"));
         var current = List(Item(2,"same"),Item(1,null));
-        var comparison = old.Compare(current);
+        var comparison = old.CompareStructure(current);
         ProjectionRule Rules(ProjectionOrigin o) => o.Node.Segment switch
         {
             Segment.Root => new(DisplayKey:new(DisplayKeyKind.Member,"Display")),

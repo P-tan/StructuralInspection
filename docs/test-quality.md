@@ -235,4 +235,4 @@ Generatorのビルド時実行は通常のテストプロセスのカバレッ�
 
 ## v4 比較カーネル統合後の監査
 
-#178 / #179 の統合により公開 Compare とメモ化した Alignment が比較の唯一の製品経路となった。旧直接 Diff カーネルを削除し、移行オラクルは複合 fixture のイベント種類・順序・元値・残存キー順序の明示的期待値に置き換える。Dafny・有限照合・PBT・既存回帰・独立 Core/Package/Native AOT consumer を維持する。任意 Stryker 監査の対象範囲を現行 Compare のルート検証、Alignment の差分列挙、KeyedIndex の相対順、Projection の可視性に更新。旧監査の Mutation Score は履歴であり、v4 の検証結果ではない。監査範囲の変更後に測定した結果と未検出の条件は [v4 の重点監査](#v4-の重点監査) を参照。
+#178 / #179 の統合により公開された構造比較（現行名 CompareStructure）とメモ化した Alignment が比較の唯一の製品経路となった。旧直接 Diff カーネルを削除し、移行オラクルは複合 fixture のイベント種類・順序・元値・残存キー順序の明示的期待値に置き換える。Dafny・有限照合・PBT・既存回帰・独立 Core/Package/Native AOT consumer を維持する。任意 Stryker 監査の対象範囲を現行 CompareStructure のルート検証、Alignment の差分列挙、KeyedIndex の相対順、Projection の可視性に更新。旧監査の Mutation Score は履歴であり、v4 の検証結果ではない。監査範囲の変更後に測定した結果と未検出の条件は [v4 の重点監査](#v4-の重点監査) を参照。

@@ -28,17 +28,17 @@ public sealed class NullableSetTests
         Assert.Equal(Element.CreateSetElement<string?>(null),child.Segment);
         Assert.Equal(Scalar.Create<string?>(child.Segment,null),child);
         Assert.Equal("(null)",child.Segment.RenderLabel(System.Globalization.CultureInfo.InvariantCulture));
-        var removed = Assert.IsType<Removed>(Assert.Single(a.Compare(b).Changes));
+        var removed = Assert.IsType<Removed>(Assert.Single(a.CompareStructure(b).Changes));
         Assert.Equal(child.Segment,removed.Path.LastSegment!);
         Assert.Equal(child,removed.Before);
         Assert.Null(removed.BeforeIndex);
-        Assert.Equal(removed,Assert.Single(a.Inspect().Compare(b.Inspect()).Changes));
-        var added=Assert.IsType<Added>(Assert.Single(b.Compare(a).Changes));
+        Assert.Equal(removed,Assert.Single(a.Inspect().CompareStructure(b.Inspect()).Changes));
+        var added=Assert.IsType<Added>(Assert.Single(b.CompareStructure(a).Changes));
         Assert.Equal(removed.Path,added.Path);
         Assert.Equal(removed.Before,added.After);
-        Assert.Equal(added,Assert.Single(b.Inspect().Compare(a.Inspect()).Changes));
+        Assert.Equal(added,Assert.Single(b.Inspect().CompareStructure(a.Inspect()).Changes));
         Assert.Equal(a.Inspect(),new NullableSetSample(new HashSet<string?> {"a",null}).Inspect());
-        Assert.Empty(a.Compare(new NullableSetSample(new HashSet<string?> {"a",null})).Changes);
+        Assert.Empty(a.CompareStructure(new NullableSetSample(new HashSet<string?> {"a",null})).Changes);
     }
 
     [Fact]
@@ -46,9 +46,9 @@ public sealed class NullableSetTests
     {
         var a=new NullableIntSetSample(new HashSet<int?>{null,1});
         var b=new NullableIntSetSample(new HashSet<int?>{1,2});
-        var changes=a.Compare(b).Changes.ToArray();
+        var changes=a.CompareStructure(b).Changes.ToArray();
         Assert.Equal(2,changes.Length);
-        Assert.Equal(changes,a.Inspect().Compare(b.Inspect()).Changes.ToArray());
+        Assert.Equal(changes,a.Inspect().CompareStructure(b.Inspect()).Changes.ToArray());
         Assert.Equal(typeof(int?),Assert.IsType<Element>(changes[0].Path.LastSegment!).KeyType);
         Assert.Null(Assert.IsType<Element>(changes[0].Path.LastSegment!).Value);
         Assert.Equal(typeof(int?),Assert.IsType<Element>(changes[1].Path.LastSegment!).KeyType);
@@ -70,12 +70,12 @@ public sealed class NullableSetTests
         var emptyKey=Element.CreateSetElement<string?>("",comparer);
         Assert.Equal(nullKey,emptyKey);
         Assert.Equal(nullKey.GetHashCode(),emptyKey.GetHashCode());
-        var change=Assert.IsType<Modified>(Assert.Single(a.Compare(b).Changes));
+        var change=Assert.IsType<Modified>(Assert.Single(a.CompareStructure(b).Changes));
         Assert.Equal(emptyKey,change.Path.LastSegment!);
         Assert.Equal(Scalar.Create<string?>(nullKey,null),change.Before);
         Assert.Equal(Scalar.Create(emptyKey,""),change.After);
         Assert.NotEqual(a.Inspect(),b.Inspect());
-        Assert.Equal(change,Assert.Single(a.Inspect().Compare(b.Inspect()).Changes));
+        Assert.Equal(change,Assert.Single(a.Inspect().CompareStructure(b.Inspect()).Changes));
     }
 
     [Fact]

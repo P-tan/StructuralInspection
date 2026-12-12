@@ -28,7 +28,7 @@ public static class ReflectionInspection
     /// <param name="options">比較設定。nullは既定。</param>
     [RequiresUnreferencedCode("Reflection inspection requires public members and attribute metadata.")]
     [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
-    public static Comparison Compare<T>(T before, T after, InspectionConfiguration? options = null)
+    public static Comparison CompareStructure<T>(T before, T after, InspectionConfiguration? options = null)
     {
         var plan = GetPlan<T>(options ?? InspectionConfiguration.Empty);
         return new(() => plan.InspectNode(before, TraversalState.Root, PathSegment.Root.Instance),

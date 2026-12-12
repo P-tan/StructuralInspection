@@ -38,14 +38,14 @@ public sealed class DafnyOracleTests
             var after=new ConformanceRoot([new(9,90),..positions.Select(x=>new ConformanceItem(x,x*10+11))]);
             bool reordered=expected[string.Concat(positions)];
             foreach(var changes in new[]{
-                before.Compare(after).Changes,
-                before.Compare(after,options).Changes,
-                ReflectionInspection.Compare(before,after,options).Changes,
-                before.Inspect().Compare(after.Inspect()).Changes,
-                before.Compare(after).Changes.AsEnumerable(),
-                before.Compare(after,options).Changes.AsEnumerable(),
-                ReflectionInspection.Compare(before,after,options).Changes.AsEnumerable(),
-                before.Inspect().Compare(after.Inspect()).Changes.AsEnumerable()})
+                before.CompareStructure(after).Changes,
+                before.CompareStructure(after,options).Changes,
+                ReflectionInspection.CompareStructure(before,after,options).Changes,
+                before.Inspect().CompareStructure(after.Inspect()).Changes,
+                before.CompareStructure(after).Changes.AsEnumerable(),
+                before.CompareStructure(after,options).Changes.AsEnumerable(),
+                ReflectionInspection.CompareStructure(before,after,options).Changes.AsEnumerable(),
+                before.Inspect().CompareStructure(after.Inspect()).Changes.AsEnumerable()})
             {
                 Assert.Equal(reordered,changes.Any(c=>c is Change.Reordered));
             }
@@ -100,7 +100,7 @@ public sealed class DafnyOracleTests
             {
                 var before=new ConformanceRoot(original.Select(x=>new ConformanceItem(x,10)).ToArray());
                 var after=new ConformanceRoot(permutation.Select(x=>new ConformanceItem(x,10)).ToArray());
-                var comparison=before.Compare(after);
+                var comparison=before.CompareStructure(after);
                 var reorder=Assert.IsType<Change.Reordered>(Assert.Single(comparison.Changes));
                 var leftRoot=comparison.Before.Project()!;
                 var rightRoot=comparison.After.Project()!;
