@@ -4,6 +4,8 @@
 
 ## 4.0.0-alpha.1
 
+- [装置ごとの計算列を追加する例](examples/DynamicReport/Program.cs) とともに、型付きの Field、Group、Repeat を登録する FieldCatalog<T>.Define と、選択後に単一のツリーを得る PreparedFieldSelection<T>.Inspect を追加。
+
 - [v3 からの移行と検証範囲](docs/v4-release-review.md) を整理。
 - Field Catalog で項目選択、位置・キー・元値・表示文字列による絞り込み、選択した値の取得と論理比較に対応。独立した View、元の項目や各行への計算列の追加、選択データの保存・復元と一括診断を追加。
 

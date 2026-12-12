@@ -1,8 +1,8 @@
-# v4 の公開範囲を決める
+# v4 の公開範囲と保留事項
 
-[責務の監査](logical-structure.md) と [全公開型の用途](public-api-use-cases.md) を前提に、今回の追加候補を示す。
+[責務の監査](logical-structure.md) と [全公開型の用途](public-api-use-cases.md) を前提に、[#269](https://github.com/P-tan/StructuralInspection/pull/269) で合意し、main に統合した範囲を示す。
 基点は #265 までを含む main。実パッケージの [署名一覧](v3-public-api-candidate.txt) は 115 型から 116 型へ。
-差分は新規 1 型と 6 メソッド（オーバーロードを含む）。この範囲の承認と安定版の公開承認は別に扱う。
+差分は新規 1 型と 6 メソッド（オーバーロードを含む）。安定版のリリースには別途承認が必要。
 
 ## まず入力と出力を選ぶ
 
@@ -41,7 +41,7 @@ var markdown = diff.RenderMarkdown();
 3 操作を常に呼ぶ必要はない。比較と前後の帳票が欲しいなら、diff.Before と diff.After を再利用できる。
 表示形状は Project、翻訳や書式は Presentation、媒体ごとの出力は Renderer が扱う。
 
-## 今回追加する候補
+## 動的定義と単一ツリーの公開 API
 
 - FieldCatalog&lt;TSource&gt;.Define(CatalogId, Action&lt;FieldBuilder&lt;TSource&gt;&gt;) は不変の定義を返す。構築完了後の登録は拒否する。
 - [FieldBuilder&lt;TSource&gt;](../src/StructuralInspection/FieldBuilder.cs) に Field（単一値）、Group（子の入力）、Repeat（位置）、Repeat（キー）の 4 操作。ID、型付き Getter、任意の表示名を受け取る。Group と Repeat は子の登録関数を、キー版はキー取得、任意の照合規則とその ID も受け取る。動的な列は IReadOnlyList の範囲。辞書・集合は既存の型から定義できる。
