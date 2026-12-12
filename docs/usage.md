@@ -12,8 +12,21 @@
 
 ## 1. モデルと比較
 
+[クイックスタート](../README.md#クイックスタート) のピークに、管理用の `InternalId` を加えます。**監査では管理番号の変更も記録し、画面では管理番号を隠す**例です。
+
+次のコードをコンソールアプリの `Program.cs` に置きます。入力は不変で、循環参照を含まないものを使います。結果を使い終えるまで入力を変更しないでください。
+
 ```csharp
 using StructuralInspection;
+
+var oldMethod = new Method(1, [new Peak(1, 120), new Peak(2, 200)]);
+var newMethod = new Method(2, [new Peak(1, 135), new Peak(3, 300)]);
+
+InspectionNode snapshot = newMethod.Inspect();
+Comparison comparison = oldMethod.Compare(newMethod);
+bool hasChanges = comparison.HasChanges;
+IEnumerable<Change> changes = comparison.Changes;
+Console.WriteLine(changes.Count());
 
 [GenerateInspection]
 public sealed record Method(
@@ -25,23 +38,19 @@ public sealed record Peak(
     double Area);
 ```
 
-利用側に `using StructuralInspection;` が必要です。共通インターフェースや partial は不要です。型は宣言型の構造に従って検査されます。入力は不変で非循環、Getter・Comparer・キーセレクターは安定・副作用なしを前提とします。
+出力は **4** です。ピークの変更・追加・削除が 1 件ずつあり、管理番号も 1 から 2 に変わっています。
 
-```csharp
-var oldMethod = new Method(1, [new Peak(1, 120), new Peak(2, 200)]);
-var newMethod = new Method(2, [new Peak(1, 135), new Peak(3, 300)]);
+| 要望 | 指定 | この例での効果 |
+|---|---|---|
+| 同じピークを追跡する | `InspectionKey` | 配列の位置が同じでも、ID 2 と ID 3 を別の行として扱う |
+| 管理番号を画面に出さない | `ProjectionIgnore` | [投影](#3-投影と比較表示)で隠し、元の差分は 4 件のまま |
+| 管理番号を監査の対象からも外す | `InternalId` の属性を `InspectionIgnore` に変更 | 元の差分が 3 件になる |
 
-InspectionNode snapshot = newMethod.Inspect();
-Comparison comparison = oldMethod.Compare(newMethod);
-bool hasChanges = comparison.HasChanges;
-IEnumerable<Change> changes = comparison.Changes;
-```
+### 結果を再利用する
 
-- `Inspect` は入力を必要に応じて読み取り、評価済みの値を再利用します。入力は結果を使い終えるまで変更しないでください。
-- HasChanges: 最初の差分まで評価する。Changes: 差分を遅延列挙し、評価済みイベントを再利用する。
-- Compare: 元の左右スナップショットと差分を保持し、繰り返し表示に利用する。Before / After / Changes を参照可能。
-- 取得済みの元スナップショットは `before.Compare(after).Changes` / `before.Compare(after)` に再利用できる。両者はルートノードを要求する。
-- ReflectionInspection.Inspect / Compare は明示的な宣言型 Reflection 経路。Generator の未対応型を暗黙に Reflection へ切り替えない。Reflection 経路は Native AOT・トリミングの保証外。
+`Inspect()` は必要な値を順に読み取り、取得済みの値を保持します。`Compare()` が返す `Comparison` には左右のツリー（`Before` と `After`）と差分が含まれます。`HasChanges` は最初の差分まで調べます。その後、同じ結果の `Changes` を列挙すると、確認済みの差分を再利用できます。取得済みのツリー同士で `before.Compare(after)` を呼ぶ場合は両方のルートを渡します。
+
+この例の生成経路では、共通インターフェースや partial 宣言は不要です。型は宣言型に従って検査されます。Getter・Comparer・キーセレクターは安定して動作し、副作用のないものを使ってください。生成できない型には自動で切り替わらないため、必要なら明示的に `ReflectionInspection.Inspect` / `Compare` を使います。Reflection 経路は Native AOT とトリミングの保証対象外です。
 
 ### 元モデルの読み取り
 

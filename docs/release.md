@@ -22,7 +22,24 @@
 1. [同一ランナーでの性能監査](../.github/workflows/v4-paired-performance.yml) を候補のブランチで実行する。比較用の v4 コミットを指定すれば直近の基準との差を確認できる。未指定時の基準は[測定手順](../benchmarks/V4PairedComparison/README.md#公開前の回帰検出)を参照。
 2. 生成・Reflection の比較、選択・計算列・表示に関するレポートを読む。警告の有無と測定の成否を区別し、時間と割当量の回帰候補を調べ、対象 SHA・条件・結果を [#125](https://github.com/P-tan/StructuralInspection/issues/125) に残す。
 3. [競合比較](../.github/workflows/competitor-comparison.yml) の機能観察と正順・逆順の測定を見直す。スキップ、例外、意味の異なる差分を区別する。変更があれば[比較表](v4-competitors.md) と [#145](https://github.com/P-tan/StructuralInspection/issues/145) を更新する。
-4. README、導入手順、変更履歴と同梱 Skill が公開対象に合うか確認する。両 TFM の実パッケージ利用テストで本体 DLL の版を検証する。
+4. README から導入手順を辿り、例を実行して説明どおりの差分になることを確かめる。対象版と変更履歴を照合する。両 TFM の実パッケージ利用テストで本体 DLL の版を検証する。
+
+## 公開直前の Agent Skill 検証（必須）
+
+毎回、タグを作る前に公開対象の版とコミットを固定し、次の 2 項目を確認する。開発中の評価結果は参考資料に限る。
+
+- [ ] **パッケージの検証**。対象 SHA の CI 成功を確認する。クリーンな作業ツリーで同じ SHA から Release ビルドと pack を行い、下記のコマンドで検証する。実パッケージの収録内容、復元・配置、参照先、コード例のビルドと実行を確認する。
+- [ ] **初見での利用検証**。[独立評価の手順](../eng/skill-evaluation/README.md#公開直前の独立評価) に従う。新規セッションのエージェントが同梱 Skill から必要な資料を選び、同じパッケージで課題を解けることを確認する。通常 CI の成功や正解例の実行だけでは完了しない。
+
+```sh
+dotnet restore StructuralInspection.slnx -warnaserror
+dotnet build StructuralInspection.slnx -c Release --no-restore -warnaserror
+dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-build -o artifacts -warnaserror
+python3 eng/validate.py --package
+python3 eng/skill_trial.py ../skill-trial
+```
+
+最後のコマンドは評価資料を新規ディレクトリに準備する。初見評価は別途行う。リリース Issue に版、コミット SHA、実パッケージの SHA-256、CI リンク、初見評価の結果を記録する。未実施・結果不明・失敗が残る場合はタグ作成と公開を止める。修正や候補 SHA の変更後は新しい候補で両方を再検証する。検証完了後も、公開とパッケージ添付にはそれぞれ明示承認が必要。
 
 ## バージョンと配布の承認
 
