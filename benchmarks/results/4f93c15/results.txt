@@ -1,0 +1,100 @@
+OK old net10.0 <- old-net10.0.json
+OK old net10.0 <- old-net11.0.json
+OK old net10.0 <- new-net10.0.json
+OK old net10.0 <- new-net11.0.json
+OK new net10.0 <- old-net10.0.json
+OK new net10.0 <- old-net11.0.json
+OK new net10.0 <- new-net10.0.json
+OK new net10.0 <- new-net11.0.json
+OK old net11.0 <- old-net10.0.json
+OK old net11.0 <- old-net11.0.json
+OK old net11.0 <- new-net10.0.json
+OK old net11.0 <- new-net11.0.json
+OK new net11.0 <- old-net10.0.json
+OK new net11.0 <- old-net11.0.json
+OK new net11.0 <- new-net10.0.json
+OK new net11.0 <- new-net11.0.json
+f56f32b012cbfdfde0fa91f870cffc962c2cc3f32de760ef8d66fa8518755305  new-net10.0.json
+f56f32b012cbfdfde0fa91f870cffc962c2cc3f32de760ef8d66fa8518755305  new-net11.0.json
+f56f32b012cbfdfde0fa91f870cffc962c2cc3f32de760ef8d66fa8518755305  old-net10.0.json
+f56f32b012cbfdfde0fa91f870cffc962c2cc3f32de760ef8d66fa8518755305  old-net11.0.json
+{"Version":1,"Selections":[{"Reference":{"CatalogId":{"Value":"run"},"FieldId":{"Value":"auto:m:Name"}},"Bindings":[]},{"Reference":{"CatalogId":{"Value":"run"},"FieldId":{"Value":"auto:m:a%2F%C2%B5/e/m:Area"}},"Bindings":[{"Scope":{"CatalogId":{"Value":"run"},"FieldId":{"Value":"rows"}},"Kind":3,"Index":null,"Key":{"CodecId":"int32","Version":1,"Payload":"7"}}]},{"Reference":{"CatalogId":{"Value":"run"},"FieldId":{"Value":"note"}},"Bindings":[{"Scope":{"CatalogId":{"Value":"run"},"FieldId":{"Value":"rows"}},"Kind":1,"Index":null,"Key":null}]},{"Reference":{"CatalogId":{"Value":"run"},"FieldId":{"Value":"auto:m:Counters/e/m:Total"}},"Bindings":[{"Scope":{"CatalogId":{"Value":"run"},"FieldId":{"Value":"auto:m:Counters"}},"Kind":2,"Index":0,"Key":null}]}]}
+manual 1 DLL 9728
+168
+880 1824
+1520 2268
+5160 7302
+168
+880 1879
+1520 2165
+5160 8323
+168
+880 2743
+1520 2786
+5160 8305
+typed 1 DLL 10240
+192
+880 2273
+1520 2414
+5160 7959
+192
+880 1822
+1520 2350
+5160 6940
+192
+880 1806
+1520 2937
+5160 8010
+manual 500 DLL 124928
+168
+880 1944
+1984 2269
+6088 8252
+168
+880 1975
+1984 2339
+6088 8599
+168
+880 1888
+1984 2621
+6088 9933
+typed 500 DLL 168448
+192
+880 4203
+1984 3315
+6088 21203
+192
+880 2028
+1984 2710
+6088 14615
+192
+880 1828
+1984 2524
+6088 7954
+baseline 848ede8
+manual 1 DLL 9728
+160
+872 2191
+1520 2185
+5160 7515
+160
+872 1880
+1520 2233
+5160 8197
+160
+872 2862
+1520 2057
+5160 7278
+manual 500 DLL 124928
+160
+872 2182
+1984 2587
+6088 9176
+160
+872 1785
+1984 2256
+6088 8122
+160
+872 2765
+1984 3140
+6088 21102

@@ -1,0 +1,53 @@
+using System.Text.Json;
+using StructuralInspection;
+
+var catalog = Model.CreateFieldCatalog();
+if (args[0] == "write")
+{
+#if PACKAGE_new
+    var rows = Model.Fields.Rows;
+    var counters = Model.Fields.Counters;
+    var selection = catalog.Prepare(Model.Fields.Title.Select(),
+        rows.Area.Select(rows.ByKey(7)), rows.Note.Select(rows.All()),
+        counters.Total.Select(counters.ByIndex(0)));
+#else
+    FieldReference Ref(string id) => new(catalog.Id, new(id));
+    var selection = catalog.Prepare(new FieldSelection(Ref("auto:m:Name")),
+        new FieldSelection(Ref("auto:m:a%2F%C2%B5/e/m:Area"), RepeatBinding.ByKey(Ref("rows"), 7)),
+        new FieldSelection(Ref("note"), RepeatBinding.All(Ref("rows"))),
+        new FieldSelection(Ref("auto:m:Counters/e/m:Total"), RepeatBinding.ByIndex(Ref("auto:m:Counters"), 0)));
+#endif
+    File.WriteAllBytes(args[1], JsonSerializer.SerializeToUtf8Bytes(selection.Export()));
+    return;
+}
+byte[] bytes = File.ReadAllBytes(args[1]);
+var data = JsonSerializer.Deserialize<FieldSelectionSnapshot>(bytes)!;
+var before = new Model("A", [new(7, 10, null)], [new(1)]);
+var after = new Model("A", [new(7, 13, null)], [new(1)]);
+foreach (var owner in new[] { catalog, ReflectionInspection.CreateFieldCatalog<Model>(catalog.Id) })
+{
+    var report = owner.Restore(data);
+    if (data.Version != 1 || !JsonSerializer.SerializeToUtf8Bytes(report.Export()).SequenceEqual(bytes) ||
+        !report.Read(after).Cast<FieldValue.Present>().Select(v => v.Scalar.Value)
+            .SequenceEqual(new object?[] { "A", 13m, null, 1 }) ||
+        report.Compare(before, after).Changes.Single() is not Change.Modified
+            { Before: InspectionNode.Scalar { Value: 10m }, After: InspectionNode.Scalar { Value: 13m } })
+        throw new InvalidOperationException("Selection semantics changed.");
+    try
+    {
+        owner.Restore(new FieldSelectionSnapshot(2, data.Selections));
+        throw new InvalidOperationException("Unknown snapshot version accepted.");
+    }
+    catch (FieldSelectionRestoreException) { }
+}
+
+#if PACKAGE_new
+[GenerateFieldCatalog("run", TypedFields = true)]
+public sealed partial record Model([property: FieldId("auto:m:Name")] string Title,
+#else
+[GenerateFieldCatalog("run")]
+public sealed partial record Model(string Name,
+#endif
+    [property: FieldId("rows"), InspectionId("a/µ")] IReadOnlyList<Row> Rows, Counter[] Counters);
+public sealed record Row([property: InspectionKey] int Id, decimal Area, [property: FieldId("note")] string? Note);
+public sealed record Counter(int Total);
