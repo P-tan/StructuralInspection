@@ -15,13 +15,15 @@
 いずれも取得した値を InspectionNode として扱い、Comparison から差分を読む。
 選択画面を作るために入力データを読まない。選択の検証は実際の行の存在や Getter の成功までは保証しない。
 
+[定義と実データのツリーを同じ入力でたどる](usage.md#定義のツリーから値をたどる)。カタログは親子関係と繰り返しを定義し、選択は対象の葉と経路上の要素を決める。表にするときは、何を 1 行とするかを表示側で決める。
+
 ## 公開面の判定
 
 | 利用者の操作 | 現行の入口 | 判断と境界 |
 |---|---|---|
-| 列の一覧を出し、親子・値型・繰り返しを調べる | FieldCatalog、FieldDefinition、FieldRepetition | 定義と検索を担当。実際の値や行、並べた後の位置は保持しない。 |
-| 元の列を残すか決める | MapSource、Extend、ExtendElement | 入力変換、ルート拡張、行単位の拡張を区別。既存 Group への直接追加は親が null の場合も含めて別途検討する。 |
-| どの列と行を読むか決める | FieldSelection、RepeatBinding、Prepare | 位置とキーは元の繰り返しに結び付ける。WhereDisplayValue は明示した表示条件で対象行を選ぶ。表示文字列が行の同一性や値の等価性を決めることはない。 |
+| 定義をたどり、親子・値型・繰り返しを調べる | FieldCatalog、FieldDefinition、FieldRepetition | 定義と検索を担当。実際の値や行、並べた後の位置は保持しない。 |
+| 元の項目を残すか決める | MapSource、Extend、ExtendElement | 入力変換、ルート拡張、行単位の拡張を区別。既存 Group への直接追加は親が null の場合も含めて別途検討する。 |
+| どの葉と要素を読むか決める | FieldSelection、RepeatBinding、Prepare | 位置とキーは元の繰り返しに結び付ける。WhereDisplayValue は明示した表示条件で対象行を選ぶ。表示文字列が行の同一性や値の等価性を決めることはない。 |
 | 値を取り出す・構造を得る・変更を検出する | PreparedFieldSelection、Read、Inspect、Compare | Read は選択順と欠損の診断に必要。Inspect は単独入力の選択ツリーを返す。左右の片方だけが条件を満たす場合も追跡するには、同じ選択で直接 Compare する。 |
 | 値に到達したか、測定できたかを区別する | FieldValue、ReportValue、WithVariant | 親が null、行なし、到達した値が null は別。到達した値の状態には [任意の補助型](../examples/MeasurementReport/Program.cs) か既存の独自型を使う。 |
 | 許容する差を決める | WithComparer、WithVariantComparer | 論理項目単位の規則と、基本値・その他の状態の規則を分ける。元のドメイン比較・キー照合は維持する。 |
