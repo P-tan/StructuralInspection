@@ -62,7 +62,7 @@ Simple は、入力・出力・失敗条件が明確で、単独でも他の処�
 | 数値・代替文字・測定不能・エラーを同じ列に記録 | `ReportValue` `ReportValue.Value` `ReportValue.Text` `ReportValue.Unavailable` `ReportValue.Error` | [計測帳票のモデル](../examples/MeasurementReport/Program.cs) と [状態の区別](../tests/StructuralInspection.Tests/ReportValueTests.cs)。数値とその表示文字列、エラーと理由コードを混同しない |
 | 測定結果を検索し、回復した行を出力 | `FieldFormat` | [計測帳票](../examples/MeasurementReport/Program.cs)。[独自型](../tests/StructuralInspection.Tests/FieldFormatTests.cs) は WithVariant で基本型を定義し、必要なときだけ WithVariantComparer で等価性を指定。CreatePresentation に通常列の For と状態を持つ列の Variant を組み合わせ、取得・検索・出力で共用する |
 | 装置の設定に応じて計算列や入れ子の行を定義 | `FieldBuilder` | [動的な分析帳票](../examples/DynamicReport/Program.cs)。Define の中で Field / Group / Repeat を組み合わせる |
-| 選択画面の列を組み立て、必要なら計算列を合成 | `FieldCatalog` `FieldDefinition` `FieldKind` `FieldRepetition` | [項目選択](usage.md#項目の選択と値取得) で親・表示名・値型と繰り返し種別を取得。既知の列を TryGetField で検索し、[独立・拡張・行ごとの View](usage.md#計算項目の-view) を選べる |
+| 選択画面の列を組み立て、必要なら計算列を合成 | `FieldCatalog` `FieldDefinition` `FieldKind` `FieldRepetition` | [項目選択](usage.md#項目の選択と値取得) で親・表示名・値型と繰り返し種別を取得。既知の列は TryGetField、[変更と投影行](report-review.md) は TryResolveField で検索し、[独立・拡張・行ごとの View](usage.md#計算項目の-view) を選べる |
 | 指定した行を読み取り、ツリーに展開、または比較 | `FieldSelection` `RepeatBinding` `PreparedFieldSelection` | [条件検索](usage.md#表示文字列や元の値で要素を絞り込む)。全件、位置、キー、元値、翻訳後の値を使い分ける。Prepare の結果を Read と Compare に再利用 |
 | 選択画面から保存用データを渡し、別の入力で復元 | `FieldSelectionSnapshot` `SavedFieldSelection` | [分析レポート](../examples/PeakReport/Program.cs)。Export と Restore で版、選択順、完全修飾参照と繰り返しの順序を引き継ぐ。保存媒体はアプリが選ぶ |
 | DB の列に行指定を分けて保存し、読み込み時に元の型に戻す | `SavedRepeatBinding` `SavedRepeatKind` `CatalogKeyToken` | [保存用データ](field-catalog-contract.md#保存用データと検証)。全件と位置、キーを区別し、キー方式と版と値を維持。入力側の等価性を変更しない |

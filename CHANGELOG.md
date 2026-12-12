@@ -4,6 +4,8 @@
 
 ## 4.0.0-alpha.1
 
+- [帳票の変更・投影行から設定へ戻る](docs/report-review.md) ため、同じカタログの TryResolveField で項目を取得できる。
+
 - [装置ごとの計算列を追加する例](examples/DynamicReport/Program.cs) とともに、型付きの Field、Group、Repeat を登録する FieldCatalog<T>.Define と、選択後に単一のツリーを得る PreparedFieldSelection<T>.Inspect を追加。
 
 - [v3 からの移行と検証範囲](docs/v4-release-review.md) を整理。

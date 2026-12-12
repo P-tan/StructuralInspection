@@ -50,14 +50,17 @@ var markdown = diff.RenderMarkdown();
 構築を複数の関数に分ける場合はコールバックから関数を呼び、同じ Builder を渡せる。
 独立した CreateBuilder と Build、別の View 用比較エンジン、集計関数、出力専用の選択型は追加しない。
 
+## 取得済みの結果から項目定義へ戻る
+
+FieldCatalog&lt;TSource&gt;.TryResolveField は投影行または変更を受け取り、対応する FieldDefinition を返す。新規の公開型は追加しない。ID から検索する TryGetField と名前を分け、既存の `TryGetField(new(...), out var field)` 呼び出しを維持する。
+
 ## 公開を保留する候補とその影響
 
-[送液量の帳票から設定画面に戻る例](report-review.md) で、3 項目が必要になる条件を確認できる。
+[送液量の帳票から設定画面に戻る例](report-review.md) で、逆引きの利用場面と残る 2 項目が必要になる条件を確認できる。
 
 | 候補 | 現状でできること | 残る制約 |
 |---|---|---|
 | 既存 Group に個別の列を直置き | Extend で別の親を付ける。独立 View で構造全体を定義する | 自動生成した親の直下に追加する汎用操作はない。親 null と変換失敗を区別する必要がある |
-| 変更や投影行から FieldReference を逆引き | Read で選択と値を対応付ける | [#266](https://github.com/P-tan/StructuralInspection/pull/266) では辞書のキーと値の役割も必要。同じパスを持つ別カタログの結果を誤認する恐れがある |
 | 全項目の永続契約を比較する公開 API | [固定した選択と入力例を利用側 CI で照合](catalog-compatibility-review.md) | Restore 成功だけでは単位・意味・照合規則の互換性を保証しない。保存形式を変更しない |
 
-これらの保留は今回の追加範囲に限る。v4 の必須要件として扱うかは #150、#260、#261 で追跡する。
+これらの保留は今回の追加範囲に限る。v4 の必須要件として扱うかは #150、#260 で追跡する。
