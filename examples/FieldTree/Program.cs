@@ -25,7 +25,8 @@ if (repetition.Reference != peaks.Reference || repetition.Kind != FieldKind.Repe
 // 2. 全ピークの面積を選ぶ。同じ定義から、キーごとに別の値が得られる。
 var before = new Document([new Peak(1, 120), new Peak(2, 200)]);
 var after = new Document([new Peak(1, 135), new Peak(3, 300)]);
-var allAreas = catalog.Prepare(peaks.Area.Select(peaks.All()));
+FieldSelection target = peaks.Area.Select(peaks.All());
+var allAreas = catalog.Prepare(target);
 var tree = allAreas.Inspect(before);
 
 // 3. このツリーを「1 ピーク 1 行」として表示する。ID は照合キーから取得する。
