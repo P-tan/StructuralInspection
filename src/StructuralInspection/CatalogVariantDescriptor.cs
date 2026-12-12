@@ -22,10 +22,26 @@ internal sealed record CatalogVariantDescriptor
         Func<TStorage, (bool IsValue, TBasic Value)> extract)
         => new(typeof(TStorage), typeof(TBasic), extract);
 
+    private CatalogVariantDescriptor(Type storageType, Type basicType)
+    {
+        StorageType = storageType;
+        BasicType = basicType;
+    }
+
+    internal static CatalogVariantDescriptor? Standard(Type type)
+        => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ReportValue<>)
+            ? new(type, type.GetGenericArguments()[0]) : null;
+
     internal Func<TStorage, (bool IsValue, TBasic Value)> Extractor<TStorage, TBasic>()
-        => StorageType == typeof(TStorage) && BasicType == typeof(TBasic) &&
-           Extract is Func<TStorage, (bool, TBasic)> extract
-            ? extract : throw new ArgumentException("Variant extractor type mismatch.");
+    {
+        if (StorageType == typeof(TStorage) && BasicType == typeof(TBasic))
+        {
+            if (Extract is Func<TStorage, (bool, TBasic)> extract) return extract;
+            if (StorageType == typeof(ReportValue<TBasic>))
+                return static value => value is ReportValue<TBasic>.Value item ? (true, item.Data) : (false, default!);
+        }
+        throw new ArgumentException("Variant extractor type mismatch.");
+    }
 
     private CatalogVariantDescriptor(Type storageType,Type basicType,CatalogValueContract contract)
     {

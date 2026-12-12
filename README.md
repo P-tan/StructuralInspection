@@ -32,7 +32,7 @@ Inspectはメモ化された遅延評価のInspectionNodeを返します。Compa
 
 ## 主な機能
 
-[測定結果の帳票例](examples/MeasurementReport/Program.cs) は、数値と測定不能などの状態が混在する項目に、数値書式と翻訳を適用します。画面の表示文字列で検索し、元の値で比較できます。
+[測定結果の帳票例](examples/MeasurementReport/Program.cs) は、標準の `ReportValue<T>` で数値や測定不能を保持し、数値書式と翻訳を適用します。画面の表示文字列で検索し、元の値で比較できます。
 
 [ピーク面積レポートの実行例](examples/PeakReport/Program.cs) は、行ごとの計算項目、画面での選択、設定の保存・復元、比較、Markdown / HTML 出力を一つの流れで示します。リポジトリのルートで `dotnet run --project examples/PeakReport -c Release` を実行できます。
 

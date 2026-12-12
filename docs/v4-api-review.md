@@ -160,7 +160,7 @@ R10 (#193) 検証結果: #195（48776489587）でアプリ所有atomic直和と�
 
 ### 追加のレビュー対象
 
-- [計測結果の帳票](../examples/MeasurementReport/Program.cs) では格納型をアプリが定義する。通常列はそのまま扱い、状態を含む列だけ WithVariant で基本型を宣言する。取得結果の FieldValue とアプリの状態を区別し、ライブラリで状態の種類を固定しない。
+- [計測結果の帳票](../examples/MeasurementReport/Program.cs) では標準の ReportValue<T> に Value / Text / Unavailable / Error を用意する。入力への到達結果である FieldValue と区別する。通常列はそのまま扱い、独自の状態を持つ既存型には WithVariant を使える。
 - [項目ごとの比較と表示](usage.md#数値と測定不能を同じ列に表示する) は互いに独立させる。同じ抽出関数を WithVariantComparer と FieldFormat.Variant が使う。翻訳後の検索と比較結果の出力に同じ PresentationConfiguration を渡す。基本型の宣言から永続的な意味や単位を推測しない。
 - RendererのMarkdown/HTML、設定名、ラベル集合、public/protected inventoryの実パッケージ照合。丸め設定・保存・UI・テンプレートはアプリ責務のまま。
 

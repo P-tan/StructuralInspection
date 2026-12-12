@@ -351,7 +351,23 @@ public sealed partial class TaxView(Order order)
 
 ### 数値と測定不能を同じ列に表示する
 
-[計測帳票の実行例](../examples/MeasurementReport/Program.cs) では、アプリの `Reading` を `[InspectionAtomic]` で一つの値とし、`WithVariant<Reading?, decimal?>` に基本値を取り出す関数を渡します。作成したカタログで `ValueType` は元の型、`BasicType` は書式を選ぶ型です。通常の列では両者が一致します。`IsNumeric` は整数、浮動小数点、decimal、BigInteger、Complex とその Nullable を含み、列挙型を除きます。対応する桁数や丸め方はアプリで決めます。
+[計測帳票の実行例](../examples/MeasurementReport/Program.cs) では、`ReportValue<decimal?>` を宣言するだけで基本型が決まります。`Value(1.234m)`、`Text("N.D.")`、`Unavailable("N/A")`、`Error("E01", "詳細")` は別の状態です。既定では代替文字列をそのまま表示し、測定不能とエラーにはコードを表示します。エラー詳細も比較対象です。画面で必要なときだけ明示的に表示します。値自体の null、Value(null)、行がない場合、途中の親が null の場合も区別します。
+
+既存の独自型は `[InspectionAtomic]` で一つの値とし、抽出関数を指定します。たとえば次のように既存の型を維持できます。
+
+```csharp
+var catalog = Run.CreateFieldCatalog().WithVariant<Reading?, decimal?>(area,
+    reading => reading is Reading.Number n ? (true, n.Amount) : (false, null));
+
+[InspectionAtomic]
+public abstract record Reading
+{
+    public sealed record Number(decimal? Amount) : Reading;
+    public sealed record Status(string Code) : Reading;
+}
+```
+
+作成したカタログで `ValueType` は元の型、`BasicType` は書式を選ぶ型です。通常の列では両者が一致します。`IsNumeric` は整数、浮動小数点、decimal、BigInteger、Complex とその Nullable を含み、列挙型を除きます。対応する桁数や丸め方はアプリで決めます。
 
 - 計測値がある場合は `(true, value)`、その他の状態は `(false, default)` を返します。格納値が null なら抽出を省きます。数値の null と、格納値の null は区別できます。Getter の例外は状態に変換しません。
 - 論理比較に独自の等価性が必要な場合は、格納型全体に `WithComparer`、または基本値とその他の状態に `WithVariantComparer` を選びます。後者は区分の違いを変更として扱います。同じ項目への重複指定はできません。照合キーとドメイン比較は元の規則を使います。
