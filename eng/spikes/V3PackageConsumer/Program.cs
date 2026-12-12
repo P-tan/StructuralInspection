@@ -69,10 +69,14 @@ if (matching.Read(left).Any() || matching.Compare(left, right).Changes.Single() 
     throw new InvalidOperationException("Predicate selection or key membership comparison failed.");
 
 var view = ModelReport.CreateFieldCatalog();
-var reportField = new FieldSelection(new(view.Id, new("auto:m:DoubleId")));
-var independent = view.MapSource<Model>(model => new ModelReport(model)).Prepare(reportField);
-var extended = catalog.Extend(view, model => new ModelReport(model))
-    .Prepare(new FieldSelection(fixedField.Reference), reportField);
+var reportField = ModelReport.Fields.DoubleId.Select();
+var independent = view.MapSource<Model>(model => new ModelReport(model.Id)).Prepare(reportField);
+var merged = catalog.Extend(view, model => new ModelReport(model.Id));
+var extended = merged.Prepare(Model.Fields.Id.Select(), reportField);
+var typedRows = Model.Fields.Peaks;
+var saved = merged.Prepare(typedRows.Value.Select(typedRows.ByKey(2)), reportField).Export();
+if (merged.Restore(saved).Compare(left, right).Changes.Count() != 2)
+    throw new InvalidOperationException("Typed selections from independent assemblies failed to round-trip.");
 if (independent.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } ||
     extended.Read(right).Last() is not FieldValue.Present { Scalar.Value: 4 } ||
     extended.Compare(left, right).Changes.Count() != 2)
@@ -187,7 +191,7 @@ if (dynamicRow.GetDisplayName(ja)!="Pump・Flow" || dynamicRow.GetDisplayName(en
     throw new InvalidOperationException("Dynamic localized flatten failed.");
 Console.WriteLine("Independent v3 consumer passed.");
 
-[GenerateInspection, GenerateFieldCatalog("model")]
+[GenerateInspection, GenerateFieldCatalog("model", TypedFields = true)]
 public sealed partial record Model([property:FieldId("fixed")] int Id, IReadOnlyList<Peak> Peaks, IReadOnlyDictionary<string,int> Map);
 public sealed record Peak([property:InspectionKey] int Key, int Value);
 
@@ -213,11 +217,4 @@ public static class LocalizedResources
         public override string? GetString(string name,System.Globalization.CultureInfo? culture)
             => name=="Join" ? culture?.TwoLetterISOLanguageName=="ja" ? "" : " " : null;
     }
-}
-
-
-[GenerateFieldCatalog("report")]
-public sealed partial class ModelReport(Model source)
-{
-    public int DoubleId => source.Id * 2;
 }

@@ -56,6 +56,14 @@ public sealed class FluidicsView(Method source)
 ```
 TotalVolumeの式は例示（固定60分の仮定）。直接方式と独立方式は同一論理カタログの代替定義であり、同時合成しない。既存InspectionId/Key/Ignore/Atomic/Structural、PresentationResource/Key/Formatter、Projection属性を再利用。Catalog生成を既存GenerateInspectionの暗黙の有効化にしない。既存InspectionIgnoreを直接方式で無断復元しない。ProjectionIgnoreは既定表示除外でありセキュリティ境界ではない。選択可否との契約をPoCで確定。
 
+### コードから指定する項目と保存する参照
+
+`GenerateFieldCatalogAttribute.TypedFields` の既定値は false。true の場合だけモデルに `Fields` を生成する。ルート直下の単一値は `ScalarField<TValue>`、対応するルート直下の行リストの単一値は `FieldColumn<TScope, TValue>` とする。同じ要素型でもリストごとに異なる型を生成し、`FieldRow<TScope>` による行指定と列の組み合わせを制約する。深い階層への連鎖は生成しない。
+
+`Select` は既存の `FieldSelection` を作る。型付きの選択を受け取った `Prepare` は実効カタログ上の参照と繰り返し条件に加え、列の CLR 型を確認する。実行時に決まる項目との合成には `Reference` と `Binding` を使う。[実行例](../examples/PeakReport/Program.cs) を参照。
+
+保存するのは従来の完全修飾参照と繰り返し指定。版 1 に CLR 型や生成したスコープ型を含めない。`Restore` は保存時の CLR 型との一致を検証できない。意味や型の変更には [利用側の互換性検査](catalog-compatibility-review.md) を併用する。
+
 ### ID
 
 v4 で公開する識別子は CatalogId、カタログ内の FieldId、完全修飾参照 FieldReference の3型。移行・合成時にもローカル ID と名前空間を区別する。いずれも不変の sealed record で、文字列からの暗黙変換は設けない。自動 ID の文法と[版付きの選択データ](#保存用データと検証)を採用した。保存媒体と移行の対応表はアプリが管理する。

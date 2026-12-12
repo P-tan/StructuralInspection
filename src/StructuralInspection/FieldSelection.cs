@@ -100,6 +100,11 @@ public sealed class RepeatBinding
 /// <summary>単一値の定義と、その値に到達するための繰り返しごとの選択です。</summary>
 public sealed class FieldSelection
 {
+    private readonly Type? expectedType;
+
+    internal FieldSelection(Type expectedType, FieldReference reference, params RepeatBinding[] bindings)
+        : this(reference, bindings) => this.expectedType = expectedType;
+
     /// <summary>対象項目と、外側から内側に順に並べた繰り返しの選択を指定します。</summary>
     public FieldSelection(FieldReference reference, params RepeatBinding[] bindings)
     {
@@ -121,6 +126,8 @@ public sealed class FieldSelection
     {
         if (!catalog.TryGetField(Reference, out var definition) || definition.Kind != FieldKind.Scalar)
             throw new ArgumentException("Expected a known scalar field: " + Reference.FieldId.Value);
+        if (expectedType is not null && definition.ValueType != expectedType)
+            throw new ArgumentException($"Field '{Reference.FieldId.Value}' expects {expectedType}, found {definition.ValueType}.");
         return catalog.Plan.Prepare(catalog.Resolve(Reference),
             Bindings.Select(b => b.Bind(catalog)).ToArray());
     }

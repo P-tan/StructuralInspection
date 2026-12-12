@@ -1,5 +1,5 @@
 using System.Collections.Immutable;
-using System.Text;
+using static StructuralInspection.FieldPathEncoding;
 
 namespace StructuralInspection;
 
@@ -58,7 +58,6 @@ internal sealed class CatalogPlan<TSource>
 
     private readonly Dictionary<string, Definition> fields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GroupDefinition> groups = new(StringComparer.Ordinal);
-    private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly Func<TSource,InspectionNode> inspect;
     private readonly Definition[] policyFields = [];
     internal CatalogPlan(CatalogShape root,Func<TSource,InspectionNode> inspect, CatalogMetadata? metadata = null, bool finiteDefinition = false)
@@ -945,19 +944,6 @@ internal sealed class CatalogPlan<TSource>
         return new(catalogId,result.MoveToImmutable());
     }
 
-    private static string Encode(string member)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(member);
-        var result = new StringBuilder();
-        foreach (byte b in Utf8.GetBytes(member))
-        {
-            if (b is >= (byte)'A' and <= (byte)'Z' or >= (byte)'a' and <= (byte)'z' or
-                >= (byte)'0' and <= (byte)'9' or (byte)'.' or (byte)'_' or (byte)'~' or (byte)'-')
-                result.Append((char)b);
-            else result.Append('%').Append(b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
-        }
-        return result.ToString();
-    }
     private static string Append(string path, string segment) => path.Length == 0 ? segment : path + "/" + segment;
     private void Visit(CatalogShape shape, string path, ImmutableArray<Step> steps, HashSet<Type>? active,
         CatalogMetadata? metadata, FieldReference? parent = null, CatalogMember? origin = null)
