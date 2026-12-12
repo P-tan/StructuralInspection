@@ -1,6 +1,6 @@
-# StructuralInspection 現行設計仕様
+# StructuralInspection v2 設計記録
 
-> 履歴資料：v2開発時の判断・検証記録。v3の現行利用契約ではありません。現行の利用方法は [利用ガイド](usage.md) を参照してください。
+> 履歴資料：v2開発時の判断・検証記録。v4 の構造定義と表示の境界は[論理構造と公開 API の責務](logical-structure.md)を参照してください。現行の利用方法は [利用ガイド](usage.md) を参照してください。
 
 ## 対象範囲
 
