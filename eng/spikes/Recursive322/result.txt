@@ -1,0 +1,22 @@
+.NET 10.0.16 default rejects recursive catalog, direct comparison sees deeper changes
+levels=10 fields=2045 allocated_B=104672
+levels=15 fields=65533 allocated_B=145848
+levels=21 fields=4194301 allocated_B=187504
+levels=26 fields=134217725 allocated_B=223408
+Generated parts 3→12 levels 40→42, binary 21 levels 4194301 fields, OK
+levels=10 fields=2045 allocated_B=111336
+levels=15 fields=65533 allocated_B=154432
+levels=21 fields=4194301 allocated_B=198392
+levels=26 fields=134217725 allocated_B=236216
+Reflection parts 3→12 levels 40→42, binary 21 levels 4194301 fields, OK
+.NET 11.0.1 default rejects recursive catalog, direct comparison sees deeper changes
+levels=10 fields=2045 allocated_B=103424
+levels=15 fields=65533 allocated_B=144384
+levels=21 fields=4194301 allocated_B=185776
+levels=26 fields=134217725 allocated_B=221456
+Generated parts 3→12 levels 40→42, binary 21 levels 4194301 fields, OK
+levels=10 fields=2045 allocated_B=110032
+levels=15 fields=65533 allocated_B=152672
+levels=21 fields=4194301 allocated_B=196080
+levels=26 fields=134217725 allocated_B=233440
+Reflection parts 3→12 levels 40→42, binary 21 levels 4194301 fields, OK
