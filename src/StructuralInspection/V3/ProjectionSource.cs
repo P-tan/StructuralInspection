@@ -70,7 +70,7 @@ public sealed class ProjectionSource
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (!snapshot.Segment.IsRoot) throw new ArgumentException("Projection requires a root snapshot.", nameof(snapshot));
-        return new(snapshot, InspectionPath.Root, null, false, null);
+        return new(snapshot, ((PathSegment.Root)snapshot.Segment).Path, null, false, null);
     }
 
     // Changes-only retains ancestors of actual events. Structural changes

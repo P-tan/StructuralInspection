@@ -21,7 +21,15 @@ public sealed class Comparison
         this.shared = shared;
         before = new(inspectBefore);
         after = shared ? before : new(inspectAfter);
-        root = new(() => new AlignmentNode(Before, After, InspectionPath.Root, InspectionPath.Root, null, null));
+        root = new(() =>
+        {
+            var left = Before;
+            var right = After;
+            // A comparison of unrelated snapshots has no single catalog.
+            var path = left.Segment is PathSegment.Root rootSegment && ReferenceEquals(rootSegment, right.Segment)
+                ? rootSegment.Path : InspectionPath.Root;
+            return new AlignmentNode(left, right, path, path, null, null);
+        });
     }
 
     /// <summary>変更前の検査結果。必要時にルートを評価します。</summary>

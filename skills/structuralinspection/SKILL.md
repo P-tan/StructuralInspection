@@ -15,6 +15,7 @@ description: .NET のデータモデルを構造ツリーに展開し、変更�
 
 - 機器の設定や測定結果そのものを監査するなら、元のモデルを Inspect / Compare する。表示だけを変えるときは Project を使う。
 - 固定の帳票で計算結果だけを比較するなら、必要なプロパティを持つ View をアプリで作り、その View を Inspect / Compare する。項目選択が不要ならカタログも不要。
+- 差分ログやクリックした投影行から列設定へ戻る場合は、同じカタログの TryGetField に Change または ProjectedNode を渡す。個別値には Selection.Reference を使う。表示名やパスから永続 ID を組み立てない。
 - 列の定義自体が実行時に決まる場合だけ FieldCatalog<T>.Define を使う。Field は単一の値、Group は子項目、Repeat は位置またはキーで照合する行を定義する。永続 ID に表示名や列番号を使わない。
 - 集計条件は入力と組にする。平均・件数などはアプリ側の View で中間結果を共有し、同じ選択を再利用する。対象の変更も検出する場合は対象 ID を別の項目として比較する。
 - 列を実行時に選ぶなら、View のカタログに MapSource で元の入力を渡す。元の列にも計算列を足すなら Extend、各行へ足すなら ExtendElement を使う。Prepare した選択の Read は欠損を含む値、Inspect は単一のツリー、Compare は選択範囲の変更を返す。元モデルの変更件数と区別する。
