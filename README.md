@@ -1,10 +1,12 @@
 # StructuralInspection
 
-.NET 10 / .NET 11向けの構造展開・差分検出ライブラリです。不変スナップショットから、型付きの値ツリーと変更前後の詳細差分を生成します。Source Generatorによる経路と明示的なReflection経路を備え、モデルの共通インターフェースは不要です。v3.0.0を互換性保証の開始バージョンとします。過去のmajorとの互換性は保証対象外です。安定版NuGetパッケージはGitHub Releaseから配布します。
+StructuralInspection は .NET 10 / .NET 11 向けのライブラリです。不変の入力を型付きのツリーに展開し、追加・削除・変更・並べ替えを検出します。元のモデル、計算項目を宣言した View、実行時に定義した列のどれからでも、同じ形式のツリーと差分を取得できます。
+
+**この README は開発版 v4（4.0.0-alpha.1）向けです。** v4 は未配布です。公開済みの [安定版 v3.0.0](https://github.com/P-tan/StructuralInspection/releases/tag/v3.0.0) には [v3 の README](https://github.com/P-tan/StructuralInspection/blob/v3.0.0/README.md) を使用してください。移行時は [v4 の変更点](docs/v4-release-review.md#v300-からの移行) を確認してください。
 
 ## クイックスタート
 
-[NuGetの設定](docs/nuget.md)に従ってパッケージを導入します。Generatorは同梱され、CoreはValueCollectionsに依存しません。
+[ローカルで v4 をビルドして参照する手順](docs/nuget.md#開発版-v4) に従い、コンソールアプリの `Program.cs` に次のコードを貼り付けます。Source Generator はパッケージに含まれます。モデルに共通インターフェースを実装する必要はありません。
 
 ```csharp
 using StructuralInspection;
@@ -28,7 +30,11 @@ public sealed record Document(IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property: InspectionKey] int Id, double Area);
 ```
 
-Inspectはメモ化された遅延評価のInspectionNodeを返します。Compareは左右の検査結果と差分を共有し、変更有無はHasChanges、差分列挙はChanges（IEnumerable<Change>）で取得します。Projectによる出力構造の変更とPresentationによる再書式設定を独立して行えます。上の例ではID=2の削除、ID=1のArea変更、ID=3の追加を検出します。サンプルはCIで実際の配布パッケージに対してコンパイル・実行されます。
+この例は ID 2 の削除、ID 1 の面積変更、ID 3 の追加を検出します。[サンプル](examples/QuickStart/Program.cs) は CI でビルドしたパッケージに対して実行します。
+
+- `Inspect()` は必要な値から評価し、取得した値を保持します。
+- `Compare()` の結果で変更の有無だけを知るには `HasChanges`、詳細を順に読むには `Changes` を使います。
+- 同じ結果を `Project()` で表示用に並べ替えたり、`RenderMarkdown()` や `RenderHtml()` で出力したりできます。項目を隠す設定や書式は元の比較結果を変えません。
 
 ## 何を比較するか
 
@@ -42,17 +48,27 @@ Inspectはメモ化された遅延評価のInspectionNodeを返します。Compa
 
 固定の View は通常のモデルと同じように扱えます。項目の列挙・選択・再利用が必要なときは Field Catalog を使います。[比較と表示の使い分け](docs/public-api-use-cases.md#比較対象と表示の選び方) も参照してください。
 
+## 目的別の実行例
+
+リポジトリのルートで次のコマンドを実行すると、補正後面積の変更を確認できます。別の例を試すときは `PeakReport` を表のプロジェクト名に置き換えます。
+
+```sh
+dotnet restore examples/PeakReport --source https://api.nuget.org/v3/index.json -warnaserror
+dotnet run --project examples/PeakReport -c Release --no-restore
+```
+
+| 目的 | プロジェクト | 主な操作 |
+|---|---|---|
+| 同じデータから元の値と計算結果を別々に比較する | [ViewComparison](examples/ViewComparison/Program.cs) | `MapSource`、`Extend` |
+| 指定したピークの計算列を選び、保存・復元して出力する | [PeakReport](examples/PeakReport/Program.cs) | `ExtendElement`、`ByKey`、`Export`、`Restore` |
+| 実行時に装置別の列を追加し、単一の帳票と差分を作る | [DynamicReport](examples/DynamicReport/Program.cs) | `Define`、`Prepare`、`Inspect`、`Compare` |
+| 数値・測定不能・エラーを含む列を翻訳後の文字列で検索する | [MeasurementReport](examples/MeasurementReport/Program.cs) | `ReportValue<T>`、`WhereDisplayValue` |
+| 条件を変えて平均・標準偏差・CV・件数を比較する | [AggregateReport](examples/AggregateReport/Program.cs) | [アプリ側の集計と評価の共有](docs/aggregate-report.md) |
+| 差分や帳票の行から再計算せずに項目設定へ戻る | [ReportReview](examples/ReportReview/Program.cs) | [同じカタログでの逆引き](docs/report-review.md) |
+
 ## 主な機能
 
-[測定結果の帳票例](examples/MeasurementReport/Program.cs) は、標準の `ReportValue<T>` で数値や測定不能を保持し、数値書式と翻訳を適用します。画面の表示文字列で検索し、元の値で比較できます。
-
-[実行時に列を追加する例](examples/DynamicReport/Program.cs) は、装置別の計算列を生成済みのピークに追加し、同じ選択で単一の帳票と差分を作ります。
-
-[集計条件を変更する例](docs/aggregate-report.md) では、平均・標準偏差・CV・件数をアプリ側で計算し、同じ比較結果から複数の帳票を作ります。[論理構造と表示の責務](docs/logical-structure.md) も参照してください。
-
-[ピーク面積レポートの実行例](examples/PeakReport/Program.cs) は、行ごとの計算項目、画面での選択、設定の保存・復元、比較、Markdown / HTML 出力を一つの流れで示します。リポジトリのルートで `dotnet run --project examples/PeakReport -c Release` を実行できます。
-
-- v4 開発版では、`[GenerateFieldCatalog("method")]` を付けた partial 型から `Method.CreateFieldCatalog()` で[項目一覧・親子関係・繰り返しの型情報](docs/usage.md#カタログ識別子)を取得できます。入力インスタンスは不要です。特定の項目だけを読み取る場合や比較する場合は [Prepare と Read / Compare](docs/usage.md#項目の選択と値取得) を使います。
+- `[GenerateFieldCatalog("method")]` を付けた partial 型から `Method.CreateFieldCatalog()` で[項目一覧・親子関係・繰り返しの型情報](docs/usage.md#カタログ識別子)を取得できます。入力インスタンスは不要です。項目を選んで値・ツリー・差分を取得するには [Prepare と Read / Inspect / Compare](docs/usage.md#項目の選択と値取得) を使います。
 - [表示文字列や元の値で要素を絞り込む](docs/usage.md#表示文字列や元の値で要素を絞り込む) ことができます。比較では前後どちらかが一致する行を対象にします。
 - [計算項目の View](docs/usage.md#計算項目の-view) を元の入力から生成し、単独で使うか既存のカタログに追加できます。
 - 宣言型に基づくclass、struct、interface、Scalar、Nullable、辞書、集合、順序付きコレクションの構造展開。
@@ -69,18 +85,16 @@ Inspectはメモ化された遅延評価のInspectionNodeを返します。Compa
 
 ## ドキュメント
 
-- [承認済み要件仕様](docs/v3-requirements.md)、[設計検証・実装計画](docs/v3-design-plan.md)。
-
-- [利用ガイド](docs/usage.md)：比較・投影・書式・設定。
-- [Agent Skill](skills/structuralinspection/SKILL.md)：NuGet同梱の利用側エージェント向け契約・実装ガイド。
-- [品質検証マトリクス](docs/test-quality.md)。
-- [NuGet設定](docs/nuget.md)、[リリース手順](docs/release.md)。
-- [開発Harness](AGENTS.md)、[品質ゲート](docs/build-quality.md)、[stable major判定](docs/v1-readiness.md)。
-- [変更履歴](CHANGELOG.md)、[リリース](https://github.com/P-tan/StructuralInspection/releases)、[ベンチマーク](benchmarks/DiffBenchmarks/README.md)、[v2/v3パッケージ性能比較](benchmarks/V3PackageComparison/README.md)、[v3表示性能](benchmarks/V3ProjectionBenchmarks/README.md)、[v1/v2パッケージ性能比較（履歴）](benchmarks/PackageComparison/README.md)。
+- [v4 利用ガイド](docs/usage.md) と [公開 API の用途一覧](docs/public-api-use-cases.md)
+- [論理構造と表示の責務](docs/logical-structure.md)、[v4 の公開範囲と制約](docs/v4-surface.md)
+- [パッケージ同梱の Agent Skill](skills/structuralinspection/SKILL.md)、[NuGet の設定](docs/nuget.md)
+- [v4 公開前レビュー・移行・性能](docs/v4-release-review.md)、[ベンチマーク](benchmarks/DiffBenchmarks)、[検証項目](docs/test-quality.md)
+- [開発規約](AGENTS.md)、[品質ゲート](docs/build-quality.md)、[リリース手順](docs/release.md)
+- [変更履歴](CHANGELOG.md)、[リリース](https://github.com/P-tan/StructuralInspection/releases)
 
 ## 開発
 
-.NET 10 / .NET 11 SDK、Python 3、Gitが必要です。
+.NET 10 / .NET 11 SDK、Python 3、Git が必要です。ソリューション全体のテストでは [nuget.config](nuget.config) の GitHub Packages から ValueCollections を復元するため、パッケージの読み取り権限が必要です。v4 本体と上記の実行例はこのパッケージに依存しません。
 
 ```sh
 python3 eng/validate.py
