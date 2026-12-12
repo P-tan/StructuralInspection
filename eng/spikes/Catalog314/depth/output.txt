@@ -1,0 +1,23 @@
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.55
+net10.0
+reflection=False parts=1 inspect=True compare=True
+reflection=False parts=127 inspect=True compare=True
+reflection=False parts=128 inspect=True compare=True
+reflection=False parts=129 inspect=False compare=False
+reflection=True parts=1 inspect=True compare=True
+reflection=True parts=127 inspect=True compare=True
+reflection=True parts=128 inspect=True compare=True
+reflection=True parts=129 inspect=False compare=False
+net11.0
+reflection=False parts=1 inspect=True compare=True
+reflection=False parts=127 inspect=True compare=True
+reflection=False parts=128 inspect=True compare=True
+reflection=False parts=129 inspect=False compare=False
+reflection=True parts=1 inspect=True compare=True
+reflection=True parts=127 inspect=True compare=True
+reflection=True parts=128 inspect=True compare=True
+reflection=True parts=129 inspect=False compare=False

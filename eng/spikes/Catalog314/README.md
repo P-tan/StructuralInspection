@@ -45,3 +45,11 @@ done
 
 - [規定課題の初稿](first/Program.cs) と [結果](first/output.txt)。task.txt、SKILL.md、references の entrypoints.md、results.md、projection.md を参照した。固定 ID volume、表示名「送液量」、保存・復元、40 → 42 の変更 1 件、変更と投影行の逆引き、左右各 1 回の計算、Noise のみの変更 0 件を検査。計算回数の確認と副作用の回避を両立するため、参照ごとのカウンターは検証だけに用いた。
 - [ツリー操作の追加課題の初稿](tree/Program.cs) と [結果](tree/output.txt)。SKILL.md、references の entrypoints.md、source-generator.md、inspection.md、results.md を参照した。Document → Peaks → 要素 → Area と入力なしで枝を開き、ID 7 の面積を取得。ID 8 の値も変わり順序も入れ替わる中で、ID 7 だけの 100 → 105 の変更と逆引きを検査。選択後も面積の親のパスがキーであることは初稿作成時の仮定で、実行時に確認した。
+
+## 再帰する部品表の上限
+
+[部品表のコード](depth/Program.cs) と [結果](depth/output.txt)。上と同じ開発版パッケージを .NET 10 / 11 で実行。親から子へ進む 1 本の鎖を作った。各部品は Id と Value、末端でも空の Children を持つ。親への逆リンクは `[InspectionIgnore]` で展開・比較から明示的に除外した。
+
+- 生成・Reflection の両方で、1・127・128 個の部品をすべて列挙できた。末端の値を変えると差分がちょうど 1 件になった。
+- 129 個では展開・比較のどちらも全列挙中に深さ上限の例外になった。部品オブジェクトと子の一覧が各 1 段、128 個で 256 段になるため。128 はこのモデルの結果で、すべての型の一律の上限ではない。
+- 逆リンクの除外は、親への経路を比較しない設計でだけ使う。表示だけで隠しても、循環する入力を比較対象から外すことはできない。
