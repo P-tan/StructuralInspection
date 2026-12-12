@@ -25,7 +25,7 @@ public sealed class V3KeyedIndexTests
         Assert.Equal("a", matches[2].After!.Value.Key);
         Assert.Null(matches[3].Before);
         Assert.Equal("added", matches[3].After!.Value.Key);
-        Assert.True(before.HasRelativeReorder(after));
+        Assert.True(before.AlignSlots(after).Reordered);
         Assert.Equal(new[] { "A", "b" }, before.SurvivingKeys(after).ToArray());
         Assert.Equal(new[] { "B", "a" }, after.SurvivingKeys(before).ToArray());
     }
@@ -48,7 +48,6 @@ public sealed class V3KeyedIndexTests
             var after = Index(a);
             var bCommon = b.Where(a.Contains).ToArray();
             var aCommon = a.Where(b.Contains).ToArray();
-            Assert.Equal(!bCommon.SequenceEqual(aCommon), before.HasRelativeReorder(after));
             Assert.Equal(bCommon, before.SurvivingKeys(after).ToArray());
             Assert.Equal(aCommon, after.SurvivingKeys(before).ToArray());
             var compact=before.AlignSlots(after);

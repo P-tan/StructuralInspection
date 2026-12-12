@@ -93,18 +93,6 @@ internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
         }
     }
 
-    internal bool HasRelativeReorder(KeyedIndex<TKey, TValue> after)
-    {
-        int previous = -1;
-        foreach (var key in after.order)
-        {
-            if (!items.TryGetValue(key, out var entry)) continue;
-            if (entry.Position < previous) return true;
-            previous = entry.Position;
-        }
-        return false;
-    }
-
     internal IEnumerable<TKey> SurvivingKeys(KeyedIndex<TKey, TValue> other)
     {
         foreach (var key in order)
