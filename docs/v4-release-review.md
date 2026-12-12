@@ -9,7 +9,7 @@
 ライブラリが提供する基本操作は、型の構造を展開する Inspect と、同じ構造規則で変更を検出する CompareStructure。比較するものを決めるのはアプリである。
 
 - 入力そのものと、アプリが定義した固定の View は、どちらも通常のモデルとして扱える。View を使うためにカタログや Renderer を用意する必要はない。
-- 実行時に利用者が項目を選ぶ場合、カタログから元の入力を View に変換する MapSource、元の項目を引き継ぐ Extend と ExtendElement が使える。選択後の [CompareStructure](../src/StructuralInspection/PreparedFieldSelection.cs) は対象の構造を作り、元モデルと同じ結果型 Comparison を返す。
+- 実行時に利用者が項目を選ぶ場合、カタログから元の入力を View に変換する MapSource、ルートまたは繰り返し要素に項目を追加する Extend が使える。選択後の [CompareStructure](../src/StructuralInspection/PreparedFieldSelection.cs) は対象の構造を作り、元モデルと同じ結果型 Comparison を返す。
 - 表示順・表示名・省略・数値書式は Project と表示設定、媒体への変換は Renderer が担う。WhereDisplayValue は画面に見える値による**選択**を明示する操作である。表示する言語を変えるだけで比較の等価性は変わらない。
 - ReportValue は標準の帳票値を使いたい場合の選択肢である。状態に応じた抽出はカタログで扱い、比較エンジンは一つの Scalar として扱う。業務固有の状態は独自型のまま利用できる。計算式・単位・翻訳辞書・帳票テンプレート・保存先は利用側に残す。
 
@@ -37,11 +37,14 @@
 
 | 旧開発版 | 更新後 |
 |---|---|
+| `catalog.ExtendElement(scope, view, map)` | `catalog.Extend(scope, view, map)`。元の 2 引数の `Extend(view, map)` はそのまま使う |
 | `catalog.Prepare(name.Select())` | `catalog.Prepare(name)` |
 | `peaks.Area.Select(peaks.All())` | `peaks.All().Area` |
 | `peaks.Area.Select(peaks.ByKey(7))` | `peaks.ByKey(7).Area` |
 | `new FieldSelection(corrected, peaks.ByKey(7).Binding)` | `new FieldSelection(corrected, ElementSelector.ByKey(peaks.Reference, 7))` |
 | `RepeatBinding`、`SavedRepeatBinding`、`Bindings` | `ElementSelector`、`SavedElementSelector`、`ElementSelectors` |
+
+要素への追加を `Extend` に改名した開発版へ移る場合は、利用側を再ビルドする。Reflection でメソッドを取得する場合は引数の数などで区別する。改名による選択の保存形式の変更はない。
 
 v3 安定版に項目選択の保存 API はない。旧開発版の既定 JSON を試用していた場合は、アプリ側で各選択の `Bindings` を `ElementSelectors` に移してから復元する。版番号だけではこの名前の違いを検出できない。アプリ設定全体の JSON 互換性は保証範囲外。
 

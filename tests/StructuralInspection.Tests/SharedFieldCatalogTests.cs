@@ -123,7 +123,7 @@ public sealed class SharedFieldCatalogTests
         var summary = FieldCatalog<SharedTree>.Define(new("summary"), f => f.Field(new("value"), _ => 1));
         var doubled = FieldCatalog<SharedReading>.Define(new("double"), f => f.Field(new("value"), x => x.Value * 2));
         var catalog = original.Extend(summary, tree => tree)
-            .ExtendElement(Rows, doubled, (SharedReading row) => row);
+            .Extend(Rows, doubled, (SharedReading row) => row);
         var extra = new FieldReference(doubled.Id, new("value"));
         Assert.False(original.TryGetField(extra, out _));
         Assert.True(catalog.TryGetField(extra, out var definition));

@@ -17,7 +17,7 @@ var calibration = FieldCatalog<Peak>.Define(new("calibration"), fields =>
 });
 var runs = Run.CreateFieldCatalog();
 var peaks = Run.Fields.Peaks;
-var catalog = runs.ExtendElement(peaks.Reference, calibration, (Peak peak) => peak);
+var catalog = runs.Extend(peaks.Reference, calibration, (Peak peak) => peak);
 
 // 3. 利用者が選んだ列と行を保存。次回も元のピーク ID で行を探す。
 var corrected = new FieldReference(calibration.Id, new("corrected"));

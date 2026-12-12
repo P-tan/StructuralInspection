@@ -9,7 +9,7 @@
 同じピークデータでも、目的に応じて定義を選ぶ。
 
 - 装置の設定変更をすべて調べる場合、生成された Inspect と CompareStructure を直接呼ぶ。カタログの構築や項目 ID は不要。変更できない型では明示的な Reflection を選べる。
-- 計算した補正値だけを監査する場合、[独立した View](../examples/ViewComparison/Program.cs) に値を宣言する。選択が必要なら MapSource で入力から変換する。元の面積と併記するなら [ExtendElement](../examples/PeakReport/Program.cs) で同じ行に追加する。
+- 計算した補正値だけを監査する場合、[独立した View](../examples/ViewComparison/Program.cs) に値を宣言する。選択が必要なら MapSource で入力から変換する。元の面積と併記するなら [Extend](../examples/PeakReport/Program.cs) で同じ行に追加する。
 - 設置された装置に応じて列そのものが変わる場合、型付き Getter を登録する動的定義が必要になる。[#260](https://github.com/P-tan/StructuralInspection/issues/260) では既存の生成スキーマに変換する。Generator を使う通常経路に動的な列探索を追加しない。
 
 いずれも取得した値を InspectionNode として扱い、Comparison から差分を読む。
@@ -25,7 +25,7 @@
 | 利用者の操作 | 現行の入口 | 判断と境界 |
 |---|---|---|
 | 定義をたどり、親子・値型・繰り返しを調べる | FieldCatalog、FieldDefinition、FieldRepetition | 定義と検索を担当。実際の値や行、並べた後の位置は保持しない。 |
-| 元の項目を残すか決める | MapSource、Extend、ExtendElement | 入力変換、ルート拡張、行単位の拡張を区別。既存 Group への直接追加は親が null の場合も含めて別途検討する。 |
+| 元の項目を残すか決める | MapSource、Extend | 入力変換、ルート拡張、行単位の拡張を区別。既存 Group への直接追加は親が null の場合も含めて別途検討する。 |
 | どの葉と要素を読むか決める | FieldSelection、ElementSelector、Prepare | 位置とキーは元の繰り返しに結び付ける。WhereDisplayValue は明示した表示条件で対象行を選ぶ。表示文字列が行の同一性や値の等価性を決めることはない。 |
 | 値を取り出す・構造を得る・変更を検出する | PreparedFieldSelection、Read、Inspect、CompareStructure | Read は選択順と欠損の診断に必要。Inspect は単独入力の選択ツリーを返す。左右の片方だけが条件を満たす場合も追跡するには、同じ選択で直接 CompareStructure する。 |
 | 値に到達したか、測定できたかを区別する | FieldValue、ReportValue、WithVariant | 親が null、行なし、到達した値が null は別。到達した値の状態には [任意の補助型](../examples/MeasurementReport/Program.cs) か既存の独自型を使う。 |

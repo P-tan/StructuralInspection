@@ -20,7 +20,7 @@ public sealed class FieldElementViewTests
         var taxes = reflection ? ReflectionInspection.CreateFieldCatalog<TaxReport>(Amount.CatalogId)
             : TaxReport.CreateFieldCatalog();
         int maps = 0;
-        var extended = report.ExtendElement(Rows, taxes, (FilterRow row) =>
+        var extended = report.Extend(Rows, taxes, (FilterRow row) =>
         {
             Interlocked.Increment(ref maps);
             return new TaxReport(new CatalogOrder(row.Cost));
@@ -50,6 +50,36 @@ public sealed class FieldElementViewTests
         Assert.Equal(0, skipped.CostReads);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Root_and_element_overloads_restore_both_scopes_in_one_selection(bool reflection)
+    {
+        var builder = InspectionConfiguration.CreateBuilder();
+        builder.For<FilterRow>().Key(row => row.Id);
+        var options = builder.Build();
+        var report = reflection ? ReflectionInspection.CreateFieldCatalog<FilterReport>(Rows.CatalogId, options)
+            : FilterReport.CreateFieldCatalog(options);
+        var counts = CatalogOrder.CreateFieldCatalog();
+        var combined = report
+            .Extend(counts, input => new CatalogOrder(input.Rows.Count))
+            .Extend(Rows, TaxReport.CreateFieldCatalog(), (FilterRow row) => new TaxReport(new(row.Cost)));
+        var snapshot = combined.Prepare(
+            new FieldSelection(new(counts.Id, new("amount"))),
+            new FieldSelection(Amount, ElementSelector.ByKey(Rows, "a"))).Export();
+
+        var restored = combined.Restore(snapshot);
+        var before = new FilterReport([new("first", 100, "a")]);
+        var skipped = new FilterRow("other", 500, "b");
+        var after = new FilterReport([skipped, new("first", 120, "a")]);
+        Assert.Equal(new[] { 2, 12 }, restored.Read(after)
+            .Select(v => Assert.IsType<int>(Assert.IsType<FieldValue.Present>(v).Scalar.Value)));
+        var changes = restored.CompareStructure(before, after).Changes.ToArray();
+        Assert.Equal(2, changes.Length);
+        Assert.All(changes, change => Assert.IsType<Change.Modified>(change));
+        Assert.Equal(0, skipped.CostReads);
+    }
+
     [Fact]
     public void Nested_element_extension_reuses_qualified_scopes_and_skips_nulls()
     {
@@ -58,14 +88,14 @@ public sealed class FieldElementViewTests
             [null, new(order.Amount)], new Dictionary<string, IReadOnlyList<SelectionRow>>()));
         var rows = new FieldReference(study.Id, new("auto:m:Rows"));
         var view = TaxReport.CreateFieldCatalog();
-        var extended = report.ExtendElement(rows, view, (SelectionRow row) =>
+        var extended = report.Extend(rows, view, (SelectionRow row) =>
             new TaxReport(new CatalogOrder((int)row.Area!.Value)));
         var selected = extended.Prepare(new FieldSelection(Amount, ElementSelector.All(rows)));
         Assert.Collection(selected.Read(new(50)), first => Assert.IsType<FieldValue.NullAncestor>(first),
             second => Assert.Equal(5, Assert.IsType<FieldValue.Present>(second).Scalar.Value));
-        Assert.Throws<ArgumentException>(() => extended.ExtendElement(rows, view, (SelectionRow _) => throw new Exception()));
-        Assert.Throws<ArgumentException>(() => report.ExtendElement(rows, view, (FilterRow _) => throw new Exception()));
-        Assert.Throws<ArgumentException>(() => report.ExtendElement(Rows, view, (SelectionRow _) => throw new Exception()));
+        Assert.Throws<ArgumentException>(() => extended.Extend(rows, view, (SelectionRow _) => throw new Exception()));
+        Assert.Throws<ArgumentException>(() => report.Extend(rows, view, (FilterRow _) => throw new Exception()));
+        Assert.Throws<ArgumentException>(() => report.Extend(Rows, view, (SelectionRow _) => throw new Exception()));
         Assert.Throws<ArgumentException>(() => extended.Prepare(new FieldSelection(Amount)));
     }
 
@@ -77,7 +107,7 @@ public sealed class FieldElementViewTests
         var report = reflection ? ReflectionInspection.CreateFieldCatalog<FilterReport>(Rows.CatalogId)
             : FilterReport.CreateFieldCatalog();
         int calls = 0;
-        var extended = report.ExtendElement(Rows, TaxReport.CreateFieldCatalog(), (FilterRow row) =>
+        var extended = report.Extend(Rows, TaxReport.CreateFieldCatalog(), (FilterRow row) =>
         {
             calls++;
             if (row.Id == "invalid") throw new InvalidOperationException("invalid row");

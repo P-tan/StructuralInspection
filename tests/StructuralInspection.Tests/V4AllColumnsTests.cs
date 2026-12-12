@@ -92,7 +92,7 @@ public sealed class V4AllColumnsTests
             : TypedFilterInput.CreateFieldCatalog();
         var rows = new FieldReference(catalog.Id, new("auto:m:Rows"));
         if (extended)
-            catalog = catalog.ExtendElement(rows, TaxReport.CreateFieldCatalog(),
+            catalog = catalog.Extend(rows, TaxReport.CreateFieldCatalog(),
                 (TypedPositionalRow _) => throw new InvalidOperationException("Unselected view"));
         var selected = catalog.Prepare(All(rows, "B"));
         TypedPositionalRow?[] left = [null, new(1, 2), new(3, 4)];
@@ -137,9 +137,9 @@ public sealed class V4AllColumnsTests
             : AllColumnInput.CreateFieldCatalog();
         var rows = new FieldReference(source.Id, new("auto:m:Rows"));
         var z = All(rows, "Z");
-        var catalog = source.ExtendElement(rows, TaxReport.CreateFieldCatalog(),
+        var catalog = source.Extend(rows, TaxReport.CreateFieldCatalog(),
                 (AllColumnRow _) => throw new InvalidOperationException("Unused tax"))
-            .ExtendElement(rows, CatalogOrder.CreateFieldCatalog(),
+            .Extend(rows, CatalogOrder.CreateFieldCatalog(),
                 (AllColumnRow _) => throw new InvalidOperationException("Unused order"));
         var selection = catalog.Prepare(z);
         var left = new AllColumnInput([new(7, 1, 0), new(8, 2, 0)]);
@@ -176,7 +176,7 @@ public sealed class V4AllColumnsTests
         var rows = new FieldReference(source.Id, new("auto:m:Rows"));
         var taxes = TaxReport.CreateFieldCatalog();
         int calls = 0;
-        var catalog = source.ExtendElement(rows, taxes, (AllColumnRow row) =>
+        var catalog = source.Extend(rows, taxes, (AllColumnRow row) =>
         {
             Interlocked.Increment(ref calls);
             return new TaxReport(new CatalogOrder(row.Z));

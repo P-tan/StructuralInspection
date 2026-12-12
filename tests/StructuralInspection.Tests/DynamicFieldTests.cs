@@ -81,7 +81,7 @@ public sealed class DynamicFieldTests
             foreach (int multiplier in new[] { 2, 3 })
                 fields.Field(new("area-" + multiplier), row => { reads++; return row.Area * multiplier; });
         });
-        var catalog = DynamicRun.CreateFieldCatalog().ExtendElement(Ref("Rows"), extension, (DynamicRow row) => row);
+        var catalog = DynamicRun.CreateFieldCatalog().Extend(Ref("Rows"), extension, (DynamicRow row) => row);
         var doubled = new FieldReference(metrics, new("area-2"));
         var saved = catalog.Prepare(new FieldSelection(doubled, ElementSelector.ByKey(Ref("Rows"), 7))).Export();
         var report = catalog.Restore(saved);

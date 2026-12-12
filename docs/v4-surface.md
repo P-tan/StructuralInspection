@@ -12,7 +12,7 @@
 |---|---|---|
 | 機器の設定全体を監査 | モデルに GenerateInspection。変更できない場合は ReflectionInspection | model.Inspect() と before.CompareStructure(after) |
 | 固定の帳票だけを比較 | [独立した View](../examples/ViewComparison/Program.cs) を作成 | 通常の Inspect、CompareStructure。項目を選ぶなら CreateFieldCatalog と MapSource |
-| 既存の列に計算列を加える | [Extend または ExtendElement](../examples/PeakReport/Program.cs) | 元の行の位置・キーで照合 |
+| 既存の列に計算列を加える | [各要素への Extend](../examples/PeakReport/Program.cs) | 元の行の位置・キーで照合 |
 | 装置の仕様から列を作る | [FieldCatalog&lt;T&gt;.Define](../examples/DynamicReport/Program.cs) | 生成済みカタログにも合成可能。以下の選択操作は共通 |
 | 統計値の対象を変える | [データと条件を入力として渡す](../examples/AggregateReport/Program.cs) | カタログを使い回し、左右別々に集計する |
 
@@ -32,7 +32,7 @@ var calibration = FieldCatalog<Peak>.Define(new("calibration"), fields =>
 });
 var runs = Run.CreateFieldCatalog();
 var peaks = Run.Fields.Peaks;
-var catalog = runs.ExtendElement(peaks.Reference, calibration, (Peak peak) => peak);
+var catalog = runs.Extend(peaks.Reference, calibration, (Peak peak) => peak);
 var corrected = new FieldReference(calibration.Id, new("corrected"));
 var saved = catalog.Prepare(new FieldSelection(corrected, ElementSelector.ByKey(peaks.Reference, 7))).Export();
 

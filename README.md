@@ -74,7 +74,7 @@ dotnet run --project examples/PeakReport -c Release --no-restore
 |---|---|---|
 | 項目の定義をたどり、入力をツリーに展開して表にする | [FieldTree](examples/FieldTree/Program.cs) | `GetChildren`、`All()`、`ByKey`、`Inspect` |
 | 同じデータから元の値と計算結果を別々に比較する | [ViewComparison](examples/ViewComparison/Program.cs) | `MapSource`、`Extend` |
-| 指定したピークの計算列を選び、保存・復元して出力する | [PeakReport](examples/PeakReport/Program.cs) | `ExtendElement`、`ByKey`、`Export`、`Restore` |
+| 指定したピークの計算列を選び、保存・復元して出力する | [PeakReport](examples/PeakReport/Program.cs) | `Extend(peaks.Reference, …)`、`ByKey`、`Export`、`Restore` |
 | 実行時に装置別の列を追加し、単一の帳票と差分を作る | [DynamicReport](examples/DynamicReport/Program.cs) | `Define`、`Prepare`、`Inspect`、`CompareStructure` |
 | 数値・測定不能・エラーを含む列を翻訳後の文字列で検索する | [MeasurementReport](examples/MeasurementReport/Program.cs) | `ReportValue<T>`、`WhereDisplayValue` |
 | 条件を変えて平均・標準偏差・CV・件数を比較する | [AggregateReport](examples/AggregateReport/Program.cs) | [アプリ側の集計と評価の共有](docs/aggregate-report.md) |

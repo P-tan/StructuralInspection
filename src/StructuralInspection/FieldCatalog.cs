@@ -198,7 +198,7 @@ public sealed partial class FieldCatalog<TSource>
     /// <typeparam name="TElement">繰り返しの要素の宣言型。辞書では値の型。</typeparam>
     /// <typeparam name="TView">追加する項目を持つ型。</typeparam>
     /// <remarks>要素の変換は追加項目が必要になったときに行い、同じ入力の評価内で共有します。</remarks>
-    public FieldCatalog<TSource> ExtendElement<TElement, TView>(FieldReference scope,
+    public FieldCatalog<TSource> Extend<TElement, TView>(FieldReference scope,
         FieldCatalog<TView> extension, Func<TElement, TView> map)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -206,7 +206,7 @@ public sealed partial class FieldCatalog<TSource>
             throw new ArgumentException("Incompatible element scope.", nameof(scope));
         ArgumentNullException.ThrowIfNull(extension);
         if (sparse is not null || extension.sparse is not null)
-            return ExtendSparse(scope, extension, map, (a, b, transform) => a.ExtendElement(scope, b, transform));
+            return ExtendSparse(scope, extension, map, (a, b, transform) => a.Extend(scope, b, transform));
         var parent = Fields.SingleOrDefault(f => f.Parent == scope && f.Kind == FieldKind.Group)
             ?? throw new ArgumentException("Element must be an object.", nameof(scope));
         var (original, combined) = Qualify(extension);

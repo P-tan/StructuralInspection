@@ -16,8 +16,10 @@ var selection = new FieldSelection(value, ElementSelector.All(rows));
 var all = catalog.Prepare(selection);
 var saved = all.Export();
 var computed = FieldCatalog<Row>.Define(new("calculation"), b => b.Field(new("total"), r => r.Value * 2m));
-FieldCatalog<Sheet> Extend() => catalog.ExtendElement(rows, computed, (Row r) => r);
-var report = Extend().Prepare(new FieldSelection(new(computed.Id, new("total")), ElementSelector.All(rows)));
+FieldCatalog<Sheet> Extend() => catalog.Extend(rows, computed, (Row r) => r);
+var extended = Extend();
+var original = extended.Prepare(selection);
+var report = extended.Prepare(new FieldSelection(new(computed.Id, new("total")), ElementSelector.All(rows)));
 var presentation = FieldFormat.For<int>(value, (v, c) => v.ToString(c.Culture));
 var positional = FieldCatalog<Sheet>.Define(new("sheet"), b => b.Repeat<Row>(new("rows"), s => s.Rows,
     r => r.Field(new("value"), x => x.Value)));
@@ -32,8 +34,8 @@ Fixed("Configured.CreateFieldCatalog", () => Observe(Sheet.CreateFieldCatalog(In
 Fixed("Reflection.CreateFieldCatalog", () => Observe(ReflectionInspection.CreateFieldCatalog<Sheet>(catalog.Id)), 10240, 32768);
 Fixed("Define", () => Observe(Define()), 18432, 65536);
 Fixed("MapSource", () => Observe(computed.MapSource<Sheet>(s => s.Rows[0])), 2048, 8192);
-Fixed("Extend", () => Observe(catalog.Extend(mapped, (Sheet s) => s)), 16384, 65536);
-Fixed("ExtendElement", () => Observe(Extend()), 16384, 65536);
+Fixed("Extend.Root", () => Observe(catalog.Extend(mapped, (Sheet s) => s)), 16384, 65536);
+Fixed("Extend.Element", () => Observe(Extend()), 16384, 65536);
 Fixed("TryGetField.reference", () => catalog.TryGetField(value, out _) ? 1 : 0, 0, 192);
 Fixed("Fields.ByKey", () => Observe(Sheet.Fields.Rows.ByKey(7).Value), 512, 1536);
 Fixed("Prepare", () => Observe(catalog.Prepare(selection)), 2048, 8192);
@@ -97,7 +99,8 @@ foreach (int n in new[] { 32, 512 })
     Check("Where.Changes", () => Count(where.CompareStructure(before, after)), 1, 24576 + 192*n, 65536 + 1536*n);
     Check("Prepared.Changes", () => Count(all.CompareStructure(before, after)), n, 16384 + 672*n, 32768 + 2048*n);
     Check("Dynamic.Changes", () => Count(dynamicView.CompareStructure(before, after)), n, 16384 + 672*n, 32768 + 2048*n);
-    Check("ExtendElement.Changes", () => Count(report.CompareStructure(before, after)), n, 32768 + 10240*n, 65536 + 16384*n);
+    Check("Extend.Original.Changes", () => Count(original.CompareStructure(before, after)), n, 16384 + 672*n, 32768 + 2048*n);
+    Check("Extend.Computed.Changes", () => Count(report.CompareStructure(before, after)), n, 32768 + 10240*n, 65536 + 16384*n);
 
     var tree = before.Inspect();
     var sparse = before.CompareStructure(one);

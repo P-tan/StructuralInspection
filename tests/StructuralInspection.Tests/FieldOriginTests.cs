@@ -130,7 +130,7 @@ public sealed class FieldOriginTests
         var rows = new FieldReference(new("report"), new("auto:m:Rows"));
         var tax = new FieldReference(new("tax"), new("amount"));
         var catalog = FilterReport.CreateFieldCatalog(builder.Build())
-            .ExtendElement(rows, TaxReport.CreateFieldCatalog(), (FilterRow row) => new TaxReport(new(row.Cost)));
+            .Extend(rows, TaxReport.CreateFieldCatalog(), (FilterRow row) => new TaxReport(new(row.Cost)));
         var report = catalog.Prepare(new FieldSelection(tax, ElementSelector.All(rows)));
         var comparison = report.CompareStructure(new([new("x", 10, "A"), new("y", 20, "B")]),
             new([new("y", 20, "B"), new("x", 30, "a")]));

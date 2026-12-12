@@ -6,7 +6,7 @@ using StructuralInspection;
 var methods = Method.CreateFieldCatalog();
 var calculated = PeakResult.CreateFieldCatalog();
 var peaks = Method.Fields.Peaks;
-var catalog = methods.ExtendElement(peaks.Reference, calculated, (Peak peak) => new PeakResult(peak));
+var catalog = methods.Extend(peaks.Reference, calculated, (Peak peak) => new PeakResult(peak));
 var context = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("ja-JP"));
 foreach (var field in catalog.Fields.Where(f => f.Kind == FieldKind.Scalar))
     Console.WriteLine($"{field.GetDisplayName(context)}  {field.ValueType}");

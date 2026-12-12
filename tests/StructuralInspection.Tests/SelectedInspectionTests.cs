@@ -158,7 +158,7 @@ public sealed class SelectedInspectionTests
         var tax = reflection ? ReflectionInspection.CreateFieldCatalog<TaxReport>(new("tax"))
             : TaxReport.CreateFieldCatalog();
         int maps = 0;
-        var catalog = Create(reflection).ExtendElement(Rows, tax, (FilterRow row) =>
+        var catalog = Create(reflection).Extend(Rows, tax, (FilterRow row) =>
         {
             Interlocked.Increment(ref maps);
             if (row.Id == "invalid") throw new InvalidOperationException("row");
