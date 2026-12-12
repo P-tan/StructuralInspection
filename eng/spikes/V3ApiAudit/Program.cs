@@ -5,6 +5,9 @@ using StructuralInspection;
 // Audit the actual packaged assembly, not source declarations. Include
 // compiler-generated record members and externally accessible protected members.
 var assembly = typeof(InspectionNode).Assembly;
+if (assembly.GetReferencedAssemblies().Any(reference =>
+        string.Equals(reference.Name, "ValueCollections", StringComparison.OrdinalIgnoreCase)))
+    throw new InvalidOperationException("The packaged runtime must be independent of ValueCollections.");
 var nullability = new NullabilityInfoContext();
 var rows = new List<string>();
 foreach (var type in assembly.GetExportedTypes())

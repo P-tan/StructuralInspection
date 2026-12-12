@@ -2,7 +2,7 @@
 
 [公開範囲と後続の検討事項](v4-surface.md) を参照。
 
-対象は 4.0.0-alpha.1 の製品コード（[#269](https://github.com/P-tan/StructuralInspection/pull/269) と項目の逆引きを含む）。安定版の承認、タグ作成、パッケージの公開は含まない。[マイルストーン](https://github.com/P-tan/StructuralInspection/milestone/2) と [#135](https://github.com/P-tan/StructuralInspection/issues/135) で最終コミットと CI の結果を管理する。
+対象は 4.0.0-alpha.1 の製品コード（[型付きの項目選択](https://github.com/P-tan/StructuralInspection/pull/290) を含む）。安定版の承認、タグ作成、パッケージの公開は含まない。[マイルストーン](https://github.com/P-tan/StructuralInspection/milestone/2) と [#135](https://github.com/P-tan/StructuralInspection/issues/135) で最終コミットと CI の結果を管理する。
 
 ## 責務の判定
 
@@ -20,6 +20,18 @@
 - 選択の Read は欠損を含む列ごとの値、Inspect は単一の入力のツリー、Compare は選択に対応する構造と差分を返す。呼び出しごとに別の評価が始まる。比較と表示で共有したい場合は一度作った Comparison を再利用する。
 - 元のパス上のメンバーは PathSegment.Member、カタログで選ぶ項目は FieldReference を使う。Member.Id は比較用文字列で、InspectionId 属性と DisplayKey の設定に対応する。さらに MemberId を設ける場合は既存のパス処理にも変更が及ぶ。今回は元のパスの同一性と文字列の契約を維持する。
 - 永続選択の契約は版付きデータとその変換・検証まで。未知の版、失効した参照、キーの型や符号化方式の不一致は検出する。意味や単位の世代間検査、任意の条件関数の保存には対応しない。[移行例](usage.md#保存した項目をモデル変更後も使う) を参照。
+
+### v4 で固定する範囲と拡張時の注意
+
+| 利用場面 | v4 の判断 | 後続で守ること |
+|---|---|---|
+| 既存の型に順序比較がある | [Compare の解決規則](usage.md#順序比較と構造比較の使い分け) を実パッケージで確認。別名は増やさない | 同じ引数で競合する拡張メソッドを追加しない |
+| 辞書のキーを監視する | キーだけの選択では値の比較規則の変更を無視する。値に指定した比較規則は論理比較にだけ適用する | キー照合と表示の規則を独立に保つ。キーと値が同じ値でも役割は異なる |
+| 既存グループに計算列を配置する | 現状は独立 View にまとめる | [#273](https://github.com/P-tan/StructuralInspection/issues/273) で既存の親参照や保存済み ID が変わらないことを確認する |
+| 項目の単位や比較規則を変える | 保存済み選択の復元と期待値をアプリの CI で検証する | [#274](https://github.com/P-tan/StructuralInspection/issues/274) の世代間検査には意味の宣言が必要。保存形式の版と分ける |
+| 多次元配列を展開する | [#47](https://github.com/P-tan/StructuralInspection/issues/47) は範囲外 | 既存の位置指定を座標に読み替えない。次元や下限を含むパスと既存の分岐への影響を再審査する |
+
+開発版からの更新では、`ReportValue<T>` のコピーコンストラクターを経由した外部派生型は使用できなくなる。独自状態は自前の型と `WithVariant` に移し、再ビルドする。保存する識別子と文字列キーには正しい UTF-16 を使う。置換済みの旧データは元の値と照合する。
 
 ## v3.0.0 からの移行
 
@@ -47,13 +59,15 @@ v4 系の本体 DLL は AssemblyVersion を `4.0.0.0` に固定する。v3 お�
 | 対象 | 公開型 | 署名・型などの記録行 |
 |---|---:|---:|
 | 3.0.0 | 67 | 535 |
-| 4.0.0-alpha.1 | 116 | 1,024 |
+| 4.0.0-alpha.1 | 119 | 1,045 |
 | v3 のみにある記録 | 17 | 108 |
-| v4 のみにある記録 | 66 | 597 |
+| v4 のみにある記録 | 69 | 618 |
 
 集合差には改名の前後、record の自動生成メンバー、生成コードから使うランタイムヘルパーも含む。行数は破壊的変更の件数ではない。AnalyzerReleases の診断一覧は v3.0.0 と同一。生成された呼び出しは [独立 consumer](../eng/spikes/V3PackageConsumer) と実行例で検証する。安定版 v4 の基準パッケージはまだ存在しない。今回の ApiCompat の成功は、v3 とのバイナリ互換を意味しない。
 
 ## 検証範囲
+
+- [型付きの項目選択](../tests/StructuralInspection.Tests/GeneratedTypedFieldTests.cs) で、従来の指定と保存データの版 1 が一致すること、生成と Reflection で復元できることを確認する。[外部アセンブリからのコンパイル検査](../tests/StructuralInspection.Tests/TypedFieldCompilationTests.cs) では、値・キー・行の型の取り違えを検出する。
 
 - [ポンプの帳票](../examples/ReportReview/Program.cs) と [逆引きのテスト](../tests/StructuralInspection.Tests/FieldOriginTests.cs) で、元のカタログだけが対応項目を解決できること、計算回数、辞書のキーと値の区別を確認する。同じ ID から再構築したカタログでも、別の結果を直接逆引きできない。
 
@@ -63,7 +77,7 @@ v4 系の本体 DLL は AssemblyVersion を `4.0.0.0` に固定する。v3 お�
 - [比較対象を変えるサンプル](../examples/ViewComparison/Program.cs) と [行ごとの計算値を復元して出力する consumer](../eng/spikes/V3PackageConsumer/PeakReading.cs) は [#257 の CI](https://github.com/P-tan/StructuralInspection/actions/runs/48907240317) に成功。標準の帳票値、キー付き行の変換と書式設定を Native AOT 対象の生成経路でも実行する。
 - [固定の保存設定](../tests/StructuralInspection.Tests/SavedReportTests.cs) で改名、明示移行、一括エラー、欠損と null、再帰型と Flags の境界を検証。[出力テスト](../tests/StructuralInspection.Tests/V4HtmlReportTests.cs) では片側だけ辞書を展開し、変更の重複、見出し、エスケープ、省略時の書式呼び出しを確認。スクリーンリーダーでの操作性までは測っていない。
 - 決定的なテストと [Dafny](../eng/formal) を継続。形式検証は順序とキー付き投影のモデルに限る。[Skill 評価 1](https://github.com/P-tan/StructuralInspection/actions/runs/48906591206) と [評価 2](https://github.com/P-tan/StructuralInspection/actions/runs/48906591336) は参照実装をビルド・採点し成功。外部 AI 間の比較は実施していない。
-- #272 の実パッケージと同梱 Skill だけを渡した初見エージェント 1 件では、Field の表示名を第 2 引数と推測し初回に CS0411 が発生。診断を基に直して .NET 10 / 11 で送液量 10 → 12 の差分、Markdown、逆引き、左右各 1 回の計算を確認し、JSON 復元も追加できた。引数順と表示名の関数、選択の保存と逆引きを [Skill の実行例](../skills/structuralinspection/references/results.md) に追記。単一試行のため成功率は推定しない。
+- #272 の実パッケージと同梱 Skill だけを渡した初見エージェント 1 件では、Field の表示名を第 2 引数と推測し初回に CS0411 が発生。診断を基に直して .NET 10 / 11 で送液量 10 → 12 の差分、Markdown、逆引き、左右各 1 回の計算を確認し、JSON 復元も追加できた。引数順と表示名の関数、選択の保存と逆引きを [Skill の実行例](../skills/structuralinspection/references/results.md) に追記。[#275](https://github.com/P-tan/StructuralInspection/pull/275) の改訂後は別の初見エージェントが初回で実行できた。各 1 試行のため成功率は推定しない。[公開直前の独立評価](release.md#公開直前の-agent-skill-検証必須) は候補の版と SHA を固定した後に別途行う。
 
 [重点変異テスト](https://github.com/P-tan/StructuralInspection/actions/runs/48904644426) も実行した。最初のローカル測定で実行可能な変異 82 件中 50 件を検出。未検出 32 件中 28 件が疎な行の照合に集中したため、[左右 256 組の独立走査と共有ノードの検査](../tests/StructuralInspection.Tests/MutationGapTests.cs) を追加した。集計対象は指定した範囲だけで、コンパイル不能な変異や対象外の変異は分母に含めない。[再測定](test-quality.md#v4-の重点監査)では 69 件を検出し、4 件が未検出、9 件がタイムアウト。
 

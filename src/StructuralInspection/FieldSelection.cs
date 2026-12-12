@@ -63,6 +63,7 @@ public sealed class RepeatBinding
     {
         if (condition is not null)
             throw new NotSupportedException("Predicate bindings cannot be saved.");
+        FieldSelectionSnapshot.RequireReference(Scope);
         if (index is int position) return new(Scope, SavedRepeatKind.ByIndex, Index: position);
         if (keyType is null) return new(Scope, SavedRepeatKind.All);
         if (key is null || CatalogKeyCodec.Standard(keyType) is not { } codec)

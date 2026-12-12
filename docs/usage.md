@@ -52,6 +52,12 @@ public sealed record Peak(
 
 この例の生成経路では、共通インターフェースや partial 宣言は不要です。型は宣言型に従って検査されます。Getter・Comparer・キーセレクターは安定して動作し、副作用のないものを使ってください。生成できない型には自動で切り替わらないため、必要なら明示的に `ReflectionInspection.Inspect` / `Compare` を使います。Reflection 経路は Native AOT とトリミングの保証対象外です。
 
+### 順序比較と構造比較の使い分け
+
+`Comparison result = before.Compare(after);` は構造の差分を返します。標準の `IComparable<T>.CompareTo(other)` や `IComparer<T>.Compare(x, y)` は順序を表す整数を返し、同じモデルで併用できます。
+
+モデルに呼び出し可能なインスタンスメソッド `Compare(other)` があると、C# は拡張メソッドよりそちらを優先します。別の拡張メソッドと曖昧になる場合も含め、`InspectionComparison.Compare(before.Inspect(), after.Inspect())` と明示できます。戻り値を `Comparison` と書くと、意図せず整数を受け取るミスをコンパイル時に検出できます。
+
 ### 元モデルの読み取り
 
 InspectionNode は Scalar（Value / DeclaredType）または Group（Kind / KeyType / Children）。Segment は Root / Member（Id）/ Key（Value / KeyType）/ Index（Position）です。ルートからの InspectionPath は root-first の列挙で、Root は空パスです。表示名ではなく比較用の同一性を使用します。
@@ -416,11 +422,11 @@ public sealed partial class TaxView(Order order)
 4. `catalog.Restore(snapshot)` はデータを開く前に全件を確認します。失敗時は `FieldSelectionRestoreException.Errors` に各選択の最初の不備を保存順で返します。位置は 0 始まりです。未知版など設定全体の問題では位置が null になります。旧設定を保持して修正し、有効な項目だけの帳票を黙って出力しないでください。
 5. 復元した選択で Read / Compare を実行します。ピーク ID 7 の面積は 100 のまま、補正係数が 1.0 から 1.2 になり、補正後面積 100 → 120 の変更 1 件が出ます。別の試料に ID 7 がなければ Read は Missing を返します。
 
-標準キー、保存対象と制約は [保存用データ](field-catalog-contract.md#保存用データと検証) を参照してください。
+文字列キーの保存には正しい UTF-16 が必要です。対にならないサロゲートがあると、JSON 変換で置き換えられて別の行を選ぶおそれがあるため、`Export` は拒否します。既に置換された文字から元のキーは復元できません。標準キー、保存対象と制約は [保存用データ](field-catalog-contract.md#保存用データと検証) を参照してください。
 
 ### 数値と測定不能を同じ列に表示する
 
-[計測帳票の実行例](../examples/MeasurementReport/Program.cs) では、`ReportValue<decimal?>` を宣言するだけで基本型が決まります。`Value(1.234m)`、`Text("N.D.")`、`Unavailable("N/A")`、`Error("E01", "詳細")` は別の状態です。既定では代替文字列をそのまま表示し、測定不能とエラーにはコードを表示します。エラー詳細も比較対象です。画面で必要なときだけ明示的に表示します。値自体の null、Value(null)、行がない場合、途中の親が null の場合も区別します。
+[計測帳票の実行例](../examples/MeasurementReport/Program.cs) では、`ReportValue<decimal?>` を宣言するだけで基本型が決まります。`Value(1.234m)`、`Text("N.D.")`、`Unavailable("N/A")`、`Error("E01", "詳細")` は別の状態です。この4状態は固定です。独自の状態は独自の型と `WithVariant` で定義します。既定では代替文字列をそのまま表示し、測定不能とエラーにはコードを表示します。エラー詳細も比較対象です。画面で必要なときだけ明示的に表示します。値自体の null、Value(null)、行がない場合、途中の親が null の場合も区別します。
 
 既存の独自型は `[InspectionAtomic]` で一つの値とし、抽出関数を指定します。たとえば次のように既存の型を維持できます。
 
