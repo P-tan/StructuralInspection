@@ -88,8 +88,7 @@ public static class GeneratedSchemaFactory
                 if (s.Deferred && TypedRows<T>.TryCreate(item.RowPlan?.Invoke(),values,s,segment,typeof(C)) is {} optimized)
                     return optimized;
                 return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),
-                    (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,s.Deferred,
-                    item.IsScalar?.Invoke()==true ? item.ScalarEquals : null,item);
+                    (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.Scalar,s.Deferred);
             },()=>new(typeof(C),CatalogKind.Sequence,Element:item.DescribeCatalog));
         public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
             Func<object?,CultureInfo,string?>? standardFormatter,MemberInfo? directMember=null) where K:notnull

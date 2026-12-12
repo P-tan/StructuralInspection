@@ -112,21 +112,12 @@ internal sealed class DeferredReflectionPlan : ReflectionPlan
 internal sealed class ReflectionScalarPlan<T>(EqualityRule<T>? equality,
     Func<object?,CultureInfo,string?>? attributeFormatter) : ReflectionPlan
 {
-    internal override bool UsesNativeScalarEquality => policy is null;
+    internal ScalarBinding<T> Scalar { get; }=new(equality,attributeFormatter,ReflectionPresentation.EnumFormatter(typeof(T)));
+    internal override bool UsesNativeScalarEquality => Scalar.UsesNativeScalarEquality;
     internal override CatalogShape DescribeCatalog()=>new(typeof(T),CatalogKind.Scalar);
-    internal override IInspectionEquality? ExplicitScalarPolicy => policy is {Kind:not EqualityPolicyKind.Default}?policy:null;
-    private readonly IEqualityComparer<T> comparer=equality?.Comparer??EqualityComparer<T>.Default;
-    private readonly IInspectionEquality? policy=equality?.Policy;
-    private readonly Func<object?,CultureInfo,string?>? standard=ReflectionPresentation.EnumFormatter(typeof(T));
+    internal override IInspectionEquality? ExplicitScalarPolicy => Scalar.ExplicitScalarPolicy;
     internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
-        => new InspectionNode.Scalar(segment, value, policy ?? InspectionEquality<T>.Default, attributeFormatter, standard);
-
-
-    internal bool? TypedEquals(T before,T after)
-        => before is null || after is null ? before is null && after is null : comparer.Equals(before,after);
-
-
-
+        => Scalar.CreateNode(value,segment);
 }
 
 internal sealed record BoundReflectionMember(PathSegment.Member Name,Func<object,object?> Read,ReflectionPlan Plan,MemberInfo Member);
@@ -160,12 +151,11 @@ internal sealed class ReflectionObjectPlan(Type type,Func<PathSegment,Inspection
         return new((value,state,segment)=>InspectNode(value,state,segment),columns);
     }
 
-    private static TypedRowMember<TSource> CreateColumn<TSource,TValue>(BoundReflectionMember member,ReflectionScalarPlan<TValue> scalar)
+    private static TypedRowMember<TSource> CreateColumn<TSource,TValue>(BoundReflectionMember member,ReflectionScalarPlan<TValue> plan)
     {
         var getter=ReflectionAccessors.CreateTyped<TSource,TValue>(member.Member);
         return new(member.Name,static ()=>true,
-            rows=>new TypedColumn<TSource,TValue>(getter,scalar,scalar.TypedEquals,
-                value=>scalar.InspectNode(value,new TraversalState(),member.Name),rows));
+            rows=>new TypedColumn<TSource,TValue>(getter,plan.Scalar,member.Name,rows));
     }
 
     internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
