@@ -719,6 +719,14 @@ internal sealed class CatalogPlan<TSource>
         FilterContext? context, Restriction? singleChild)
     {
         foreach (var cursor in cursors) PreparedSelection.ValidateCollection(group, cursor.Step);
+        // With a uniform selection of direct scalar members, original positions
+        // and key matches still address the same typed columns on every row.
+        ITypedRows? selectedRows = null;
+        if (group.TypedRows is { } typed && cursors.All(c => c.Binding is Binding.All &&
+            !c.Step.MapKey && c.StepIndex + 2 == c.Definition.Steps.Length &&
+            c.Definition.Steps[^1].Member is not null))
+            selectedRows = typed.SelectMembers(Array.ConvertAll(cursors, c => c.Definition.Steps[^1].Member!));
+
         // One request has no overlapping ranges to group or sort. Its
         // continuation is reusable even when each input matches different slots.
         if (cursors.Length == 1)
@@ -730,7 +738,7 @@ internal sealed class CatalogPlan<TSource>
                 Binding.Filter filter => context!.MatchingSlots(group, filter, cursors[0].Step.MapKey).ToArray(),
                 _ => FindSlot(binding) is >= 0 and var index ? [index] : []
             };
-            return group.SelectElements(matches, i => Select(i, singleChild), cursors[0].Step.MapKey);
+            return group.SelectElements(matches, i => Select(i, singleChild), cursors[0].Step.MapKey, selectedRows);
         }
 
         int FindSlot(Binding binding) => binding switch
@@ -767,7 +775,7 @@ internal sealed class CatalogPlan<TSource>
             var selection = specific.TryGetValue(i, out var additional)
                 ? PrepareElement(all.Concat(additional).ToArray()) : common.Value;
             return Select(i, selection);
-        }, keysOnly);
+        }, keysOnly, selectedRows);
 
         InspectionNode Select(int index, Restriction? selection)
             => selection is null

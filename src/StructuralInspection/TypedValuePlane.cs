@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
 
@@ -158,34 +159,65 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
         => other is TypedRows<T> typed && ReferenceEquals(members,typed.members)
             ? new RowComparison(this,typed,path,count,match) : null;
 
+    public ITypedRows? SelectMembers(string[] ids)
+    {
+        var slots = Array.ConvertAll(ids, plan.Layout.Find);
+        Array.Sort(slots);
+        if (slots.Length == 0 || slots[0] < 0) return null;
+        for (int i = 1; i < slots.Length; i++)
+            if (slots[i] == slots[i - 1]) return null;
+        return slots.Length == members.Length ? this : new SelectedRows(this, slots);
+    }
+
+    private sealed class SelectedRows(TypedRows<T> source, int[] slots) : ITypedRows
+    {
+        private readonly TypedRows<T> rows = source;
+        private readonly int[] columns = slots;
+
+        public ITypedRowComparison? BindComparison(ITypedRows other, InspectionPath path, int count,
+            Func<int, (int Before, int After)>? match = null)
+            => other is SelectedRows right && ReferenceEquals(rows.members, right.rows.members)
+                && columns.AsSpan().SequenceEqual(right.columns)
+                ? new RowComparison(rows, right.rows, path, count, match, columns) : null;
+    }
+
     private sealed class RowComparison : ITypedRowComparison
     {
         private readonly TypedRows<T> before,after;
         private readonly int count;
         private readonly Func<int,(int Before,int After)>? match;
         private readonly DeferredInspectionList<Change?>[] changes;
+        private readonly ImmutableArray<int> order;
 
         internal RowComparison(TypedRows<T> before,TypedRows<T> after,InspectionPath path,int count,
-            Func<int,(int Before,int After)>? match)
+            Func<int,(int Before,int After)>? match, int[]? selection = null)
         {
             this.before=before;
             this.after=after;
             this.count=count;
             this.match=match;
-            changes=before.plan.Layout.Order.Select(column=>new DeferredInspectionList<Change?>(count,index=>
+            // MemberIndex addresses the selected object in declaration order.
+            // Column reads still address the original, shared value slots.
+            order = selection is null ? before.plan.Layout.Order
+                : new MemberLayout([.. selection.Select(i => before.members[i].Name)]).Order;
+            changes = order.Select(slot =>
             {
-                var left=before.columns[column];
-                var right=after.columns[column];
-                var (b,a)=Pair(index);
-                var equal=left.TryEqual(b,right,a)
-                    ?? throw new InvalidOperationException("Inconsistent bound scalar plans.");
-                return equal ? null : new Change.Modified(path.Append(after.RowSegment(a))
-                    .Append(after.members[column].Name),left.Node(b),right.Node(a));
-            })).ToArray();
+                int column = selection?[slot] ?? slot;
+                var left = before.columns[column];
+                var right = after.columns[column];
+                return new DeferredInspectionList<Change?>(count, index =>
+                {
+                    var (b, a) = Pair(index);
+                    var equal = left.TryEqual(b, right, a)
+                        ?? throw new InvalidOperationException("Inconsistent bound scalar plans.");
+                    return equal ? null : new Change.Modified(path.Append(after.RowSegment(a))
+                        .Append(after.members[column].Name), left.Node(b), right.Node(a));
+                });
+            }).ToArray();
         }
 
         public int MemberCount=>changes.Length;
-        public int MemberIndex(int orderedMember)=>before.plan.Layout.Order[orderedMember];
+        public int MemberIndex(int orderedMember)=>order[orderedMember];
         private (int Before,int After) Pair(int index)=>match?.Invoke(index) ?? (index,index);
         public bool SupportsRow(int index)
         {

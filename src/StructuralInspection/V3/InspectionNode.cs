@@ -438,7 +438,8 @@ public abstract record InspectionNode
         internal Group MapElementViews(Func<int,InspectionNode> select, IInspectionEquality? valueOverride = null)
             => new(this, select, valueOverride is { Kind: EqualityPolicyKind.Default } ? null : valueOverride ?? metadata?.Value);
 
-        private Group(Group original,Func<int,InspectionNode> select, IInspectionEquality? valuePolicy):base(original.Segment)
+        private Group(Group original,Func<int,InspectionNode> select, IInspectionEquality? valuePolicy,
+            ITypedRows? selectedRows = null):base(original.Segment)
         {
             if(original.Kind is not (GroupKind.Sequence or GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set))
                 throw new NotSupportedException("Expected repeated group.");
@@ -452,6 +453,7 @@ public abstract record InspectionNode
             deferredKeys=original.deferredKeys;
             keyIndex=typedKeys is null&&Kind!=GroupKind.Sequence?original.KeyIndex():null;
             sourceSlots=original.sourceSlots??original.TypedRows;
+            TypedRows=selectedRows;
             selectedPositions=original.selectedPositions;
             Children=new(new DeferredInspectionList<InspectionNode>(original.Children.Count,i=>
             {
@@ -463,13 +465,14 @@ public abstract record InspectionNode
             }));
         }
 
-        internal Group SelectElements(int[]? slots,Func<int,InspectionNode> select, bool keysOnly = false)
+        internal Group SelectElements(int[]? slots,Func<int,InspectionNode> select, bool keysOnly = false,
+            ITypedRows? selectedRows = null)
         {
             // For key-only views the dictionary's value comparer is irrelevant.
             // Keep the default policy for its declared type so that switching
             // from keys to values can still align the individual entries.
             var valuePolicy = keysOnly ? null : metadata?.Value;
-            if (slots is null) return new Group(this, select, valuePolicy);
+            if (slots is null) return new Group(this, select, valuePolicy, selectedRows);
             ValidateSlots(slots);
             if(Kind==GroupKind.Sequence)
             {
