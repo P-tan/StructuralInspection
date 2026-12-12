@@ -69,14 +69,15 @@ public sealed class RecursiveStructureTests
     }
 
     [Fact]
-    public void Recursive_definition_requires_a_finite_catalog_even_for_finite_inputs()
+    public void Explicit_finite_view_can_stop_at_a_single_level_of_a_recursive_type()
     {
-        Assert.Throws<NotSupportedException>(() => RecursiveTreeItem.CreateFieldCatalog());
-        Assert.Throws<NotSupportedException>(() => ReflectionInspection.CreateFieldCatalog<RecursiveTreeItem>(new("tree")));
+        Assert.True(RecursiveTreeItem.CreateFieldCatalog().IsRecursive);
+        Assert.True(ReflectionInspection.CreateFieldCatalog<RecursiveTreeItem>(new("tree")).IsRecursive);
 
         var catalog = FieldCatalog<RecursiveTreeItem>.Define(new("tree"), fields =>
             fields.Repeat(new("children"), item => item.Children, child => child.Id,
                 row => row.Field(new("value"), child => child.Value)));
+        Assert.False(catalog.IsRecursive);
         var selection = catalog.Prepare(new FieldSelection(new(catalog.Id, new("value")),
             ElementSelector.All(new(catalog.Id, new("children")))));
         static RecursiveTreeItem Tree(int child, int grandchild)

@@ -52,10 +52,12 @@ public sealed class SharedFieldCatalogTests
     public void Each_occurrence_has_its_own_reference_parent_and_position(bool reflection)
     {
         var catalog = Catalog(reflection);
-        int next = 0;
+        Assert.False(catalog.IsRecursive);
+        using var fields = catalog.EnumerateFields().GetEnumerator();
         void Check(string path, FieldReference? parent, FieldKind kind)
         {
-            var field = catalog.Fields[next++];
+            Assert.True(fields.MoveNext());
+            var field = fields.Current;
             Assert.Equal(Field(path), field.Reference);
             Assert.Equal(parent, field.Parent);
             Assert.Equal(kind, field.Kind);
@@ -80,9 +82,8 @@ public sealed class SharedFieldCatalogTests
         }
 
         Branch("auto:m:Root", null, 8);
-        Assert.Equal(next, catalog.Fields.Count);
-        Assert.Equal(catalog.Fields.Select(f => f.Reference),
-            Enumerable.Range(0, next).Select(i => catalog.Fields[i].Reference));
+        Assert.False(fields.MoveNext());
+        Assert.Equal(1535, catalog.EnumerateFields().Count());
     }
 
     [Theory]
@@ -93,8 +94,12 @@ public sealed class SharedFieldCatalogTests
         var source = Catalog(!reflection);
         var saved = source.Prepare(new FieldSelection(Value, ElementSelector.ByKey(Rows, 7))).Export();
         var catalog = Catalog(reflection);
-        Assert.Equal(1535, catalog.Fields.Count);
-        Assert.Equal(Value, catalog.Fields[^1].Reference);
+        var branch = Assert.Single(catalog.GetChildren());
+        for (int depth = 0; depth < 8; depth++)
+            branch = catalog.GetChildren(branch.Reference).Last();
+        Assert.Equal(Rows, Assert.Single(catalog.GetChildren(branch.Reference)).Reference);
+        var element = Assert.Single(catalog.GetChildren(Rows));
+        Assert.Equal(Value, catalog.GetChildren(element.Reference).Last().Reference);
         Assert.True(catalog.TryGetField(Value, out var definition));
         Assert.Equal(typeof(int), definition.ValueType);
         var sibling = Field(Rows.FieldId.Value.Replace("/m:Right/m:Rows", "/m:Left/m:Rows", StringComparison.Ordinal));
@@ -133,6 +138,8 @@ public sealed class SharedFieldCatalogTests
         Assert.Equal(new[] { Field(Rows.FieldId.Value + "/e/m:Id"), Value, extra },
             catalog.GetChildren(definition.Parent).Select(f => f.Reference));
         Assert.Empty(catalog.GetChildren(extra));
+        Assert.Equal(new[] { Value, extra, new FieldReference(summary.Id, new("value")) },
+            catalog.EnumerateFields().TakeLast(3).Select(f => f.Reference));
         var display = catalog.CreatePresentation(FieldFormat.For<int>(Value, (x, _) => $"v{x}"));
         var match = ElementSelector.WhereDisplayValue(Rows, Value, PresentationContext.Current, s => s == "v10", display);
         var selected = catalog.Prepare(new FieldSelection(new(summary.Id, new("value"))), new FieldSelection(extra, match));
@@ -181,7 +188,7 @@ public sealed class SharedFieldCatalogTests
     {
         var first = SharedTree.CreateFieldCatalog();
         var second = SharedTree.CreateFieldCatalog();
-        Assert.Same(first.Fields, second.Fields);
+        Assert.True(first.SharesDefinitionsWith(second));
         var selection = new FieldSelection(Value, ElementSelector.ByKey(Rows, 7));
         var a = first.Prepare(selection);
         var b = second.Prepare(selection);
@@ -230,12 +237,18 @@ public sealed class SharedFieldCatalogTests
         var catalog = large ? Catalog(false) : FieldCatalog<SharedTree>.Define(new("small"),
             f => f.Group(new("root"), t => t.Root,
                 group => group.Field(new("value"), _ => 0)));
-        var all = catalog.Fields.ToLookup(f => f.Parent);
+        Assert.False(catalog.IsRecursive);
+        Assert.Empty(catalog.EnumerateFields(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = catalog.EnumerateFields(-1); });
+        Assert.Equal(catalog.GetChildren().Select(f => f.Reference),
+            catalog.EnumerateFields(1).Select(f => f.Reference));
+        var fields = catalog.EnumerateFields().ToArray();
+        var all = fields.ToLookup(f => f.Parent);
         foreach (var siblings in all)
             Assert.Equal(siblings.Select(f => f.Reference), catalog.GetChildren(siblings.Key).Select(f => f.Reference));
-        Assert.Empty(catalog.GetChildren(catalog.Fields[^1].Reference));
+        Assert.Empty(catalog.GetChildren(fields[^1].Reference));
         Assert.Throws<ArgumentException>(() => catalog.GetChildren(new(catalog.Id, new("unknown"))));
-        Assert.Throws<ArgumentException>(() => catalog.GetChildren(new(new("foreign"), catalog.Fields[0].Reference.FieldId)));
+        Assert.Throws<ArgumentException>(() => catalog.GetChildren(new(new("foreign"), fields[0].Reference.FieldId)));
     }
 
     [Fact]
@@ -250,17 +263,19 @@ public sealed class SharedFieldCatalogTests
                 fields.Field(new($"f{i:D2}"), input => { reads++; return input + offset; });
             }
         });
+        var definitions = catalog.EnumerateFields().ToArray();
+        Assert.Equal(64, definitions.Length);
         for (int i = 0; i < 64; i++)
-            Assert.Equal($"f{i:D2}", catalog.Fields[i].Reference.FieldId.Value);
-        Assert.Equal(catalog.Fields.Select(f => f.Reference), catalog.GetChildren().Select(f => f.Reference));
-        var selected = catalog.Prepare(new FieldSelection(catalog.Fields[53].Reference));
+            Assert.Equal($"f{i:D2}", definitions[i].Reference.FieldId.Value);
+        Assert.Equal(definitions.Select(f => f.Reference), catalog.GetChildren().Select(f => f.Reference));
+        var selected = catalog.Prepare(new FieldSelection(definitions[53].Reference));
         Assert.Equal(0, reads);
         Assert.Equal(60, Assert.IsType<FieldValue.Present>(Assert.Single(selected.Read(7))).Scalar.Value);
         Assert.Equal(1, reads);
     }
 
     [Fact]
-    public void Shared_subtrees_respect_int32_count_and_do_not_expand_reserved_member_names()
+    public void Shared_subtrees_beyond_int32_are_navigable_without_expanding_reserved_member_names()
     {
         var node = new CatalogShape(typeof(int), CatalogKind.Scalar);
         for (int i = 0; i < 30; i++)
@@ -270,19 +285,27 @@ public sealed class SharedFieldCatalogTests
             node = new(typeof(object), CatalogKind.Object,
                 [new(new("catalog:left"), resolve), new(new("catalog:right"), resolve)]);
         }
-        var root = new CatalogShape(typeof(object), CatalogKind.Object, [new(new("Root"), () => node)]);
-        var graph = new SharedCatalogGraph(new("test"), root, finite: true);
-        Assert.Equal(int.MaxValue, graph.Count);
-        var first = Assert.Single(graph.Children(null));
-        Assert.Equal(2, graph.Children(first.Reference).Count());
-        var last = graph.At(int.MaxValue - 1);
-        Assert.Equal("auto:m:Root" + string.Concat(Enumerable.Repeat("/m:catalog%3Aright", 30)),
-            last.Reference.FieldId.Value);
+        // Each root member alone has 2^31 - 1 descendants including itself.
+        var root = new CatalogShape(typeof(object), CatalogKind.Object,
+            [new(new("Extra"), () => node), new(new("Root"), () => node)]);
+        var graph = new SharedCatalogGraph(new("test"), root);
+        Assert.False(graph.IsRecursive);
+        var path = "auto:m:Root" + string.Concat(Enumerable.Repeat("/m:catalog%3Aright", 30));
+        var last = Assert.IsType<FieldDefinition>(graph.Find(new(new("test"), new(path))));
+        Assert.Equal(path, last.Reference.FieldId.Value);
+        Assert.Equal(typeof(int), last.ValueType);
+        var current = graph.Children(null).Last();
+        for (int depth = 0; depth < 30; depth++)
+        {
+            var children = graph.Children(current.Reference).ToArray();
+            Assert.Equal(2, children.Length);
+            current = children[1];
+        }
+        Assert.Equal(last.Reference, current.Reference);
+        Assert.Empty(graph.Children(current.Reference));
         var subset = graph.Select([last.Reference]);
         var plan = new CatalogPlan<object>(subset, _ => throw new InvalidOperationException(), finiteDefinition: true);
         Assert.Single(plan.Fields);
         Assert.Equal(31, plan.Groups.Count);
-        var overflow = root with { Members = [new(new("Root"), () => node), new(new("Extra"), () => node)] };
-        Assert.Throws<NotSupportedException>(() => new SharedCatalogGraph(new("test"), overflow, finite: true));
     }
 }

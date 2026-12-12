@@ -220,10 +220,26 @@ view.WriteMarkdown(Console.Out, context, report);
 | 目的 | 選ぶ操作 | 結果 |
 |---|---|---|
 | 組み立て全体の変更を検出する | モデルの `CompareStructure` | 有限の木を比較。同じ部品を二つの親が参照していても、それぞれの経路で変更を検出 |
+| 画面で子部品の重さを選ぶ | 自動カタログで直下をたどり、選んだ項目を `Prepare` | 孫の重さは対象外 |
 | 直下の部品の構成と値を比べる | 下の例の `Define` と `Prepare` | 子の ID で照合。孫だけの変更は対象外 |
 | 孫の差分を記録し、画面では子まで見せる | 全体を比較してから投影や表示の深さを設定 | 元の変更は残る |
 
-`Node.Children` が再び `Node` を要素に持つ場合、自動カタログでは定義の経路が無限に続きます。実際の入力が空でも、生成・Reflection とも構築時に `NotSupportedException` となります。必要な深さが決まっていれば、次のように定義できます。
+部品表が何段あるかは、入力を読むまで分かりません。部品の型が再び子部品に現れるとき、**項目の定義には終端がなくても、実際の部品表は有限**です。生成と Reflection のどちらでも、`catalog.IsRecursive` で定義の再帰を判定できます。入力データに循環があるかは判定しません。
+
+[部品表の実行例](../examples/FieldTree/Program.cs)では、最上位の `Weight` と `Children` が深さ 1、子部品 1 件を表すグループが深さ 2、その重さが深さ 3 です。
+
+```csharp
+var parts = Part.CreateFieldCatalog();
+var preview = parts.EnumerateFields(maxDepth: 3);
+var children = parts.GetChildren().Single(f => f.Kind == FieldKind.Repeated);
+var child = parts.GetChildren(children.Reference).Single();
+var weight = parts.GetChildren(child.Reference).Single(f => f.Kind == FieldKind.Scalar);
+var weights = parts.Prepare(new FieldSelection(weight.Reference, ElementSelector.All(children.Reference)));
+```
+
+`maxDepth` は候補を表示する範囲です。比較する項目は `Prepare` で選びます。孫を選ぶには、子のグループからさらに `GetChildren` でたどり、外側から二つの要素指定を渡します。再帰する経路は生成される静的プロパティだけではたどれません。各階層で同じ明示 ID を繰り返すと重複するので、自動 ID を使います。
+
+一方、最初から直下の部品だけを対象にして、独自の項目 ID とキーを使いたい場合は、次のように定義できます。
 
 ```csharp
 var catalog = FieldCatalog<Node>.Define(new("parts"), fields =>
@@ -260,7 +276,7 @@ var element = catalog.GetChildren(peaks.Reference).Single(); // 要素の Group
 var members = catalog.GetChildren(element.Reference);       // Area と Id
 ```
 
-`catalog.Fields` はすべての定義を親から順に並べた一覧です。`Document` 自体は一覧に入らず、最上位の `Parent` は `null` です。既知の親または `null` に対し、`GetChildren(parent)` は `Fields.Where(f => f.Parent == parent)` と同じ順で項目を返します。単一値の直下は空です。カタログにない親を渡すと、呼び出した時点で `ArgumentException` が発生します。
+`catalog.EnumerateFields()` は親を先に、各枝を深さ優先で遅延列挙します。`Document` 自体は含まず、最上位の `Parent` は `null` です。`GetChildren(parent)` はその親の直下だけを同じ順で返します。単一値の直下は空です。カタログにない親を渡すと、呼び出した時点で `ArgumentException` が発生します。
 
 数値のリストでは要素自体が `Scalar`、辞書ではキーと値が繰り返しの直下に並びます。明示 ID は親の名前を含まないこともあるので、親に戻るには `Parent` を使います。
 
@@ -312,13 +328,14 @@ foreach (var change in comparison.Changes)
 
 ID 1 の面積の変更、ID 2 の削除、ID 3 の追加が各 1 件です。`dotnet run --project examples/FieldTree` で定義のツリー、面積の表、差分の種類を順に確認できます。
 
-#### 二つの Fields の使い分け
+#### 型付きの指定と実行時の定義の使い分け
 
 | 目的 | 使うもの | 決まる時点 |
 |---|---|---|
 | 開発時に面積を指定して、値型やキーの型をコンパイラーに確認させる | `Document.Fields.Peaks.ByKey(7).Area` | `TypedFields = true` を指定してビルドしたときに、モデルに沿ったプロパティを生成 |
 | 実行時の選択画面に利用可能な項目を表示する | `catalog.GetChildren()` と `catalog.GetChildren(parent.Reference)` | 除外設定や追加 View を適用したカタログを構築したときに確定 |
-| 定義をすべて書き出す | `catalog.Fields` | 列挙したときに全経路をたどる |
+| 有限の定義をすべて書き出す | `catalog.EnumerateFields()` | 列挙したときに全経路をたどる |
+| 再帰する定義を含め、指定した深さまで書き出す | `catalog.EnumerateFields(maxDepth: 3)` | 列挙したときに最上位から 3 段だけたどる |
 
 `Document.CreateFieldCatalog()` は `FieldCatalog<Document>` を返します。生成した `Document.Fields` は型付きの指定を作る入口で、実行時のカタログ設定には依存しません。グループにアクセスするだけで配下のグループをすべて初期化することはありません。生成した指定でも、実効設定で除外した項目を `Prepare` に渡すと拒否されます。
 
@@ -338,7 +355,9 @@ private static readonly PreparedFieldSelection<Document> Areas =
 
 同じ型の項目が左と右にある場合、定義の内部表現を共有しても左右の `FieldReference` は別です。項目の同一性は `Reference` で判定してください。大きなカタログでは定義を必要なときに作るため、同じ項目でも毎回同じオブジェクトを返す保証はありません。
 
-`Fields.Count` の取得、添字でのアクセス、既知の ID の `TryGetField` に全件の列挙は不要です。保存した選択は直接 `Restore` で復元できます。全経路を展開したときの定義数が `int.MaxValue` を超えると、構築時に `NotSupportedException` が発生します。
+最上位は深さ 1 です。`maxDepth: 0` は空、負数は `ArgumentOutOfRangeException` です。`IsRecursive` が true のときに深さを省略するか `null` を渡すと、列挙を開始する前の呼び出し時に `InvalidOperationException` が発生します。
+
+定義数が `int.MaxValue` を超えても構築できます。全件のカウントや配列化は大規模な定義に向きません。既知の ID は `TryGetField` で検索し、保存済みの選択は `Restore` で直接復元します。定義は入力の深さの上限を超えてもたどれますが、実行できない深さの選択は `Prepare` と `Restore` で拒否されます。
 
 <a id="コードで比較する列を指定する"></a>
 
@@ -376,7 +395,7 @@ public sealed record Peak([property: InspectionKey] int Id, double Area);
 ID 1 の面積の変更 120 → 135 だけが残ります。`catalog.Prepare(peaks.All().Area)` に変えると ID 2 の削除と ID 3 の追加も対象です。キーを宣言していないリストの先頭なら `peaks.ByIndex(0).Area` を選びます。
 
 - 要素を決める前の `peaks.Area` は `FieldColumn` です。`peaks.Area.Format((value, c) => value.ToString("F2", c.Culture))` で書式を作り、`catalog.CreatePresentation(...)` に渡せます。`peaks.Area.WithComparer(catalog, comparer)` は面積の比較規則を指定したカタログを返します。
-- `Document.Fields` はモデルの宣言に沿って生成されます。`catalog.Fields` は設定を適用した項目一覧です。`Prepare` は選択をこの定義と照合し、選択した項目・要素の指定・値の型を確認します。準備した選択は `Read`・`Inspect`・`CompareStructure` で再利用できます。
+- `Document.Fields` はモデルの宣言に沿って生成されます。`catalog.GetChildren()` は設定を適用した最上位の項目を返します。`Prepare` は選択をこの定義と照合し、選択した項目・要素の指定・値の型を確認します。準備した選択は `Read`・`Inspect`・`CompareStructure` で再利用できます。
 - 型付きでたどれるのはオブジェクトと、オブジェクトを要素とする `IReadOnlyList<T>` などのリストです。辞書、実行時に追加した項目、Reflection 経路などでは識別子を使います。既存の `Fields` やリスト要素の `Reference` などと生成名が衝突するときは、メンバー名を変更するか `TypedFields` を省略します。
 - 同じ型が左右に現れる場合、一覧を含まない通常のグループは[型定義を共有](node-sharing.md)します。経路と ID は左右で区別できます。一覧を含む場合は条件の取り違えを防ぐため経路ごとに型を生成します。生成するグループと一覧の型の展開が 4,096 回、またはモデルの深さが 128 を超える場合は、診断 `SI001` を返します。画面で選ぶ場合は `TypedFields` を省略し、`GetChildren` で取得した項目の `Reference` を使えます。型付きで選ぶ場合は、カタログを分けるか、必要な項目だけを持つ View を用意してください。
 
@@ -451,11 +470,11 @@ public sealed partial record Method(IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property: FieldId("area")] double Area);
 ```
 
-`Fields` は親が先に現れる読み取り専用一覧です。この例では繰り返し `auto:m:Peaks`、要素グループ `auto:m:Peaks/e`、単一値 `area` の順になります。親は `Parent` で取得します。存在しない ID や別カタログの参照には `TryGetField` が false を返します。
+`EnumerateFields()` で親から順にたどれます。この例では繰り返し `auto:m:Peaks`、要素グループ `auto:m:Peaks/e`、単一値 `area` の順になります。親は `Parent` で取得します。存在しない ID や別カタログの参照には `TryGetField` が false を返します。
 
 `FieldId` を省略した場合は `auto:m:Peaks/e/m:Area` になります。改名時に比較用 ID も保つには `InspectionId` を指定します。親の移動時は旧 ID を `FieldId` に明記して個別に固定できます。子の自動 ID は元の比較用 ID 列から生成されるため、移動する子も個別に確認してください。同じ明示 ID を含む型を複数箇所で再利用すると重複エラーになります。
 
-明示的な Reflection では `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"))` を使います。どちらの入口も任意の `InspectionConfiguration` を受け取り、実効設定の対象だけを列挙します。再帰する定義は構築時に拒否します。有限の深さの View を用意するか、対象外のメンバーを除外してください。値によって構造が変わる Flags の展開も静的なカタログでは扱えません。フラグ全体を一つの値として比較する場合はメンバーに `[InspectionAtomic]` を指定します。
+明示的な Reflection では `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"))` を使います。どちらの入口も任意の `InspectionConfiguration` を受け取り、実効設定の対象だけを列挙します。[再帰する定義](#再帰する型のどこまでを比較するか)では、列挙時に深さを指定します。値によって構造が変わる Flags の展開も静的なカタログでは扱えません。フラグ全体を一つの値として比較する場合はメンバーに `[InspectionAtomic]` を指定します。
 
 ### 項目の選択と値取得
 

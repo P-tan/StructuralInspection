@@ -4,7 +4,7 @@ using static StructuralInspection.FieldPathEncoding;
 namespace StructuralInspection;
 
 // Metadata comes from the effective bound plan, not a second evaluator.
-internal enum CatalogKind { Unsupported, Scalar, Object, Sequence, KeyedSequence, Map, Set }
+internal enum CatalogKind { Unsupported, Omitted, Scalar, Object, Sequence, KeyedSequence, Map, Set }
 internal sealed record CatalogMember(PathSegment.Member Identity, Func<CatalogShape> Shape, string? FieldId = null);
 internal sealed record CatalogShape(Type Type, CatalogKind Kind,
     IReadOnlyList<CatalogMember>? Members = null, Type? KeyType = null, Func<CatalogShape>? Element = null);
@@ -66,10 +66,10 @@ internal sealed class CatalogPlan<TSource>
         fields = new(StringComparer.Ordinal);
         groups = new(StringComparer.Ordinal);
         // A builder supplies a finite tree even when distinct levels have the same CLR type.
-        // Inferred schemas still require recursion detection. Both paths retain the depth limit.
+        // Switch to the shared graph on the first recursive edge or large schema.
         Visit(root,"",[],finiteDefinition ? null : new HashSet<Type>(),metadata);
         if (metadata is { Exceeded: true })
-            metadata.Graph = new(metadata.Id, root, finiteDefinition);
+            metadata.Graph = new(metadata.Id, root);
     }
 
     // Retain only the original evaluator, not the speculative small index.
@@ -1000,7 +1000,13 @@ internal sealed class CatalogPlan<TSource>
             metadata?.Add(id, parent, FieldKind.Scalar, shape.Type, origin?.Identity, variant: variant);
             return;
         }
-        if (active?.Add(shape.Type) == false) throw new NotSupportedException("Recursive catalog path: " + path);
+        if (active?.Add(shape.Type) == false)
+        {
+            if (metadata is not { AllowSharing: true })
+                throw new NotSupportedException("Recursive catalog path: " + path);
+            metadata.Exceeded = true;
+            return;
+        }
         try
         {
             if (fields.ContainsKey(id)) throw new ArgumentException("Duplicate field or group identity: " + id);
@@ -1027,6 +1033,7 @@ internal sealed class CatalogPlan<TSource>
                     Add(key, shape.KeyType!, steps.Add(new(null, id, shape.Kind, shape.KeyType, true)));
                     metadata?.Add(key, repeat, FieldKind.Scalar, shape.KeyType, null, mapKey: true);
                 }
+                if (element.Kind == CatalogKind.Omitted) return;
                 Visit(element, Append(path, "e"),
                     steps.Add(new(null, id, shape.Kind, shape.KeyType)), active, metadata, repeat);
             }

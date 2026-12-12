@@ -86,7 +86,8 @@ public sealed class FieldCatalogViewTests
         var view = Tax(reflection);
         var extended = original.Extend(view, order => { calls++; return new TaxReport(order); });
         Assert.Equal(original.Id, extended.Id);
-        Assert.Equal(original.Fields.Count + view.Fields.Count, extended.Fields.Count);
+        Assert.Equal(original.EnumerateFields().Concat(view.EnumerateFields()).Select(f => f.Reference),
+            extended.EnumerateFields().Select(f => f.Reference));
         Assert.False(original.TryGetField(TaxAmount, out _));
         Assert.True(extended.TryGetField(OrderAmount, out _));
         Assert.True(extended.TryGetField(TaxAmount, out _));

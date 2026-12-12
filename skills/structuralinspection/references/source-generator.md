@@ -6,7 +6,7 @@
 
 ## 項目定義だけを取得する場合
 
-`[GenerateFieldCatalog("method")]` は partial 型に静的な `CreateFieldCatalog()` を生成する。入れ子の外側も partial にする。単独で指定した場合は Inspect / CompareStructure を生成しない。入力インスタンスを用意せずに Fields を親から順に走査できる。参照は CatalogId と FieldId の組。比較用 ID を維持する改名には InspectionId、論理項目の旧 ID だけを固定する場合は FieldId 属性を使う。
+`[GenerateFieldCatalog("method")]` は partial 型に静的な `CreateFieldCatalog()` を生成する。入れ子の外側も partial にする。単独で指定した場合は Inspect / CompareStructure を生成しない。入力インスタンスを用意せずに EnumerateFields で親から順に走査できる。参照は CatalogId と FieldId の組。比較用 ID を維持する改名には InspectionId、論理項目の旧 ID だけを固定する場合は FieldId 属性を使う。
 
 ### 型付きの項目選択
 
@@ -14,7 +14,7 @@
 
 生成したグループの変数は `var` で受ける。複数の経路で型が共有されるため、補助型名を固定したり、型から経路を推論したりしない。永続化と照合には各項目の `Reference` を使う。
 
-- 設定適用後の定義は `catalog.GetChildren()` から `catalog.GetChildren(field.Reference)` で直下をたどる。全経路が必要なときだけ `catalog.Fields` を列挙する。ID の文字列を分割しない。値を含むツリーは `prepared.Inspect(input)`。
+- 設定適用後の定義は `catalog.GetChildren()` から `catalog.GetChildren(field.Reference)` で直下をたどる。有限の定義の全件取得は `catalog.EnumerateFields()`。再帰する経路は静的な `Method.Fields` に頼らず GetChildren と FieldReference でたどる。`catalog.IsRecursive` が true なら列挙時は `catalog.EnumerateFields(maxDepth: 3)` のように深さを明示する。ID の文字列を分割しない。値を含むツリーは `prepared.Inspect(input)`。
 - 繰り返しのない葉は `catalog.Prepare(Method.Fields.Pump.Name)`。`Prepare` への引数で `ScalarField<TValue>` が `FieldSelection` に暗黙変換される。
 - `var peaks = Method.Fields.Peaks;` とする。`peaks.Area` は定義（`FieldColumn`）。`Prepare(peaks.Area)` はコンパイル不可。全件は `peaks.All().Area`、キー付きは `peaks.ByKey(7).Area`、位置照合なら `peaks.ByIndex(0).Area`。各繰り返しで明示する。例は `Method.Fields.Runs.ByKey(3).Peaks.ByIndex(0).Area`。
 - `var area = peaks.Area;` として `area.Format((value, c) => value.ToString("F2", c.Culture))` を `catalog.CreatePresentation` に渡す。状態を持つ項目は `FieldFormat.Variant<TStorage, TBasic>(area.Reference, ...)`。項目の比較規則は `area.WithComparer(catalog, comparer)` が返すカタログに適用される。

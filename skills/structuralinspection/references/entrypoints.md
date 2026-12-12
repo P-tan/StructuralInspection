@@ -19,7 +19,7 @@
 
 ## 入力を開く前の項目選択
 
-- ツリーの最上位は `catalog.GetChildren()`、項目を開いたときは `catalog.GetChildren(field.Reference)` で直下だけを表示する。順序は `Fields` と同じ。単一値の直下は空で、未知の親は呼び出し時に `ArgumentException` になる。
+- ツリーの最上位は `catalog.GetChildren()`、項目を開いたときは `catalog.GetChildren(field.Reference)` で直下だけを表示する。順序は `EnumerateFields` と同じ。単一値の直下は空で、未知の親は呼び出し時に `ArgumentException` になる。
 - オブジェクトのリストでは `catalog.GetChildren(peaks.Reference)` で要素の `Group` を取得し、その直下で葉 `area` を選ぶ。全件なら `var selected = catalog.Prepare(new FieldSelection(area.Reference, ElementSelector.All(peaks.Reference)));` とする。要素指定は繰り返しごとに外側から渡す。通常のグループは指定しない。
 - 入力を開いたら `selected.Read(before)` で値、`selected.Inspect(before)` で選択ツリー、`selected.CompareStructure(before, after)` で比較結果を取得する。
 
@@ -28,8 +28,10 @@
 入力は不変・非循環。Getter、Comparer、キーセレクターは安定し副作用がないこと。宣言型の public 読み取り可能なインスタンスプロパティ・フィールドが対象。対応する class / struct / interface、既知 Scalar、Nullable、enum / Flags、1次元配列と対応する読み取り専用シーケンス・辞書・集合を構造化する。多次元配列、未知の Map/Set 比較ポリシー、任意の実行時派生型への自動展開、循環参照は対象外。非対応のモデルは明示的に失敗する。入力オブジェクトの深いコピーや変更監視は行わない。
 
 - 生成された既定の定義は共有されるが、CreateFieldCatalog() の戻り値は毎回別。逆引きには Prepare / Restore したときの同じインスタンスを保持する。同じ設定ならカタログや準備済み選択を再利用し、変化する条件は入力として渡す。
-- 既知の ID の検索は TryGetField、保存済みの選択は Restore を使う。項目の同一性は FieldDefinition.Reference で判定。定義数が int.MaxValue を超えると構築できない。
-- 再帰型の有限木全体にはモデルの Inspect / CompareStructure を使う。構造の深さは一覧を含めて 256 段まで。循環は到達時に失敗するため HasChanges で検証しない。自動カタログは再帰する定義を拒否する。必要な深さだけ Define で定義するか有限の View を用意する。
+- 既知の ID の検索は TryGetField、保存済みの選択は Restore を使う。項目の同一性は FieldDefinition.Reference で判定。全件数を仮定せず、巨大な定義に Count() / ToArray() を使わない。
+- 再帰型の有限木全体にはモデルの Inspect / CompareStructure を使う。構造の深さは一覧を含めて 256 段まで。循環は到達時に失敗するため HasChanges で検証しない。生成・Reflection とも `catalog.IsRecursive` で定義の再帰を判定する。入力の循環は判定しない。
+- `catalog.EnumerateFields(maxDepth: 3)` は深さ優先、親先行、最上位は 1。0 は空、負数は ArgumentOutOfRangeException。省略・null は有限の定義だけ。再帰時は呼び出し時に InvalidOperationException となるため Take で代用しない。
+- 再帰部分の明示 ID の重複は構築エラー。自動 ID と GetChildren を使う。深い定義を取得できても実行上限を超える経路は Prepare / Restore で拒否される。
 - 単一値の構造体 `T` を `T?` で宣言した項目は、非 null でも `T?` のままカタログの `FieldFormat.For<T?>` と `WithComparer<T?>` を使う。`Scalar.Value.GetType()` で型を推定せず、`DeclaredType` を使う。
 - `OrderedDictionary<TKey,TValue>` は実行時に `KeyedSequence` として順序を比較する。キーだけを選択しても `Reordered` が生じ得る。投影は既定か `AsList` を使い、`AsEntries` は `Map` に限る。
 
