@@ -338,6 +338,7 @@ def package():
                     run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
 
             for name, source in (
+                ("FieldTree", ROOT/"examples/FieldTree/Program.cs"),
                 ("ViewComparison", ROOT/"examples/ViewComparison/Program.cs"),
                 ("PeakReport", ROOT/"examples/PeakReport/Program.cs"),
                 ("MeasurementReport", ROOT/"examples/MeasurementReport/Program.cs"),

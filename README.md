@@ -1,6 +1,6 @@
 # StructuralInspection
 
-同じ ID の行を追跡して、値の変更・追加・削除・並べ替えを調べられます。たとえば、計測結果の 2 行目が別の ID に入れ替わったときは、元の行の削除と新しい行の追加を区別できます。
+同じ ID の要素を追跡して、値の変更・追加・削除・並べ替えを調べられます。たとえば、計測結果の 2 行目が別の ID に入れ替わったときは、元の行の削除と新しい行の追加を区別できます。
 
 StructuralInspection は .NET 10 / 11 向けのライブラリです。不変の入力を型付きのツリーに展開し、比較結果を画面や帳票で再利用できます。
 
@@ -45,7 +45,7 @@ public sealed record Peak([property: InspectionKey] int Id, double Area);
 ### 次に何をしたいですか
 
 - **変更があるかだけ知りたい**ときは `before.Compare(after).HasChanges` を使います。最初の差分で判定できます。
-- **ID 1 の面積だけを比較したい**ときは [型付きの項目選択](docs/usage.md#コードで比較する列を指定する) を使います。行を `peaks.ByKey(1)` で指定し、`peaks.Area.Select(row)` で列を選ぶと、ID 2 の削除と ID 3 の追加は比較対象から外れます。
+- **ID 1 の面積だけを比較したい**ときは [ツリーから比較する項目を選びます](docs/usage.md#定義のツリーから値をたどる)。`peaks.Area.Select(peaks.ByKey(1))` と指定すると、ID 2 の削除と ID 3 の追加は比較対象から外れます。
 - **入力の中身をたどる**には `after.Inspect()` が返すツリーを使います。必要になった値から読み取り、結果を保持します。
 - **同じ差分を画面と帳票に出す**には `before.Compare(after)` の戻り値を保持し、そこから `Changes`、`Project()`、`RenderMarkdown()` や `RenderHtml()` を使います。表示から項目を隠しても元の差分は残ります。
 
@@ -72,6 +72,7 @@ dotnet run --project examples/PeakReport -c Release --no-restore
 
 | 目的 | プロジェクト | 主な操作 |
 |---|---|---|
+| 項目の定義をたどり、入力をツリーに展開して表にする | [FieldTree](examples/FieldTree/Program.cs) | `Parent`、`Select`、`RepeatBinding`、`Inspect` |
 | 同じデータから元の値と計算結果を別々に比較する | [ViewComparison](examples/ViewComparison/Program.cs) | `MapSource`、`Extend` |
 | 指定したピークの計算列を選び、保存・復元して出力する | [PeakReport](examples/PeakReport/Program.cs) | `ExtendElement`、`ByKey`、`Export`、`Restore` |
 | 実行時に装置別の列を追加し、単一の帳票と差分を作る | [DynamicReport](examples/DynamicReport/Program.cs) | `Define`、`Prepare`、`Inspect`、`Compare` |
