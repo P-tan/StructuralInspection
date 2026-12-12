@@ -76,10 +76,10 @@ public sealed class GeneratedSchema<T>
     public FieldCatalog<T> CreateFieldCatalog(CatalogId id, InspectionConfiguration? options = null)
         => new(id, metadata => CreateCatalogPlan(options, metadata));
 
-    internal CatalogPlan<T> CreateCatalogPlan(InspectionConfiguration? options=null, CatalogMetadata? metadata=null)
+    internal CatalogPlan<T> CreateCatalogPlan(InspectionConfiguration? options=null, CatalogMetadata? metadata=null, bool finiteDefinition=false)
     {
         var plan=options is null ? defaultPlan.Value : GetPlan(options);
-        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance),metadata);
+        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance),metadata,finiteDefinition);
     }
 
     private GeneratedPlan<T> GetPlan(InspectionConfiguration options)

@@ -1,7 +1,7 @@
 # 論理構造と公開 API の責務
 
 [公開型と利用例](public-api-use-cases.md) を、構造を決める時点と結果を使う時点から見直す。
-[#153](https://github.com/P-tan/StructuralInspection/issues/153) の監査。検討中の入口は利用ガイドの公開契約に含めない。
+[#153](https://github.com/P-tan/StructuralInspection/issues/153) の監査。[追加候補のレビュー](v4-surface.md) で今回の範囲と保留事項を区別する。
 
 ## 何を比較するか
 
@@ -22,7 +22,7 @@
 | 列の一覧を出し、親子・値型・繰り返しを調べる | FieldCatalog、FieldDefinition、FieldRepetition | 定義と検索を担当。実際の値や行、並べた後の位置は保持しない。 |
 | 元の列を残すか決める | MapSource、Extend、ExtendElement | 入力変換、ルート拡張、行単位の拡張を区別。既存 Group への直接追加は親が null の場合も含めて別途検討する。 |
 | どの列と行を読むか決める | FieldSelection、RepeatBinding、Prepare | 位置とキーは元の繰り返しに結び付ける。WhereDisplayValue は明示した表示条件で対象行を選ぶ。表示文字列が行の同一性や値の等価性を決めることはない。 |
-| 値を取り出す・構造を得る・変更を検出する | PreparedFieldSelection、Read、Compare | Read は選択順と欠損の診断に必要。単一ツリーの不足を [#261](https://github.com/P-tan/StructuralInspection/issues/261) で扱う。左右の片方だけが条件を満たす場合も追跡するには、同じ選択で直接 Compare する。 |
+| 値を取り出す・構造を得る・変更を検出する | PreparedFieldSelection、Read、Inspect、Compare | Read は選択順と欠損の診断に必要。Inspect は単独入力の選択ツリーを返す。左右の片方だけが条件を満たす場合も追跡するには、同じ選択で直接 Compare する。 |
 | 値に到達したか、測定できたかを区別する | FieldValue、ReportValue、WithVariant | 親が null、行なし、到達した値が null は別。到達した値の状態には [任意の補助型](../examples/MeasurementReport/Program.cs) か既存の独自型を使う。 |
 | 許容する差を決める | WithComparer、WithVariantComparer | 論理項目単位の規則と、基本値・その他の状態の規則を分ける。元のドメイン比較・キー照合は維持する。 |
 | 保存した項目を再利用する | Export、Restore | 版、参照、スコープ、キーの復元を検査。単位や計算式の意味が同じことは保証しない。[利用側の固定データ](catalog-compatibility-review.md) で比較する。 |

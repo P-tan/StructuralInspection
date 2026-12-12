@@ -61,10 +61,12 @@ internal sealed class CatalogPlan<TSource>
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private readonly Func<TSource,InspectionNode> inspect;
     private readonly Definition[] policyFields = [];
-    internal CatalogPlan(CatalogShape root,Func<TSource,InspectionNode> inspect, CatalogMetadata? metadata = null)
+    internal CatalogPlan(CatalogShape root,Func<TSource,InspectionNode> inspect, CatalogMetadata? metadata = null, bool finiteDefinition = false)
     {
         this.inspect=inspect;
-        Visit(root,"",[],new HashSet<Type>(),metadata);
+        // A builder supplies a finite tree even when distinct levels have the same CLR type.
+        // Inferred schemas still require recursion detection. Runtime cycle checks apply to both.
+        Visit(root,"",[],finiteDefinition ? null : new HashSet<Type>(),metadata);
     }
 
     private CatalogPlan(Dictionary<string,Definition> fields,Dictionary<string,GroupDefinition> groups,
@@ -842,7 +844,7 @@ internal sealed class CatalogPlan<TSource>
         return result.ToString();
     }
     private static string Append(string path, string segment) => path.Length == 0 ? segment : path + "/" + segment;
-    private void Visit(CatalogShape shape, string path, ImmutableArray<Step> steps, HashSet<Type> active,
+    private void Visit(CatalogShape shape, string path, ImmutableArray<Step> steps, HashSet<Type>? active,
         CatalogMetadata? metadata, FieldReference? parent = null, CatalogMember? origin = null)
     {
         // Descendants keep using the relative inspection IDs, even when this definition is pinned.
@@ -859,7 +861,7 @@ internal sealed class CatalogPlan<TSource>
             metadata?.Add(id, parent, FieldKind.Scalar, shape.Type, origin?.Identity, variant: variant);
             return;
         }
-        if (!active.Add(shape.Type)) throw new NotSupportedException("Recursive catalog path: " + path);
+        if (active?.Add(shape.Type) == false) throw new NotSupportedException("Recursive catalog path: " + path);
         try
         {
             if (fields.ContainsKey(id)) throw new ArgumentException("Duplicate field or group identity: " + id);
@@ -888,7 +890,7 @@ internal sealed class CatalogPlan<TSource>
             }
             else throw new NotSupportedException("Unsupported catalog shape: " + path);
         }
-        finally { active.Remove(shape.Type); }
+        finally { active?.Remove(shape.Type); }
     }
     private void Add(string id, Type type, ImmutableArray<Step> steps, CatalogVariantDescriptor? variant = null)
     {

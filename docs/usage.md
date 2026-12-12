@@ -400,3 +400,29 @@ NuGet に `skills/structuralinspection/SKILL.md` と機能別の `references/` �
 ### Flattenの区切りの多言語化
 
 固定区切りは従来の `Flatten(composeName: true, separator: "/")` / `ProjectionFlattenAttribute.Separator`。カルチャ依存の名前合成は `FlattenWithName(culture => resources.GetString("Join", culture))`、宣言型では `[ProjectionFlatten(ComposeName = true, SeparatorResourceKey = "Join", SeparatorResourceType = typeof(MyResources))]` を利用します。属性のリソース型省略時は既存PresentationResourceの既定型を使用します。UICultureは表示時に解決され、同じ投影結果を複数言語で再利用できます。null結果のフォールバックは動的指定ではピリオド、属性ではSeparator。空文字は有効です。
+
+## 実行時に列そのものが決まる場合
+
+[動的な分析帳票](../examples/DynamicReport/Program.cs) は生成済みのカタログに装置ごとの計算列を追加する。
+元の列を必要としない場合は、以下のようにすべての列を定義できる。
+
+```csharp
+Func<Peak, int> key = peak => peak.Id;
+var catalog = FieldCatalog<Run>.Define(new("run"), fields =>
+    fields.Repeat(new("peaks"), x => x.Peaks, key, row =>
+    {
+        row.Field(new("peak-id"), key);
+        row.Field(new("area"), x => x.Area,
+            culture => culture.TwoLetterISOLanguageName == "ja" ? "面積" : "Area");
+    }));
+var peaks = new FieldReference(catalog.Id, new("peaks"));
+var area = new FieldReference(catalog.Id, new("area"));
+var view = catalog.Prepare(new FieldSelection(area, RepeatBinding.ByKey(peaks, 7)));
+var tree = view.Inspect(after);
+var comparison = view.Compare(before, after);
+```
+
+- Define の登録は一度で終わる。構築後は登録を追加できない。Getter、条件、表示関数は使うときまで実行されない。可変な設定を閉じ込めず、変化する条件は入力に含める。
+- Field は取得した値全体を一つの Scalar として扱う。子項目に分ける場合は Group、配列を行ごとに比較する場合は Repeat を使う。キーなしの Repeat は位置を使う。キーは一意で null を許さない。同じキーを列にも使うときは同じ関数を渡す。
+- ID はカタログ全体で一意にする。動的なメンバーにはその ID をパスのセグメントにも使う。生成型のメンバー名が異なると、保存済みの FieldReference が同じでもパスは異なる。表示名やパスを保存用 ID に変換しない。
+- Read は選択順にデータの欠損を確認する用途、Inspect は存在する行を単一の構造として扱う用途。条件付きの行が左右どちらかで一致したら両方を比較するには Compare を直接使う。左右の Inspect を別々に作ると各入力だけで絞り込まれる。
