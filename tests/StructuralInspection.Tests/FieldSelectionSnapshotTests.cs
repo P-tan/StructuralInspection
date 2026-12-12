@@ -1,0 +1,97 @@
+using System.Text.Json;
+using Xunit;
+
+namespace StructuralInspection.Tests;
+
+public sealed class FieldSelectionSnapshotTests
+{
+    private static FieldReference Study(string id) => new(new("study"), new(id));
+    private static readonly FieldReference Groups = Study("auto:m:Groups");
+    private static readonly FieldReference Inner = Study("auto:m:Groups/e");
+    private static readonly FieldReference Area = Study("auto:m:Groups/e/e/m:Area");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Restored_selection_preserves_order_and_uses_each_inputs_key_comparer(bool reflection)
+    {
+        var catalog = SelectionInput.CreateFieldCatalog();
+        var selected = catalog.Prepare(
+            new FieldSelection(Area, RepeatBinding.ByKey(Groups, "a"), RepeatBinding.ByIndex(Inner, 1)),
+            new FieldSelection(Study("auto:m:Rows/e/m:Area"), RepeatBinding.All(Study("auto:m:Rows"))));
+        var snapshot = selected.Export();
+        Assert.Equal(1, snapshot.Version);
+        var key = snapshot.Selections[0].Bindings[0];
+        Assert.Equal(new SavedRepeatBinding(Groups, SavedRepeatKind.ByKey, Key: new("string", 1, "a")), key);
+        Assert.Equal(new SavedRepeatBinding(Inner, SavedRepeatKind.ByIndex, 1), snapshot.Selections[0].Bindings[1]);
+        var json = JsonSerializer.Serialize(snapshot);
+        var reader = reflection ? ReflectionInspection.CreateFieldCatalog<SelectionInput>(catalog.Id) : catalog;
+        var restored = reader.Restore(JsonSerializer.Deserialize<FieldSelectionSnapshot>(json)!);
+        Assert.Equal(json, JsonSerializer.Serialize(restored.Export()));
+        static SelectionInput Input(StringComparer comparer, double n) => new([new(null)],
+            new Dictionary<string, IReadOnlyList<SelectionRow>>(comparer) { ["A"] = [new(0), new(n)] });
+        var before = Input(StringComparer.OrdinalIgnoreCase, 10);
+        var after = Input(StringComparer.OrdinalIgnoreCase, 20);
+        Assert.Collection(restored.Read(before),
+            v => Assert.Equal(10d, Assert.IsType<FieldValue.Present>(v).Scalar.Value),
+            v => Assert.Null(Assert.IsType<FieldValue.Present>(v).Scalar.Value));
+        Assert.IsType<FieldValue.Missing>(restored.Read(Input(StringComparer.Ordinal, 20)).First());
+        Assert.IsType<Change.Modified>(Assert.Single(restored.Compare(before, after).Changes));
+    }
+
+    [Fact]
+    public void Restoring_does_not_run_a_mapper_and_keeps_the_extensions_namespace()
+    {
+        var orders = CatalogOrder.CreateFieldCatalog();
+        var taxes = TaxReport.CreateFieldCatalog();
+        var tax = new FieldReference(taxes.Id, new("amount"));
+        int calls = 0;
+        var combined = orders.Extend(taxes, order => { calls++; return new TaxReport(order); });
+        var saved = combined.Prepare(new FieldSelection(tax)).Export();
+        Assert.Equal(tax, saved.Selections.Single().Reference);
+        Assert.Throws<FieldSelectionRestoreException>(() => orders.Restore(saved));
+        var restored = combined.Restore(saved);
+        Assert.Equal(0, calls);
+        Assert.Equal(12, Assert.IsType<FieldValue.Present>(restored.Read(new(120)).Single()).Scalar.Value);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void Incompatible_entries_and_overlaps_are_reported_together_in_saved_order()
+    {
+        var catalog = SelectionInput.CreateFieldCatalog();
+        var outer = new SavedRepeatBinding(Groups, SavedRepeatKind.ByKey, Key: new("string", 1, "x"));
+        var inner = new SavedRepeatBinding(Inner, SavedRepeatKind.ByIndex, 0);
+        SavedFieldSelection Row(SavedRepeatBinding first, SavedRepeatBinding second) => new(Area, [first, second]);
+        var invalid = new FieldSelectionSnapshot(1, [
+            new(Study("gone"), []), Row(outer, inner), Row(inner, outer),
+            Row(outer, inner with { Index = -1 }), Row(outer, inner),
+            Row(outer with { Key = new("string", 2, "x") }, inner),
+            Row(outer with { Kind = (SavedRepeatKind)42 }, inner),
+            Row(outer with { Key = new("int32", 1, "1") }, inner),
+            Row(outer, inner with { Kind = SavedRepeatKind.All }),
+            Row(outer, inner with { Scope = new(new("unknown"), Inner.FieldId) }),
+            new(Area, [outer]), new(Groups, [])
+        ]);
+        var errors = Assert.Throws<FieldSelectionRestoreException>(() => catalog.Restore(invalid)).Errors;
+        Assert.Equal(new int?[] { 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, errors.Select(e => e.SelectionIndex));
+        Assert.All(errors, error => Assert.Equal(invalid.Selections[error.SelectionIndex!.Value].Reference, error.Reference));
+        Assert.Null(Assert.Single(Assert.Throws<FieldSelectionRestoreException>(() =>
+            catalog.Restore(new(2, invalid.Selections))).Errors).SelectionIndex);
+        Assert.Throws<FieldSelectionRestoreException>(() => catalog.Restore(new(1, [])));
+    }
+
+    [Fact]
+    public void Export_never_silently_drops_runtime_conditions()
+    {
+        var rows = Study("auto:m:Rows");
+        var area = Study("auto:m:Rows/e/m:Area");
+        var catalog = SelectionInput.CreateFieldCatalog();
+        foreach (var filter in new[] { RepeatBinding.Where<double?>(rows, area, _ => true),
+            RepeatBinding.WhereDisplayValue(rows, area, PresentationContext.Current, _ => true) })
+        {
+            var prepared = catalog.Prepare(new FieldSelection(area, filter));
+            Assert.Throws<NotSupportedException>(() => prepared.Export());
+        }
+    }
+}
