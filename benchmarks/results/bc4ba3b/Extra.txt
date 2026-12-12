@@ -1,0 +1,33 @@
+var x = new Wide { Amount = 7 };
+var y = new Wide { Amount = 9 };
+foreach (bool reflection in new[] { false, true })
+{
+    string route = reflection ? "reflection" : "generated";
+    var wide = reflection ? ReflectionInspection.CreateFieldCatalog<Wide>(new("wide")) : Wide.CreateFieldCatalog();
+    var request = new FieldSelection(new(wide.Id, new("auto:m:Amount")));
+    var selected = wide.Prepare(request);
+    if (selected.Read(y).Single() is not FieldValue.Present { Scalar.Value: 9 } ||
+        selected.Compare(x,y).Changes.Single() is not Change.Modified { Before: InspectionNode.Scalar { Value: 7 }, After: InspectionNode.Scalar { Value: 9 } })
+        throw new InvalidOperationException();
+    Sample(route+"-prepare", () => {GC.KeepAlive(wide.Prepare(request));return 1;}, 1);
+    Sample(route+"-read", () => selected.Read(y).Count(), 1);
+    Sample(route+"-compare", () => Count(selected.Compare(x,y)), 1);
+}
+var scalarBefore = new Scalars(Enumerable.Range(0,4096).ToArray());
+var scalarAfter = new Scalars(Enumerable.Range(0,4096).Select(i=> -1-i).ToArray());
+Sample("scalar-all", () => Count(scalarBefore.Compare(scalarAfter)), 4096);
+Sample("scalar-walk", () => scalarBefore.Inspect().EnumerateNodes().Count(), 4098);
+foreach (int depth in new[]{1, 10, 128})
+{
+    var nestedRows = Enumerable.Range(0,4096).Select(i => new Row(i,i)).ToArray();
+    var other = nestedRows.Select(r => r with { }).ToArray();
+    Nested Chain(Row[] values)
+    {
+        var node = new Nested(null,values);
+        for (int i=1;i<depth;i++) node=new Nested(node,[]);
+        return node;
+    }
+    var chainBefore=Chain(nestedRows);
+    var chainAfter=Chain(other);
+    Sample("depth-"+depth, () => Count(chainBefore.Compare(chainAfter)), 0);
+}
