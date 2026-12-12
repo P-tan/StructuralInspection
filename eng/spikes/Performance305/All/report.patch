@@ -1,0 +1,5 @@
+--- Release.cs
++++ Release.cs
+@@ -62,0 +63,2 @@
++    if (name != "report-128" && Environment.GetEnvironmentVariable("REPORT_ONLY") == "1") return;
++    if (name == "report-128" && int.TryParse(Environment.GetEnvironmentVariable("REPORT_WARMUP"), out var extra)) for(int j=0;j<extra;j++) _=action();
