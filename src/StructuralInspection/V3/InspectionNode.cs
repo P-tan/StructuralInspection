@@ -17,7 +17,8 @@ public abstract record PathSegment
         private string DebuggerText => "$";
         internal static Root Instance { get; } = new(InspectionPath.Root);
         internal InspectionPath Path { get; }
-        internal Root(InspectionPath path) => Path = path;
+        internal object? Owner { get; }
+        internal Root(InspectionPath path, object? owner = null) => (Path, Owner) = (path, owner);
         // The root path marks the producing catalog by reference only. A path
         // never retains a catalog, its delegates or inputs. All roots are equal.
         /// <inheritdoc/>

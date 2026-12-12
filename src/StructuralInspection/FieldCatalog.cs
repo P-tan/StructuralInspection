@@ -128,19 +128,29 @@ public sealed class FieldDefinition
 /// <typeparam name="TSource">入力ルートの宣言型。</typeparam>
 public sealed partial class FieldCatalog<TSource>
 {
-    private readonly Dictionary<FieldReference, FieldDefinition> index;
-    private readonly Dictionary<CatalogId, string> prefixes;
-    internal CatalogPlan<TSource> Plan { get; }
+    private readonly Dictionary<FieldReference, FieldDefinition>? index;
+    private readonly Dictionary<CatalogId, string>? namespaces;
+    private readonly CatalogPlan<TSource>? plan;
+    private Dictionary<CatalogId, string> Prefixes => namespaces ?? throw new InvalidOperationException("Select paths first.");
+    internal CatalogPlan<TSource> Plan => plan ?? throw new InvalidOperationException("Select paths first.");
 
     internal FieldCatalog(CatalogId id, Func<CatalogMetadata, CatalogPlan<TSource>> build)
     {
         ArgumentNullException.ThrowIfNull(id);
         Id = id;
         var metadata = new CatalogMetadata(id);
-        Plan = build(metadata);
+        var plan = build(metadata);
+        if (metadata.Graph is { } graph)
+        {
+            var list = new CatalogList(graph.Count, graph.At, graph.Find, graph.Children);
+            sparse = new(list, plan.PathSelector(id, graph));
+            Fields = list;
+            return;
+        }
+        this.plan = plan;
         Fields = metadata.Fields.AsReadOnly();
         index = Fields.ToDictionary(f => f.Reference);
-        prefixes = new() { [id] = "" };
+        namespaces = new() { [id] = "" };
     }
 
     private FieldCatalog(CatalogId id, IReadOnlyList<FieldDefinition> fields,
@@ -149,23 +159,26 @@ public sealed partial class FieldCatalog<TSource>
         Id = id;
         Fields = fields;
         index = fields.ToDictionary(f => f.Reference);
-        this.prefixes = prefixes;
-        Plan = plan;
+        namespaces = prefixes;
+        this.plan = plan;
     }
 
     internal string Resolve(FieldReference reference)
-        => prefixes[reference.CatalogId] + reference.FieldId.Value;
+        => Prefixes[reference.CatalogId] + reference.FieldId.Value;
 
     /// <summary>別の入力型からこのカタログの値を取得します。変換は入力の評価時に行います。</summary>
     /// <typeparam name="TInput">変換前の入力ルートの宣言型。</typeparam>
     public FieldCatalog<TInput> MapSource<TInput>(Func<TInput, TSource> map)
-        => new(Id, Fields, prefixes, Plan.MapSource(map));
+        => sparse is null ? new(Id, Fields, Prefixes, Plan.MapSource(map)) : MapSparse(map);
 
     /// <summary>オブジェクトのルートに別の名前空間の項目を追加したカタログを返します。</summary>
     /// <typeparam name="TView">追加する項目の入力型。</typeparam>
     /// <remarks>既存項目のパスは変わりません。追加項目には拡張の名前空間を示す親が付きます。</remarks>
     public FieldCatalog<TSource> Extend<TView>(FieldCatalog<TView> extension, Func<TSource, TView> map)
     {
+        ArgumentNullException.ThrowIfNull(extension);
+        if (sparse is not null || extension.sparse is not null)
+            return ExtendSparse(null, extension, map, static (a, b, transform) => a.Extend(b, transform));
         var (original, combined) = Qualify(extension);
         var mounted = original.MountGroup("auto:", extension.Id.Value, extension.Plan.MapSource(map));
         return new(Id, Array.AsReadOnly(Fields.Concat(extension.Fields).ToArray()), combined, mounted);
@@ -181,6 +194,9 @@ public sealed partial class FieldCatalog<TSource>
         ArgumentNullException.ThrowIfNull(scope);
         if (!TryGetField(scope, out var field) || field.Repetition?.ElementType != typeof(TElement))
             throw new ArgumentException("Incompatible element scope.", nameof(scope));
+        ArgumentNullException.ThrowIfNull(extension);
+        if (sparse is not null || extension.sparse is not null)
+            return ExtendSparse(scope, extension, map, (a, b, transform) => a.ExtendElement(scope, b, transform));
         var parent = Fields.SingleOrDefault(f => f.Parent == scope && f.Kind == FieldKind.Group)
             ?? throw new ArgumentException("Element must be an object.", nameof(scope));
         var (original, combined) = Qualify(extension);
@@ -193,16 +209,16 @@ public sealed partial class FieldCatalog<TSource>
     private (CatalogPlan<TSource>, Dictionary<CatalogId, string>) Qualify<TView>(FieldCatalog<TView> extension)
     {
         ArgumentNullException.ThrowIfNull(extension);
-        var combined = new Dictionary<CatalogId, string>(prefixes);
+        var combined = new Dictionary<CatalogId, string>(Prefixes);
         var prefix = CatalogPlan<TSource>.NamespacePrefix(extension.Id);
-        foreach (var (id, suffix) in extension.prefixes)
+        foreach (var (id, suffix) in extension.Prefixes)
             if (!combined.TryAdd(id, prefix + suffix))
                 throw new ArgumentException("Duplicate catalog namespace: " + id.Value, nameof(extension));
 
         // Qualify the original IDs once, including repeat scopes. An explicit local ID may
         // look exactly like an encoded extension ID. Its physical member path stays unchanged.
         var original = Plan;
-        if (prefixes.Count == 1)
+        if (Prefixes.Count == 1)
         {
             combined[Id] = CatalogPlan<TSource>.NamespacePrefix(Id);
             original = original.BindIds(Fields.ToDictionary(f => f.Reference.FieldId.Value,
@@ -217,26 +233,48 @@ public sealed partial class FieldCatalog<TSource>
     /// <summary>仮想ルートを除く定義を親が先に現れる順序で取得します。</summary>
     public IReadOnlyList<FieldDefinition> Fields { get; }
 
+    /// <summary>指定した定義の直下だけを Fields と同じ順序で返します。入力値は読みません。</summary>
+    /// <param name="parent">親の参照。省略または null なら最上位の定義を返します。</param>
+    /// <exception cref="ArgumentException">このカタログに親の定義がありません。</exception>
+    public IEnumerable<FieldDefinition> GetChildren(FieldReference? parent = null)
+    {
+        if (parent is not null && !TryGetField(parent, out _))
+            throw new ArgumentException("Unknown parent field.", nameof(parent));
+        return Children(parent);
+    }
+
+    private IEnumerable<FieldDefinition> Children(FieldReference? parent)
+        => sparse?.List.Children(parent) ?? Fields.Where(field => field.Parent == parent);
+
     /// <summary>選択対象、繰り返しの順序と型、指定の重複を入力値を読まずに確認します。</summary>
     /// <remarks>入力のキー比較規則に依存する重複は実際の値の取得時に判定します。</remarks>
     public PreparedFieldSelection<TSource> Prepare(params FieldSelection[] selections)
-        => new(this, selections);
+        => new(sparse is null ? this : ForSelection(selections), selections);
 
     /// <summary>保存順を維持し、入力を読まずに全項目を検証して選択を復元します。</summary>
     /// <exception cref="FieldSelectionRestoreException">設定全体または一つ以上の項目を復元できません。</exception>
     public PreparedFieldSelection<TSource> Restore(FieldSelectionSnapshot snapshot)
-        => PreparedFieldSelection<TSource>.Restore(this, snapshot);
+        => PreparedFieldSelection<TSource>.Restore(sparse is null ? this : ForRestore(snapshot), snapshot);
 
     /// <summary>完全修飾参照に一致する定義を探します。未知の参照では false を返します。</summary>
     // Preserve target-typed new(catalogId, fieldId) when lookup by row or
     // change is also available. Typed arguments still select their own overload.
     [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
     public bool TryGetField(FieldReference reference, [NotNullWhen(true)] out FieldDefinition? field)
-        => index.TryGetValue(reference, out field);
+    {
+        if (index is not null) return index.TryGetValue(reference, out field);
+        ArgumentNullException.ThrowIfNull(reference);
+        field = sparse!.List.Find(reference);
+        return field is not null;
+    }
 }
 
 internal sealed class CatalogMetadata(CatalogId id)
 {
+    internal CatalogId Id => id;
+    internal bool AllowSharing { get; set; } = true;
+    internal bool Exceeded { get; set; }
+    internal SharedCatalogGraph? Graph { get; set; }
     internal List<FieldDefinition> Fields { get; } = [];
 
     internal FieldReference Add(string localId, FieldReference? parent, FieldKind kind,

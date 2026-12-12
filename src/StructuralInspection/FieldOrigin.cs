@@ -48,6 +48,8 @@ public sealed partial class FieldCatalog<TSource>
         if (path.IsRoot) return null;
         var root = path;
         while (root.Parent is { } parent) root = parent;
+        if (sparse is not null)
+            return sparse.Origins.TryGetValue(root, out var subset) ? subset.ResolveOrigin(path, mapKey) : null;
         if (!ReferenceEquals(root, Plan.SelectionRoot.Path)) return null;
 
         var index = Volatile.Read(ref origins) ?? LazyInitializer.EnsureInitialized(ref origins, BuildOrigins);

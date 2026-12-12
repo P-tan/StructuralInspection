@@ -40,6 +40,17 @@ Fixed("Export", () => Observe(all.Export()), 640, 4096);
 Fixed("Restore", () => Observe(catalog.Restore(saved)), 3072, 12288);
 Fixed("CreatePresentation", () => Observe(catalog.CreatePresentation(presentation)), 2048, 6144);
 
+// One repeated binary shape, 8 branching levels, 767 distinct definitions.
+// Count and opening a branch must not expand the full set of paths.
+const int definitions = 3 * (1 << 8) - 1;
+var definitionTree = BinaryTree.CreateFieldCatalog();
+var top = definitionTree.GetChildren().Single().Reference;
+Meter.Check("Shared.Create", definitions, () => BinaryTree.CreateFieldCatalog().Fields.Count,
+    definitions, 196608, 524288);
+Meter.Check("Shared.GetChildren", definitions, () => definitionTree.GetChildren(top).Count(), 2, 8192, 24576);
+Meter.Check("Shared.Last", definitions, () => definitionTree.Fields[^1].ValueType == typeof(int) ? 1 : 0,
+    1, 16384, 49152);
+
 foreach (int n in new[] { 32, 512 })
 {
     var before = new Sheet(Enumerable.Range(0, n).Select(i => new Row(i, i)).ToArray());
@@ -170,3 +181,8 @@ internal sealed class CountingWriter : TextWriter
     public override void Write(string? value) => Length += value?.Length ?? 0;
     public override void WriteLine(string? value) => Length += (value?.Length ?? 0) + NewLine.Length;
 }
+
+public sealed record Branch<T>(T Left, T Right);
+public sealed record Leaf(int Value);
+[GenerateFieldCatalog("binary")]
+public sealed partial record BinaryTree(Branch<Branch<Branch<Branch<Branch<Branch<Branch<Branch<Leaf>>>>>>>> Node);

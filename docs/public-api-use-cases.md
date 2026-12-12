@@ -37,7 +37,7 @@ var html = view.RenderHtml(context);
 
 - **保存確認**では、全項目が対象なら `before.CompareStructure(after).HasChanges` で済む。列の指定や投影は要らない。
 - **監査**では、元の `Changes` から種類とパスで数える。どの列を表示するかは集計結果に影響しない。
-- **選択画面**では、入力を開く前に `Fields` と `Repetition` を使い、入力を開いてから `Read` で値を取得する。比較しなくてもよい。
+- **選択画面**では、入力を開く前に `catalog.GetChildren()` で最上位を表示し、項目を開くたびに `catalog.GetChildren(field.Reference)` で直下を表示する。選んだ葉と繰り返しの要素指定を `Prepare` に渡す。入力を開いたら、同じ選択で値を取得するには `Read`、2 件の入力を比較するには `CompareStructure` を使う。
 - **帳票**では、全体比較と選択比較から同じ `Comparison` を受け取れる。複数の形式で出す場合は同じ投影を使い、画面では投影行を直接使う。名前の部分一致や金額の計算式、ファイル保存はアプリで決める。
 
 Simple は、入力・出力・失敗条件が明確で、単独でも他の処理と一緒でも使える操作を指す。Easy は頻繁に使う組み合わせを短く書く入口。例えば `comparison.RenderHtml()` は既定の投影で直接出力する。特定の帳票だけに必要な検索条件、集計、計算式までを一つのメソッドにまとめない。
@@ -62,7 +62,7 @@ Simple は、入力・出力・失敗条件が明確で、単独でも他の処�
 | 数値・代替文字・測定不能・エラーを同じ列に記録 | `ReportValue` `ReportValue.Value` `ReportValue.Text` `ReportValue.Unavailable` `ReportValue.Error` | [計測帳票のモデル](../examples/MeasurementReport/Program.cs) と [状態の区別](../tests/StructuralInspection.Tests/ReportValueTests.cs)。数値とその表示文字列、エラーと理由コードを混同しない |
 | 測定結果を検索し、回復した行を出力 | `FieldFormat` | [計測帳票](../examples/MeasurementReport/Program.cs)。[独自型](../tests/StructuralInspection.Tests/FieldFormatTests.cs) は WithVariant で基本型を定義し、必要なときだけ WithVariantComparer で等価性を指定。CreatePresentation に通常列の For と状態を持つ列の Variant を組み合わせ、取得・検索・出力で共用する |
 | 装置の設定に応じて計算列や入れ子の行を定義 | `FieldBuilder` | [動的な分析帳票](../examples/DynamicReport/Program.cs)。Define の中で Field / Group / Repeat を組み合わせる |
-| 項目のツリーを選択画面に表示し、必要なら計算項目を合成 | `FieldCatalog` `FieldDefinition` `FieldKind` `FieldRepetition` | [定義のツリー](usage.md#定義のツリーから値をたどる) で親・表示名・値型と繰り返し種別を取得。ID や [変更と投影行](report-review.md) から TryGetField で検索し、[独立・拡張・行ごとの View](usage.md#計算項目の-view) を選べる |
+| 項目のツリーを選択画面に表示し、必要なら計算項目を合成 | `FieldCatalog` `FieldDefinition` `FieldKind` `FieldRepetition` | [定義のツリー](usage.md#定義のツリーから値をたどる) を GetChildren でたどり、親・表示名・値型と繰り返し種別を取得。ID や [変更と投影行](report-review.md) から TryGetField で検索し、[独立・拡張・行ごとの View](usage.md#計算項目の-view) を選べる |
 | モデルの項目名で葉を指定し、繰り返しや値の型の取り違えを防ぐ | `ScalarField` `FieldColumn` | [型付きの項目選択](usage.md#ツリーから比較する項目を選ぶ)。`Method.Fields.Pump.Name` は直接 Prepare に渡す。`peaks.Area` は条件・書式・比較規則に使い、取得には `peaks.All().Area` や `peaks.ByKey(1).Area` を選ぶ |
 | 葉と経路上の要素を選んで値を取得・展開・比較 | `FieldSelection` `ElementSelector` `PreparedFieldSelection` | [入れ子の指定](usage.md#繰り返しが入れ子の場合)と[条件検索](usage.md#表示文字列や元の値で要素を絞り込む)。要素だけが実行時に決まるなら `FieldSelection.From(peaks.Area, [selector])` で値の宣言型を保つ。Prepare の結果を Read、Inspect、CompareStructure に再利用 |
 | 選択画面から保存用データを渡し、別の入力で復元 | `FieldSelectionSnapshot` `SavedFieldSelection` | [分析レポート](../examples/PeakReport/Program.cs)。Export と Restore で版、選択順、完全修飾参照と繰り返しの順序を引き継ぐ。保存媒体はアプリが選ぶ |

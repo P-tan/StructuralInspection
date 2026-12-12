@@ -26,9 +26,10 @@ public sealed class Comparison
             var left = Before;
             var right = After;
             // A comparison of unrelated snapshots has no single catalog.
-            var path = left.Segment is PathSegment.Root rootSegment && ReferenceEquals(rootSegment, right.Segment)
-                ? rootSegment.Path : InspectionPath.Root;
-            return new AlignmentNode(left, right, path, path, null, null);
+            if (left.Segment is PathSegment.Root a && right.Segment is PathSegment.Root b &&
+                (ReferenceEquals(a, b) || a.Owner is not null && ReferenceEquals(a.Owner, b.Owner)))
+                return new AlignmentNode(left, right, a.Path, b.Path, null, null);
+            return new AlignmentNode(left, right, InspectionPath.Root, InspectionPath.Root, null, null);
         });
     }
 
