@@ -204,7 +204,7 @@ public sealed record Peak([property: FieldId("area")] double Area);
 
 `FieldId` を省略した場合は `auto:m:Peaks/e/m:Area` になります。改名時に比較用 ID も保つには `InspectionId` を指定します。親の移動時は旧 ID を `FieldId` に明記して個別に固定できます。子の自動 ID は元の比較用 ID 列から生成されるため、移動する子も個別に確認してください。同じ明示 ID を含む型を複数箇所で再利用すると重複エラーになります。
 
-明示的な Reflection では `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"))` を使います。どちらの入口も任意の `InspectionConfiguration` を受け取り、実効設定の対象だけを列挙します。再帰する定義は構築時に拒否します。
+明示的な Reflection では `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"))` を使います。どちらの入口も任意の `InspectionConfiguration` を受け取り、実効設定の対象だけを列挙します。再帰する定義は構築時に拒否します。有限の深さの View を用意するか、対象外のメンバーを除外してください。値によって構造が変わる Flags の展開も静的なカタログでは扱えません。フラグ全体を一つの値として比較する場合はメンバーに `[InspectionAtomic]` を指定します。
 
 ### 項目の選択と値取得
 
@@ -336,6 +336,15 @@ public sealed partial class TaxView(Order order)
 変換は対象の入力を評価する時点まで実行しません。同じ読み取り結果の中では変換結果も例外も共有します。元のカタログ、既存の項目の Path、各項目の完全修飾参照は変わりません。追加側の Path にはカタログを識別する親が付きます。この親は定義一覧の項目には含まれません。
 
 `Extend` の追加先はオブジェクトのルートです。同じカタログ ID の再追加や既存メンバーと衝突する配置を拒否します。
+
+### 保存した項目をモデル変更後も使う
+
+[旧設定からの復元例](../tests/StructuralInspection.Tests/SavedReportTests.cs) ではアプリの列名を変えた後も、繰り返しと葉の両方に従来の ID を指定しています。過去の設定を自動 ID で保存した場合は、以前の `auto:...` 全体を `[FieldId]` に指定できます。親の固定だけでは子の自動 ID は固定されません。
+
+1. 選択データの版、完全修飾 ID、繰り返しの順序、指定方法とキーの符号化方式・版・値を保持します。版 1 は文字列、Guid、符号付き・符号なしの 8 / 16 / 32 / 64 ビット整数に対応します。
+2. ID を変更した場合はアプリで明示した対応表を使います。変更した項目の参照と各範囲の参照を更新し、全選択をまとめて `Restore` に渡します。名前の類似や一覧の表示順で置き換えません。
+3. 失敗したときは `FieldSelectionRestoreException.Errors` の位置と参照を表示し、全件修正してから実行します。表示文言を機械判定に使いません。復元後の行の有無は入力によって決まります。
+4. 項目の意味や単位、計算式の変更は ID だけでは検出できません。アプリの設定にスキーマの版を持ち、意味を確認してから移行します。JSON のメンバー名やデータベースの列はアプリで管理します。
 
 ### ピーク別の補正後面積を帳票にする
 
