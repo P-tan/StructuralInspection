@@ -11,6 +11,50 @@ namespace StructuralInspection.Tests;
 public sealed class MutationGapTests
 {
     [Fact]
+    public void Sparse_positional_comparison_visits_each_selected_origin_once_in_original_order()
+    {
+        // The oracle scans the original positions, independently of the merge of the two selections.
+        const int width = 4;
+        static Group Select(int mask, int offset)
+        {
+            var sequence = new Group(PathSegment.Root.Instance, GroupKind.Sequence,
+                [.. Enumerable.Range(0, width).Select(i => Scalar.Create(new Index(i), offset + i))]);
+            var slots = Enumerable.Range(0, width).Where(i => (mask & (1 << i)) != 0).ToArray();
+            return sequence.SelectElements(slots, i => sequence.Children[i]);
+        }
+
+        for (int before = 0; before < 1 << width; before++)
+        for (int after = 0; after < 1 << width; after++)
+        {
+            using var changes = Select(before, 10).Compare(Select(after, 20)).Changes.GetEnumerator();
+            for (int i = 0; i < width; i++)
+            {
+                bool left = (before & (1 << i)) != 0, right = (after & (1 << i)) != 0;
+                if (!left && !right) continue;
+                Assert.True(changes.MoveNext());
+                Assert.Equal(InspectionPath.Root.Append(new Index(i)), changes.Current.Path);
+                if (!left) Assert.Equal(i, Assert.IsType<Added>(changes.Current).AfterIndex);
+                else if (!right) Assert.Equal(i, Assert.IsType<Removed>(changes.Current).BeforeIndex);
+                else
+                {
+                    var modified = Assert.IsType<Modified>(changes.Current);
+                    Assert.Equal(10 + i, Assert.IsType<Scalar>(modified.Before).Value);
+                    Assert.Equal(20 + i, Assert.IsType<Scalar>(modified.After).Value);
+                }
+            }
+            Assert.False(changes.MoveNext());
+        }
+    }
+
+    [Fact]
+    public void Shared_child_alignment_does_not_invoke_a_user_comparer()
+    {
+        var child = Scalar.Create(new Member("shared"), 1, new ThrowingComparer());
+        Group Root() => new(PathSegment.Root.Instance, GroupKind.Object, [child]);
+        Assert.Empty(Root().Compare(Root()).Changes);
+    }
+
+    [Fact]
     public void Tree_diff_rejects_each_null_operand_at_call()
     {
         InspectionNode value=Scalar.Create(PathSegment.Root.Instance,1);
