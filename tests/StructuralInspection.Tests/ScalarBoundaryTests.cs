@@ -50,13 +50,13 @@ public sealed class ScalarBoundaryTests
             Assert.Equal(declared,value.DeclaredType);
             Assert.Equal(typeof(ScalarBoundaryRoot).GetProperty(member.OriginalName)!.GetValue(a),value.Value);
         }
-        var changes=a.Compare(b).Changes.ToArray();
+        var changes=a.CompareStructure(b).Changes.ToArray();
         Assert.Equal(28,changes.Length);
         Assert.All(changes,c=>Assert.IsType<Modified>(c));
-        Assert.Equal(changes,a.Compare(b,options).Changes.ToArray());
-        Assert.Equal(changes,ReflectionInspection.Compare(a,b,options).Changes.ToArray());
-        Assert.Equal(changes,at.Compare(bt).Changes.ToArray());
-        Assert.Empty(a.Compare(a with {},options).Changes);
+        Assert.Equal(changes,a.CompareStructure(b,options).Changes.ToArray());
+        Assert.Equal(changes,ReflectionInspection.CompareStructure(a,b,options).Changes.ToArray());
+        Assert.Equal(changes,at.CompareStructure(bt).Changes.ToArray());
+        Assert.Empty(a.CompareStructure(a with {},options).Changes);
         Assert.Equal(at.GetHashCode(),(a with {}).Inspect(options).GetHashCode());
     }
 }

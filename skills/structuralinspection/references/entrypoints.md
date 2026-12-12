@@ -8,11 +8,11 @@
 | モデルを変更できず生成対象のルートも宣言しない、生成コードに依存しない利用 | 明示的 ReflectionInspection |
 | Native AOT / trimming が必要 | Source Generator |
 
-どちらの経路も宣言型に基づく Inspect / Compare を提供し、結果型、比較設定、投影、表示を共通に利用する。Reflection も正式な選択肢であり GenerateInspection 属性は不要。属性が既に付いている場合も、対応する比較・投影・表示の宣言は利用できる。生成経路から暗黙に Reflection へ切り替わることはない。
+どちらの経路も宣言型に基づく Inspect / CompareStructure を提供し、結果型、比較設定、投影、表示を共通に利用する。Reflection も正式な選択肢であり GenerateInspection 属性は不要。属性が既に付いている場合も、対応する比較・投影・表示の宣言は利用できる。生成経路から暗黙に Reflection へ切り替わることはない。
 
 ## 比較対象の選び方
 
-- モデル全体を扱うならそのまま Inspect / Compare を呼ぶ。
+- モデル全体を扱うならそのまま Inspect / CompareStructure を呼ぶ。
 - 固定の計算列は View 型で宣言し、MapSource で入力に接続する。元の項目も残すなら Extend を使う。
 - 実行時に列が決まるなら FieldCatalog<T>.Define に型付きの取得処理を渡す。引数順は `Field(id, getter, culture => 表示名)`。表示名は CultureInfo を受け取る関数で指定し、省略できる。[計算列の例](results.md#動的な列と逆引き)を参照。
 - カタログの Prepare で比較する項目を決める。結果の見せ方だけを変える場合は Project を使う。
@@ -28,8 +28,8 @@
 | 生成経路 | Reflection 経路 | 結果 |
 | --- | --- | --- |
 | value.Inspect(options) | ReflectionInspection.Inspect<T>(value, options) | InspectionNode |
-| before.Compare(after, options) | ReflectionInspection.Compare<T>(before, after, options) | Comparison |
+| before.CompareStructure(after, options) | ReflectionInspection.CompareStructure<T>(before, after, options) | Comparison |
 
-options は省略可能。明示指定する T は比較したい宣言型。左右は同じ宣言型・比較設定で評価する。取得済みの左右ルートも Compare 可能。Inspect はメモ化された遅延ツリーを返し、Compare は左右の元ツリーと差分を共有する。HasChanges は最初の差分まで短絡し、Changes の部分列挙・再列挙は評価済みノードと差分を再利用する。キー付き比較はキー照合の準備が必要であり、非インデックス型の元コレクションは一度列挙・破棄して保持する。入力は評価完了まで不変でなければならない。評価中に発生する例外もメモ化する。
+options は省略可能。明示指定する T は比較したい宣言型。左右は同じ宣言型・比較設定で評価する。取得済みの左右ルートは `beforeRoot.CompareStructure(afterRoot)` で比較する。戻り値は `Comparison`。モデルや標準の順序比較メソッド `Compare` とは区別する。Inspect はメモ化された遅延ツリーを返し、CompareStructure は左右の元ツリーと差分を共有する。HasChanges は最初の差分まで短絡し、Changes の部分列挙・再列挙は評価済みノードと差分を再利用する。キー付き比較はキー照合の準備が必要であり、非インデックス型の元コレクションは一度列挙・破棄して保持する。入力は評価完了まで不変でなければならない。評価中に発生する例外もメモ化する。
 
 各経路の実装例は [source-generator.md](source-generator.md) または [reflection.md](reflection.md) のうち、選んだ経路だけを参照する。比較設定は [inspection.md](inspection.md)、結果の利用は [results.md](results.md)。生成コード専用の StructuralInspection.Generated の GeneratedSchema / GeneratedSchemaFactory / GeneratedMember および InspectionRuntime を利用側から直接構築・呼出ししない。

@@ -27,13 +27,13 @@ public sealed class DynamicFieldTests
         var selection = a.Prepare(new FieldSelection(Ref("Area"), RepeatBinding.ByKey(Ref("Rows"), 7))).Export();
         var before = new DynamicRun([new(8, 5), new(7, 3)]);
         var after = new DynamicRun([new(7, 8), new(8, 6)]);
-        var expected = a.Restore(selection).Compare(before, after).Changes.Single().Path;
+        var expected = a.Restore(selection).CompareStructure(before, after).Changes.Single().Path;
         foreach (var catalog in new[] { a, b, c })
         {
             Assert.Equal(a.Fields.Select(f => (f.Reference, f.Parent, f.Kind, f.ValueType)),
                 catalog.Fields.Select(f => (f.Reference, f.Parent, f.Kind, f.ValueType)));
             var prepared = catalog.Restore(selection);
-            var change = Assert.IsType<Change.Modified>(Assert.Single(prepared.Compare(before, after).Changes));
+            var change = Assert.IsType<Change.Modified>(Assert.Single(prepared.CompareStructure(before, after).Changes));
             Assert.Equal(expected, change.Path);
             Assert.Equal(8d, Assert.IsType<FieldValue.Present>(prepared.Read(after).Single()).Scalar.Value);
             Assert.IsType<FieldValue.NullAncestor>(prepared.Read(new(null)).Single());
@@ -59,7 +59,7 @@ public sealed class DynamicFieldTests
             new FieldSelection(Ref("corrected"), outer, inner));
         var before = new DynamicBatch([new(null), new([new(7, 1), new(8, 9)])]);
         var after = new DynamicBatch([new(null), new([new(8, 8), new(7, 2)])]);
-        var comparison = report.Compare(before, after);
+        var comparison = report.CompareStructure(before, after);
         Assert.Equal((0, 0), (area, groups));
         Assert.Equal(2, comparison.Changes.Count());
         var projection = comparison.Project();
@@ -122,7 +122,7 @@ public sealed class DynamicFieldTests
             value, (_, _) => throw new InvalidOperationException(), (v, _) => v.ToString()));
         var results = selected.Read("abc").OfType<FieldValue.Present>().ToArray();
         Assert.Equal("abc", results[1].GetDisplayValue(PresentationContext.Current, display));
-        Assert.Single(selected.Compare("abc", "ABC").Changes);
+        Assert.Single(selected.CompareStructure("abc", "ABC").Changes);
     }
 
     [Fact]
@@ -144,7 +144,7 @@ public sealed class DynamicFieldTests
         Assert.Equal(12d, Assert.Single(tree.EnumerateScalars()).Scalar.Value);
         Assert.Contains("summary", tree.RenderHtml());
         Assert.Equal(1, groups);
-        Assert.IsType<Change.Modified>(Assert.Single(view.Compare(before, after).Changes));
+        Assert.IsType<Change.Modified>(Assert.Single(view.CompareStructure(before, after).Changes));
         Assert.Equal(3, groups);
     }
 
@@ -164,7 +164,7 @@ public sealed class DynamicFieldTests
         Assert.Equal("名前", definition.GetDisplayName(PresentationContext.ForCulture(CultureInfo.GetCultureInfo("ja"))));
         Assert.Equal(0, reads);
         static Branch Input(string code) => new("root", [new(code, []), new("B", [])]);
-        var comparison = view.Compare(Input("a"), Input("A"));
+        var comparison = view.CompareStructure(Input("a"), Input("A"));
         Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
         Assert.Contains("a", comparison.RenderHtml());
         Assert.Equal(4, reads);

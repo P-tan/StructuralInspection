@@ -6,8 +6,8 @@
 
 [同じ入力の実行例](../examples/ViewComparison/Program.cs) を実パッケージで確認する。入力の面積と係数を変更しても積は同じという例で、比較対象の選び方が結果を変える。
 
-- **入力そのものの履歴を残したい**ときは、入力型の Inspect / Compare で対象メンバーを比較する。例では面積と係数の 2 件。
-- **帳票で見る結果が決まっている**ときは、必要なプロパティだけを持つ View に変換し、同じ Inspect / Compare を使う。例では補正後面積だけ。積は 100 のままなので 0 件。
+- **入力そのものの履歴を残したい**ときは、入力型の Inspect / CompareStructure で対象メンバーを比較する。例では面積と係数の 2 件。
+- **帳票で見る結果が決まっている**ときは、必要なプロパティだけを持つ View に変換し、同じ Inspect / CompareStructure を使う。例では補正後面積だけ。積は 100 のままなので 0 件。
 - **帳票の列を入力ごとに選びたい**ときは、View のカタログに MapSource で入力をつなぎ、Prepare。選択した論理項目。View だけを使う場合は入力型にカタログを作る必要がない。
 - **入力の列と計算列を同時に選びたい**ときは、入力のカタログを Extend、繰り返しごとなら ExtendElement で拡張し、Prepare。元の面積と補正後面積なら 1 件。係数は計算で参照しても比較項目にはならない。
 - **同じ差分を画面と帳票で見せ分けたい**ときは、比較結果を Project し、必要に応じて表示設定と Renderer を使う。元の変更は維持する。非表示の項目も元の差分に含まれる。
@@ -17,7 +17,7 @@
 - アプリが View の計算式、業務上の意味、単位、桁数、テンプレート、保存先を決める。標準の ReportValue は値の状態を表す任意の型で、既存の独自型にも通常の数値にも変換義務はない。
 - カタログは入力を開く前に列の定義を提示する。FieldReference は列、InspectionPath は実際の出現位置を表す。選択の保存データは入力データを含まない。復元時の構造検査では計算式の意味や単位の変更は検出しない。
 - 選択結果の Read は項目ごとに値・欠損・途中の null を区別する。同じ選択の Inspect は単一の入力を元の階層で返し、存在しない行は作らない。固定 View のツリーには View 自体の Inspect が使える。
-- 選択した Compare は選択範囲を決めてから共通の比較処理に渡す。同じ Comparison であれば Before / After、差分、投影を再利用できる。独立に呼んだ Read と Compare、元のモデルと別の View の Getter 実行は共有されない。View が計算で読む入力の範囲はアプリが決める。
+- 選択後の CompareStructure は選択範囲を決めてから共通の比較処理に渡す。同じ Comparison であれば Before / After、差分、投影を再利用できる。独立に呼んだ Read と CompareStructure、元のモデルと別の View の Getter 実行は共有されない。View が計算で読む入力の範囲はアプリが決める。
 - WhereDisplayValue は表示された値で選択するため、言語・書式によって対象行が変わる。対象を言語によらず固定するには Where や ByKey を使う。どちらも行の照合規則と値の等価性は変えない。
 
 ## 利用者が書くコードから始める
@@ -27,7 +27,7 @@
 ```csharp
 var selected = catalog.Prepare(new FieldSelection(value, RepeatBinding.ByKey(scope, 2)),
     new FieldSelection(revision));
-var comparison = selected.Compare(before, after);
+var comparison = selected.CompareStructure(before, after);
 int count = comparison.Changes.Count();
 var view = comparison.Project(projection);
 int hidden = view.Changes.Count(c => c.Visibility == ProjectionVisibility.Hidden);
@@ -35,7 +35,7 @@ var markdown = view.RenderMarkdown(context);
 var html = view.RenderHtml(context);
 ```
 
-- **保存確認**では、全項目が対象なら `before.Compare(after).HasChanges` で済む。列の指定や投影は要らない。
+- **保存確認**では、全項目が対象なら `before.CompareStructure(after).HasChanges` で済む。列の指定や投影は要らない。
 - **監査**では、元の `Changes` から種類とパスで数える。どの列を表示するかは集計結果に影響しない。
 - **選択画面**では、入力を開く前に `Fields` と `Repetition` を使い、入力を開いてから `Read` で値を取得する。比較しなくてもよい。
 - **帳票**では、全体比較と選択比較から同じ `Comparison` を受け取れる。複数の形式で出す場合は同じ投影を使い、画面では投影行を直接使う。名前の部分一致や金額の計算式、ファイル保存はアプリで決める。
@@ -48,9 +48,9 @@ Simple は、入力・出力・失敗条件が明確で、単独でも他の処�
 
 | 利用場面 | 公開型 | 操作と確認先 |
 |---|---|---|
-| 変更できるモデルから読み取りと比較を生成 | `GenerateInspectionAttribute` | [生成例](../skills/structuralinspection/references/source-generator.md) の Inspect と Compare。属性は外側のモデルだけでも使える |
-| 既存モデルを編集せず同じ結果を得る | `ReflectionInspection` | [明示 Reflection](../skills/structuralinspection/references/reflection.md) で Inspect、Compare、CreateFieldCatalog の宣言型と設定を選ぶ |
-| 変更判定だけで保存を促す。必要なら差分と両側を再利用 | `InspectionComparison` `Comparison` | [比較](usage.md#1-モデルと比較)。取得済みノードの Compare、短絡する HasChanges、列挙する Changes、Before / After を使い分ける |
+| 変更できるモデルから読み取りと比較を生成 | `GenerateInspectionAttribute` | [生成例](../skills/structuralinspection/references/source-generator.md) の Inspect と CompareStructure。属性は外側のモデルだけでも使える |
+| 既存モデルを編集せず同じ結果を得る | `ReflectionInspection` | [明示 Reflection](../skills/structuralinspection/references/reflection.md) で Inspect、CompareStructure、CreateFieldCatalog の宣言型と設定を選ぶ |
+| 変更判定だけで保存を促す。必要なら差分と両側を再利用 | `InspectionComparison` `Comparison` | [比較](usage.md#1-モデルと比較)。取得済みノードの CompareStructure、短絡する HasChanges、列挙する Changes、Before / After を使い分ける |
 | 監査ログを元イベントで集計 | `Change` `Change.Added` `Change.Removed` `Change.Modified` `Change.Reordered` `CollectionPolicyChange` | [差分集計](usage.md#差分集計)。追加・削除の位置、変更前後のノードと比較規則の変化、並び替えの前後の順序を区別する |
 | 単一の入力をプロパティ一覧にする | `InspectionNode` `InspectionNode.Group` `InspectionNode.Scalar` `GroupKind` | [元モデル](usage.md#元モデルの読み取り)。群の種類・子・キー型を調べ、葉で宣言型と値を読む |
 | 不変の子列と順序を位置指定または順に読む | `InspectionArray` `InspectionArray.Enumerator` | [結果](../skills/structuralinspection/references/results.md)。Count、添字、foreach を使う。列の値等価性には全要素の評価が必要になり得る |
@@ -64,7 +64,7 @@ Simple は、入力・出力・失敗条件が明確で、単独でも他の処�
 | 装置の設定に応じて計算列や入れ子の行を定義 | `FieldBuilder` | [動的な分析帳票](../examples/DynamicReport/Program.cs)。Define の中で Field / Group / Repeat を組み合わせる |
 | 項目のツリーを選択画面に表示し、必要なら計算項目を合成 | `FieldCatalog` `FieldDefinition` `FieldKind` `FieldRepetition` | [定義のツリー](usage.md#定義のツリーから値をたどる) で親・表示名・値型と繰り返し種別を取得。ID や [変更と投影行](report-review.md) から TryGetField で検索し、[独立・拡張・行ごとの View](usage.md#計算項目の-view) を選べる |
 | モデルの項目名で葉を指定し、繰り返しや値の型の取り違えを防ぐ | `ScalarField` `FieldColumn` `FieldRow` | [型付きの項目選択](usage.md#ツリーから比較する項目を選ぶ)。ルートの値は `Select()`、繰り返し内の値は `Select(peaks.ByKey(1))`。同じ項目に型付きの条件・表示書式・比較規則を設定できる |
-| 葉と経路上の要素を選んで値を取得・展開・比較 | `FieldSelection` `RepeatBinding` `PreparedFieldSelection` | [入れ子の指定](usage.md#繰り返しが入れ子の場合)と[条件検索](usage.md#表示文字列や元の値で要素を絞り込む)。全件、位置、キー、元値、翻訳後の値を使い分ける。Prepare の結果を Read と Compare に再利用 |
+| 葉と経路上の要素を選んで値を取得・展開・比較 | `FieldSelection` `RepeatBinding` `PreparedFieldSelection` | [入れ子の指定](usage.md#繰り返しが入れ子の場合)と[条件検索](usage.md#表示文字列や元の値で要素を絞り込む)。全件、位置、キー、元値、翻訳後の値を使い分ける。Prepare の結果を Read と CompareStructure に再利用 |
 | 選択画面から保存用データを渡し、別の入力で復元 | `FieldSelectionSnapshot` `SavedFieldSelection` | [分析レポート](../examples/PeakReport/Program.cs)。Export と Restore で版、選択順、完全修飾参照と繰り返しの順序を引き継ぐ。保存媒体はアプリが選ぶ |
 | DB の列に行指定を分けて保存し、読み込み時に元の型に戻す | `SavedRepeatBinding` `SavedRepeatKind` `CatalogKeyToken` | [保存用データ](field-catalog-contract.md#保存用データと検証)。全件と位置、キーを区別し、キー方式と版と値を維持。入力側の等価性を変更しない |
 | 読めない設定の箇所をまとめて画面に戻す | `FieldSelectionRestoreException` `FieldSelectionError` | [設定の修正](usage.md#ピーク別の補正後面積を帳票にする)。無効な項目の位置、参照、原因を表示する。未解決のまま出力しない |

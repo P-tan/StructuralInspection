@@ -19,23 +19,23 @@ public sealed class V3SequencePlanTests
         IReadOnlyCollection<string> a = new ValueList<string>(["A", "y", "z"], StringComparer.OrdinalIgnoreCase);
         var before = Sequence.Inspect(b);
         var after = Sequence.Inspect(a);
-        var expected = before.Compare(after).Changes.ToArray();
+        var expected = before.CompareStructure(after).Changes.ToArray();
         Assert.Equal(before, ReflectionInspection.Inspect(b));
         Assert.Equal(after, ReflectionInspection.Inspect(a));
-        Assert.Equal(expected, Sequence.Compare(b, a).Changes.ToArray());
-        Assert.Equal(expected, ReflectionInspection.Compare(b, a).Changes.ToArray());
+        Assert.Equal(expected, Sequence.CompareStructure(b, a).Changes.ToArray());
+        Assert.Equal(expected, ReflectionInspection.CompareStructure(b, a).Changes.ToArray());
         Assert.Equal(3, expected.Length);
         IReadOnlyCollection<string> other = new ValueArray<string>(["a", "x"]);
-        Assert.Empty(Sequence.Compare(b, other).Changes);
+        Assert.Empty(Sequence.CompareStructure(b, other).Changes);
         var builder = InspectionConfiguration.CreateBuilder();
         builder.For<string>().Equality(StringComparer.OrdinalIgnoreCase);
         var configured = builder.Build();
-        var custom = Sequence.Compare(b,a,configured).Changes.ToArray();
+        var custom = Sequence.CompareStructure(b,a,configured).Changes.ToArray();
         Assert.Equal(2,custom.Length);
-        Assert.Equal(custom,ReflectionInspection.Compare(b,a,configured).Changes.ToArray());
-        Assert.Equal(custom,Sequence.Inspect(b,configured).Compare(Sequence.Inspect(a,configured)).Changes.ToArray());
-        Assert.Equal(Sequence.Inspect(b).Compare(Sequence.Inspect(other)).Changes.ToArray(),
-            Sequence.Compare(b, other).Changes.ToArray());
+        Assert.Equal(custom,ReflectionInspection.CompareStructure(b,a,configured).Changes.ToArray());
+        Assert.Equal(custom,Sequence.Inspect(b,configured).CompareStructure(Sequence.Inspect(a,configured)).Changes.ToArray());
+        Assert.Equal(Sequence.Inspect(b).CompareStructure(Sequence.Inspect(other)).Changes.ToArray(),
+            Sequence.CompareStructure(b, other).Changes.ToArray());
     }
 
     [Fact]
@@ -48,9 +48,9 @@ public sealed class V3SequencePlanTests
         Item[] b = [new(1), new(2)], a = [new(1), new(3), new(4)];
         var before = schema.Inspect(b);
         var after = schema.Inspect(a);
-        var expected = before.Compare(after).Changes.ToArray();
-        Assert.Equal(expected, schema.Compare(b, a).Changes.ToArray());
-        Assert.Equal(expected, ReflectionInspection.Compare(b, a).Changes.ToArray());
+        var expected = before.CompareStructure(after).Changes.ToArray();
+        Assert.Equal(expected, schema.CompareStructure(b, a).Changes.ToArray());
+        Assert.Equal(expected, ReflectionInspection.CompareStructure(b, a).Changes.ToArray());
         Assert.Equal(before, ReflectionInspection.Inspect(b));
         Assert.Equal(after, ReflectionInspection.Inspect(a));
         Assert.Collection(expected,
@@ -72,8 +72,8 @@ public sealed class V3SequencePlanTests
         int reads=0,disposals=0;
         var before=new TrackedItems(new Item(1),()=>reads++,()=>disposals++);
         var after=new TrackedItems(new Item(2),()=>reads++,()=>disposals++);
-        var changes=reflection?ReflectionInspection.Compare<IReadOnlyCollection<Item>>(before,after).Changes:
-            schema.Compare(before,after).Changes;
+        var changes=reflection?ReflectionInspection.CompareStructure<IReadOnlyCollection<Item>>(before,after).Changes:
+            schema.CompareStructure(before,after).Changes;
         Assert.Equal(0,reads);
         Assert.Equal(0,disposals);
         Assert.True(changes.Any());

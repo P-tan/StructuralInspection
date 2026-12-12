@@ -42,7 +42,7 @@ public sealed class FieldElementViewTests
         Parallel.For(0, 8, _ => Assert.Equal(new[] { 10, 110 },
             values.Select(v => (int)Assert.IsType<FieldValue.Present>(v).Scalar.Value!)));
         Assert.Equal(1, maps);
-        var comparison = selected.Compare(before, after);
+        var comparison = selected.CompareStructure(before, after);
         Assert.Equal(1, maps);
         Assert.Collection(comparison.Changes, c => Assert.IsType<Change.Modified>(c), c => Assert.IsType<Change.Modified>(c));
         Assert.Equal(2, comparison.Project().Changes.Count());
@@ -84,7 +84,7 @@ public sealed class FieldElementViewTests
             return new TaxReport(new CatalogOrder(row.Cost));
         });
         var selected = extended.Prepare(new FieldSelection(Amount, RepeatBinding.Where<int>(Rows, Amount, tax => tax >= 10)));
-        var comparison = selected.Compare(new([new("a", 90)]), new([new("a", 100)]));
+        var comparison = selected.CompareStructure(new([new("a", 90)]), new([new("a", 100)]));
         var change = Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
         Assert.Equal(9, Assert.IsType<InspectionNode.Scalar>(change.Before).Value);
         Assert.Equal(10, Assert.IsType<InspectionNode.Scalar>(change.After).Value);

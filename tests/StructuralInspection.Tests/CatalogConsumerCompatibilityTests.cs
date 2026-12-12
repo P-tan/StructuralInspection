@@ -57,7 +57,7 @@ public sealed class CatalogConsumerCompatibilityTests
         var input = new Batch([new("B", 1, new(null, "ND")), new("A", 2, new(1.25m, null))]);
         var value = Assert.IsType<FieldValue.Present>(Assert.Single(report.Read(input)));
         Assert.Equal(new Reading(1.25m, null), value.Scalar.Value);
-        Assert.IsType<Change.Modified>(Assert.Single(report.Compare(input, new([new("A", 2, new(null, "ND"))])).Changes));
+        Assert.IsType<Change.Modified>(Assert.Single(report.CompareStructure(input, new([new("A", 2, new(null, "ND"))])).Changes));
     }
 
     [Theory]
@@ -121,7 +121,7 @@ public sealed class CatalogConsumerCompatibilityTests
 
         var before = new Batch([new("A", 1, new(1.21m, null))]);
         var after = new Batch([new("A", 1, new(1.22m, null))]);
-        Assert.True(exact.Restore(ChannelA).Compare(before, after).HasChanges);
-        Assert.False(rounded.Restore(ChannelA).Compare(before, after).HasChanges);
+        Assert.True(exact.Restore(ChannelA).CompareStructure(before, after).HasChanges);
+        Assert.False(rounded.Restore(ChannelA).CompareStructure(before, after).HasChanges);
     }
 }

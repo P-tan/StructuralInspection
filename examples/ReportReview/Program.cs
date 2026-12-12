@@ -14,7 +14,7 @@ var after = new Method(new Pump(2m, 6));
 // 元モデルで変わったのは運転時間。元の定義には計算列がない。
 var original = Method.CreateFieldCatalog();
 if (!original.TryGetField(new(id, new("flow")), out var declared) || declared.Parent != pump ||
-    original.TryGetField(volume, out _) || before.Compare(after).Changes.Single() is not Change.Modified)
+    original.TryGetField(volume, out _) || before.CompareStructure(after).Changes.Single() is not Change.Modified)
     throw new InvalidOperationException("元の構造が変わりました。");
 
 // 1. 帳票の構造を自分で定義できる場合。入力の全項目を列挙する必要はない。
@@ -38,7 +38,7 @@ if (!catalog.TryGetField(volume, out var definition) || definition.Parent != pum
 if (view.Read(new Method(Pump: null)).Any(v => v is not FieldValue.NullAncestor) || calculations != 0)
     throw new InvalidOperationException("ポンプがない入力で値を計算しました。");
 
-var comparison = view.Compare(before, after);
+var comparison = view.CompareStructure(before, after);
 var change = comparison.Changes.Single();
 if (change is not Change.Modified
     { Before: InspectionNode.Scalar { Value: 10m }, After: InspectionNode.Scalar { Value: 12m } })

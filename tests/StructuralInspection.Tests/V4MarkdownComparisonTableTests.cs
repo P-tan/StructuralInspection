@@ -31,7 +31,7 @@ public sealed class V4MarkdownComparisonTableTests
     [Fact]
     public void Flat_table_preserves_data_and_semantic_state()
     {
-        var view=Root(Value("A","a|b"),Value<string?>("B",null)).Compare(
+        var view=Root(Value("A","a|b"),Value<string?>("B",null)).CompareStructure(
             Root(Value("A","<x>"),Value("B",""),Value("C","*Missing*"))).Project();
         var output=Render(view);
         Assert.StartsWith("| Item | Before | After | Change |\n| --- | --- | --- | --- |\n",output);
@@ -45,7 +45,7 @@ public sealed class V4MarkdownComparisonTableTests
     public void Collision_and_nonprojected_side_never_require_second_formatting()
     {
         int calls=0;
-        var comparison=new V3PresentationSample(1.01).Compare(new V3PresentationSample(1.02));
+        var comparison=new V3PresentationSample(1.01).CompareStructure(new V3PresentationSample(1.02));
         var builder=PresentationConfiguration.CreateBuilder();
         builder.For<double>().Formatter((_,_)=>{calls++;return "1";});
         var config=builder.Build();
@@ -65,7 +65,7 @@ public sealed class V4MarkdownComparisonTableTests
     public void Collapsed_boundary_does_not_format_omitted_descendants()
     {
         var group=new Node.Group(new Segment.Member("New"),GroupKind.Object,[Value("Leaf",3)]);
-        var projected=Root().Compare(Root(group)).Project();
+        var projected=Root().CompareStructure(Root(group)).Project();
         int calls=0;
         var builder=PresentationConfiguration.CreateBuilder();
         builder.For<int>().Formatter((_,_)=>{calls++;return "secret";});
@@ -80,7 +80,7 @@ public sealed class V4MarkdownComparisonTableTests
     [Fact]
     public void Labels_follow_UI_culture_and_counts_follow_format_culture()
     {
-        var view = new V3PresentationSample(1.01).Compare(new V3PresentationSample(1.02));
+        var view = new V3PresentationSample(1.01).CompareStructure(new V3PresentationSample(1.02));
         var projection = ProjectionConfiguration.CreateBuilder();
         projection.For<V3PresentationSample>().Member(x => x.Signal).Ignore();
         var context = new PresentationContext(CultureInfo.GetCultureInfo("fr-FR"), CultureInfo.GetCultureInfo("ja-JP"));
@@ -117,7 +117,7 @@ public sealed class V4MarkdownComparisonTableTests
     public void Invalid_translations_fail_before_output(string key, string text)
     {
         using var writer = new StringWriter(CultureInfo.InvariantCulture);
-        var view = Root().Compare(Root()).Project();
+        var view = Root().CompareStructure(Root()).Project();
         Assert.Throws<FormatException>(() => view.WriteMarkdown(writer, Context,
             new() { Labels = ui => RenderLabelSet.FromCulture(ui, (id, _) => id == key ? text : null) }));
         Assert.Empty(writer.ToString());

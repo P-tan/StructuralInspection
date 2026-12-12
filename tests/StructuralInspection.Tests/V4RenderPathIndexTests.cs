@@ -11,7 +11,7 @@ public sealed class V4RenderPathIndexTests
         var after=new V3PresentationCollections(new Dictionary<string,int>{{"A",2}},[],[]);
         var builder=ProjectionConfiguration.CreateBuilder();
         builder.For<V3PresentationCollections>().Member(x=>x.Map).AsEntries();
-        var view=before.Compare(after).Project(null,builder.Build());
+        var view=before.CompareStructure(after).Project(null,builder.Build());
         var left=new RenderPathIndex(view.Before);
         var right=new RenderPathIndex(view.After);
         var row=Assert.Single(view.EnumerateRows(),r=>r.After?.DirectChange is Change.Modified);
@@ -30,7 +30,7 @@ public sealed class V4RenderPathIndexTests
     [Fact]
     public void Matched_rows_with_same_hierarchy_share_placement_and_roots_are_excluded()
     {
-        var view=new V3PresentationSample(1).Compare(new V3PresentationSample(2)).Project();
+        var view=new V3PresentationSample(1).CompareStructure(new V3PresentationSample(2)).Project();
         var left=new RenderPathIndex(view.Before);
         var right=new RenderPathIndex(view.After);
         foreach(var row in view.EnumerateRows())

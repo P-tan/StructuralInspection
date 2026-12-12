@@ -28,32 +28,32 @@ public sealed class LogicalMapPolicyTests
         var before = Model(StringComparer.Ordinal, "A");
         var same = Model(StringComparer.OrdinalIgnoreCase, "A");
         var changed = Model(StringComparer.OrdinalIgnoreCase, "B");
-        var domain = reflection ? ReflectionInspection.Compare(before, same) : before.Compare(same);
+        var domain = reflection ? ReflectionInspection.CompareStructure(before, same) : before.CompareStructure(same);
         Assert.Equal(CollectionPolicyChange.ValueEquality,
             Assert.IsType<Change.Modified>(Assert.Single(domain.Changes)).PolicyChanges);
-        Assert.True(catalog.Prepare(value).Compare(before, same).HasChanges);
-        Assert.False(catalog.Prepare(key).Compare(before, changed).HasChanges);
-        Assert.False(catalog.Prepare(key).Compare(Model(EqualityComparer<string>.Default, "A"), changed).HasChanges);
+        Assert.True(catalog.Prepare(value).CompareStructure(before, same).HasChanges);
+        Assert.False(catalog.Prepare(key).CompareStructure(before, changed).HasChanges);
+        Assert.False(catalog.Prepare(key).CompareStructure(Model(EqualityComparer<string>.Default, "A"), changed).HasChanges);
         var empty = new MapPolicyModel(ImmutableDictionary<string, string>.Empty);
         var custom = new MapPolicyModel(ImmutableDictionary.Create<string, string>(
             EqualityComparer<string>.Default, StringComparer.OrdinalIgnoreCase));
-        Assert.False(catalog.Prepare(key).Compare(empty, custom).HasChanges);
+        Assert.False(catalog.Prepare(key).CompareStructure(empty, custom).HasChanges);
         var filter = RepeatBinding.Where<string>(Field(""), Field("/e"), text => text == "A");
         var filtered = catalog.Prepare(new FieldSelection(Field("/k"), filter));
-        Assert.False(filtered.Compare(before, changed).HasChanges);
+        Assert.False(filtered.CompareStructure(before, changed).HasChanges);
         var defaults = catalog.WithComparer(Field("/e"), EqualityComparer<string>.Default);
-        Assert.False(defaults.Prepare(value).Compare(before, same).HasChanges);
-        Assert.True(defaults.Prepare(value).Compare(same, Model(StringComparer.OrdinalIgnoreCase, "a")).HasChanges);
+        Assert.False(defaults.Prepare(value).CompareStructure(before, same).HasChanges);
+        Assert.True(defaults.Prepare(value).CompareStructure(same, Model(StringComparer.OrdinalIgnoreCase, "a")).HasChanges);
         var overridden = catalog.WithComparer(Field("/e"), StringComparer.OrdinalIgnoreCase);
         foreach (var view in new[] { overridden.Prepare(value), overridden.Prepare(key, value) })
         {
-            Assert.False(view.Compare(before, same).HasChanges);
-            Assert.False(view.Compare(before, Model(StringComparer.OrdinalIgnoreCase, "a")).HasChanges);
-            var change = Assert.IsType<Change.Modified>(Assert.Single(view.Compare(before, changed).Changes));
+            Assert.False(view.CompareStructure(before, same).HasChanges);
+            Assert.False(view.CompareStructure(before, Model(StringComparer.OrdinalIgnoreCase, "a")).HasChanges);
+            var change = Assert.IsType<Change.Modified>(Assert.Single(view.CompareStructure(before, changed).Changes));
             Assert.Equal("id", Assert.IsType<PathSegment.Key>(change.Path.LastSegment).Value);
             Assert.Equal("B", Assert.IsType<InspectionNode.Scalar>(change.After).Value);
             Assert.Equal(CollectionPolicyChange.KeyEquality,
-                Assert.IsType<Change.Modified>(Assert.Single(view.Compare(before,
+                Assert.IsType<Change.Modified>(Assert.Single(view.CompareStructure(before,
                     Model(StringComparer.OrdinalIgnoreCase, "A", StringComparer.OrdinalIgnoreCase)).Changes)).PolicyChanges);
         }
     }
@@ -79,7 +79,7 @@ public sealed class MapRoleTests
         var keys = Select("auto:m:Map/k");
         var values = Select("auto:m:Map/e");
         Assert.NotEqual(keys, values);
-        foreach (var comparison in new[] { keys.Compare(values), values.Compare(keys) })
+        foreach (var comparison in new[] { keys.CompareStructure(values), values.CompareStructure(keys) })
         {
             var change = Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
             Assert.IsType<PathSegment.Key>(change.Path.LastSegment);

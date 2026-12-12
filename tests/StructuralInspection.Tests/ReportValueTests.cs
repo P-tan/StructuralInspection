@@ -29,9 +29,9 @@ public sealed class ReportValueTests
             new Result.Error("ERR"), new Result.Error("ERR", "detail")];
         foreach (var left in values)
         foreach (var right in values)
-            Assert.Equal(!ReferenceEquals(left, right), selected.Compare(new(left), new(right)).HasChanges);
-        Assert.False(selected.Compare(new(new Result.Value(1.23m)), new(new Result.Value(1.230m))).HasChanges);
-        Assert.False(selected.Compare(new(new Result.Error("E", "a")), new(new Result.Error("E", "a"))).HasChanges);
+            Assert.Equal(!ReferenceEquals(left, right), selected.CompareStructure(new(left), new(right)).HasChanges);
+        Assert.False(selected.CompareStructure(new(new Result.Value(1.23m)), new(new Result.Value(1.230m))).HasChanges);
+        Assert.False(selected.CompareStructure(new(new Result.Error("E", "a")), new(new Result.Error("E", "a"))).HasChanges);
         string Read(Result? item, PresentationConfiguration? display = null)
             => Assert.IsType<FieldValue.Present>(Assert.Single(selected.Read(new(item)))).GetDisplayValue(French, display);
         Assert.Equal("1,23", Read(new Result.Value(1.23m)));
@@ -46,8 +46,8 @@ public sealed class ReportValueTests
         Assert.Equal("N/A", Read(new Result.Text("N/A"), rules));
         var custom = catalog.WithVariantComparer(Area, new Rounded(), EqualityComparer<Result?>.Default)
             .Prepare(new FieldSelection(Area));
-        Assert.False(custom.Compare(new(new Result.Value(1.23m)), new(new Result.Value(1.24m))).HasChanges);
-        Assert.True(custom.Compare(new(new Result.Value(1.23m)), new(new Result.Text("1,2"))).HasChanges);
+        Assert.False(custom.CompareStructure(new(new Result.Value(1.23m)), new(new Result.Value(1.24m))).HasChanges);
+        Assert.True(custom.CompareStructure(new(new Result.Value(1.23m)), new(new Result.Text("1,2"))).HasChanges);
     }
 
     [Fact]

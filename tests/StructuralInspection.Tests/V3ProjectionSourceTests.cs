@@ -21,7 +21,7 @@ public sealed class V3ProjectionSourceTests
             GroupKind.Object, [Value("Changed", 2), Value("Stable", 3)]));
         var a = Object(Value("Stable", 1), new Node.Group(new Segment.Member("Nested"),
             GroupKind.Object, [Value("Changed", 4), Value("Stable", 3)]));
-        var comparison = b.Compare(a);
+        var comparison = b.CompareStructure(a);
         var source = ProjectionSource.From(comparison);
         Assert.Equal(new[] { "Nested", "Stable" }, source.EnumerateChildren(false)
             .Select(x => Assert.IsType<Segment.Member>(x.After!.Segment).Id).ToArray());
@@ -33,7 +33,7 @@ public sealed class V3ProjectionSourceTests
         Assert.Same(child.DirectChange, child.RelatedChange);
         Assert.True(a.TryGetNode(child.AfterPath!, out var found));
         Assert.Same(child.After, found);
-        Assert.Empty(ProjectionSource.From(b.Compare(b)).EnumerateChildren(true));
+        Assert.Empty(ProjectionSource.From(b.CompareStructure(b)).EnumerateChildren(true));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public sealed class V3ProjectionSourceTests
         var sequence = new Node.Group(new Segment.Member("Items"), GroupKind.Sequence, [empty, item]);
         var b = Object();
         var a = Object(sequence);
-        var comparison = b.Compare(a);
+        var comparison = b.CompareStructure(a);
         var source = ProjectionSource.From(comparison);
         var added = Assert.Single(source.EnumerateChildren(true));
         var original = Assert.IsType<Delta.Added>(added.DirectChange);
@@ -64,7 +64,7 @@ public sealed class V3ProjectionSourceTests
             Assert.Same(row.After, found);
         }
         Assert.Same(original, Assert.Single(comparison.Changes));
-        var removed = Assert.Single(ProjectionSource.From(a.Compare(b)).EnumerateChildren(true));
+        var removed = Assert.Single(ProjectionSource.From(a.CompareStructure(b)).EnumerateChildren(true));
         Assert.IsType<Delta.Removed>(removed.DirectChange);
         Assert.All(removed.EnumerateChildren(true), row =>
         {
@@ -86,7 +86,7 @@ public sealed class V3ProjectionSourceTests
         var current = Node.Scalar.Create(Segment.Key.Create("A", StringComparer.OrdinalIgnoreCase), 2);
         var b = Object(new Node.Group(segment, GroupKind.Map, [old], oldPolicy));
         var a = Object(new Node.Group(segment, GroupKind.Map, [current], newPolicy));
-        var comparison = b.Compare(a);
+        var comparison = b.CompareStructure(a);
         var source = Assert.Single(ProjectionSource.From(comparison).EnumerateChildren(true));
         Assert.True(source.IsBoundary);
         var original = Assert.IsType<Delta.Modified>(source.DirectChange);
@@ -115,9 +115,9 @@ public sealed class V3ProjectionSourceTests
             return Object(node);
         }
         var before=Chain(1);
-        var comparison=before.Compare(Chain(2));
+        var comparison=before.CompareStructure(Chain(2));
         var original=Assert.Single(comparison.Changes);
-        var unchanged=before.Compare(before);
+        var unchanged=before.CompareStructure(before);
         Assert.False(unchanged.Root.HasChanges);
         Assert.Empty(ProjectionSource.From(unchanged).EnumerateChildren(true));
         var source=ProjectionSource.From(comparison);
@@ -144,7 +144,7 @@ public sealed class V3ProjectionSourceTests
         var comparer=new CountingComparer();
         Node.Group Snapshot(int value) =>
             Object(Node.Scalar.Create(new Segment.Member("Value"),value,comparer),Value("Stable",0));
-        var comparison=Snapshot(1).Compare(Snapshot(2));
+        var comparison=Snapshot(1).CompareStructure(Snapshot(2));
         Assert.Equal(0,comparer.Calls);
         var original=Assert.Single(comparison.Changes);
         var calls=comparer.Calls;

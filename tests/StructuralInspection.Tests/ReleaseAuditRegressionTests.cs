@@ -42,8 +42,8 @@ public sealed class ReleaseAuditRegressionTests
         var after=b.Inspect();
         var reflected=ReflectionInspection.Inspect(a);
         Assert.Equal(before,reflected);
-        var expected=Assert.Single(a.Compare(b).Changes);
-        foreach(var change in new[]{expected,Assert.Single(ReflectionInspection.Compare(a,b).Changes),Assert.Single(before.Compare(after).Changes)})
+        var expected=Assert.Single(a.CompareStructure(b).Changes);
+        foreach(var change in new[]{expected,Assert.Single(ReflectionInspection.CompareStructure(a,b).Changes),Assert.Single(before.CompareStructure(after).Changes)})
         {
             Assert.Equal(expected,change);
             Assert.Equal(new[]{"Values","#1","inner"},change.Path.ToArray().Select(s=>s.RenderLabel(culture)));
@@ -59,13 +59,13 @@ public sealed class ReleaseAuditRegressionTests
         builder.For<AuditDerived>().Member(x=>x.Id).Ignore();
         builder.For<AuditDerived>().Key(x=>x.Id);
         var options=builder.Build();
-        var expected=a.Compare(b,options).Changes.ToArray();
+        var expected=a.CompareStructure(b,options).Changes.ToArray();
         Assert.Collection(expected,c=>Assert.IsType<Modified>(c),c=>Assert.IsType<Reordered>(c));
         var before=a.Inspect(options);
         var after=b.Inspect(options);
         Assert.Equal(before,ReflectionInspection.Inspect(a,options));
         Assert.Equal(after,ReflectionInspection.Inspect(b,options));
-        Assert.Equal(expected,ReflectionInspection.Compare(a,b,options).Changes.ToArray());
-        Assert.Equal(expected,before.Compare(after).Changes.ToArray());
+        Assert.Equal(expected,ReflectionInspection.CompareStructure(a,b,options).Changes.ToArray());
+        Assert.Equal(expected,before.CompareStructure(after).Changes.ToArray());
     }
 }

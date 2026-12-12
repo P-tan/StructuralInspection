@@ -44,7 +44,7 @@ public static class Solution
         b.For<Run>().Member(x => x.Values).AsEntries();
         return b.Build();
     }
-    public static Comparison Compare(Run before, Run after) => before.Compare(after, Inspection);
+    public static Comparison Compare(Run before, Run after) => before.CompareStructure(after, Inspection);
     public static ProjectedComparison Project(Comparison comparison, bool changesOnly) => comparison.Project(Projection, changesOnly: changesOnly);
     public static string Name(ProjectedNode row, PresentationContext context) => row.GetDisplayName(context);
     public static string? Value(ProjectedNode row, PresentationContext context, PresentationConfiguration? options = null) => row.GetDisplayValue(context, options);

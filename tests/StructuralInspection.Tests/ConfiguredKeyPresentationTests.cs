@@ -51,8 +51,8 @@ public sealed class ConfiguredKeyPresentationTests
             Assert.Equal("有効",Key(tree).RenderLabel(Ja));
             Assert.Equal("Enabled label",Key(tree).RenderLabel(En));
         }
-        var changes=a.Compare(b,options).Changes.ToArray();
-        foreach(var candidate in new[]{changes,ReflectionInspection.Compare(a,b,options).Changes.ToArray(),before.Compare(after).Changes.ToArray()})
+        var changes=a.CompareStructure(b,options).Changes.ToArray();
+        foreach(var candidate in new[]{changes,ReflectionInspection.CompareStructure(a,b,options).Changes.ToArray(),before.CompareStructure(after).Changes.ToArray()})
         {
             Assert.Equal(changes,candidate);
             var element=Assert.Single(Assert.Single(candidate).Path.OfType<SegmentKey>());
@@ -73,8 +73,8 @@ public sealed class ConfiguredKeyPresentationTests
         var after=b.Inspect(options);
         Assert.Equal("#2",Key(before).RenderLabel(En));
         Assert.Equal("#2",Key(ReflectionInspection.Inspect(a,options)).RenderLabel(En));
-        var changes=a.Compare(b,options).Changes.ToArray();
-        foreach(var candidate in new[]{changes,ReflectionInspection.Compare(a,b,options).Changes.ToArray(),before.Compare(after).Changes.ToArray()})
+        var changes=a.CompareStructure(b,options).Changes.ToArray();
+        foreach(var candidate in new[]{changes,ReflectionInspection.CompareStructure(a,b,options).Changes.ToArray(),before.CompareStructure(after).Changes.ToArray()})
         {
             Assert.Equal(changes,candidate);
             Assert.Equal("#2",Assert.Single(Assert.Single(candidate).Path.OfType<SegmentKey>()).RenderLabel(En));
@@ -89,9 +89,9 @@ public sealed class ConfiguredKeyPresentationTests
         builder.For<ConfiguredFormatItem>().Key(x=>x.Code);
         var options=builder.Build();
         Assert.Throws<InvalidOperationException>(()=>empty.Inspect(options));
-        Assert.Throws<InvalidOperationException>(()=>empty.Compare(empty,options).Changes);
+        Assert.Throws<InvalidOperationException>(()=>empty.CompareStructure(empty,options).Changes);
         Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(empty,options));
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(empty,empty,options).Changes);
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.CompareStructure(empty,empty,options).Changes);
     }
 
     [Fact]

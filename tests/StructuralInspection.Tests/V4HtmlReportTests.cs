@@ -61,7 +61,7 @@ public sealed class V4HtmlReportTests
     [InlineData("Grouped", true)]
     public void Html_uses_scoped_headers_and_shared_change_semantics(string layout, bool inline)
     {
-        var comparison = Root("<before>").Compare(Root("&after")).Project(changesOnly: false);
+        var comparison = Root("<before>").CompareStructure(Root("&after")).Project(changesOnly: false);
         using var writer = new StringWriter();
         comparison.WriteHtml(writer, Context, new()
         {
@@ -94,7 +94,7 @@ public sealed class V4HtmlReportTests
         var after = new V3PresentationCollections(new Dictionary<string, int> { ["A<&"] = 202 }, [], []);
         var builder = ProjectionConfiguration.CreateBuilder();
         builder.For<V3PresentationCollections>().Member(x => x.Map).AsEntries();
-        var view = before.Compare(after).Project(null, builder.Build());
+        var view = before.CompareStructure(after).Project(null, builder.Build());
         var settings = new RenderConfiguration
         {
             Layout = Layout(layout),
@@ -133,7 +133,7 @@ public sealed class V4HtmlReportTests
             [Node.Scalar.Create(new Segment.Member("Private"), 99)]);
         var after = new Node.Group(Segment.Root.Instance, GroupKind.Object,
             [new Node.Group(new Segment.Member("Outer"), GroupKind.Object, [child])]);
-        var view = before.Compare(after).Project();
+        var view = before.CompareStructure(after).Project();
         var builder = PresentationConfiguration.CreateBuilder();
         int calls = 0;
         builder.For<int>().Formatter((_, _) => { calls++; return "sensitive"; });

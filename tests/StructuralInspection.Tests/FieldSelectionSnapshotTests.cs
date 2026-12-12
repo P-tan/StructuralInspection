@@ -36,7 +36,7 @@ public sealed class FieldSelectionSnapshotTests
             v => Assert.Equal(10d, Assert.IsType<FieldValue.Present>(v).Scalar.Value),
             v => Assert.Null(Assert.IsType<FieldValue.Present>(v).Scalar.Value));
         Assert.IsType<FieldValue.Missing>(restored.Read(Input(StringComparer.Ordinal, 20)).First());
-        Assert.IsType<Change.Modified>(Assert.Single(restored.Compare(before, after).Changes));
+        Assert.IsType<Change.Modified>(Assert.Single(restored.CompareStructure(before, after).Changes));
     }
 
     [Fact]

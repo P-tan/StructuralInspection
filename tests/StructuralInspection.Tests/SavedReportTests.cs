@@ -51,7 +51,7 @@ public sealed class SavedReportTests
         var after = new RevisedReport([other with { Current = 11m }, first with { Current = 1.5m }]);
         var values = report.Read(before).Cast<FieldValue.Present>().Select(item => item.Scalar.Value);
         Assert.Equal(new object?[] { 1.25m, ChannelFeature.None, flags }, values);
-        Assert.IsType<Change.Modified>(Assert.Single(report.Compare(before, after).Changes));
+        Assert.IsType<Change.Modified>(Assert.Single(report.CompareStructure(before, after).Changes));
         Assert.IsType<FieldValue.Missing>(report.Read(new([other])).First());
         Assert.IsType<FieldValue.NullAncestor>(report.Read(new(null)).First());
         Assert.Null(Assert.IsType<FieldValue.Present>(report.Read(new([first with { Current = null }])).First()).Scalar.Value);

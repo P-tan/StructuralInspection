@@ -40,10 +40,10 @@ public sealed class GeneratedObjectOptionsTests
         var after=b.Inspect(options);
         Assert.Equal(ReflectionInspection.Inspect(a,options),before);
         Assert.Equal(ReflectionInspection.Inspect(b,options),after);
-        var changes=a.Compare(b,options).Changes.ToArray();
+        var changes=a.CompareStructure(b,options).Changes.ToArray();
         Assert.Equal(2,changes.Length);
-        Assert.Equal(changes,ReflectionInspection.Compare(a,b,options).Changes.ToArray());
-        Assert.Equal(changes,before.Compare(after).Changes.ToArray());
+        Assert.Equal(changes,ReflectionInspection.CompareStructure(a,b,options).Changes.ToArray());
+        Assert.Equal(changes,before.CompareStructure(after).Changes.ToArray());
         foreach(var snapshot in new[]{before,ReflectionInspection.Inspect(a,options)})
         {
             var child=Assert.Single(snapshot.Project()!.Children,n=>n.Origin.Node.Segment is Member m&&m.Id=="Child");
@@ -52,7 +52,7 @@ public sealed class GeneratedObjectOptionsTests
             Assert.Equal("A",text.GetDisplayValue(PresentationContext.Current,display));
         }
         Assert.Equal(a.Inspect(),a.Inspect(InspectionConfiguration.Empty));
-        Assert.Equal(a.Compare(b).Changes.ToArray(),a.Compare(b,InspectionConfiguration.Empty).Changes.ToArray());
+        Assert.Equal(a.CompareStructure(b).Changes.ToArray(),a.CompareStructure(b,InspectionConfiguration.Empty).Changes.ToArray());
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class GeneratedObjectOptionsTests
         var b=new GeneratedOptionTracked(2);
         var builder=InspectionConfiguration.CreateBuilder();
         builder.For<GeneratedOptionTracked>().Member(x=>x.AFirst).Include();
-        var changes=a.Compare(b,builder.Build()).Changes;
+        var changes=a.CompareStructure(b,builder.Build()).Changes;
         Assert.Equal(0,a.Reads);
         Assert.True(changes.Any());
         Assert.Equal(0,a.Reads);
@@ -77,7 +77,7 @@ public sealed class GeneratedObjectOptionsTests
         builder.For<GeneratedOptionChild>().Atomic();
         var a=new GeneratedOptionRoot(new(1,"a"),1,1);
         var b=a with {Child=new(2,"a")};
-        var modified=Assert.IsType<Modified>(Assert.Single(a.Compare(b,builder.Build()).Changes));
+        var modified=Assert.IsType<Modified>(Assert.Single(a.CompareStructure(b,builder.Build()).Changes));
         Assert.Equal(Scalar.Create(new Member("Child"),a.Child),modified.Before);
         Assert.Equal(Scalar.Create(new Member("Child"),b.Child),modified.After);
         var configured=PresentationConfiguration.CreateBuilder();
@@ -104,15 +104,15 @@ public sealed class GeneratedObjectOptionsTests
         var a=after.Inspect(options);
         Assert.Equal(b,ReflectionInspection.Inspect(before,options));
         Assert.Equal(a,ReflectionInspection.Inspect(after,options));
-        var expected=Assert.IsType<Modified>(Assert.Single(b.Compare(a).Changes));
+        var expected=Assert.IsType<Modified>(Assert.Single(b.CompareStructure(a).Changes));
         Assert.True(expected.Path.IsRoot);
         Assert.Null(Assert.IsType<Scalar>(reverse?expected.After:expected.Before).Value);
         Assert.IsType<Group>(reverse?expected.Before:expected.After);
-        Assert.Equal(expected,Assert.Single(before.Compare(after,options).Changes));
-        Assert.Equal(expected,Assert.Single(ReflectionInspection.Compare(before,after,options).Changes));
-        Assert.Equal(expected,Assert.Single(before.Compare(after,options).Changes));
-        Assert.Equal(expected,Assert.Single(ReflectionInspection.Compare(before,after,options).Changes));
-        Assert.Empty(((GeneratedOptionRoot)null!).Compare(null!,options).Changes);
-        Assert.Empty(ReflectionInspection.Compare<GeneratedOptionRoot>(null!,null!,options).Changes);
+        Assert.Equal(expected,Assert.Single(before.CompareStructure(after,options).Changes));
+        Assert.Equal(expected,Assert.Single(ReflectionInspection.CompareStructure(before,after,options).Changes));
+        Assert.Equal(expected,Assert.Single(before.CompareStructure(after,options).Changes));
+        Assert.Equal(expected,Assert.Single(ReflectionInspection.CompareStructure(before,after,options).Changes));
+        Assert.Empty(((GeneratedOptionRoot)null!).CompareStructure(null!,options).Changes);
+        Assert.Empty(ReflectionInspection.CompareStructure<GeneratedOptionRoot>(null!,null!,options).Changes);
     }
 }

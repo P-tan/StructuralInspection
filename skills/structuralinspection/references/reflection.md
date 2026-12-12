@@ -4,7 +4,7 @@
 
 - `ReflectionInspection.Inspect<T>(value, options)`：元ツリーを取得する。
 - `Comparison.HasChanges` / `Comparison.Changes`：変更有無の短絡評価・差分の遅延列挙。
-- `ReflectionInspection.Compare<T>(before, after, options)`：左右の元ツリーと差分を保持する。
+- `ReflectionInspection.CompareStructure<T>(before, after, options)`：左右の元ツリーと差分を保持する。
 
 T は比較したい宣言型。同じ宣言型の左右を比較する。実行時型の自動展開を期待しない。options は省略可能。属性を付けられない場合は型付き Options で設定する。
 
@@ -36,12 +36,12 @@ if (!catalog.TryGetField(peaks, out var list) ||
 var selected = catalog.Prepare(new FieldSelection(area, RepeatBinding.ByKey(peaks, 1)));
 if (selected.Read(before).Single() is not FieldValue.Present { Scalar.Value: 12d } ||
     selected.Read(after).Single() is not FieldValue.Present { Scalar.Value: 13d } ||
-    selected.Compare(before, after).Changes.Single() is not Change.Modified)
+    selected.CompareStructure(before, after).Changes.Single() is not Change.Modified)
     throw new InvalidOperationException("Unexpected selected peak.");
 
 var snapshot = ReflectionInspection.Inspect<Method>(after, options);
-var changes = ReflectionInspection.Compare<Method>(before, after, options).Changes.ToArray();
-var comparison = ReflectionInspection.Compare<Method>(before, after, options);
+var changes = ReflectionInspection.CompareStructure<Method>(before, after, options).Changes.ToArray();
+var comparison = ReflectionInspection.CompareStructure<Method>(before, after, options);
 if (changes.Length != 2 ||
     changes.OfType<Change.Modified>().Count() != 1 ||
     changes.OfType<Change.Reordered>().Count() != 1 ||

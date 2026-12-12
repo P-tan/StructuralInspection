@@ -65,7 +65,7 @@ public sealed class GeneratedTypedFieldTests
                 v => Assert.Equal(120m, Assert.IsType<FieldValue.Present>(v).Scalar.Value),
                 v => Assert.Null(Assert.IsType<FieldValue.Present>(v).Scalar.Value),
                 v => Assert.Equal(4, Assert.IsType<FieldValue.Present>(v).Scalar.Value));
-            var change = Assert.IsType<Change.Modified>(Assert.Single(view.Compare(before, after).Changes));
+            var change = Assert.IsType<Change.Modified>(Assert.Single(view.CompareStructure(before, after).Changes));
             Assert.True(owner.TryGetField(change, out var field));
             Assert.Equal(rows.Area.Reference, field.Reference);
         }
@@ -130,7 +130,7 @@ public sealed class GeneratedTypedFieldTests
             Assert.Throws<NotSupportedException>(() => selected.Export());
             Assert.Equal("old", Assert.IsType<FieldValue.Present>(Assert.Single(selected.Read(before))).Scalar.Value);
             Assert.Empty(selected.Read(after));
-            var changed = Assert.IsType<Change.Modified>(Assert.Single(selected.Compare(before, after).Changes));
+            var changed = Assert.IsType<Change.Modified>(Assert.Single(selected.CompareStructure(before, after).Changes));
             Assert.Equal("old", Assert.IsType<InspectionNode.Scalar>(changed.Before).Value);
             Assert.Equal("new", Assert.IsType<InspectionNode.Scalar>(changed.After).Value);
         }
@@ -149,8 +149,8 @@ public sealed class GeneratedTypedFieldTests
         var area = rows.Area.Select(rows.ByKey(7));
         var before = new TypedExperiment([new(7, 90.1m, null)], [], "A");
         var after = before with { Rows = [new(7, 90.2m, null)] };
-        Assert.False(rounded.Prepare(area).Compare(before, after).HasChanges);
-        Assert.True(catalog.Prepare(area).Compare(before, after).HasChanges);
+        Assert.False(rounded.Prepare(area).CompareStructure(before, after).HasChanges);
+        Assert.True(catalog.Prepare(area).CompareStructure(before, after).HasChanges);
         var manual = rounded.Prepare(new FieldSelection(rows.Area.Reference, rows.ByKey(7).Binding));
         Assert.IsType<FieldValue.Missing>(Assert.Single(manual.Read(before with { Rows = [new(8, 90.1m, null)] })));
         Assert.IsType<FieldValue.NullAncestor>(Assert.Single(manual.Read(before with { Rows = null })));

@@ -58,7 +58,7 @@ public sealed class V4FieldPresentationTests
         var right=catalog.Open(new([new("a",new FieldBindingValue.Text("1,23"),new FieldBindingValue.Number(2),2),
             new("b",null,null,3)],new Dictionary<string,double>()));
         var area=catalog.Prepare(Area,new CatalogPlan<FieldPresentationRoot>.Binding.All(Rows));
-        var comparison=catalog.Compare(left,right);
+        var comparison=catalog.CompareStructure(left,right);
         var projected=comparison.Project(changesOnly:false);
         var rows=Assert.Single(projected.After!.Children,r=>r.Origin.Node.Segment is PathSegment.Member {Id:"Rows"});
         var rowA=Assert.Single(rows.Children,r=>r.Origin.Node.Segment is PathSegment.Key {Value:"a"});
