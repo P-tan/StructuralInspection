@@ -23,9 +23,10 @@ internal sealed class TypedKeySlots<K>:IKeySlots where K:notnull
     {
         Policy=policy;
         index=KeyedIndex<K,int>.Create(Enumerable.Range(0,count),key,comparer);
-        segments=new(count,i=>new(index.KeyAt(i),policy,formatter,standard));
+        segments=new(count,i=>new(index.Keys[i],policy,formatter,standard));
     }
 
+    internal IReadOnlyList<K> Values=>index.Keys;
     public int Count=>segments.Count;
     public IInspectionEquality Policy { get; }
     public PathSegment.Key KeyAt(int slot)=>segments[slot];

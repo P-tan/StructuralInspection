@@ -20,16 +20,12 @@ internal interface ITypedColumn
     InspectionNode Node(int index);
 }
 
-internal interface ITypedColumn<TValue>
-{
-    TValue Read(int index);
-}
-
-internal sealed class TypedColumn<TSource,TValue> : ITypedColumn,ITypedColumn<TValue>
+internal sealed class TypedColumn<TSource,TValue> : ITypedColumn
 {
     private readonly object plan;
     private readonly Func<TValue,TValue,bool?> equal;
-    private readonly DeferredInspectionList<TValue> values;
+    private IReadOnlyList<TValue> values;
+    internal Func<TSource,TValue> Getter { get; }
     private readonly DeferredInspectionList<InspectionNode> nodes;
 
     internal TypedColumn(Func<TSource,TValue> getter,object plan,
@@ -37,7 +33,8 @@ internal sealed class TypedColumn<TSource,TValue> : ITypedColumn,ITypedColumn<TV
     {
         this.plan=plan;
         this.equal=equal;
-        values=new(rows.Count,i=>getter(rows[i]));
+        Getter=getter;
+        values=new DeferredInspectionList<TValue>(rows.Count,i=>getter(rows[i]));
         nodes=new(rows.Count,i=>createNode(values[i]));
     }
 
@@ -45,7 +42,10 @@ internal sealed class TypedColumn<TSource,TValue> : ITypedColumn,ITypedColumn<TV
         => other is TypedColumn<TSource,TValue> typed && ReferenceEquals(plan,typed.plan)
             ? equal(values[index],typed.values[otherIndex]) : null;
     public InspectionNode Node(int index)=>nodes[index];
-    public TValue Read(int index)=>values[index];
+
+    // Only called during construction, before this column is published. The
+    // validated index already stores the original value at every source slot.
+    internal void UseValidatedKeys(IReadOnlyList<TValue> keys)=>values=keys;
 }
 
 // Flat scalar positional rows can avoid materializing groups, alignment
@@ -96,27 +96,29 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
         var rows=values as IReadOnlyList<T> ?? values.ToArray();
         var storage=new TypedRows<T>(rows,plan,ancestry);
         var policy=InspectionIdentity.CreateTyped(comparer,policyId);
-        ITypedColumn<K>? sharedKey=null;
+        TypedColumn<T,K>? sharedKey=null;
         if(directMember is not null)
         {
             int slot=Array.FindIndex(storage.members,m=>m.Name.DeclaringType==directMember.DeclaringType &&
                 StringComparer.Ordinal.Equals(m.Name.OriginalName,directMember.Name));
-            if(slot>=0) sharedKey=storage.columns[slot] as ITypedColumn<K>;
+            if(slot>=0) sharedKey=storage.columns[slot] as TypedColumn<T,K>;
         }
         else if(declaredGetter is not null)
         {
             int slot=Array.FindIndex(storage.members,m=>Equals(m.Getter,declaredGetter));
-            if(slot>=0) sharedKey=storage.columns[slot] as ITypedColumn<K>;
+            if(slot>=0) sharedKey=storage.columns[slot] as TypedColumn<T,K>;
         }
         K ReadKey(int i)
         {
             var row=rows[i];
             if(row is null)throw new ArgumentException("A keyed sequence element cannot be null.");
-            var value=sharedKey is null?key(row):sharedKey.Read(i);
+            var value=sharedKey is null?key(row):sharedKey.Getter(row);
             ArgumentNullException.ThrowIfNull(value);
             return value;
         }
-        storage.keys=new TypedKeySlots<K>(rows.Count,ReadKey,comparer,policy,formatter,standard);
+        var slots=new TypedKeySlots<K>(rows.Count,ReadKey,comparer,policy,formatter,standard);
+        sharedKey?.UseValidatedKeys(slots.Values);
+        storage.keys=slots;
         return InspectionNode.Group.DeferredKeyed(segment,storage.keys,
             storage.Row,declaredType,valuePolicy,storage);
     }

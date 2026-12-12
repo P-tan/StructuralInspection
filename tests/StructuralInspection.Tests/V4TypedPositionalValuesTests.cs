@@ -142,6 +142,16 @@ public sealed class V4TypedKeyedValuesTests
         Assert.Single(changes.OfType<Change.Removed>());
         Assert.Single(changes.OfType<Change.Added>());
         Assert.Single(changes.OfType<Change.Reordered>());
+        // Matching ignores case under the configured policy, but scalar equality
+        // still sees the original spelling on each side after reordering.
+        var ids=changes.OfType<Change.Modified>().Where(c=>c.Path.LastSegment is PathSegment.Member {Id:"Id"});
+        if(configured)
+        {
+            var id=Assert.Single(ids);
+            Assert.Equal("b",Assert.IsType<InspectionNode.Scalar>(id.Before).Value);
+            Assert.Equal("B",Assert.IsType<InspectionNode.Scalar>(id.After).Value);
+        }
+        else Assert.Empty(ids);
         var area=Assert.Single(changes.OfType<Change.Modified>(),c=>c.Path.LastSegment is PathSegment.Member {Id:"Area"});
         Assert.Equal(configured?"B":"b",Assert.IsType<PathSegment.Key>(area.Path.ElementAt(1)).Value);
         Assert.True(comparison.Before.TryGetNode(area.Path,out var old));
