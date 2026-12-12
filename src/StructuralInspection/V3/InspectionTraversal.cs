@@ -97,14 +97,8 @@ public static class InspectionTraversal
                 current = group.Children[slot];
                 continue;
             }
-            int memberIndex = -1;
-            if (group.Kind == GroupKind.Object && segment is PathSegment.Member member)
-                for (int i=0;i<group.Children.Count;i++)
-                    if (group.MemberIdentity(i).Equals(member))
-                    {
-                        memberIndex = i;
-                        break;
-                    }
+            int memberIndex = group.Kind == GroupKind.Object && segment is PathSegment.Member member
+                ? group.FindMember(member.Id) : -1;
             if (memberIndex < 0)
             {
                 result = null;

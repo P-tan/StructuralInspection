@@ -78,11 +78,13 @@ public readonly struct InspectionArray<T> : IEquatable<InspectionArray<T>>, IRea
 // first evaluation is serialized per page, not per individual Lazy object.
 internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
 {
-    private const int PageSize = 64;
+    // One bit per slot. Only successful values can be read outside the page lock.
+    private const int PageSize = sizeof(ulong) * 8;
     private sealed class Page(int length)
     {
         internal readonly T[] Values = new T[length];
-        internal readonly int[] States = new int[length];
+        internal ulong Ready;
+        internal ulong Evaluating;
         internal System.Runtime.ExceptionServices.ExceptionDispatchInfo?[]? Errors;
     }
 
@@ -117,36 +119,33 @@ internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
                 var candidate = new Page(Math.Min(PageSize,count-pageIndex*PageSize));
                 page = Interlocked.CompareExchange(ref pages[pageIndex],candidate,null) ?? candidate;
             }
-            if (Volatile.Read(ref page.States[offset]) == 2)
+            ulong bit = 1UL << offset;
+            if ((Volatile.Read(ref page.Ready) & bit) != 0)
                 return page.Values[offset];
             lock (page)
             {
-                switch (page.States[offset])
-                {
-                    case 2: return page.Values[offset];
-                    case 3:
-                        page.Errors![offset]!.Throw();
-                        throw new InvalidOperationException("Unreachable.");
-                    case 1:
-                        throw new InvalidOperationException("Reentrant deferred slot evaluation.");
-                }
-                page.States[offset] = 1;
+                if ((page.Ready & bit) != 0) return page.Values[offset];
+                page.Errors?[offset]?.Throw();
+                if ((page.Evaluating & bit) != 0)
+                    throw new InvalidOperationException("Reentrant deferred slot evaluation.");
+                page.Evaluating |= bit;
                 try
                 {
                     T value = factory!(index);
                     page.Values[offset] = value;
-                    Volatile.Write(ref page.States[offset],2);
+                    // Nested evaluation can complete other slots on this page.
+                    Volatile.Write(ref page.Ready, page.Ready | bit);
                     return value;
                 }
                 catch (Exception ex)
                 {
                     page.Errors ??= new System.Runtime.ExceptionServices.ExceptionDispatchInfo?[page.Values.Length];
                     page.Errors[offset] = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
-                    Volatile.Write(ref page.States[offset],3);
                     throw;
                 }
                 finally
                 {
+                    page.Evaluating &= ~bit;
                     if (Interlocked.Decrement(ref remaining) == 0)
                         Volatile.Write(ref factory,null);
                 }

@@ -66,14 +66,14 @@ public sealed class GeneratedSchema<T>
     /// <param name="options">比較設定。nullは既定。</param>
     public InspectionNode Inspect(T value, InspectionConfiguration? options = null)
         => (options is null ? defaultPlan.Value : GetPlan(options))
-            .InspectNode(value, new TraversalState(true), PathSegment.Root.Instance);
+            .InspectNode(value, TraversalState.Root, PathSegment.Root.Instance);
 
     /// <summary>左右のドメインオブジェクトの構造と差分を取得します。</summary>
     public Comparison Compare(T before, T after, InspectionConfiguration? options = null)
     {
         var plan = options is null ? defaultPlan.Value : GetPlan(options);
-        return new(() => plan.InspectNode(before, new TraversalState(true), PathSegment.Root.Instance),
-            () => plan.InspectNode(after, new TraversalState(true), PathSegment.Root.Instance),
+        return new(() => plan.InspectNode(before, TraversalState.Root, PathSegment.Root.Instance),
+            () => plan.InspectNode(after, TraversalState.Root, PathSegment.Root.Instance),
             !typeof(T).IsValueType && ReferenceEquals(before, after));
     }
 
@@ -84,7 +84,7 @@ public sealed class GeneratedSchema<T>
     internal CatalogPlan<T> CreateCatalogPlan(InspectionConfiguration? options=null, CatalogMetadata? metadata=null)
     {
         var plan=options is null ? defaultPlan.Value : GetPlan(options);
-        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance),metadata,FiniteDefinition);
+        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,TraversalState.Root,PathSegment.Root.Instance),metadata,FiniteDefinition);
     }
 
     private GeneratedPlan<T> GetPlan(InspectionConfiguration options)
@@ -133,30 +133,22 @@ public sealed class GeneratedSchema<T>
             if(bound.Select(m=>m.Name.Id).Distinct(StringComparer.Ordinal).Count()!=bound.Length)
                 throw new InvalidOperationException("Duplicate inspection member ID.");
             bool trackReference=!typeof(T).IsValueType && !FiniteDefinition;
-            var v3Bound = bound.Select(member => (Member: member, Segment: member.Name)).ToArray();
-            var memberNames = v3Bound.Select(entry=>entry.Segment).ToImmutableArray();
+            var layout = new MemberLayout(bound.Select(member => member.Name).ToImmutableArray());
             InspectionNode InspectNode(T value, TraversalState state, PathSegment segment)
             {
                 if (value is null) return InspectionNode.Scalar.Create(segment, value);
-                state.Enter(value, trackReference);
-                try
-                {
-                    if(state.Deferred)
-                    {
-                        var ancestry=state.ForkForChild();
-                        return InspectionNode.Group.DeferredObject(segment,memberNames,
-                            i=>v3Bound[i].Member.InspectNode(value,ancestry.ForkForChild(),v3Bound[i].Segment),
-                            typeof(T));
-                    }
-                    var children = ImmutableArray.CreateBuilder<InspectionNode>(v3Bound.Length);
-                    foreach (var entry in v3Bound)
-                        children.Add(entry.Member.InspectNode(value, state, entry.Segment));
-                    return new InspectionNode.Group(segment, GroupKind.Object, children.MoveToImmutable(), declaredType: typeof(T));
-                }
-                finally { state.Exit(value, trackReference); }
+                var ancestry = state.Enter(value, trackReference);
+                if (state.Deferred)
+                    return InspectionNode.Group.DeferredObject(segment, layout,
+                        i => bound[i].InspectNode(value, ancestry, bound[i].Name), typeof(T));
+
+                var children = ImmutableArray.CreateBuilder<InspectionNode>(bound.Length);
+                foreach (var member in bound)
+                    children.Add(member.InspectNode(value, ancestry, member.Name));
+                return new InspectionNode.Group(segment, GroupKind.Object, children.MoveToImmutable(), declaredType: typeof(T));
             }
             var rowPlan = new Lazy<TypedRowPlan<T>>(() => new(InspectNode,
-                bound.Select(m=>new TypedRowMember<T>(m.Name,m.IsScalar,m.CreateColumn,m.Getter)).ToArray()));
+                bound.Select(m=>new TypedRowMember<T>(m.Name,m.IsScalar,m.CreateColumn,m.Getter)).ToArray(),layout));
             return new GeneratedPlan<T>(InspectNode,RowPlan:()=>rowPlan.Value,
                 Catalog:()=>new(typeof(T),CatalogKind.Object,
                     bound.Select(m=>new CatalogMember(m.Name,m.Catalog,m.FieldId)).ToArray()));

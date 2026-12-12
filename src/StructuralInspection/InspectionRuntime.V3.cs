@@ -27,8 +27,7 @@ public static partial class InspectionRuntime
             if(scalar is not null)
             {
                 var typed=new TypedScalarSequence<T>(indexed,scalar,comparer,policy);
-                return Node.Group.DeferredSequence(segment,indexed.Count,typed.Node,declaredType,
-                    policy??explicitPolicy,typed);
+                return Node.Group.DeferredScalars(segment,typed,declaredType,policy??explicitPolicy);
             }
             return Node.Group.DeferredSequence(segment,indexed.Count,
                 i=>ApplyScalarPolicy(inspect(indexed[i],new Segment.Index(i)),policy),
