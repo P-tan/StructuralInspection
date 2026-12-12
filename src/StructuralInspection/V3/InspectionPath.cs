@@ -13,7 +13,7 @@ public sealed class InspectionPath : IEquatable<InspectionPath>, IReadOnlyCollec
     // Zero is the uncached sentinel; a genuine zero hash may be recomputed.
     private int cachedHash;
 
-    private InspectionPath() { }
+    internal InspectionPath() { }
 
     private InspectionPath(InspectionPath parent, PathSegment segment)
     {
