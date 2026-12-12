@@ -513,8 +513,10 @@ public sealed partial class InspectionGenerator : IIncrementalGenerator
             source.AppendLine("/// <param name=\"options\">実効スキーマに適用する比較設定。null は既定設定。</param>");
             source.AppendLine($"public static global::StructuralInspection.FieldCatalog<{node.Name}> CreateFieldCatalog(global::StructuralInspection.InspectionConfiguration? options = null)");
             source.AppendLine($"    => global::StructuralInspection.GeneratedInspectionExtensions.ConfiguredSchemas.{node.S}.CreateFieldCatalog(new global::StructuralInspection.CatalogId({Q(id)}), options);");
-            if (WantsTypedFields(attribute)) EmitTypedFields(source, node, id);
+            var extensions = new StringBuilder();
+            if (WantsTypedFields(attribute)) EmitTypedFields(source, node, id, extensions);
             source.Append('}', hierarchy.Count);
+            if (extensions.Length > 0) source.AppendLine().Append(extensions);
             context.AddSource($"StructuralInspection.FieldCatalog.{node.S}.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
         }
 

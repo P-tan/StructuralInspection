@@ -1,0 +1,25 @@
+name: Tree field spike
+on:
+  pull_request:
+    paths:
+      - 'eng/spikes/TreeSelection/**'
+      - 'src/StructuralInspection.Generator/**'
+      - '.github/workflows/tree-field-spike.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.head_ref == 'spike/auto-tree-selection'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Verify selection across assemblies and measure generation costs
+        run: bash eng/spikes/TreeSelection/verify.sh --source https://api.nuget.org/v3/index.json

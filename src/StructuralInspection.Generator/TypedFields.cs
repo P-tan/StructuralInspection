@@ -28,7 +28,7 @@ public sealed partial class InspectionGenerator
         private static ISymbol[] Columns(List<(ISymbol Member, Node Shape)> fields) =>
             fields.Where(f => (f.Shape.Underlying ?? f.Shape).IsScalar).Select(f => f.Member).ToArray();
 
-        private void EmitTypedFields(StringBuilder code, Node node, string catalog)
+        private void EmitTypedFields(StringBuilder code, Node node, string catalog, StringBuilder extensions)
         {
             var root = (INamedTypeSymbol)node.Type;
             if (node.Fields is not { } members)
@@ -50,6 +50,11 @@ public sealed partial class InspectionGenerator
                 return;
             }
 
+            // Spike only. The model and the runtime stay identical across the three trials.
+            var symbols = ((Microsoft.CodeAnalysis.CSharp.CSharpParseOptions)
+                root.DeclaringSyntaxReferences[0].SyntaxTree.Options).PreprocessorSymbolNames;
+            bool structure = symbols.Contains("SI_TREE_STRUCT");
+            bool extension = symbols.Contains("SI_TREE_EXTENSION");
             code.AppendLine("/// <summary>宣言した単一値と一覧の列を型付きで選びます。</summary>");
             code.AppendLine("public static class Fields {");
             EmitColumns(code, members, Columns(members), catalog, "", null);
@@ -74,6 +79,7 @@ public sealed partial class InspectionGenerator
                 string scope = member.Name + "Scope";
                 if (members.Any(m => m.Member.Name == scope) || columns.Any(c =>
                     (c.Name == scope || c.Name is "Reference" or "All" or "Where" or "WhereDisplayValue" ||
+                        ((structure || extension) && c.Name == "Binding") ||
                         c.Name == (key is null ? "ByIndex" : "ByKey"))))
                 {
                     Error(member, "Typed fields would collide with a generated row helper. Fix: rename the conflicting member or omit TypedFields.");
@@ -86,9 +92,51 @@ public sealed partial class InspectionGenerator
                 code.AppendLine("/// <summary>実行時の View 合成にも使える一覧の参照です。</summary>");
                 code.AppendLine($"public {Library}FieldReference Reference {{ get; }} = new(new({Q(catalog)}), new({Q(LocalId(member))}));");
                 EmitColumns(code, children, columns, catalog, MemberPath(member) + "/e/", scope);
-                EmitSelectors(code, scope, key);
+                var selected = "Selection";
+                while (columns.Any(c => c.Name == selected)) selected += "_";
+                EmitSelectors(code, scope, key, structure ? selected : null);
+                if (structure || extension)
+                {
+                    string row = "__row";
+                    while (columns.Any(c => c.Name == row)) row += "_";
+                    var path = $"{node.Name}.Fields";
+                    var target = structure ? code : extensions;
+                    var token = $"{Library}FieldRow<{path}.{scope}>";
+                    if (structure)
+                    {
+                        code.AppendLine("/// <summary>この繰り返しの要素指定です。</summary>");
+                        code.AppendLine($"public readonly struct {selected} {{");
+                        code.AppendLine($"private readonly {token} {row};");
+                        code.AppendLine($"internal {selected}({Library}RepeatBinding binding) => {row} = new(binding);");
+                        code.AppendLine("/// <summary>繰り返しの指定を取り出します。</summary>");
+                        code.AppendLine($"public {Library}RepeatBinding Binding => {row}.Binding;");
+                    }
+                    else
+                    {
+                        if (extensions.Length == 0)
+                        {
+                            var accessibility = "public";
+                            string name = "FieldSelections";
+                            for (var t = root; t is not null; t = t.ContainingType)
+                            {
+                                if (t.DeclaredAccessibility != Accessibility.Public) accessibility = "internal";
+                                name = t.Name + "_" + name;
+                            }
+                            extensions.AppendLine("/// <summary>要素指定から項目を選びます。</summary>");
+                            extensions.AppendLine($"{accessibility} static class {name} {{");
+                        }
+                        extensions.AppendLine($"extension({token} {row}) {{");
+                    }
+                    foreach (var column in columns)
+                    {
+                        target.AppendLine("/// <summary>指定した要素の項目を選びます。</summary>");
+                        target.AppendLine($"public {Library}FieldSelection {Prop(column)} => {path}.{Prop(member)}.{Prop(column)}.Select({row});");
+                    }
+                    target.AppendLine("}");
+                }
                 code.AppendLine("}");
             }
+            if (extensions.Length > 0) extensions.AppendLine("}");
             code.AppendLine("}");
         }
 
@@ -123,12 +171,13 @@ public sealed partial class InspectionGenerator
             }
         }
 
-        private static void EmitSelectors(StringBuilder code, string scope, ISymbol? key)
+        private static void EmitSelectors(StringBuilder code, string scope, ISymbol? key, string? selected)
         {
             void Selector(string description, string signature, string call)
             {
                 code.AppendLine($"/// <summary>{description}</summary>");
-                code.AppendLine($"public {Library}FieldRow<{scope}> {signature} => new({Library}RepeatBinding.{call});");
+                var result = selected ?? $"{Library}FieldRow<{scope}>";
+                code.AppendLine($"public {result} {signature} => new({Library}RepeatBinding.{call});");
             }
 
             Selector("全行を選びます。", "All()", "All(Reference)");
