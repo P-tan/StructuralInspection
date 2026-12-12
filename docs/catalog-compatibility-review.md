@@ -43,9 +43,11 @@ dotnet test StructuralInspection.slnx -c Release -warnaserror --filter FullyQual
 
 保存した選択のサンプルだけでは、利用者が自由に選べる全項目を網羅できない。全件の検査が必要なら、利用側の CI で旧契約と現行の実効定義を照合する一つの操作を優先して検討する。選択の復元と契約の比較は入力も診断の目的も異なる。
 
-- [内部 Manifest](../src/StructuralInspection/CatalogManifest.cs) は旧版の各葉について、欠落、値の契約、外側から順に並ぶ繰り返しの契約を検査できる。既存の固定選択に影響しない追加を許す。組み合わせたカタログでは内部の名前修飾を永続化せず、公開の FieldReference を基準にする必要がある。
+[検査用の定義の抽出](../tests/StructuralInspection.Tests/Compatibility/CatalogManifestBuilder.cs)、履歴検査と JSON の読み書きはテストプロジェクトに置く。配布する DLL には選択の保存・復元と、バリアント定義が参照する内部の値契約型が残る。通常の実行時の値取得はこの契約の指定を要求しない。検査には製品の実効定義を使い、固定した旧版のデータを維持する。
+
+- [内部 Manifest](../tests/StructuralInspection.Tests/Compatibility/CatalogManifest.cs) は旧版の各葉について、欠落、値の契約、外側から順に並ぶ繰り返しの契約を検査できる。既存の固定選択に影響しない追加を許す。組み合わせたカタログでは内部の名前修飾を永続化せず、公開の FieldReference を基準にする必要がある。
 - 格納型と基本型、格納値と基本値の null 許容性、状態、意味、単位、値の等価性、キー型・照合規則・符号化方式を分ける。実効定義から取得できない意味はアプリの宣言を求める。内部の値契約には型 ID が一つしかなく、宣言のない比較規則まで自動で検査できるわけではない。
-- [廃止 ID の履歴検査](../src/StructuralInspection/CatalogIdHistory.cs) は現状では Manifest の葉に限る。繰り返し自体やグループの ID を保証対象にする場合は別途履歴の範囲を決める。履歴に残す版と移行先をアプリで管理し、未知の参照に自動で別名を付けない。
-- [内部スナップショット](../src/StructuralInspection/CatalogManifestSnapshot.cs) の版と公開の FieldSelectionSnapshot の版は独立している。内部 JSON、比較の実装型、任意の関数を保存契約に含めない。Getter や Comparer の意味が等しいことは自動証明できない。
+- [廃止 ID の履歴検査](../tests/StructuralInspection.Tests/Compatibility/CatalogIdHistory.cs) は現状では Manifest の葉に限る。繰り返し自体やグループの ID を保証対象にする場合は別途履歴の範囲を決める。履歴に残す版と移行先をアプリで管理し、未知の参照に自動で別名を付けない。
+- [内部スナップショット](../tests/StructuralInspection.Tests/Compatibility/CatalogManifestSnapshot.cs) の版と公開の FieldSelectionSnapshot の版は独立している。内部 JSON、比較の実装型、任意の関数を保存契約に含めない。Getter や Comparer の意味が等しいことは自動証明できない。
 
 まず既存 API で利用側の固定例を検証し、カタログ全体の検査が必要な利用場面に限って公開範囲を判断する。診断で保証する範囲、過去版の読み取り、廃止 ID の扱いは公開前の判断事項として残す。
