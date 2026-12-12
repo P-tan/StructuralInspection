@@ -17,11 +17,12 @@ public sealed class NavigationBranch
     [InspectionId("a/µ"), Display(Name = "Amount")] public int Amount => throw new InvalidOperationException();
 }
 
-// A wide node exercises the indexed lookup as well as the small shared children.
+// Recursion forces the shared graph even below the small schema threshold.
+// The wide root uses indexed lookup, its children use the short linear scan.
 [GenerateFieldCatalog("dispatch")]
 public sealed partial record Dispatch(
     IReadOnlyList<NavigationBranch> Incoming, IReadOnlyList<NavigationBranch> Outgoing,
-    int A, int B, int C, int D, int E, int F, int G);
+    int A, int B, int C, int D, int E, int F, RecursiveTreeItem Payload);
 
 public sealed class CatalogTraversalLawTests
 {
