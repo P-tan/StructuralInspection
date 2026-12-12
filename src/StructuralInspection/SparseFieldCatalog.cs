@@ -26,9 +26,12 @@ public sealed partial class FieldCatalog<TSource>
     private sealed class Sparse(CatalogList list, Func<HashSet<FieldReference>, FieldCatalog<TSource>> reduce)
     {
         internal CatalogList List => list;
+        internal Sparse NewOwner() => new(list, reduce);
         internal FieldCatalog<TSource> Reduce(HashSet<FieldReference> paths) => reduce(paths);
         internal readonly object Owner = new();
-        internal readonly ConditionalWeakTable<InspectionPath, FieldCatalog<TSource>> Origins = new();
+        private ConditionalWeakTable<InspectionPath, FieldCatalog<TSource>>? origins;
+        internal ConditionalWeakTable<InspectionPath, FieldCatalog<TSource>> Origins =>
+            LazyInitializer.EnsureInitialized(ref origins, static () => new());
     }
 
     private readonly Sparse? sparse;

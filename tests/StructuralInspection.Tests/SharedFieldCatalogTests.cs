@@ -177,6 +177,23 @@ public sealed class SharedFieldCatalogTests
     }
 
     [Fact]
+    public void Shared_template_keeps_origins_and_inputs_private_to_each_catalog()
+    {
+        var first = SharedTree.CreateFieldCatalog();
+        var second = SharedTree.CreateFieldCatalog();
+        Assert.Same(first.Fields, second.Fields);
+        var selection = new FieldSelection(Value, ElementSelector.ByKey(Rows, 7));
+        var a = first.Prepare(selection);
+        var b = second.Prepare(selection);
+        var change = Assert.Single(a.CompareStructure(Input(2), Input(3)).Changes);
+        Assert.True(first.TryGetField(change, out _));
+        Assert.False(second.TryGetField(change, out _));
+        var mixed = Assert.Single(a.Inspect(Input(1)).CompareStructure(b.Inspect(Input(2))).Changes);
+        Assert.False(first.TryGetField(mixed, out _));
+        Assert.False(second.TryGetField(mixed, out _));
+    }
+
+    [Fact]
     public void Variant_policy_is_shared_across_preparations_but_values_are_not()
     {
         var catalog = Catalog(false).WithVariant<int, long>(Value, x => (true, x))

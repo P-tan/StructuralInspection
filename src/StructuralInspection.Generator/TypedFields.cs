@@ -63,6 +63,7 @@ public sealed partial class InspectionGenerator
             var ownerField = Unique("__owner");
             var ownerAccess = Unique("__scope");
             var pathField = Unique("__path");
+            var instance = Unique("__instance");
             var active = new HashSet<Node> { node };
             int expanded = 0;
             EmitObject(members, "", "Fields", node.Name + ".Fields", null, null);
@@ -130,11 +131,17 @@ public sealed partial class InspectionGenerator
                             continue;
                         }
                         code.AppendLine("/// <summary>配下の項目をたどります。</summary>");
-                        var accessor = selected == null ? "{ get; } = new();" : $"=> new({ownerAccess}, {pathField});";
+                        var accessor = selected == null ? $"=> {name}.{instance};" : $"=> new({ownerAccess}, {pathField});";
                         code.AppendLine($"public {modifier}{name} {property} {accessor}");
                         code.AppendLine("/// <summary>このグループの型付き項目です。</summary>");
                         code.AppendLine($"public sealed class {name} {{");
-                        if (selected == null) code.AppendLine($"internal {name}() {{ }}");
+                        if (selected == null)
+                        {
+                            // Each generated scope owns its singleton. Initializing a
+                            // parent never constructs all its descendants and siblings.
+                            code.AppendLine($"internal static readonly {name} {instance} = new();");
+                            code.AppendLine($"internal {name}() {{ }}");
+                        }
                         else EmitContext(name, scope!, list == null);
                         if (list == null)
                             EmitObject(children, path, name, qualified, scope, selected == null ? null : selected + "." + property);

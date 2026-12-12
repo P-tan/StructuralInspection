@@ -153,6 +153,16 @@ public sealed partial class FieldCatalog<TSource>
         namespaces = new() { [id] = "" };
     }
 
+    internal FieldCatalog(FieldCatalog<TSource> template)
+    {
+        Id = template.Id;
+        Fields = template.Fields;
+        index = template.index;
+        namespaces = template.namespaces;
+        if (template.sparse is { } shared) sparse = shared.NewOwner();
+        else plan = new(template.Plan);
+    }
+
     private FieldCatalog(CatalogId id, IReadOnlyList<FieldDefinition> fields,
         Dictionary<CatalogId, string> prefixes, CatalogPlan<TSource> plan)
     {

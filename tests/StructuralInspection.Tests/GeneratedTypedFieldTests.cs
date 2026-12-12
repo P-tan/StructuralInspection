@@ -179,8 +179,44 @@ public sealed partial record TypedNullableInput(TypedAmount? Price, TypedNullabl
 [GenerateFieldCatalog("publication", TypedFields = true)]
 public sealed partial record PublicationModel(int First, TypedCounter[] Rows);
 
+[GenerateFieldCatalog("scopes", TypedFields = true)]
+public sealed partial record ScopeOwner(ScopePair Pair);
+public sealed record ScopePair(ScopeItem Left, ScopeItem Right);
+public sealed record ScopeItem(int __instance, int Value);
+
 public sealed class TypedNullableTests
 {
+    [Fact]
+    public void Shared_group_type_keeps_distinct_paths_and_publishes_one_instance_per_path()
+    {
+        var groups = new object[128];
+        Parallel.For(0, groups.Length, i => groups[i] = ScopeOwner.Fields.Pair.Left);
+        Assert.All(groups, group => Assert.Same(ScopeOwner.Fields.Pair.Left, group));
+        var pair = ScopeOwner.Fields.Pair;
+        Assert.Equal("auto:m:Pair/m:Left/m:__instance", pair.Left.__instance.Reference.FieldId.Value);
+        Assert.Equal("auto:m:Pair/m:Right/m:Value", pair.Right.Value.Reference.FieldId.Value);
+        Assert.NotEqual(pair.Left.Value.Reference, pair.Right.Value.Reference);
+        // Reading the parent must not allocate and retain each child as a property backing field.
+        var children = pair.GetType().GetFields(System.Reflection.BindingFlags.Instance |
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        Assert.DoesNotContain(children, f => f.FieldType == pair.Left.GetType() || f.FieldType == pair.Right.GetType());
+    }
+
+    [Fact]
+    public void Generated_default_definitions_are_shared_but_owners_and_explicit_settings_are_independent()
+    {
+        var catalogs = new FieldCatalog<ScopeOwner>[64];
+        Parallel.For(0, catalogs.Length, i => catalogs[i] = ScopeOwner.CreateFieldCatalog());
+        Assert.All(catalogs, catalog => Assert.Same(catalogs[0].Fields, catalog.Fields));
+        Assert.NotSame(catalogs[0], catalogs[1]);
+        var options = InspectionConfiguration.CreateBuilder();
+        options.For<ScopePair>().Member(x => x.Left).Ignore();
+        var configured = ScopeOwner.CreateFieldCatalog(options.Build());
+        var field = ScopeOwner.Fields.Pair.Left.Value;
+        Assert.False(configured.TryGetField(field.Reference, out _));
+        Assert.True(ScopeOwner.CreateFieldCatalog().TryGetField(field.Reference, out _));
+    }
+
     [Fact]
     public void Concurrent_column_access_publishes_one_reference_per_declaration()
     {

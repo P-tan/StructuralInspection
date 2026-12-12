@@ -27,7 +27,8 @@ var mapped = computed.MapSource<Sheet>(s => s.Rows[0]);
 // Constant schema, one selected leaf and one repeat scope.
 void Fixed(string name, Func<int> action, long bytes, long units)
     => Meter.Check(name, 1, action, 1, bytes, units);
-Fixed("CreateFieldCatalog", () => Observe(Sheet.CreateFieldCatalog()), 8192, 24576);
+Fixed("CreateFieldCatalog", () => Observe(Sheet.CreateFieldCatalog()), 512, 2048);
+Fixed("Configured.CreateFieldCatalog", () => Observe(Sheet.CreateFieldCatalog(InspectionConfiguration.Empty)), 8192, 24576);
 Fixed("Reflection.CreateFieldCatalog", () => Observe(ReflectionInspection.CreateFieldCatalog<Sheet>(catalog.Id)), 10240, 32768);
 Fixed("Define", () => Observe(Define()), 18432, 65536);
 Fixed("MapSource", () => Observe(computed.MapSource<Sheet>(s => s.Rows[0])), 2048, 8192);
@@ -45,7 +46,9 @@ Fixed("CreatePresentation", () => Observe(catalog.CreatePresentation(presentatio
 const int definitions = 3 * (1 << 8) - 1;
 var definitionTree = BinaryTree.CreateFieldCatalog();
 var top = definitionTree.GetChildren().Single().Reference;
-Meter.Check("Shared.Create", definitions, () => BinaryTree.CreateFieldCatalog().Fields.Count,
+Meter.Check("Shared.Default", definitions, () => BinaryTree.CreateFieldCatalog().Fields.Count,
+    definitions, 1024, 4096);
+Meter.Check("Shared.Create", definitions, () => BinaryTree.CreateFieldCatalog(InspectionConfiguration.Empty).Fields.Count,
     definitions, 196608, 524288);
 Meter.Check("Shared.GetChildren", definitions, () => definitionTree.GetChildren(top).Count(), 2, 8192, 24576);
 Meter.Check("Shared.Last", definitions, () => definitionTree.Fields[^1].ValueType == typeof(int) ? 1 : 0,

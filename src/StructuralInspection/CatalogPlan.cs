@@ -56,13 +56,15 @@ internal sealed class CatalogPlan<TSource>
     internal sealed record GroupDefinition(string Id,Type Type,CatalogKind Kind,
         ImmutableArray<Step> Steps,Type? KeyType=null,Type? ElementType=null);
 
-    private readonly Dictionary<string, Definition> fields = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, GroupDefinition> groups = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Definition> fields;
+    private readonly Dictionary<string, GroupDefinition> groups;
     private readonly Func<TSource,InspectionNode> inspect;
     private readonly Definition[] policyFields = [];
     internal CatalogPlan(CatalogShape root,Func<TSource,InspectionNode> inspect, CatalogMetadata? metadata = null, bool finiteDefinition = false)
     {
         this.inspect=inspect;
+        fields = new(StringComparer.Ordinal);
+        groups = new(StringComparer.Ordinal);
         // A builder supplies a finite tree even when distinct levels have the same CLR type.
         // Inferred schemas still require recursion detection. Both paths retain the depth limit.
         Visit(root,"",[],finiteDefinition ? null : new HashSet<Type>(),metadata);
@@ -79,6 +81,16 @@ internal sealed class CatalogPlan<TSource>
             metadata.AllowSharing = false;
             return new(graph.Select(paths), evaluate, metadata, finiteDefinition: true);
         });
+    }
+
+    // Definitions are immutable after Visit. A new catalog needs its own
+    // selection marker, even when it shares every definition with the template.
+    internal CatalogPlan(CatalogPlan<TSource> template)
+    {
+        fields = template.fields;
+        groups = template.groups;
+        inspect = template.inspect;
+        policyFields = template.policyFields;
     }
 
     private CatalogPlan(Dictionary<string,Definition> fields,Dictionary<string,GroupDefinition> groups,
