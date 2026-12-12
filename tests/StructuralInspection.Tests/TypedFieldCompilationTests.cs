@@ -157,12 +157,43 @@ public sealed class TypedFieldCompilationTests
     }
 
     [Fact]
-    public void Repeated_branches_are_bounded_even_when_the_number_of_schema_types_is_small()
+    public void Repeated_groups_emit_one_definition_per_node_and_compile_a_deep_path()
+    {
+        var source = BinaryTree("int Value");
+        string left = "Root.Fields.Node" + string.Concat(Enumerable.Repeat(".Left", 20));
+        var output = Generate(source + $"public static class Example {{ public static FieldSelection Read() => {left}.Value; }}",
+            out var diagnostics);
+        Assert.Empty(diagnostics);
+        var tree = Assert.Single(output.SyntaxTrees, t => t.FilePath.Contains("FieldCatalog."));
+        var groups = tree.GetRoot().DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax>();
+        Assert.Equal(20, groups.Count(c => c.Identifier.Text.StartsWith("Shared", StringComparison.Ordinal)));
+        var result = output.Emit(Stream.Null);
+        Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
+    }
+
+    [Fact]
+    public void Shared_paths_still_check_depth()
+    {
+        var source = "using StructuralInspection; [GenerateFieldCatalog(\"tree\", TypedFields = true)] " +
+            "public partial record Root(Level0 Node);" + string.Join("\n", Enumerable.Range(0, 127).Select(i =>
+                $"public sealed record Level{i}(Level{i + 1} Left, Level{i + 1} Right);")) +
+            "public sealed record Level127(int Value);";
+        Generate(source, out var diagnostics);
+        Assert.Contains("expansion limit", Assert.Single(diagnostics).GetMessage());
+    }
+
+    private static string BinaryTree(string leaf)
     {
         var levels = Enumerable.Range(0, 20).Select(i =>
             $"public sealed record Level{i}(Level{i + 1} Left, Level{i + 1} Right);");
-        var source = "using StructuralInspection; [GenerateFieldCatalog(\"tree\", TypedFields = true)] " +
-            "public partial record Root(Level0 Node);" + string.Join("\n", levels) + "public sealed record Level20(int Value);";
+        return "using StructuralInspection; [GenerateFieldCatalog(\"tree\", TypedFields = true)] " +
+            "public partial record Root(Level0 Node);" + string.Join("\n", levels) + $"public sealed record Level20({leaf});";
+    }
+
+    [Fact]
+    public void Repeated_list_scopes_are_bounded_even_when_the_number_of_schema_types_is_small()
+    {
+        var source = BinaryTree("Row[] Rows") + "public sealed record Row(int Value);";
         var output = Generate(source, out var diagnostics);
         Assert.Equal("SI001", Assert.Single(diagnostics).Id);
         Assert.Contains("expansion limit", diagnostics[0].GetMessage());

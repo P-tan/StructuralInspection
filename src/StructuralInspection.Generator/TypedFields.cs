@@ -64,15 +64,45 @@ public sealed partial class InspectionGenerator
             var ownerAccess = Unique("__scope");
             var pathField = Unique("__path");
             var instance = Unique("__instance");
+            // Share only acyclic object subtrees outside a row scope. A list's
+            // column types must still identify the exact list at compile time.
+            var heights = new Dictionary<Node, int>();
+            var incoming = new HashSet<Node>();
+            var repeated = new HashSet<Node>();
+            var shared = new Dictionary<(Node, string), string>();
+            // Only this catalog may influence the names of its public nested types.
+            var sharedNames = new HashSet<string>(members.Select(m => m.Member.Name), StringComparer.Ordinal);
+            var definitions = new StringBuilder();
+            var prefixField = Unique("__prefix");
             var active = new HashSet<Node> { node };
+            int Height(Node current, int level)
+            {
+                if (heights.TryGetValue(current, out var height)) return height;
+                if (current.Fields == null || level > MaxTypeComponents) return 0;
+                context.CancellationToken.ThrowIfCancellationRequested();
+                heights.Add(current, 0); // Visiting a node on this path marks a cycle.
+                height = 1;
+                foreach (var (_, shape) in current.Fields)
+                {
+                    var child = shape.Underlying ?? shape;
+                    if (child.IsScalar) continue;
+                    if (!incoming.Add(child)) repeated.Add(child);
+                    int depth = Height(child, level + 1);
+                    if (depth == 0) height = 0;
+                    else if (height != 0) height = Math.Max(height, depth + 1);
+                }
+                return heights[current] = height;
+            }
+            Height(node, 1);
             int expanded = 0;
-            EmitObject(members, "", "Fields", node.Name + ".Fields", null, null);
+            EmitObject(code, members, "", "Fields", node.Name + ".Fields", null, null);
+            code.Append(definitions);
             code.AppendLine("}");
 
             // A group keeps the selected path. Each list appends one selector before
             // exposing its children. Reuse cached column definitions across selections.
-            void EmitObject(List<(ISymbol Member, Node Shape)> fields, string prefix, string owner,
-                string container, string? scope, string? selected)
+            void EmitObject(StringBuilder code, List<(ISymbol Member, Node Shape)> fields, string prefix, string owner,
+                string container, string? scope, string? selected, bool relative = false)
             {
                 // Reused CLR types form a graph. Bound the expanded tree independently
                 // of the number of distinct schema nodes and stop before parsing it.
@@ -84,7 +114,8 @@ public sealed partial class InspectionGenerator
                 }
                 var columns = Columns(fields);
                 if (selected == null)
-                    EmitColumns(code, fields, columns, catalog, prefix, scope, owner == "Fields");
+                    EmitColumns(code, fields, columns, catalog, prefix, scope, owner == "Fields",
+                        relative ? prefixField : null);
                 else
                 {
                     foreach (var column in columns)
@@ -124,6 +155,49 @@ public sealed partial class InspectionGenerator
                         var property = Prop(member);
                         var path = prefix + MemberPath(member) + "/";
                         var modifier = owner == "Fields" ? "static " : "";
+                        if (scope == null && list == null && (relative || repeated.Contains(child)) &&
+                            heights.TryGetValue(child, out var height) && height > 0)
+                        {
+                            if (active.Count - 1 + height > MaxTypeComponents)
+                            {
+                                Error(root, "Typed fields exceed the safe expansion limit. Fix: split the model into smaller catalogs or define a smaller view.");
+                                return;
+                            }
+                            // Each declared nullability gets its own typed signature.
+                            var identity = (child, DeclaredType(member));
+                            if (!shared.TryGetValue(identity, out var sharedName))
+                            {
+                                sharedName = "Shared" + child.Type.Name + "Fields";
+                                while (children.Any(m => m.Member.Name == sharedName) || !sharedNames.Add(sharedName))
+                                    sharedName += "_";
+                                shared.Add(identity, sharedName);
+                                var group = new StringBuilder();
+                                group.AppendLine("/// <summary>複数の経路で使うグループの型付き項目です。</summary>");
+                                group.AppendLine($"public sealed class {sharedName} {{");
+                                group.AppendLine($"private readonly string {prefixField};");
+                                group.AppendLine($"internal {sharedName}(string prefix) => {prefixField} = prefix;");
+                                EmitObject(group, children, "", sharedName, sharedName, null, null, true);
+                                group.AppendLine("}");
+                                definitions.Append(group);
+                            }
+                            var type = node.Name + ".Fields." + sharedName;
+                            if (relative)
+                            {
+                                var slot = Unique("__child" + names.Count);
+                                code.AppendLine($"private {type}? {slot};");
+                                code.AppendLine("/// <summary>配下の項目をたどります。</summary>");
+                                code.AppendLine($"public {type} {property} => global::System.Threading.Volatile.Read(ref {slot}) ??");
+                                code.AppendLine($"    global::System.Threading.Interlocked.CompareExchange(ref {slot}, new {type}({prefixField} + {Q(path)}), null) ?? {slot}!;");
+                            }
+                            else
+                            {
+                                var holder = Unique("__holder" + names.Count);
+                                code.AppendLine($"private static class {holder} {{ internal static readonly {type} Value = new({Q("auto:" + path)}); }}");
+                                code.AppendLine("/// <summary>配下の項目をたどります。</summary>");
+                                code.AppendLine($"public {modifier}{type} {property} => {holder}.Value;");
+                            }
+                            continue;
+                        }
                         if (list != null && children.Any(f => f.Member.Name is "Reference" or "All" or "Where" or "WhereDisplayValue" ||
                             f.Member.Name == (key is null ? "ByIndex" : "ByKey")))
                         {
@@ -144,19 +218,19 @@ public sealed partial class InspectionGenerator
                         }
                         else EmitContext(name, scope!, list == null);
                         if (list == null)
-                            EmitObject(children, path, name, qualified, scope, selected == null ? null : selected + "." + property);
+                            EmitObject(code, children, path, name, qualified, scope, selected == null ? null : selected + "." + property);
                         else
                         {
                             code.AppendLine("/// <summary>一覧の参照です。</summary>");
                             code.AppendLine($"public {Library}FieldReference Reference {{ get; }} = new(new({Q(catalog)}), new({Q(LocalId(member, prefix))}));");
-                            EmitObject(children, path + "e/", name, qualified, qualified, null);
+                            EmitObject(code, children, path + "e/", name, qualified, qualified, null);
                             var element = "Element";
                             while (children.Any(f => f.Member.Name == element)) element += "_";
                             EmitSelectors(code, qualified, key, element, selected != null ? pathField : null);
                             code.AppendLine("/// <summary>対象を指定した要素です。</summary>");
                             code.AppendLine($"public readonly struct {element} {{");
                             EmitContext(element, qualified, true);
-                            EmitObject(children, path + "e/", element, qualified + "." + element, qualified, ownerAccess);
+                            EmitObject(code, children, path + "e/", element, qualified + "." + element, qualified, ownerAccess);
                             code.AppendLine("}");
                         }
                         code.AppendLine("}");
@@ -182,7 +256,7 @@ public sealed partial class InspectionGenerator
 
         // One generic publication helper per scope, no per-column type or factory delegate.
         private static void EmitColumns(StringBuilder code, List<(ISymbol Member, Node Shape)> members,
-            ISymbol[] columns, string catalog, string prefix, string? scope, bool root)
+            ISymbol[] columns, string catalog, string prefix, string? scope, bool root, string? prefixField)
         {
             if (columns.Length == 0) return;
             string Token(string value) => Library + (scope is null
@@ -204,10 +278,14 @@ public sealed partial class InspectionGenerator
             {
                 string type = Token(DeclaredType(column));
                 string field = PrivateName();
-                code.AppendLine($"private static {type}? {field};");
+                code.AppendLine($"private {(prefixField == null ? "static " : "")}{type}? {field};");
                 code.AppendLine("/// <summary>宣言型で選択・書式設定できる項目です。</summary>");
                 string modifier = root ? "static " : "";
-                code.AppendLine($"public {modifier}{type} {Prop(column)} => {cache}(ref {field}, {Q(LocalId(column, prefix))});");
+                string id = Q(LocalId(column, prefix));
+                if (prefixField != null && Attr(column, "FieldId") == null)
+                    id = prefixField + " + " + Q(MemberPath(column));
+                string read = prefixField == null ? "" : $"global::System.Threading.Volatile.Read(ref {field}) ?? ";
+                code.AppendLine($"public {modifier}{type} {Prop(column)} => {read}{cache}(ref {field}, {id});");
             }
         }
 
