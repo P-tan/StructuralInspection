@@ -277,7 +277,7 @@ internal sealed class CatalogPlan<TSource>
             {
                 if(group.GetElementSlots<TElement>() is not {} slots)
                     throw new NotSupportedException("Element source slots are unavailable for this collection plan.");
-                return group.MapElementViews(i=>
+                return group.AppendElementView(i=>
                 {
                     var row=group.Children[i];
                     if(row is InspectionNode.Scalar {Value:null})return row;
@@ -682,6 +682,20 @@ internal sealed class CatalogPlan<TSource>
         private readonly Dictionary<string, Restriction>? members;
         private readonly bool complete;
         private readonly Restriction? singleChild;
+        private MemberLayout? singleLayout;
+
+        // Reuse declaration metadata across rows. A different member instance
+        // can carry different display metadata even if its ID is identical.
+        private MemberLayout SingleLayout(PathSegment.Member member)
+        {
+            var cached = Volatile.Read(ref singleLayout);
+            if (cached is null)
+            {
+                var created = new MemberLayout([member]);
+                cached = Interlocked.CompareExchange(ref singleLayout, created, null) ?? created;
+            }
+            return ReferenceEquals(cached.Members[0], member) ? cached : new([member]);
+        }
 
         internal Restriction(Cursor[] cursors)
         {
@@ -719,8 +733,10 @@ internal sealed class CatalogPlan<TSource>
             if (singleChild is { } child)
             {
                 int slot = MemberSlot(group, cursors[0].Step.Member!);
-                return group.SelectMembers([slot], i =>
-                    child.Apply(group.Children[i], context?.Descend(group.MemberIdentity(i), child.cursors)));
+                var member = group.MemberIdentity(slot);
+                var layout = group.Layout is { Members.Length: 1 } original ? original : SingleLayout(member);
+                return InspectionNode.Group.DeferredObject(group.Segment, layout, _ =>
+                    child.Apply(group.Children[slot], context?.Descend(member, child.cursors)), group.DeclaredType!);
             }
 
             var slots = new int[members!.Count];

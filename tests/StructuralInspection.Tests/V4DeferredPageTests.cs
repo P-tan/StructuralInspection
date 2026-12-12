@@ -5,6 +5,34 @@ namespace StructuralInspection.Tests;
 public sealed class V4DeferredPageTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Single_slot_publishes_null_or_the_same_error_and_releases_the_factory(bool fail)
+    {
+        int calls = 0;
+        var error = new FormatException();
+        DeferredInspectionList<int?>? values = null;
+        values = new(1, index =>
+        {
+            Assert.Equal(0, index);
+            Interlocked.Increment(ref calls);
+            Assert.Throws<InvalidOperationException>(() => values![0]);
+            return fail ? throw error : null;
+        });
+
+        Assert.Throws<IndexOutOfRangeException>(() => values[-1]);
+        Assert.Throws<IndexOutOfRangeException>(() => values[1]);
+        Assert.True(values.HoldsFactory);
+        Parallel.For(0, 32, _ =>
+        {
+            if (fail) Assert.Same(error, Assert.Throws<FormatException>(() => values[0]));
+            else Assert.Null(values[0]);
+        });
+        Assert.Equal(1, calls);
+        Assert.False(values.HoldsFactory);
+    }
+
+    [Theory]
     [InlineData(31)]
     [InlineData(32)]
     [InlineData(63)]

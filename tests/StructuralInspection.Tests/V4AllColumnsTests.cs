@@ -81,14 +81,19 @@ public sealed class V4AllColumnsTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Null_rows_and_unmatched_positions_retain_structural_events(bool reflection)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Null_rows_and_unmatched_positions_retain_structural_events(bool reflection, bool extended)
     {
         var catalog = reflection
             ? ReflectionInspection.CreateFieldCatalog<TypedFilterInput>(new("typed-filter"))
             : TypedFilterInput.CreateFieldCatalog();
         var rows = new FieldReference(catalog.Id, new("auto:m:Rows"));
+        if (extended)
+            catalog = catalog.ExtendElement(rows, TaxReport.CreateFieldCatalog(),
+                (TypedPositionalRow _) => throw new InvalidOperationException("Unselected view"));
         var selected = catalog.Prepare(All(rows, "B"));
         TypedPositionalRow?[] left = [null, new(1, 2), new(3, 4)];
         TypedPositionalRow?[] right = [new(5, 6), null, new(30, 40), new(7, 8)];
@@ -120,6 +125,81 @@ public sealed class V4AllColumnsTests
         var change = Assert.Single(custom.CompareStructure(before, after).Changes);
         Assert.Equal("A", Assert.IsType<PathSegment.Member>(change.Path.LastSegment).Id);
         Assert.Equal(2, catalog.Prepare(z, a).CompareStructure(before, after).Changes.Count());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Unselected_element_views_keep_typed_source_columns_but_allow_policy_overrides(bool reflection)
+    {
+        var source = reflection
+            ? ReflectionInspection.CreateFieldCatalog<AllColumnInput>(new("all-columns"))
+            : AllColumnInput.CreateFieldCatalog();
+        var rows = new FieldReference(source.Id, new("auto:m:Rows"));
+        var z = All(rows, "Z");
+        var catalog = source.ExtendElement(rows, TaxReport.CreateFieldCatalog(),
+                (AllColumnRow _) => throw new InvalidOperationException("Unused tax"))
+            .ExtendElement(rows, CatalogOrder.CreateFieldCatalog(),
+                (AllColumnRow _) => throw new InvalidOperationException("Unused order"));
+        var selection = catalog.Prepare(z);
+        var left = new AllColumnInput([new(7, 1, 0), new(8, 2, 0)]);
+        var right = new AllColumnInput([new(7, 11, 0), new(8, 2, 0)]);
+        var comparison = selection.CompareStructure(left, right);
+        var change = Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
+        var list = Assert.Single(comparison.Root.Children);
+        // Even a completed diff must leave the per-row alignment tree unbuilt.
+        Assert.True(Assert.IsType<DeferredInspectionList<AlignmentNode>>(list.Children).HoldsFactory);
+        Assert.Same(change, Assert.Single(comparison.Project().Changes).Change);
+        Assert.True(catalog.TryGetField(change, out var definition));
+        Assert.Equal(z.Reference, definition.Reference);
+        Assert.True(comparison.After.TryGetNode(change.Path, out var node));
+        Assert.Same(change.After, node);
+        var overridden = catalog.WithComparer(z.Reference, new ModuloComparer()).Prepare(z);
+        Assert.Empty(overridden.CompareStructure(left, right).Changes);
+        Assert.Single(selection.CompareStructure(left, right).Changes);
+
+        var otherKeys = new AllColumnInput([new(8, 2, 0), new(9, 1, 0)]);
+        var changes = selection.CompareStructure(left, otherKeys).Changes.ToArray();
+        Assert.Single(changes.OfType<Change.Removed>());
+        Assert.Single(changes.OfType<Change.Added>());
+        Assert.Empty(changes.OfType<Change.Modified>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Selecting_calculated_and_original_members_preserves_both_changes_and_reuses_layout(bool reflection)
+    {
+        var source = reflection
+            ? ReflectionInspection.CreateFieldCatalog<AllColumnInput>(new("all-columns"))
+            : AllColumnInput.CreateFieldCatalog();
+        var rows = new FieldReference(source.Id, new("auto:m:Rows"));
+        var taxes = TaxReport.CreateFieldCatalog();
+        int calls = 0;
+        var catalog = source.ExtendElement(rows, taxes, (AllColumnRow row) =>
+        {
+            Interlocked.Increment(ref calls);
+            return new TaxReport(new CatalogOrder(row.Z));
+        });
+        var amount = new FieldSelection(new(taxes.Id, new("amount")), ElementSelector.All(rows));
+        var left = new AllColumnInput([new(7, 100, 0), new(8, 20, 0)]);
+        var right = new AllColumnInput([new(7, 110, 0), new(8, 20, 0)]);
+        var comparison = catalog.Prepare(All(rows, "Z"), amount).CompareStructure(left, right);
+        var changes = comparison.Changes.OfType<Change.Modified>().ToArray();
+        Assert.Equal(2, changes.Length);
+        Assert.Contains(changes, c => catalog.TryGetField(c, out var f) && f.Reference == amount.Reference);
+        Assert.Equal(2, comparison.Project().Changes.Count);
+        Assert.Equal(4, calls);
+
+        var single = catalog.Prepare(amount).CompareStructure(left, right);
+        Assert.Single(single.Changes);
+        var group = Assert.IsType<InspectionNode.Group>(Assert.Single(single.Root.Children).Before);
+        var first = Assert.IsType<InspectionNode.Group>(group.Children[0]);
+        var second = Assert.IsType<InspectionNode.Group>(group.Children[1]);
+        Assert.NotNull(first.Layout);
+        Assert.Same(first.Layout, second.Layout);
+        Assert.NotSame(first.Children[0], second.Children[0]);
+        Assert.Equal(8, calls);
     }
 
     private sealed class ModuloComparer : IEqualityComparer<int>

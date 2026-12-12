@@ -440,9 +440,22 @@ public abstract record InspectionNode
             }
         }
 
-        // Retain the exact key/index metadata while replacing lazy
-        // row views. The original typed comparison shortcut cannot compare
-        // new extension fields, so the augmented group uses normal alignment.
+        // Appending a view preserves all original scalar columns. Re-enable
+        // the shortcut only when a selection consists entirely of those columns.
+        internal Group AppendElementView(Func<int, InspectionNode> select)
+            => new(this, select, metadata?.Value, TypedRows is null or SourceColumns
+                ? TypedRows : new SourceColumns(TypedRows));
+
+        private sealed class SourceColumns(ITypedRows source) : ITypedRows
+        {
+            public ITypedRows? SelectMembers(string[] ids) => source.SelectMembers(ids);
+
+            public ITypedRowComparison? BindComparison(ITypedRows other, InspectionPath path,
+                int count, Func<int, (int Before, int After)>? match = null) => null;
+        }
+
+        // General replacements, including comparer overrides, must use the
+        // actual transformed nodes while retaining the key/index metadata.
         internal Group MapElementViews(Func<int,InspectionNode> select, IInspectionEquality? valueOverride = null)
             => new(this, select, valueOverride is { Kind: EqualityPolicyKind.Default } ? null : valueOverride ?? metadata?.Value);
 
