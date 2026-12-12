@@ -33,7 +33,7 @@ if (!catalog.TryGetField(peaks, out var list) ||
     list.Repetition is not { Kind: GroupKind.KeyedSequence } repeat ||
     repeat.ElementType != typeof(Peak) || repeat.KeyType != typeof(int))
     throw new InvalidOperationException("Unexpected peak definition.");
-var selected = catalog.Prepare(new FieldSelection(area, RepeatBinding.ByKey(peaks, 1)));
+var selected = catalog.Prepare(new FieldSelection(area, ElementSelector.ByKey(peaks, 1)));
 if (selected.Read(before).Single() is not FieldValue.Present { Scalar.Value: 12d } ||
     selected.Read(after).Single() is not FieldValue.Present { Scalar.Value: 13d } ||
     selected.CompareStructure(before, after).Changes.Single() is not Change.Modified)

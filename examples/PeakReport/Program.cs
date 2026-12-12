@@ -12,11 +12,12 @@ foreach (var field in catalog.Fields.Where(f => f.Kind == FieldKind.Scalar))
     Console.WriteLine($"{field.GetDisplayName(context)}  {field.ValueType}");
 
 // 2. 元の面積と追加した補正後面積に、同じピーク ID を指定する。
-var row = peaks.ByKey(7);
+const int peakId = 7;
+var row = peaks.ByKey(peakId);
 var corrected = PeakResult.Fields.CorrectedArea;
 var selected = catalog.Prepare(
-    peaks.Area.Select(row),
-    new FieldSelection(corrected.Reference, row.Binding));
+    row.Area,
+    new FieldSelection(corrected.Reference, ElementSelector.ByKey(peaks.Reference, peakId)));
 
 // 3. アプリの設定に保存。JSON の読み書きはアプリ側の一例。
 string json = JsonSerializer.Serialize(selected.Export());

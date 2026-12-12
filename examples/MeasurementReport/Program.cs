@@ -25,7 +25,7 @@ var display = catalog.CreatePresentation(FieldFormat.Variant<Reading?, decimal?>
 
 var before = new Run([new(1, new Reading.Unavailable("N/A")), new(2, new Reading.Value(1.234m))]);
 var after = new Run([new(1, new Reading.Value(4.567m)), new(2, new Reading.Text("1.23"))]);
-var report = catalog.Prepare(area.Select(rows.All()));
+var report = catalog.Prepare(rows.All().Area);
 foreach (var value in report.Read(after).OfType<FieldValue.Present>())
     Console.WriteLine(value.GetDisplayValue(context, display));
 
@@ -35,7 +35,7 @@ if (report.CompareStructure(before, after).Changes.Count() != 2)
 
 // 測定不能から回復した行を、画面の表示文字列で検索して出力する。
 var filter = rows.WhereDisplayValue(area, context, text => text.Contains("測定不能"), display);
-var changes = catalog.Prepare(area.Select(filter)).CompareStructure(before, after);
+var changes = catalog.Prepare(filter.Area).CompareStructure(before, after);
 var render = new RenderConfiguration { Presentation = display };
 var view = changes.Project();
 string markdown = view.RenderMarkdown(context, render);

@@ -23,11 +23,16 @@ for version in v3 v4; do
     dir="$work/consumer-$version"
     mkdir -p "$dir"
     consumer="$root/benchmarks/V4PairedComparison/$program"
-    # Only the baseline can predate the CompareStructure rename (v3 and early v4).
-    if [[ "$version" == v3 ]] && grep -Fq 'public static Comparison Compare<' "$src/src/StructuralInspection/ReflectionInspection.cs"; then
-        sed 's/\.CompareStructure(/.Compare(/g' "$consumer" > "$dir/$program"
-    else
-        cp "$consumer" "$dir/"
+    # Adapt only the temporary consumer for older baselines. These APIs changed independently.
+    cp "$consumer" "$dir/"
+    if [[ "$version" == v3 ]]; then
+        runtime="$src/src/StructuralInspection"
+        if grep -Fq 'public static Comparison Compare<' "$runtime/ReflectionInspection.cs"; then
+            sed -i 's/\.CompareStructure(/.Compare(/g' "$dir/$program"
+        fi
+        if [[ "$program" == Release.cs ]] && grep -Fq 'public sealed class RepeatBinding' "$runtime/FieldSelection.cs"; then
+            sed -i 's/ElementSelector\./RepeatBinding./g' "$dir/$program"
+        fi
     fi
     cat > "$dir/Consumer.csproj" <<XML
 <Project Sdk="Microsoft.NET.Sdk">

@@ -49,7 +49,7 @@ public sealed class PreparedFieldSelection<TSource>
                 if (saved is null || !catalog.TryGetField(saved.Reference, out var field) || field.Kind != FieldKind.Scalar)
                     throw new ArgumentException("Expected a known scalar field.");
                 bound.Add(catalog.Plan.PrepareTokens(catalog.Resolve(FieldSelectionSnapshot.RequireReference(saved.Reference)),
-                    saved.Bindings.Select(Resolve).ToArray()));
+                    saved.ElementSelectors.Select(Resolve).ToArray()));
                 indices.Add(index);
             }
             catch (Exception error) when (error is ArgumentException or NotSupportedException or FormatException or OverflowException)
@@ -70,12 +70,12 @@ public sealed class PreparedFieldSelection<TSource>
         {
             var saved = snapshot.Selections[i];
             var bindings = bound[i].CreateCursor(catalog.Plan).Bindings;
-            selections[i] = new(saved.Reference, saved.Bindings.Select((b, j) =>
-                RepeatBinding.FromBinding<TSource>(b.Scope, bindings[j])).ToArray());
+            selections[i] = new(saved.Reference, saved.ElementSelectors.Select((b, j) =>
+                ElementSelector.FromBinding<TSource>(b.Scope, bindings[j])).ToArray());
         }
         return new(catalog.Plan, selections, batch);
 
-        CatalogPlan<TSource>.PersistedBinding Resolve(SavedRepeatBinding binding)
+        CatalogPlan<TSource>.PersistedBinding Resolve(SavedElementSelector binding)
         {
             if (binding?.Scope is null || !catalog.TryGetField(binding.Scope, out var field) || field.Repetition is null)
                 throw new ArgumentException("Expected a known repeat scope.");
@@ -97,7 +97,7 @@ public sealed class PreparedFieldSelection<TSource>
     public FieldSelectionSnapshot Export()
         => new(FieldSelectionSnapshot.CurrentVersion, selections.Select(selection =>
             new SavedFieldSelection(FieldSelectionSnapshot.RequireReference(selection.Reference),
-                selection.Bindings.Select(b => b.Export()).ToArray())).ToArray());
+                selection.ElementSelectors.Select(b => b.Export()).ToArray())).ToArray());
 
     /// <summary>選択順に値を遅延取得します。同じ戻り値を再列挙すると入力の評価を共有します。</summary>
     public IEnumerable<FieldValue> Read(TSource source)

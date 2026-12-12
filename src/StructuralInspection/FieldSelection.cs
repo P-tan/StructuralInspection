@@ -1,7 +1,7 @@
 namespace StructuralInspection;
 
 /// <summary>繰り返し定義と、そこから読み取る要素の指定です。</summary>
-public sealed class RepeatBinding
+public sealed class ElementSelector
 {
     private readonly int? index;
     private readonly Type? keyType;
@@ -10,7 +10,7 @@ public sealed class RepeatBinding
     private sealed record Condition(FieldReference Field, Type? ValueType, Func<object?, bool> Test,
         PresentationContext? Context = null, PresentationConfiguration? Configuration = null);
 
-    private RepeatBinding(FieldReference scope, int? index = null, Type? keyType = null, object? key = null, Condition? condition = null)
+    private ElementSelector(FieldReference scope, int? index = null, Type? keyType = null, object? key = null, Condition? condition = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         Scope = scope;
@@ -24,10 +24,10 @@ public sealed class RepeatBinding
     public FieldReference Scope { get; }
 
     /// <summary>すべての要素を選びます。空のコレクションでは結果は 0 件です。</summary>
-    public static RepeatBinding All(FieldReference scope) => new(scope);
+    public static ElementSelector All(FieldReference scope) => new(scope);
 
     /// <summary>キーのない列から 0 始まりの元位置で選びます。</summary>
-    public static RepeatBinding ByIndex(FieldReference scope, int index)
+    public static ElementSelector ByIndex(FieldReference scope, int index)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         return new(scope, index);
@@ -35,13 +35,13 @@ public sealed class RepeatBinding
 
     /// <summary>キー付きの列、辞書、集合の実効キー比較規則で要素を選びます。</summary>
     /// <typeparam name="TKey">対象の繰り返しに宣言されたキー型。</typeparam>
-    public static RepeatBinding ByKey<TKey>(FieldReference scope, TKey key)
+    public static ElementSelector ByKey<TKey>(FieldReference scope, TKey key)
         => new(scope, keyType: typeof(TKey), key: key);
 
     /// <summary>対象の繰り返しにある単一値を元の型で判定し、一致する要素を選びます。</summary>
     /// <typeparam name="TValue">判定に使う項目の宣言型。</typeparam>
     /// <remarks>比較では対応する行の一方でも一致すれば両側を対象にします。判定には安定した関数を指定します。</remarks>
-    public static RepeatBinding Where<TValue>(FieldReference scope, FieldReference field, Func<TValue, bool> predicate)
+    public static ElementSelector Where<TValue>(FieldReference scope, FieldReference field, Func<TValue, bool> predicate)
     {
         ArgumentNullException.ThrowIfNull(field);
         ArgumentNullException.ThrowIfNull(predicate);
@@ -50,7 +50,7 @@ public sealed class RepeatBinding
 
     /// <summary>表示設定とカルチャを適用した単一値の表示文字列で要素を選びます。</summary>
     /// <remarks>比較には元の値と比較規則を使います。画面と同じ表示設定を指定してください。</remarks>
-    public static RepeatBinding WhereDisplayValue(FieldReference scope, FieldReference field,
+    public static ElementSelector WhereDisplayValue(FieldReference scope, FieldReference field,
         PresentationContext context, Func<string, bool> predicate, PresentationConfiguration? presentation = null)
     {
         ArgumentNullException.ThrowIfNull(field);
@@ -59,10 +59,10 @@ public sealed class RepeatBinding
         return new(scope, condition: new(field, null, text => predicate((string)text!), context, presentation));
     }
 
-    internal SavedRepeatBinding Export()
+    internal SavedElementSelector Export()
     {
         if (condition is not null)
-            throw new NotSupportedException("Predicate bindings cannot be saved.");
+            throw new NotSupportedException("Predicate selectors cannot be saved.");
         FieldSelectionSnapshot.RequireReference(Scope);
         if (index is int position) return new(Scope, SavedRepeatKind.ByIndex, Index: position);
         if (keyType is null) return new(Scope, SavedRepeatKind.All);
@@ -71,7 +71,7 @@ public sealed class RepeatBinding
         return new(Scope, SavedRepeatKind.ByKey, Key: codec.Encode(key));
     }
 
-    internal static RepeatBinding FromBinding<T>(FieldReference scope, CatalogPlan<T>.Binding binding)
+    internal static ElementSelector FromBinding<T>(FieldReference scope, CatalogPlan<T>.Binding binding)
         => binding switch
         {
             CatalogPlan<T>.Binding.All => All(scope),
@@ -103,25 +103,35 @@ public sealed class FieldSelection
 {
     private readonly Type? expectedType;
 
-    internal FieldSelection(Type expectedType, FieldReference reference, params RepeatBinding[] bindings)
-        : this(reference, bindings) => this.expectedType = expectedType;
+    /// <summary>型付きの項目と外側からの要素指定を組み合わせます。</summary>
+    public static FieldSelection From<TScope, TValue>(FieldColumn<TScope, TValue> field, ElementSelector[] elementSelectors)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        ArgumentNullException.ThrowIfNull(elementSelectors);
+        if (elementSelectors.Length == 0)
+            throw new ArgumentException("A column requires an element selector.", nameof(elementSelectors));
+        return new(typeof(TValue), field.Reference, elementSelectors);
+    }
+
+    internal FieldSelection(Type expectedType, FieldReference reference, params ElementSelector[] elementSelectors)
+        : this(reference, elementSelectors) => this.expectedType = expectedType;
 
     /// <summary>対象項目と、外側から内側に順に並べた繰り返しの選択を指定します。</summary>
-    public FieldSelection(FieldReference reference, params RepeatBinding[] bindings)
+    public FieldSelection(FieldReference reference, params ElementSelector[] elementSelectors)
     {
         ArgumentNullException.ThrowIfNull(reference);
-        ArgumentNullException.ThrowIfNull(bindings);
-        var copy = bindings.ToArray();
-        foreach (var binding in copy) ArgumentNullException.ThrowIfNull(binding);
+        ArgumentNullException.ThrowIfNull(elementSelectors);
+        var copy = elementSelectors.ToArray();
+        foreach (var selector in copy) ArgumentNullException.ThrowIfNull(selector);
         Reference = reference;
-        Bindings = Array.AsReadOnly(copy);
+        ElementSelectors = Array.AsReadOnly(copy);
     }
 
     /// <summary>選択する単一値の完全修飾参照です。</summary>
     public FieldReference Reference { get; }
 
     /// <summary>外側から順に並べた繰り返しの選択です。</summary>
-    public IReadOnlyList<RepeatBinding> Bindings { get; }
+    public IReadOnlyList<ElementSelector> ElementSelectors { get; }
 
     internal CatalogPlan<TSource>.PreparedSelection Bind<TSource>(FieldCatalog<TSource> catalog)
     {
@@ -130,6 +140,6 @@ public sealed class FieldSelection
         if (expectedType is not null && definition.ValueType != expectedType)
             throw new ArgumentException($"Field '{Reference.FieldId.Value}' expects {expectedType}, found {definition.ValueType}.");
         return catalog.Plan.Prepare(catalog.Resolve(Reference),
-            Bindings.Select(b => b.Bind(catalog)).ToArray());
+            ElementSelectors.Select(b => b.Bind(catalog)).ToArray());
     }
 }

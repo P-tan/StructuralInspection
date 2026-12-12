@@ -2,7 +2,7 @@
 
 [公開範囲と後続の検討事項](v4-surface.md) を参照。
 
-対象は 4.0.0-alpha.1 の製品コード（[型付きの項目選択](https://github.com/P-tan/StructuralInspection/pull/290) を含む）。安定版の承認、タグ作成、パッケージの公開は含まない。[マイルストーン](https://github.com/P-tan/StructuralInspection/milestone/2) と [#135](https://github.com/P-tan/StructuralInspection/issues/135) で最終コミットと CI の結果を管理する。
+対象は 4.0.0-alpha.1 の製品コード（[型付きの項目選択](usage.md#ツリーから比較する項目を選ぶ) を含む）。安定版の承認、タグ作成、パッケージの公開は含まない。[マイルストーン](https://github.com/P-tan/StructuralInspection/milestone/2) と [#135](https://github.com/P-tan/StructuralInspection/issues/135) で最終コミットと CI の結果を管理する。
 
 ## 責務の判定
 
@@ -31,7 +31,21 @@
 | 項目の単位や比較規則を変える | 保存済み選択の復元と期待値をアプリの CI で検証する | [#274](https://github.com/P-tan/StructuralInspection/issues/274) の世代間検査には意味の宣言が必要。保存形式の版と分ける |
 | 多次元配列を展開する | [#47](https://github.com/P-tan/StructuralInspection/issues/47) は範囲外 | 既存の位置指定を座標に読み替えない。次元や下限を含むパスと既存の分岐への影響を再審査する |
 
-以前の開発版で `catalog.Prepare(...)` や `catalog.Restore(...)` の結果に対して呼んでいた `selected.Compare(before, after)` は、`selected.CompareStructure(before, after)` に変更する。保存した選択データの形式は変わらない。
+### 以前の v4 開発版からの移行
+
+[型付きの選択](usage.md#ツリーから比較する項目を選ぶ) では、繰り返しを通るたびに対象を明示する。旧 `FieldRow`、`Select`、`Binding` の別名は残さない。
+
+| 旧開発版 | 更新後 |
+|---|---|
+| `catalog.Prepare(name.Select())` | `catalog.Prepare(name)` |
+| `peaks.Area.Select(peaks.All())` | `peaks.All().Area` |
+| `peaks.Area.Select(peaks.ByKey(7))` | `peaks.ByKey(7).Area` |
+| `new FieldSelection(corrected, peaks.ByKey(7).Binding)` | `new FieldSelection(corrected, ElementSelector.ByKey(peaks.Reference, 7))` |
+| `RepeatBinding`、`SavedRepeatBinding`、`Bindings` | `ElementSelector`、`SavedElementSelector`、`ElementSelectors` |
+
+v3 安定版に項目選択の保存 API はない。旧開発版の既定 JSON を試用していた場合は、アプリ側で各選択の `Bindings` を `ElementSelectors` に移してから復元する。版番号だけではこの名前の違いを検出できない。アプリ設定全体の JSON 互換性は保証範囲外。
+
+以前の開発版で `catalog.Prepare(...)` や `catalog.Restore(...)` の結果に対して呼んでいた `selected.Compare(before, after)` は、`selected.CompareStructure(before, after)` に変更する。比較メソッドの改名自体による選択の意味の変更はない。
 
 開発版からの更新では、`ReportValue<T>` のコピーコンストラクターを経由した外部派生型は使用できなくなる。独自状態は自前の型と `WithVariant` に移し、再ビルドする。保存する識別子と文字列キーには正しい UTF-16 を使う。置換済みの旧データは元の値と照合する。
 
@@ -63,15 +77,15 @@ v4 系の本体 DLL は AssemblyVersion を `4.0.0.0` に固定する。v3 お�
 | 対象 | 公開型 | 署名・型などの記録行 |
 |---|---:|---:|
 | 3.0.0 | 67 | 535 |
-| 4.0.0-alpha.1 | 119 | 1,045 |
+| 4.0.0-alpha.1 | 118 | 1,041 |
 | v3 のみにある記録 | 17 | 108 |
-| v4 のみにある記録 | 69 | 618 |
+| v4 のみにある記録 | 68 | 614 |
 
 集合差には改名の前後、record の自動生成メンバー、生成コードから使うランタイムヘルパーも含む。行数は破壊的変更の件数ではない。AnalyzerReleases の診断一覧は v3.0.0 と同一。生成された呼び出しは [独立 consumer](../eng/spikes/V3PackageConsumer) と実行例で検証する。安定版 v4 の基準パッケージはまだ存在しない。今回の ApiCompat の成功は、v3 とのバイナリ互換を意味しない。
 
 ## 検証範囲
 
-- [型付きの項目選択](../tests/StructuralInspection.Tests/GeneratedTypedFieldTests.cs) で、従来の指定と保存データの版 1 が一致すること、生成と Reflection で復元できることを確認する。[外部アセンブリからのコンパイル検査](../tests/StructuralInspection.Tests/TypedFieldCompilationTests.cs) では、値・キー・行の型の取り違えを検出する。
+- [型付きの項目選択](../tests/StructuralInspection.Tests/GeneratedTypedFieldTests.cs) で、従来の指定と保存データの版 1 が一致すること、生成と Reflection で復元できることを確認する。[外部アセンブリからのコンパイル検査](../tests/StructuralInspection.Tests/TypedFieldCompilationTests.cs) では、値・キー・対象の一覧の取り違えと、要素の指定漏れを検出する。
 
 - [ポンプの帳票](../examples/ReportReview/Program.cs) と [逆引きのテスト](../tests/StructuralInspection.Tests/FieldOriginTests.cs) で、元のカタログだけが対応項目を解決できること、計算回数、辞書のキーと値の区別を確認する。同じ ID から再構築したカタログでも、別の結果を直接逆引きできない。
 

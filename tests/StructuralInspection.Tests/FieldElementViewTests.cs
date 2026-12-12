@@ -30,10 +30,10 @@ public sealed class FieldElementViewTests
         Assert.True(taxes.TryGetField(Amount, out var original));
         Assert.Null(original.Parent);
         Assert.False(report.TryGetField(Amount, out _));
-        var key = RepeatBinding.ByKey(Rows, "a");
+        var key = ElementSelector.ByKey(Rows, "a");
         var entries = new FieldReference(taxes.Id, new("auto:m:Entries"));
         var selected = extended.Prepare(new FieldSelection(Amount, key),
-            new FieldSelection(new(taxes.Id, new("auto:m:Entries/e")), key, RepeatBinding.ByIndex(entries, 1)));
+            new FieldSelection(new(taxes.Id, new("auto:m:Entries/e")), key, ElementSelector.ByIndex(entries, 1)));
         var skipped = new FilterRow("skip", 500, "b");
         var before = new FilterReport([skipped, new("row", 100, "A")]);
         var after = new FilterReport([new("row", 120, "a"), skipped]);
@@ -60,7 +60,7 @@ public sealed class FieldElementViewTests
         var view = TaxReport.CreateFieldCatalog();
         var extended = report.ExtendElement(rows, view, (SelectionRow row) =>
             new TaxReport(new CatalogOrder((int)row.Area!.Value)));
-        var selected = extended.Prepare(new FieldSelection(Amount, RepeatBinding.All(rows)));
+        var selected = extended.Prepare(new FieldSelection(Amount, ElementSelector.All(rows)));
         Assert.Collection(selected.Read(new(50)), first => Assert.IsType<FieldValue.NullAncestor>(first),
             second => Assert.Equal(5, Assert.IsType<FieldValue.Present>(second).Scalar.Value));
         Assert.Throws<ArgumentException>(() => extended.ExtendElement(rows, view, (SelectionRow _) => throw new Exception()));
@@ -83,7 +83,7 @@ public sealed class FieldElementViewTests
             if (row.Id == "invalid") throw new InvalidOperationException("invalid row");
             return new TaxReport(new CatalogOrder(row.Cost));
         });
-        var selected = extended.Prepare(new FieldSelection(Amount, RepeatBinding.Where<int>(Rows, Amount, tax => tax >= 10)));
+        var selected = extended.Prepare(new FieldSelection(Amount, ElementSelector.Where<int>(Rows, Amount, tax => tax >= 10)));
         var comparison = selected.CompareStructure(new([new("a", 90)]), new([new("a", 100)]));
         var change = Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
         Assert.Equal(9, Assert.IsType<InspectionNode.Scalar>(change.Before).Value);

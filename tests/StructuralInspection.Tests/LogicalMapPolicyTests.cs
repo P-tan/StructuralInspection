@@ -22,7 +22,7 @@ public sealed class LogicalMapPolicyTests
             ? ReflectionInspection.CreateFieldCatalog<MapPolicyModel>(new("map-policy"))
             : MapPolicyModel.CreateFieldCatalog();
         FieldReference Field(string suffix) => new(catalog.Id, new("auto:m:Values" + suffix));
-        var binding = sparse ? RepeatBinding.ByKey(Field(""), "id") : RepeatBinding.All(Field(""));
+        var binding = sparse ? ElementSelector.ByKey(Field(""), "id") : ElementSelector.All(Field(""));
         var key = new FieldSelection(Field("/k"), binding);
         var value = new FieldSelection(Field("/e"), binding);
         var before = Model(StringComparer.Ordinal, "A");
@@ -38,7 +38,7 @@ public sealed class LogicalMapPolicyTests
         var custom = new MapPolicyModel(ImmutableDictionary.Create<string, string>(
             EqualityComparer<string>.Default, StringComparer.OrdinalIgnoreCase));
         Assert.False(catalog.Prepare(key).CompareStructure(empty, custom).HasChanges);
-        var filter = RepeatBinding.Where<string>(Field(""), Field("/e"), text => text == "A");
+        var filter = ElementSelector.Where<string>(Field(""), Field("/e"), text => text == "A");
         var filtered = catalog.Prepare(new FieldSelection(Field("/k"), filter));
         Assert.False(filtered.CompareStructure(before, changed).HasChanges);
         var defaults = catalog.WithComparer(Field("/e"), EqualityComparer<string>.Default);
@@ -72,7 +72,7 @@ public sealed class MapRoleTests
         var catalog = reflection
             ? ReflectionInspection.CreateFieldCatalog<MatchingRoleInput>(new("same-role-values"))
             : MatchingRoleInput.CreateFieldCatalog();
-        var all = RepeatBinding.All(new(catalog.Id, new("auto:m:Map")));
+        var all = ElementSelector.All(new(catalog.Id, new("auto:m:Map")));
         var input = new MatchingRoleInput(new Dictionary<int, int> { [7] = 7 });
         InspectionNode Select(string id)
             => catalog.Prepare(new FieldSelection(new(catalog.Id, new(id)), all)).Inspect(input);
