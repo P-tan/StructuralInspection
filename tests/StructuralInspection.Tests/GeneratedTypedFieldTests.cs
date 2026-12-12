@@ -295,3 +295,54 @@ public sealed class NestedFieldTests
         Assert.IsType<FieldValue.NullAncestor>(restored.Read(new([new(3, new("sample"), null)])).Single());
     }
 }
+
+[GenerateFieldCatalog("binary", TypedFields = true)]
+public sealed partial record BinaryOwner([property: InspectionId("a/b")] BinaryBranch Left, BinaryBranch Right);
+public sealed record BinaryBranch(BinaryLeaf Child);
+public sealed record BinaryLeaf([property: InspectionId("v%")] int Value, int __prefix);
+
+public sealed class SharedGroupTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Shared_typed_groups_bind_the_full_path_and_cache_each_branch_independently(bool reflection)
+    {
+        var left = BinaryOwner.Fields.Left;
+        var right = BinaryOwner.Fields.Right;
+        Assert.Same(left.GetType(), right.GetType());
+        Assert.NotSame(left, right);
+        var values = new object[64];
+        Parallel.For(0, values.Length, i => values[i] = (i % 2 == 0 ? left : right).Child.Value);
+        for (int i = 0; i < values.Length; i++)
+            Assert.Same(i % 2 == 0 ? left.Child.Value : right.Child.Value, values[i]);
+        Assert.NotSame(left.Child.Value, right.Child.Value);
+        Assert.Equal("auto:m:a%2Fb/m:Child/m:v%25", left.Child.Value.Reference.FieldId.Value);
+        Assert.Equal("auto:m:Right/m:Child/m:__prefix", right.Child.__prefix.Reference.FieldId.Value);
+        var catalog = reflection ? ReflectionInspection.CreateFieldCatalog<BinaryOwner>(new("binary"))
+            : BinaryOwner.CreateFieldCatalog();
+        var selected = catalog.Prepare(left.Child.Value, right.Child.__prefix);
+        var input = new BinaryOwner(new(new(1, 2)), new(new(3, 4)));
+        Assert.Equal([1, 4], catalog.Restore(selected.Export()).Read(input)
+            .Select(value => Assert.IsType<int>(Assert.IsType<FieldValue.Present>(value).Scalar.Value)));
+    }
+}
+
+[GenerateFieldCatalog("annotations", TypedFields = true)]
+public sealed partial record GenericOwner(SharedWrapper<string> Required, SharedWrapper<string?> Optional);
+public sealed record SharedWrapper<T>(SharedEntry<T> Child);
+public sealed record SharedEntry<T>([property: FieldId("pinned")] T Name);
+
+public sealed class SharedSignatureTests
+{
+    [Fact]
+    public void Reused_generic_types_preserve_nested_nullable_annotations_and_pinned_ids()
+    {
+        ScalarField<string> required = GenericOwner.Fields.Required.Child.Name;
+        ScalarField<string?> optional = GenericOwner.Fields.Optional.Child.Name;
+        Assert.Equal("pinned", required.Reference.FieldId.Value);
+        Assert.Equal(required.Reference, optional.Reference);
+        // Reusing the declared ID still requires an unambiguous effective catalog.
+        Assert.Throws<ArgumentException>(() => GenericOwner.CreateFieldCatalog());
+    }
+}
