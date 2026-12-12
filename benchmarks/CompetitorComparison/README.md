@@ -4,6 +4,22 @@
 
 同じ変更を検出する場合のコストと、各ライブラリの機能・制約を検証する。初回は公開済みStructuralInspection 3.0.0、v4監査は固定v3.0.0ソースと現行v4ソースを対象とし、生成経路・Reflection経路を独立測定。競合のバージョンは固定する。製品の依存関係には追加しない。
 
+## 記録済みの v4 比較を再実行する
+
+[測定値](v4-measurements.csv)と[相対比較](v4-relative.csv)の対象は、[c11da7543c05de22ddcaf279e5bc78f4cb73433c](https://github.com/P-tan/StructuralInspection/commit/c11da7543c05de22ddcaf279e5bc78f4cb73433c) の StructuralInspection 4.0.0-alpha.1。比較コード、モデル、生成器、本体をこのコミットから取り出す。同じ開発版の番号でもコミットが異なると結果が変わり得る。
+
+Linux x64 で Bash、Git、tar、Python 3、.NET SDK 11.0.101、Microsoft.NETCore.App 10.0.16 を用意する。元の測定環境は Debian 13、CPU は 4 個として認識された。NuGet.org にアクセスでき、上記コミットを含むリポジトリのルートで実行する。浅いクローンで対象コミットがなければ `git fetch origin c11da7543c05de22ddcaf279e5bc78f4cb73433c` で取得する。
+
+```sh
+bash benchmarks/CompetitorComparison/reproduce.sh /tmp/si-competitors-run
+python3 benchmarks/CompetitorComparison/report.py --from-run /tmp/si-competitors-run
+```
+
+- 出力先は親ディレクトリが存在し、まだ作成されていないパスを指定する。既存ディレクトリへの再実行は拒否する。失敗した場合は別名でやり直す。
+- [reproduce.sh](reproduce.sh) は `git archive` を一時ディレクトリに展開し、SDK の自動繰り上げを無効にする。NuGet.org から復元し、本体、生成器、ベンチマークの版と [dependencies.json](dependencies.json) を照合する。元の復元結果から直接・推移依存と生成器用を含む 23 パッケージの ID、バージョン、NuGet コンテンツハッシュ（`project.assets.json` の `sha512`）を固定した。追加・不足・不一致がある場合はビルド前に停止する。署名付き nupkg 全体のファイルハッシュとは異なる。
+- Release ビルド後、指定の .NET ランタイムで実装の実行順を変えて 2 回測定する。生の結果は `forward.md` と `reverse.md`。両方のプロセスが成功した時点で `dependencies.json` を出力先へコピーする。リポジトリの測定結果は更新しない。
+- 同じ版・入力・計測方法でも時間と割当量は変動する。別マシンで再実行する場合は CPU、OS、同時負荷を記録し、同じ実行内で比較する。現在の開発版を評価するワークフローは下記「v4 再測定」を参照。
+
 ## 初回実験
 - CompareNETObjects 4.84.0: https://www.nuget.org/packages/CompareNETObjects/4.84.0 （全件取得時MaxDifferences=int.MaxValue、存在判定は1、キー照合を明示）
 - SmartObjectDiffKit 1.0.1: https://www.nuget.org/packages/SmartObjectDiffKit/1.0.1 （DiffKey、設定済みdifferを再利用）
@@ -19,7 +35,7 @@
 
 追加実験: aqua-graphcompare 1.4.0（https://www.nuget.org/packages/aqua-graphcompare/1.4.0）。ObjectKey属性、GraphComparer.Compare、Deltas、Breadcrumbの元オブジェクト・プロパティを使い検証する。空コレクションの両側の実行時型をPeak[]に統一する（初回実験ではコンパイラ生成コレクション型の違いが混入）。aquaは差分時の表示値生成を含むため、実行経路の情報量とコストの差に注意する。
 
-## v4再測定
+## v4 再測定
 
 v3.0.0の固定コミット df30e847e83b625880810cf7da89ccc991d2a375 とv4を同一runner、同一SDK、同じモデルで独立Consumerとしてビルドする。v3は直接Diff、v4はCompare.Changes/HasChanges。競合パッケージは初回と同一バージョンに固定。初回のv4監査はv3→v4全競合→v4 SIのみ逆順→v3 SIのみ逆順。#185〜#187の最適化後の監査ではv4の逆順プロセスでも全競合を測定する。各ライブラリを独立2プロセス×5バッチで評価し、順序効果・プロセス間変動を確認する。v4のネイティブ変更列を配列化するFullと存在判定を測る。結果の意味論が一致しない場合はランキングから除外する。配布済みパッケージを再取得・再配布しない。測定値の解釈は比較単位と結果の情報量を明記する。
 
