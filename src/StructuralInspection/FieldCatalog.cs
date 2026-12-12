@@ -121,7 +121,7 @@ public sealed class FieldDefinition
         RenderLabelSet.FromCulture(System.Globalization.CultureInfo.GetCultureInfo("ja")));
 }
 
-/// <summary>宣言型の実効スキーマから入力値を読まずに構築した論理項目の一覧です。</summary>
+/// <summary>入力値を読まずに構築した論理項目の一覧です。</summary>
 /// <typeparam name="TSource">入力ルートの宣言型。</typeparam>
 public sealed partial class FieldCatalog<TSource>
 {

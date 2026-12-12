@@ -13,6 +13,11 @@ namespace StructuralInspection.Generated;
 public sealed class GeneratedSchema<T>
 {
     private readonly bool scalar;
+    // A tree supplied by FieldBuilder is finite by construction. Multiple logical
+    // groups may consume the same input instance without following an object edge.
+    private bool FiniteDefinition { get; init; }
+    internal static GeneratedSchema<T> DefinedObject(GeneratedMember<T>[] members)
+        => new(false, members) { FiniteDefinition = true };
     private readonly GeneratedMember<T>[]? members;
     private readonly Func<GeneratedPlanContext,GeneratedAddress,GeneratedPlan<T>>? binder;
     private readonly Lazy<GeneratedPlan<T>> defaultPlan;
@@ -79,7 +84,7 @@ public sealed class GeneratedSchema<T>
     internal CatalogPlan<T> CreateCatalogPlan(InspectionConfiguration? options=null, CatalogMetadata? metadata=null)
     {
         var plan=options is null ? defaultPlan.Value : GetPlan(options);
-        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance),metadata);
+        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance),metadata,FiniteDefinition);
     }
 
     private GeneratedPlan<T> GetPlan(InspectionConfiguration options)
@@ -133,7 +138,7 @@ public sealed class GeneratedSchema<T>
             var bound=members.Select(m=>m.Bind(context)).OfType<BoundGeneratedMember<T>>().ToArray();
             if(bound.Select(m=>m.Name.Id).Distinct(StringComparer.Ordinal).Count()!=bound.Length)
                 throw new InvalidOperationException("Duplicate inspection member ID.");
-            bool trackReference=!typeof(T).IsValueType;
+            bool trackReference=!typeof(T).IsValueType && !FiniteDefinition;
             var v3Bound = bound.Select(member => (Member: member, Segment: member.Name)).ToArray();
             var memberNames = v3Bound.Select(entry=>entry.Segment).ToImmutableArray();
             InspectionNode InspectNode(T value, TraversalState state, PathSegment segment)
