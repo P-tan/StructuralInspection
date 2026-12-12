@@ -1,0 +1,61 @@
+# v4 の公開範囲を決める
+
+[責務の監査](logical-structure.md) と [全公開型の用途](public-api-use-cases.md) を前提に、今回の追加候補を示す。
+基点は #265 までを含む main。実パッケージの [署名一覧](v3-public-api-candidate.txt) は 115 型から 116 型へ。
+差分は新規 1 型と 6 メソッド（オーバーロードを含む）。この範囲の承認と安定版の公開承認は別に扱う。
+
+## まず入力と出力を選ぶ
+
+| 利用者の目的 | 定義の入口 | 実行と結果 |
+|---|---|---|
+| 機器の設定全体を監査 | モデルに GenerateInspection。変更できない場合は ReflectionInspection | model.Inspect() と before.Compare(after) |
+| 固定の帳票だけを比較 | [独立した View](../examples/ViewComparison/Program.cs) を作成 | 通常の Inspect、Compare。項目を選ぶなら CreateFieldCatalog と MapSource |
+| 既存の列に計算列を加える | [Extend または ExtendElement](../examples/PeakReport/Program.cs) | 元の行の位置・キーで照合 |
+| 装置の仕様から列を作る | [FieldCatalog&lt;T&gt;.Define](../examples/DynamicReport/Program.cs) | 生成済みカタログにも合成可能。以下の選択操作は共通 |
+| 統計値の対象を変える | [データと条件を入力として渡す](../examples/AggregateReport/Program.cs) | カタログを使い回し、左右別々に集計する |
+
+## 利用の流れ
+
+[実行可能な全体](../examples/DynamicReport/Program.cs) から抜粋。装置で使える列を登録し、測定の並べ替え後もピーク 7 の補正値を比較する。
+
+```csharp
+var calibration = FieldCatalog<Peak>.Define(new("calibration"), fields =>
+{
+    foreach (var column in columns)
+        fields.Field(new FieldId(column.Id), peak => peak.Area * column.Factor);
+});
+var runs = Run.CreateFieldCatalog();
+var peaks = new FieldReference(runs.Id, new("peaks"));
+var catalog = runs.ExtendElement(peaks, calibration, (Peak peak) => peak);
+var corrected = new FieldReference(calibration.Id, new("corrected"));
+var saved = catalog.Prepare(new FieldSelection(corrected, RepeatBinding.ByKey(peaks, 7))).Export();
+
+var view = catalog.Restore(saved);
+var values = view.Read(after);           // 欠損を説明する
+var tree = view.Inspect(after);          // 単一帳票に使う
+var diff = view.Compare(before, after);  // 選択の範囲で変更を調べる
+var html = tree.RenderHtml();
+var markdown = diff.RenderMarkdown();
+```
+
+3 操作を常に呼ぶ必要はない。比較と前後の帳票が欲しいなら、diff.Before と diff.After を再利用できる。
+表示形状は Project、翻訳や書式は Presentation、媒体ごとの出力は Renderer が扱う。
+
+## 今回追加する候補
+
+- FieldCatalog&lt;TSource&gt;.Define(CatalogId, Action&lt;FieldBuilder&lt;TSource&gt;&gt;) は不変の定義を返す。構築完了後の登録は拒否する。
+- [FieldBuilder&lt;TSource&gt;](../src/StructuralInspection/FieldBuilder.cs) に Field（単一値）、Group（子の入力）、Repeat（位置）、Repeat（キー）の 4 操作。ID、型付き Getter、任意の表示名を受け取る。Group と Repeat は子の登録関数を、キー版はキー取得、任意の照合規則とその ID も受け取る。動的な列は IReadOnlyList の範囲。辞書・集合は既存の型から定義できる。
+- PreparedFieldSelection&lt;TSource&gt;.Inspect(TSource) は InspectionNode を返す。元の位置を保つ。行なしを個別に確認するときは Read を使う。
+
+構築を複数の関数に分ける場合はコールバックから関数を呼び、同じ Builder を渡せる。
+独立した CreateBuilder と Build、別の View 用比較エンジン、集計関数、出力専用の選択型は追加しない。
+
+## 公開を保留する候補とその影響
+
+| 候補 | 現状でできること | 残る制約 |
+|---|---|---|
+| 既存 Group に個別の列を直置き | Extend で別の親を付ける。独立 View で構造全体を定義する | 自動生成した親の直下に追加する汎用操作はない。親 null と変換失敗を区別する必要がある |
+| 変更や投影行から FieldReference を逆引き | Read で選択と値を対応付ける | [#266](https://github.com/P-tan/StructuralInspection/pull/266) では辞書のキーと値の役割も必要。同じパスを持つ別カタログの結果を誤認する恐れがある |
+| 全項目の永続契約を比較する公開 API | [固定した選択と入力例を利用側 CI で照合](catalog-compatibility-review.md) | Restore 成功だけでは単位・意味・照合規則の互換性を保証しない。保存形式を変更しない |
+
+これらの保留は今回の追加範囲に限る。v4 の必須要件として扱うかは #150、#260、#261 で追跡する。

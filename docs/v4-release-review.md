@@ -1,5 +1,7 @@
 # v4 公開前レビュー
 
+本書は動的定義と選択ツリーの追加前の記録。追加候補と現在の判断は [公開範囲のレビュー](v4-surface.md) を参照。
+
 対象は 4.0.0-alpha.1 の製品コード（[da95d7f](https://github.com/P-tan/StructuralInspection/commit/da95d7ff34916130c930e7ab685f13f7fcddccf5)）とその後のテスト・文書変更。安定版の承認、タグ作成、パッケージの公開は含まない。[マイルストーン](https://github.com/P-tan/StructuralInspection/milestone/2) と [#135](https://github.com/P-tan/StructuralInspection/issues/135) で最終コミットと CI の結果を管理する。
 
 ## 責務の判定

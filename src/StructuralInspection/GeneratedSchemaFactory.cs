@@ -134,11 +134,17 @@ public static class GeneratedSchemaFactory
         Func<GeneratedSchema<T>> schema,Func<T,K> key,
         Func<object?,CultureInfo,string?>? keyFormatter=null,
         Func<object?,CultureInfo,string?>? customKeyFormatter=null) where K:notnull
+        => KeyedCore(convert, schema, key, EqualityComparer<K>.Default, null, keyFormatter, customKeyFormatter);
+
+    internal static GeneratedSchema<C> KeyedCore<C,T,K>(Func<C,IReadOnlyCollection<T>> convert,
+        Func<GeneratedSchema<T>> schema, Func<T,K> key, IEqualityComparer<K> comparer, string? policyId,
+        Func<object?,CultureInfo,string?>? keyFormatter=null,
+        Func<object?,CultureInfo,string?>? customKeyFormatter=null) where K:notnull
         =>SequenceCore(convert,schema,factory=>factory.KeyedFormatted(v=>
         {
             if(v is null)throw new ArgumentException("A keyed sequence element cannot be null.");
             return key(v);
-        },EqualityComparer<K>.Default,null,keyFormatter,customKeyFormatter,declaredGetter:key),typeof(K),customKeyFormatter);
+        },comparer,policyId,keyFormatter,customKeyFormatter,declaredGetter:key),typeof(K),customKeyFormatter);
 
     private static GeneratedSchema<C> SequenceCore<C,T>(Func<C,IReadOnlyCollection<T>> convert,
         Func<GeneratedSchema<T>> schema,Func<SequenceFactory<C,T>,GeneratedPlan<C>> defaultPlan,

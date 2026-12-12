@@ -329,6 +329,7 @@ def package():
                 ("PeakReport", ROOT/"examples/PeakReport/Program.cs"),
                 ("MeasurementReport", ROOT/"examples/MeasurementReport/Program.cs"),
                 ("AggregateReport", ROOT/"examples/AggregateReport/Program.cs"),
+                ("DynamicReport", ROOT/"examples/DynamicReport/Program.cs"),
                 ("ReflectionScenario", ROOT/"eng/skill-evaluation/review/ReflectionScenario.cs"),
             ):
                 print(f"Compile/run package scenario: {name}", flush=True)
