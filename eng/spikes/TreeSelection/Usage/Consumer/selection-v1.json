@@ -1,0 +1,26 @@
+{
+  "Version": 1,
+  "Selections": [
+    {
+      "Reference": { "CatalogId": { "Value": "run" }, "FieldId": { "Value": "auto:m:Peaks/e/m:Area" } },
+      "Bindings": [{
+        "Scope": { "CatalogId": { "Value": "run" }, "FieldId": { "Value": "auto:m:Peaks" } },
+        "Kind": 3, "Index": null, "Key": { "CodecId": "int32", "Version": 1, "Payload": "1" }
+      }]
+    },
+    {
+      "Reference": { "CatalogId": { "Value": "run" }, "FieldId": { "Value": "auto:m:Peaks/e/m:Name" } },
+      "Bindings": [{
+        "Scope": { "CatalogId": { "Value": "run" }, "FieldId": { "Value": "auto:m:Peaks" } },
+        "Kind": 1, "Index": null, "Key": null
+      }]
+    },
+    {
+      "Reference": { "CatalogId": { "Value": "run" }, "FieldId": { "Value": "auto:m:Steps/e/m:Flow" } },
+      "Bindings": [{
+        "Scope": { "CatalogId": { "Value": "run" }, "FieldId": { "Value": "auto:m:Steps" } },
+        "Kind": 2, "Index": 0, "Key": null
+      }]
+    }
+  ]
+}
