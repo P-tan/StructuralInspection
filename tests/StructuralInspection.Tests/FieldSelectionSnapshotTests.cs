@@ -103,7 +103,7 @@ public sealed class FieldSelectionSnapshotTests
         var tax = TaxReport.CreateFieldCatalog();
         var amount = new FieldReference(tax.Id, new("amount"));
         var key = Guid.Parse("28055c49-a45e-47e5-8b17-7181709d031e");
-        var saved = generated.ExtendElement(items, tax, (InventoryItem _) => throw new InvalidOperationException())
+        var saved = generated.Extend(items, tax, (InventoryItem _) => throw new InvalidOperationException())
             .Prepare(new FieldSelection(amount, ElementSelector.ByKey(items, key))).Export();
         var selection = Assert.Single(saved.Selections);
         Assert.Equal(amount, selection.Reference);
@@ -112,7 +112,7 @@ public sealed class FieldSelectionSnapshotTests
         Assert.Equal(new CatalogKeyToken("guid", 1, key.ToString("D")), binding.Key);
 
         var target = ReflectionInspection.CreateFieldCatalog<InventoryCatalog>(generated.Id)
-            .ExtendElement(items, tax, (InventoryItem _) => throw new InvalidOperationException());
+            .Extend(items, tax, (InventoryItem _) => throw new InvalidOperationException());
         var restored = target.Restore(saved);
         Assert.Equal(binding, restored.Export().Selections.Single().ElementSelectors.Single());
         var malformed = new SavedFieldSelection(amount,

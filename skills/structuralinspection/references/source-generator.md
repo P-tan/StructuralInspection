@@ -32,7 +32,7 @@ UI の翻訳済みの値や表示書式に合わせて検索する場合は Wher
 
 モデルに計算用メンバーを追加せずに済むよう、計算項目を持つ View に GenerateFieldCatalog を付ける。View 単独なら `view.MapSource<Order>(order => new Report(order))`、既存のオブジェクトのルートに追加するなら `orders.Extend(view, order => new Report(order))` を使う。追加する View には独自のカタログ ID を与える。各 FieldReference は元のカタログ ID を維持する。変換は遅延実行されるため、安定した読み取り専用の入力を使う。
 
-行ごとに補正後面積を計算する場合は `catalog.ExtendElement(peaks.Reference, calculated, (Peak p) => new PeakResult(p))` を使う。追加した列を選ぶには `new FieldSelection(PeakResult.Fields.CorrectedArea.Reference, ElementSelector.ByKey(peaks.Reference, 7))` として追加側の項目と元の行を組み合わせる。元の要素にある面積と補正係数から値を算出し、元の行のキーで選択する。既存の行を列挙し直す必要はない。対象はオブジェクト要素。変換の引数型は Repetition.ElementType と一致させる。
+行ごとに補正後面積を計算する場合は `catalog.Extend(peaks.Reference, calculated, (Peak p) => new PeakResult(p))` を使う。追加した列を選ぶには `new FieldSelection(PeakResult.Fields.CorrectedArea.Reference, ElementSelector.ByKey(peaks.Reference, 7))` として追加側の項目と元の行を組み合わせる。元の要素にある面積と補正係数から値を算出し、元の行のキーで選択する。既存の行を列挙し直す必要はない。対象はオブジェクト要素。FieldReference から要素型は推論できない。ラムダの引数型を明示し、Repetition.ElementType と一致させる。
 
 ### 選択を次回も使う
 

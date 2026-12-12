@@ -82,7 +82,7 @@ v4 で公開する識別子は CatalogId、カタログ内の FieldId、完全�
 ### 定義取得と View の公開面
 
 次は定義の取得と View の合成に関係する署名の抜粋。選択については第6節を参照。
-TSourceはカタログが値取得・論理比較に受け取る入力ルート型（ドメイン型またはView型）であり、個別Fieldの値型ではない。ExtendのTViewは拡張入力型、Func<TSource,TView>で変換し、合成結果はFieldCatalog<TSource>のまま。カタログ取得は元データ不要。型名は概念の単数形を基本とする（MethodView/FluidicsView/FieldDefinition等）。複数インスタンスを表すコレクションプロパティ/変数は複数形（Fields/Peaks等）。単一の集約概念はFieldCatalogのように単数形とする。v4では既存型の合理的な非互換改名をレビューの上許容する（#153）。
+TSourceはカタログが値取得・論理比較に受け取る入力ルート型（ドメイン型またはView型）であり、個別Fieldの値型ではない。Extend の TView は拡張入力型。ルートは Func<TSource,TView>、繰り返しの各要素は Func<TElement,TView> で変換し、合成結果は FieldCatalog<TSource> のまま。カタログ取得は元データ不要。型名は概念の単数形を基本とする（MethodView/FluidicsView/FieldDefinition等）。複数インスタンスを表すコレクションプロパティ/変数は複数形（Fields/Peaks等）。単一の集約概念はFieldCatalogのように単数形とする。v4では既存型の合理的な非互換改名をレビューの上許容する（#153）。
 ```csharp
 public sealed record CatalogId
 {
@@ -110,6 +110,8 @@ public sealed class FieldCatalog<TSource>
     public FieldCatalog<TInput> MapSource<TInput>(Func<TInput, TSource> map);
     public FieldCatalog<TSource> Extend<TView>(
         FieldCatalog<TView> extension, Func<TSource, TView> map);
+    public FieldCatalog<TSource> Extend<TElement, TView>(
+        FieldReference scope, FieldCatalog<TView> extension, Func<TElement, TView> map);
 }
 public sealed class FieldDefinition
 {
@@ -129,12 +131,12 @@ public sealed class FieldDefinition
 
 ## 4. 独立 View と追加合成
 
-`MapSource` で別の入力型から View に変換する。定義や参照は維持し、変換は入力セッションの評価時に一度実行する。`Extend` はオブジェクトのルートに別カタログを追加する。元のフィールドの Path を保つ。追加側の Path の先頭には識別用の親を付け、入力側と追加側の完全修飾参照はそのまま使う。識別用の親は物理的な配置であり、論理項目の定義には含めない。内部 ID の符号化は保存形式ではない。同じ名前空間を二度含む合成は拒否する。[使用例](usage.md#計算項目の-view)を参照。
+`MapSource` で別の入力型から View に変換する。定義や参照は維持し、変換は入力セッションの評価時に一度実行する。`Extend(extension, map)` はオブジェクトのルートに別カタログを追加する。元のフィールドの Path を保つ。追加側の Path の先頭には識別用の親を付け、入力側と追加側の完全修飾参照はそのまま使う。識別用の親は物理的な配置であり、論理項目の定義には含めない。内部 ID の符号化は保存形式ではない。同じ名前空間を二度含む合成は拒否する。[使用例](usage.md#計算項目の-view)を参照。
 
 ### グループ・要素ごとの配置（レビュー案）
 
 Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。既存定義と比較契約を変更しない。拡張の宣言型カタログは独立 namespace。既存Groupへの配置は [FieldParent("analysis-method", "auto:m:Pump")] 候補（完全修飾参照）。未解決の外部親は単独拡張定義では依存として保持し、最終合成で検証。循環、重複、非Group親、繰り返しスコープ不一致、依存欠損は診断。合成順に依存するID生成は禁止。依存順合成を初期候補とし、未知親への暫定不正カタログを通常利用させない。根からのmapperだけで任意要素への束縛を推定しない。
-既存繰り返しの要素への追加は型付き要素mapper＋元のscope/Identity共有を必要とする。具体署名はPoCと次回レビューで決定。ルートExtendでこの機能を装わない。プラグイン除去による未解決IDは明示。プラグイン自身と合成結果のmanifestを検証。
+繰り返しの各要素への追加は `Extend(scope, extension, map)` で行う。対象の一覧を scope で明示し、元の位置またはキーで照合する。プラグイン除去による未解決IDは明示。プラグイン自身と合成結果のmanifestを検証。
 
 ### 合成PoCと構成境界
 #165: 型付きgeneric root catalogと単一repeat element catalogの不変合成、外部親参照、重複・循環・非Group親、選択検証、入力ごとの評価sessionにおけるmapper共有を試験。定義・準備段階でmapperを実行しない。既存repeatのキー取得とComparerを所有者に集約し、拡張で再照合しない。CI成功（48688512354）。ネスト/All、正式欠損型、自動生成、既存比較統合、並列/メモ化、性能は未検証。
@@ -149,7 +151,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 - 実行時の指定は ElementSelector.All(scope) / ByIndex(scope, index) / ByKey(scope, key)。FieldSelectionはFieldReferenceと外側から内側へ並べた不変ElementSelector列。Scopeを各要素指定に明示して旧設定を別スコープへ誤適用しない。必須scopeの不足/過剰/順序不一致、負のindex、種別不一致は値取得前に拒否。Allは空集合も正常、特定キー/位置不在は欠損。選択集合では同一実行時項目を重複出力しない（重複配置は別のプレースホルダー参照）。Allと具体指定の重複は準備時に拒否し、カスタムComparerによる実行時重複も検出する。永続表現はレビュー候補。
 - FieldDefinition.Repetition は Repeated のときだけ FieldRepetition を返し、他は null。Kind は実効設定を反映した GroupKind、ElementType は要素の宣言型（辞書は値型）、KeyType はキーの宣言型（位置列は null、集合は要素型）。入力データや mapper は評価しない。既存GroupKind.Objectは通常Group、Sequence/KeyedSequence/Map/SetはRepeated。ルートコレクションにも明示scopeが必要。Flags等の合成形状はPoC。要素定義のIDは実キーを含まない。
 - KeyTokenは永続化可能な不変値（安定KeyCodecId、codec版、文字列payload）の候補。型付きキーをカタログのscopeに対応するcodecでencode/decodeする。codecは可逆かつ現行Comparerで等価なキーに復元することが必要。文字列payloadの一致をキーの意味的等価性としない。標準codecはstring、整数、Guid、enum等の必要な型からPoCし、型の取り違えや範囲外/不正payloadは拒否。独自キー型は利用アプリ提供の型付きcodec（IKeyCodec<TKey>等の候補）をscopeに明示登録。任意objectの自動JSON化、CLR型名による復元、ToStringを永続キーにしない。比較ポリシーの安定ID/版はmanifestで検証、異なる契約への読み替えは明示移行。永続化可能なキーcodec未登録の場合もAll選択は利用可能にする。
-- 要素拡張は ExtendElement。元の繰り返しの FieldReference と追加側のカタログ、要素型から View 型への変換を受け取る。元の行と照合規則を維持し、選択された計算項目が必要になるまで変換しない。[一連の利用例](../examples/PeakReport/Program.cs)。
+- 要素拡張は 3 引数の Extend。元の繰り返しの FieldReference と追加側のカタログ、要素型から View 型への変換を受け取る。元の行と照合規則を維持し、選択された計算項目が必要になるまで変換しない。[一連の利用例](../examples/PeakReport/Program.cs)。
 - 宣言カタログは要素の定義を示すだけ。実キー/位置の候補列挙は別の値依存操作。値がnull/空でも定義を失わない。Mapのキー値と値フィールド、Set/SequenceのScalar要素、ネストscopeの所有者を設計。実データなしのUI、実在キー選択のUIは同じIDを利用。
 - 比較は同一論理スキーマとキー契約で左右の和集合を照合。既存After優先等の順序。片側欠損とnull/空を区別。Allは単一値プレースホルダーへ暗黙変換しない。選択済みの葉の比較と全件比較のフィルタを区別。
 

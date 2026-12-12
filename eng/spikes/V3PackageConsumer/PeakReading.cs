@@ -15,7 +15,7 @@ public sealed partial class PeakReading(Peak peak)
         var rows = new FieldReference(source.Id, new("auto:m:Peaks"));
         var result = new FieldReference(extension.Id, new("reading"));
         int maps = 0;
-        var catalog = source.ExtendElement(rows, extension, (Peak row) =>
+        var catalog = source.Extend(rows, extension, (Peak row) =>
         {
             if (row.Key != 7) throw new InvalidOperationException("Unexpected calculation.");
             maps++;

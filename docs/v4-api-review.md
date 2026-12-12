@@ -152,7 +152,7 @@ R10 (#193) 検証結果: #195（48776489587）でアプリ所有atomic直和と�
 
 | 誰が何をするか | 組み合わせる API | 別の利用場面・省ける処理 |
 |---|---|---|
-| 画面でピークを選び、補正後面積も扱う | ExtendElement と既存の FieldDefinition / ElementSelector | 注文行に税額を加えるときも同じ。計算が不要なら元のカタログを使う |
+| 画面でピークを選び、補正後面積も扱う | `Extend(scope, view, map)` と既存の FieldDefinition / ElementSelector | 注文行に税額を加えるときも同じ。計算が不要なら元のカタログを使う |
 | 選択した列を次回も使う | Export → FieldSelectionSnapshot → Restore | JSON と DB の入出力はアプリ側。今回だけの選択なら Prepare だけでよい |
 | DB の項目別設定を読み書きする | SavedFieldSelection と SavedElementSelector、SavedRepeatKind、CatalogKeyToken | 完全修飾された項目、範囲と順序、キーの版を保存する。データ全体をそのまま保存する利用側は個別の型を構築しない |
 | 無効な選択行をまとめて修正する | FieldSelectionRestoreException.Errors の FieldSelectionError | 行番号と参照を取り出す。復元した設定で行が見つからない場合は既存の FieldValue.Missing |

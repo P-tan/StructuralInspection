@@ -593,7 +593,7 @@ public sealed partial class TaxView(Order order)
 
 変換は対象の入力を評価する時点まで実行しません。同じ読み取り結果の中では変換結果も例外も共有します。元のカタログ、既存の項目の Path、各項目の完全修飾参照は変わりません。追加側の Path にはカタログを識別する親が付きます。この親は定義一覧の項目には含まれません。
 
-`Extend` の追加先はオブジェクトのルートです。同じカタログ ID の再追加や既存メンバーと衝突する配置を拒否します。
+`orders.Extend(taxes, map)` は注文全体に計算項目を追加します。各明細に追加するには、先頭の引数に明細一覧の参照を渡します。同じカタログ ID の再追加や既存メンバーと衝突する配置を拒否します。
 
 ### 保存した項目をモデル変更後も使う
 
@@ -608,7 +608,7 @@ public sealed partial class TaxView(Order order)
 
 [実行できるサンプル](../examples/PeakReport/Program.cs) で、項目選択から設定の読み込み、帳票出力までを確認できます。
 
-1. `ExtendElement` で各ピークに計算項目を追加します。対象は列、辞書の値、集合のオブジェクト要素です。変換の引数型と要素の宣言型は合成時に確認します。
+1. `methods.Extend(peaks.Reference, calculated, (Peak p) => new PeakResult(p))` で各ピークに計算項目を追加します。対象は列、辞書の値、集合のオブジェクト要素です。参照だけでは要素型を推論できないため、ラムダに `Peak` を明記します。合成時に要素の宣言型との一致を確認します。
 2. 元の面積は `peaks.ByKey(7).Area` で選びます。追加した View の補正後面積には `new FieldSelection(corrected.Reference, ElementSelector.ByKey(peaks.Reference, 7))` として同じピーク ID を指定します。計算項目は追加側のカタログ ID、繰り返しは元のカタログ ID を使います。
 3. `prepared.Export()` の戻り値をアプリ側で保存します。サンプルでは JSON を使用します。保存先やファイル形式はアプリが決めます。
 4. `catalog.Restore(snapshot)` はデータを開く前に全件を確認します。失敗時は `FieldSelectionRestoreException.Errors` に各選択の最初の不備を保存順で返します。位置は 0 始まりです。未知版など設定全体の問題では位置が null になります。旧設定を保持して修正し、有効な項目だけの帳票を黙って出力しないでください。

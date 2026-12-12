@@ -30,7 +30,7 @@ foreach (var (name, selector, expected) in new[]
 // A 128-row report with a runtime-defined calculated column and two destinations.
 var calculation = FieldCatalog<Row>.Define(new("computed"), b =>
     b.Field(new("corrected"), row => row.Value * 2m));
-var extended = catalog.ExtendElement(rows, calculation, (Row row) => row);
+var extended = catalog.Extend(rows, calculation, (Row row) => row);
 var report = extended.Prepare(new FieldSelection(new(calculation.Id, new("corrected")), ElementSelector.All(rows)));
 var left = new Run(before.Rows.Take(128).ToArray());
 var right = new Run(after.Rows.Take(128).ToArray());
