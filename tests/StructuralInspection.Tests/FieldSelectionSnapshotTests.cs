@@ -94,4 +94,59 @@ public sealed class FieldSelectionSnapshotTests
             Assert.Throws<NotSupportedException>(() => prepared.Export());
         }
     }
+
+    [Fact]
+    public void Restoring_a_saved_row_view_keeps_its_external_scope_and_key_across_implementations()
+    {
+        var generated = InventoryCatalog.CreateFieldCatalog();
+        var items = new FieldReference(generated.Id, new("auto:m:Items"));
+        var tax = TaxReport.CreateFieldCatalog();
+        var amount = new FieldReference(tax.Id, new("amount"));
+        var key = Guid.Parse("28055c49-a45e-47e5-8b17-7181709d031e");
+        var saved = generated.ExtendElement(items, tax, (InventoryItem _) => throw new InvalidOperationException())
+            .Prepare(new FieldSelection(amount, RepeatBinding.ByKey(items, key))).Export();
+        var selection = Assert.Single(saved.Selections);
+        Assert.Equal(amount, selection.Reference);
+        var binding = Assert.Single(selection.Bindings);
+        Assert.Equal(items, binding.Scope);
+        Assert.Equal(new CatalogKeyToken("guid", 1, key.ToString("D")), binding.Key);
+
+        var target = ReflectionInspection.CreateFieldCatalog<InventoryCatalog>(generated.Id)
+            .ExtendElement(items, tax, (InventoryItem _) => throw new InvalidOperationException());
+        var restored = target.Restore(saved);
+        Assert.Equal(binding, restored.Export().Selections.Single().Bindings.Single());
+        var malformed = new SavedFieldSelection(amount,
+            [binding with { Key = binding.Key! with { Payload = "not-a-guid" } }]);
+        var problem = Assert.Single(Assert.Throws<FieldSelectionRestoreException>(() =>
+            target.Restore(new(1, [malformed]))).Errors);
+        Assert.Equal(0, problem.SelectionIndex);
+        Assert.Equal(amount, problem.Reference);
+    }
+
+    [Fact]
+    public void Snapshot_copies_lists_and_never_treats_missing_key_data_as_all()
+    {
+        var catalog = SelectionInput.CreateFieldCatalog();
+        SavedRepeatBinding[] bindings = [new(Groups, SavedRepeatKind.ByKey, Key: new("string", 1, "x")),
+            new(Inner, SavedRepeatKind.All)];
+        SavedFieldSelection[] entries = [new(Area, bindings)];
+        var snapshot = new FieldSelectionSnapshot(1, entries);
+        bindings[0] = new(Groups, SavedRepeatKind.ByKey);
+        entries[0] = new(Area, bindings);
+        var restored = catalog.Restore(snapshot).Export();
+        Assert.Equal("x", restored.Selections.Single().Bindings[0].Key!.Payload);
+        Assert.Throws<FieldSelectionRestoreException>(() => catalog.Restore(new(1, entries)));
+    }
+
+    [Fact]
+    public void A_runtime_null_set_key_cannot_be_exported_as_an_empty_string()
+    {
+        var catalog = InventoryCatalog.CreateFieldCatalog();
+        var names = new FieldReference(catalog.Id, new("auto:m:Names"));
+        var name = new FieldReference(catalog.Id, new("auto:m:Names/e"));
+        var selected = catalog.Prepare(new FieldSelection(name, RepeatBinding.ByKey<string?>(names, null)));
+        Assert.Throws<NotSupportedException>(() => selected.Export());
+        var empty = catalog.Prepare(new FieldSelection(name, RepeatBinding.ByKey(names, "")));
+        Assert.Equal("", empty.Export().Selections.Single().Bindings.Single().Key!.Payload);
+    }
 }
