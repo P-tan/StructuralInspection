@@ -326,6 +326,7 @@ def package():
 
             for name, source in (
                 ("PeakReport", ROOT/"examples/PeakReport/Program.cs"),
+                ("MeasurementReport", ROOT/"examples/MeasurementReport/Program.cs"),
                 ("ReflectionScenario", ROOT/"eng/skill-evaluation/review/ReflectionScenario.cs"),
             ):
                 print(f"Compile/run package scenario: {name}", flush=True)

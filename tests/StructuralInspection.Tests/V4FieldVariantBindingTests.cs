@@ -141,6 +141,7 @@ public sealed class V4FieldVariantBindingTests
         Assert.Throws<ArgumentException>(()=>CatalogVariantDescriptor.Create<int,double>(
             new("double-v1",false,storageNullable:true)));
         var valid=CatalogVariantDescriptor.Create<int?,double?>(new("double-v1",true,storageNullable:true));
+        Assert.NotNull(valid.Contract);
         Assert.True(valid.Contract.Nullable);
         Assert.True(valid.Contract.StorageNullable);
     }

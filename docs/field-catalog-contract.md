@@ -135,7 +135,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 - 実行時の指定は RepeatBinding.All(scope) / ByIndex(scope, index) / ByKey(scope, key)。FieldSelectionはFieldReferenceと外側から内側へ並べた不変RepeatBinding列。Scopeを各束縛に明示して旧設定を別スコープへ誤適用しない。必須scopeの不足/過剰/順序不一致、負のindex、種別不一致は値取得前に拒否。Allは空集合も正常、特定キー/位置不在は欠損。選択集合では同一実行時項目を重複出力しない（重複配置は別のプレースホルダー参照）。Allと具体指定の重複は準備時に拒否し、カスタムComparerによる実行時重複も検出する。永続表現はレビュー候補。
 - FieldDefinition.Repetition は Repeated のときだけ FieldRepetition を返し、他は null。Kind は実効設定を反映した GroupKind、ElementType は要素の宣言型（辞書は値型）、KeyType はキーの宣言型（位置列は null、集合は要素型）。入力データや mapper は評価しない。既存GroupKind.Objectは通常Group、Sequence/KeyedSequence/Map/SetはRepeated。ルートコレクションにも明示scopeが必要。Flags等の合成形状はPoC。要素定義のIDは実キーを含まない。
 - KeyTokenは永続化可能な不変値（安定KeyCodecId、codec版、文字列payload）の候補。型付きキーをカタログのscopeに対応するcodecでencode/decodeする。codecは可逆かつ現行Comparerで等価なキーに復元することが必要。文字列payloadの一致をキーの意味的等価性としない。標準codecはstring、整数、Guid、enum等の必要な型からPoCし、型の取り違えや範囲外/不正payloadは拒否。独自キー型は利用アプリ提供の型付きcodec（IKeyCodec<TKey>等の候補）をscopeに明示登録。任意objectの自動JSON化、CLR型名による復元、ToStringを永続キーにしない。比較ポリシーの安定ID/版はmanifestで検証、異なる契約への読み替えは明示移行。永続化可能なキーcodec未登録の場合もAll選択は利用可能にする。
-- 要素拡張の公開候補は ExtendElement。元の繰り返しの FieldReference と追加側のカタログ、要素型から View 型への変換を受け取る。元の行と照合規則を維持し、選択された計算項目が必要になるまで変換しない。[一連の利用例](../examples/PeakReport/Program.cs)。
+- 要素拡張は ExtendElement。元の繰り返しの FieldReference と追加側のカタログ、要素型から View 型への変換を受け取る。元の行と照合規則を維持し、選択された計算項目が必要になるまで変換しない。[一連の利用例](../examples/PeakReport/Program.cs)。
 - 宣言カタログは要素の定義を示すだけ。実キー/位置の候補列挙は別の値依存操作。値がnull/空でも定義を失わない。Mapのキー値と値フィールド、Set/SequenceのScalar要素、ネストscopeの所有者を設計。実データなしのUI、実在キー選択のUIは同じIDを利用。
 - 比較は同一論理スキーマとキー契約で左右の和集合を照合。既存After優先等の順序。片側欠損とnull/空を区別。Allは単一値プレースホルダーへ暗黙変換しない。選択済みの葉の比較と全件比較のフィルタを区別。
 
