@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'benchmarks/V4PairedComparison/**'
+      - 'eng/test_performance_review.py'
+      - 'src/StructuralInspection/CatalogPlan.cs'
       - '.github/workflows/v4-paired-performance.yml'
       - 'src/StructuralInspection/V3/TypedScalarSequence.cs'
       - 'src/StructuralInspection/V3/KeyedIndex.cs'
@@ -29,6 +31,14 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.x
+      - name: Review v4 performance before release
+        shell: bash
+        env:
+          BASELINE_COMMIT: ${{ github.event.pull_request.base.sha || inputs.baseline_commit }}
+        run: |
+          set -euo pipefail
+          bash benchmarks/V4PairedComparison/run.sh --release | tee v4-release-review.md
+          cat v4-release-review.md >> "$GITHUB_STEP_SUMMARY"
       - name: Compare against pinned baseline
         shell: bash
         env:
@@ -46,4 +56,6 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: v4-paired-performance
-          path: v4-paired-performance.md
+          path: |
+            v4-paired-performance.md
+            v4-release-review.md

@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+program=Program.cs
+if [[ "${1:-}" == --release ]]; then
+    program=Release.cs
+    BASELINE_GENERATION=V4
+    BASELINE_COMMIT="${BASELINE_COMMIT:-5ef88a8652dbde431ff473f59390430fb8b3a5cd}"
+fi
 baseline="${BASELINE_COMMIT:-df30e847e83b625880810cf7da89ccc991d2a375}"
 baseline_generation="${BASELINE_GENERATION:-V3}"
 case "$baseline_generation" in V3|V4) ;; *) echo "Unsupported baseline generation" >&2; exit 1;; esac
@@ -16,7 +22,7 @@ for version in v3 v4; do
     if [[ "$version" == v3 ]]; then src="$work/v3"; define="$baseline_generation"; else src="$root"; define="V4"; fi
     dir="$work/consumer-$version"
     mkdir -p "$dir"
-    cp "$root/benchmarks/V4PairedComparison/Program.cs" "$dir/"
+    cp "$root/benchmarks/V4PairedComparison/$program" "$dir/"
     cat > "$dir/Consumer.csproj" <<XML
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -35,6 +41,10 @@ for version in v3 v4; do
 XML
     dotnet build "$dir/Consumer.csproj" -c Release -warnaserror >&2
 done
+if [[ "$program" == Release.cs ]]; then
+    python3 "$root/benchmarks/V4PairedComparison/review.py" "$work"
+    exit
+fi
 # Same runner, independent processes; ABBA order limits drift.
 for size in 4096 16384; do
     if [[ "$size" == 4096 ]]; then order=(v3 v4 v4 v3); else order=(v4 v3 v3 v4); fi
