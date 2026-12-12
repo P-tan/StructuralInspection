@@ -89,6 +89,7 @@ dotnet run --project examples/PeakReport -c Release --no-restore
 - [論理構造と表示の責務](docs/logical-structure.md)、[v4 の公開範囲と制約](docs/v4-surface.md)
 - [パッケージ同梱の Agent Skill](skills/structuralinspection/SKILL.md)、[NuGet の設定](docs/nuget.md)
 - [v4 公開前レビュー・移行・性能](docs/v4-release-review.md)、[ベンチマーク](benchmarks/DiffBenchmarks)、[検証項目](docs/test-quality.md)
+- [競合 4 製品との機能・性能比較](docs/v4-competitors.md)、[性能回帰の調べ方](benchmarks/V4PairedComparison/README.md#公開前の回帰検出)
 - [開発規約](AGENTS.md)、[品質ゲート](docs/build-quality.md)、[リリース手順](docs/release.md)
 - [変更履歴](CHANGELOG.md)、[リリース](https://github.com/P-tan/StructuralInspection/releases)
 

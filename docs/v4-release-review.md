@@ -23,6 +23,8 @@
 
 ## v3.0.0 からの移行
 
+v4 系の本体 DLL は AssemblyVersion を `4.0.0.0` に固定する。v3 および変更前のローカル開発版からは[依存プロジェクトも含めて再ビルド](nuget.md#以前の-v4-開発版からの更新)する。パッケージの版は別に管理する。
+
 | v3 の利用箇所 | v4 への移行 |
 |---|---|
 | Diff の先頭確認と列挙 | 一度 Compare し、HasChanges と Changes を使う。差分を表示するときも同じ比較を Project する |
@@ -63,9 +65,29 @@
 - 決定的なテストと [Dafny](../eng/formal) を継続。形式検証は順序とキー付き投影のモデルに限る。[Skill 評価 1](https://github.com/P-tan/StructuralInspection/actions/runs/48906591206) と [評価 2](https://github.com/P-tan/StructuralInspection/actions/runs/48906591336) は参照実装をビルド・採点し成功。外部 AI 間の比較は実施していない。
 - #272 の実パッケージと同梱 Skill だけを渡した初見エージェント 1 件では、Field の表示名を第 2 引数と推測し初回に CS0411 が発生。診断を基に直して .NET 10 / 11 で送液量 10 → 12 の差分、Markdown、逆引き、左右各 1 回の計算を確認し、JSON 復元も追加できた。引数順と表示名の関数、選択の保存と逆引きを [Skill の実行例](../skills/structuralinspection/references/results.md) に追記。単一試行のため成功率は推定しない。
 
-[重点変異テスト](https://github.com/P-tan/StructuralInspection/actions/runs/48904644426) も実行した。最初のローカル測定で実行可能な変異 82 件中 50 件を検出。未検出 32 件中 28 件が疎な行の照合に集中したため、[左右 256 組の独立走査と共有ノードの検査](../tests/StructuralInspection.Tests/MutationGapTests.cs) を追加した。集計対象は指定した範囲だけで、コンパイル不能な変異や対象外の変異は分母に含めない。再測定結果は [#96](https://github.com/P-tan/StructuralInspection/issues/96) に記録する。
+[重点変異テスト](https://github.com/P-tan/StructuralInspection/actions/runs/48904644426) も実行した。最初のローカル測定で実行可能な変異 82 件中 50 件を検出。未検出 32 件中 28 件が疎な行の照合に集中したため、[左右 256 組の独立走査と共有ノードの検査](../tests/StructuralInspection.Tests/MutationGapTests.cs) を追加した。集計対象は指定した範囲だけで、コンパイル不能な変異や対象外の変異は分母に含めない。[再測定](test-quality.md#v4-の重点監査)では 69 件を検出し、4 件が未検出、9 件がタイムアウト。
 
 ### 性能の判断材料
+
+最新の[機能と速度の比較表](v4-competitors.md)では、競合ごとに同一入力の結果と測定できなかった条件を明記した。以下の v4 内の回帰検出、固定タグの v3 との比較、過去の保持量測定はそれぞれ別の試験である。
+
+#### v4 の最適化前後
+
+[最適化前 5ef88a8](https://github.com/P-tan/StructuralInspection/commit/5ef88a8) と [候補 fa94b94](https://github.com/P-tan/StructuralInspection/commit/fa94b94) を同じ Linux x64 環境で比較した。候補は #277 の製品コードと本体 DLL の版変更を含む。SDK 11.0.101、.NET 10.0.16、Release、生成経路。[測定手順と警告条件](../benchmarks/V4PairedComparison/README.md#公開前の回帰検出)に従い、基準、候補、候補、基準の順で独立に実行した。時間は各プロセスで 7 ラウンドの中央値を取り、2 回の範囲を表示。割当は現在のスレッドの 1 操作あたりのバイト数で、保持量とは異なる。
+
+| 処理 | 基準 ms | 候補 ms | 基準 B | 候補 B |
+|---|---:|---:|---:|---:|
+| キー付き 4,096 行、無変更 | 2.01–3.11 | 1.67–2.57 | 587,936 | 510,592 |
+| 同、全変更 | 6.53–8.88 | 4.33–4.58 | 3,111,792 | 3,034,448 |
+| 同、全変更を再列挙 | 0.055–0.057 | 0.008–0.056 | 32 | 32 |
+| ByKey で末尾 1 行 | 0.72–0.73 | 0.47–0.70 | 423,336 | 341,896 |
+| Where で同じ 1 行 | 10.00–16.05 | 6.83–14.75 | 9,387,288 | 6,945,864 |
+| All で全 4,096 行 | 22.75–28.90 | 11.39–21.51 | 37,426,136 | 22,034,360 |
+| 動的な計算列 128 行を比較・投影して Markdown と HTML に出力 | 8.20–8.34 | 7.59–7.75 | 5,686,616–5,686,744 | 4,699,592 |
+
+キー検査で得た元値と項目の選択経路を再利用した。All の割当は約 41% 減ったが、全行に選択を適用すると依然約 22 MB を割り当てる。判明しているキーの検索には ByKey が適する。今回の 7 条件では警告なし。実時間はばらつきが大きく、特に再列挙の改善幅を断定できない。列の定義や Prepare の費用は含めていない。
+
+#### 過去の v3 比較と保持量測定
 
 [GitHub Actions での比較](https://github.com/P-tan/StructuralInspection/actions/runs/48906591337) は成功。以下はローカルでの別測定。両版を同じクラウド環境に置き、[v3 と v4 の比較](../benchmarks/V4PairedComparison) を実行した。v3 は固定タグのソース、v4 は bf390b3。SDK 11.0.101、.NET 10.0.16、x64。以下は 4,096 行の生成経路、キー付き照合、各版 2 回の中央値の範囲。他の検証も動いていたため時間は参考値に留める。
 
@@ -79,7 +101,7 @@ v4 は比較結果を再利用でき、v3 Compare より割当が減った。v3 
 
 [保持量と選択の測定](../benchmarks/DiffBenchmarks) は d67b407 で実行。8,192 要素の入力を共通に保持し、全差分列挙後の GC ベースの増分を 3 回の中央値で概算した。10 進 MB 表示で、両経路とも位置照合の単純値列は無変更約 0.013 MB、全変更約 3.09 MB。キー付きの行は無変更約 1.08 MB、全変更約 4.49 MB。測定対象に全投影の保持量は含めていない。
 
-4,096 行の選択比較で生成経路の割当は ByKey で 1 行を選ぶと約 0.42 MB、Where で同じ行を選ぶと約 9.39 MB、All で全行を選ぶと約 37.43 MB。既知のキーには ByKey を使う。全行選択時の割当と全投影の保持量は [#125](https://github.com/P-tan/StructuralInspection/issues/125) で追跡する。[競合比較の実行](https://github.com/P-tan/StructuralInspection/actions/runs/48906591065) は成功。取得できなかった詳細出力に基づく順位付けは行わない。
+最適化前の d67b407 では、4,096 行の選択比較で生成経路の割当は ByKey で 1 行を選ぶと約 0.42 MB、Where で同じ行を選ぶと約 9.39 MB、All で全行を選ぶと約 37.43 MB。既知のキーには ByKey を使う。全行選択時の割当と全投影の保持量は [#125](https://github.com/P-tan/StructuralInspection/issues/125) で追跡する。[競合比較の実行](https://github.com/P-tan/StructuralInspection/actions/runs/48906591065) は成功。取得できなかった詳細出力に基づく順位付けは行わない。
 
 ## 承認後の作業
 
