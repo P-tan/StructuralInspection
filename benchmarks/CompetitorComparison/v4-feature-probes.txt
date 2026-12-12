@@ -1,0 +1,128 @@
+## Feature probes (observed native events; no speed ranking for different semantics)
+### key distinct from position
+- SI v4 generated: 1 native events
+  - Modified: .Peaks[73].Area (10 -> 20)
+- SI v4 reflection: 1 native events
+  - Modified: .Peaks[73].Area (10 -> 20)
+- CompareNETObjects: 1 native events
+  - Modified: Peaks[Id:73].Area (10 -> 20)
+- SmartObjectDiffKit: 1 native events
+  - Modified: Peaks[73].Area (10 -> 20)
+- aqua-graphcompare: 1 native events
+  - Modified: Peaks[73].Area (10 -> 20)
+- ObjectDiff.NET: 1 native events
+  - Modified: Peaks[73].Area (10 -> 20)
+### duplicate key
+- SI v4 generated: threw ArgumentException
+- SI v4 reflection: threw ArgumentException
+- CompareNETObjects: 5 native events
+  - Modified: Peaks.Count (2 -> 1)
+  - Modified: Peaks[Id:73].Area (10 -> 12)
+  - Modified: Peaks[Id:73].Item (Peak { Id = 73, Area = 10, Channel = 1 } -> (null))
+  - Modified: Peaks.Length (2 -> 1)
+  - Modified: Peaks.LongLength (2 -> 1)
+- SmartObjectDiffKit: 1 native events
+  - Modified: Peaks[73].Area (10 -> 12)
+- aqua-graphcompare: 3 native events
+  - Modified: Peaks[73].Area (10 -> 12)
+  - Modified: Peaks[73].Area (11 -> 12)
+  - Modified: Peaks[73].Channel (2 -> 1)
+- ObjectDiff.NET: threw ObjectDiffException
+### reorder only
+- SI v4 generated: 1 native events
+  - Reordered: .Peaks (<structural> -> <structural>)
+- SI v4 reflection: 1 native events
+  - Reordered: .Peaks (<structural> -> <structural>)
+- CompareNETObjects: 0 native events
+- SmartObjectDiffKit: 0 native events
+- aqua-graphcompare: 0 native events
+- ObjectDiff.NET: 0 native events
+### key insert/remove/change
+- SI v4 generated: 4 native events
+  - Removed: .Peaks[2] (<structural> -> <structural>)
+  - Modified: .Peaks[3].Area (30 -> 31)
+  - Added: .Peaks[4] (<structural> -> <structural>)
+  - Reordered: .Peaks (<structural> -> <structural>)
+- SI v4 reflection: 4 native events
+  - Removed: .Peaks[2] (<structural> -> <structural>)
+  - Modified: .Peaks[3].Area (30 -> 31)
+  - Added: .Peaks[4] (<structural> -> <structural>)
+  - Reordered: .Peaks (<structural> -> <structural>)
+- CompareNETObjects: 3 native events
+  - Modified: Peaks[Id:2].Item (Peak { Id = 2, Area = 20, Channel = 0 } -> (null))
+  - Modified: Peaks[Id:3].Area (30 -> 31)
+  - Modified: Peaks[Id:4].Item ((null) -> Peak { Id = 4, Area = 40, Channel = 0 })
+- SmartObjectDiffKit: 3 native events
+  - Removed: Peaks[1] (Peak { Id = 2, Area = 20, Channel = 0 } -> )
+  - Modified: Peaks[3].Area (30 -> 31)
+  - Added: Peaks[4] ( -> Peak { Id = 4, Area = 40, Channel = 0 })
+- aqua-graphcompare: 7 native events
+  - Removed: Peaks[2].Id (2 -> )
+  - Removed: Peaks[2].Area (20 -> )
+  - Removed: Peaks[2].Channel (0 -> )
+  - Modified: Peaks[3].Area (30 -> 31)
+  - Added: Peaks[4].Id ( -> 4)
+  - Added: Peaks[4].Area ( -> 40)
+  - Added: Peaks[4].Channel ( -> 0)
+- ObjectDiff.NET: 3 native events
+  - Removed: Peaks[2] (Peak { Id = 2, Area = 20, Channel = 0 } -> )
+  - Modified: Peaks[3].Area (30 -> 31)
+  - Added: Peaks[4] ( -> Peak { Id = 4, Area = 40, Channel = 0 })
+### empty collection
+- SI v4 generated: 1 native events
+  - Added: .Peaks[1] (<structural> -> <structural>)
+- SI v4 reflection: 1 native events
+  - Added: .Peaks[1] (<structural> -> <structural>)
+- CompareNETObjects: 4 native events
+  - Modified: Peaks.Count (0 -> 1)
+  - Modified: Peaks[Id:1].Item ((null) -> Peak { Id = 1, Area = 10, Channel = 0 })
+  - Modified: Peaks.Length (0 -> 1)
+  - Modified: Peaks.LongLength (0 -> 1)
+- SmartObjectDiffKit: 1 native events
+  - Added: Peaks[1] ( -> Peak { Id = 1, Area = 10, Channel = 0 })
+- aqua-graphcompare: 3 native events
+  - Added: Peaks[1].Id ( -> 1)
+  - Added: Peaks[1].Area ( -> 10)
+  - Added: Peaks[1].Channel ( -> 0)
+- ObjectDiff.NET: 1 native events
+  - Added: Peaks[1] ( -> Peak { Id = 1, Area = 10, Channel = 0 })
+### nested value
+- SI v4 generated: 1 native events
+- SI v4 reflection: 1 native events
+- CompareNETObjects: 1 native events
+- SmartObjectDiffKit: 1 native events
+- ObjectDiff.NET: 1 native events
+- aqua-graphcompare: 1 native events
+### null parent
+- SI v4 generated: 1 native events
+- SI v4 reflection: 1 native events
+- CompareNETObjects: 1 native events
+- SmartObjectDiffKit: 1 native events
+- ObjectDiff.NET: 1 native events
+- aqua-graphcompare: 1 native events
+### missing map key to null
+- SI v4 generated: 1 native events
+- SI v4 reflection: 1 native events
+- CompareNETObjects: 1 native events
+- SmartObjectDiffKit: 1 native events
+- ObjectDiff.NET: 1 native events
+- aqua-graphcompare: 1 native events
+### null map value to zero
+- SI v4 generated: 1 native events
+- SI v4 reflection: 1 native events
+- CompareNETObjects: 1 native events
+- SmartObjectDiffKit: 1 native events
+- ObjectDiff.NET: 1 native events
+- aqua-graphcompare: 3 native events
+### matrix element
+- SI v4 reflection: threw NotSupportedException
+- CompareNETObjects: 2 native events
+- SmartObjectDiffKit: 1 native events
+- ObjectDiff.NET: 1 native events
+- aqua-graphcompare: 0 native events
+### matrix shape only
+- SI v4 reflection: threw NotSupportedException
+- CompareNETObjects: 0 native events
+- SmartObjectDiffKit: 0 native events
+- ObjectDiff.NET: 0 native events
+- aqua-graphcompare: 0 native events
