@@ -1,6 +1,6 @@
 # #288 の追加測定
 
-ce669fa と bc4ba3b を同じ Linux x64 環境で比較した。Debian 13、Xeon Platinum 8573C、CPU 枠 4、SDK 11.0.101、.NET 10.0.16、Release。リポジトリを履歴付きで取得し、このディレクトリで `bash run.sh` を実行すると一時ディレクトリに再測定結果が残る。依存関係の取得には通常の NuGet ソースを使用する。
+ce669fa と bc4ba3b を同じ Linux x64 環境で比較した。Debian 13、Xeon Platinum 8573C、CPU 枠 4、SDK 11.0.101、.NET 10.0.16、Release。リポジトリを履歴付きで取得し、このディレクトリで `bash run.sh` を実行すると一時ディレクトリに再測定結果が残る。依存関係には NuGet.org を使用する。追加の非公開フィードが有効な環境では NUGET_CONFIG に NuGet.org 用の設定ファイルの絶対パスを指定できる。
 
 ## 読み方
 
