@@ -1,0 +1,25 @@
+name: Typed Field spike
+on:
+  pull_request:
+    paths:
+      - 'eng/spikes/TypedFields/**'
+      - 'src/StructuralInspection.Generator/**'
+      - '.github/workflows/typed-field-spike.yml'
+permissions:
+  contents: read
+jobs:
+  compare-apis:
+    if: github.head_ref == 'spike/typed-field-access'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - run: dotnet restore eng/spikes/TypedFields/Trial.csproj --source https://api.nuget.org/v3/index.json -warnaserror
+      - run: python3 eng/spikes/TypedFields/verify.py

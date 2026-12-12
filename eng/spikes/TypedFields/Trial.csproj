@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Sample Condition="'$(Sample)' == ''">PeakReport</Sample>
+    <Mode Condition="'$(Mode)' == ''">Compact</Mode>
+    <DefineConstants Condition="'$(Mode)' != 'Original'">$(DefineConstants);SI_TYPED_FIELDS</DefineConstants>
+    <DefineConstants Condition="'$(Mode)' == 'Bound'">$(DefineConstants);SI_BOUND_ROWS</DefineConstants>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <CompilerGeneratedFilesOutputPath>obj/generated/$(Sample)/$(Mode)</CompilerGeneratedFilesOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/StructuralInspection/StructuralInspection.csproj" />
+    <ProjectReference Include="../../../src/StructuralInspection.Generator/StructuralInspection.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <Compile Include="../../../examples/$(Sample)/Program.cs" Condition="'$(Mode)' == 'Original'" />
+    <Compile Include="TypedField.cs;$(Sample).cs" Condition="'$(Mode)' != 'Original'" />
+    <Compile Include="Negative.cs" Condition="'$(Negative)' == 'true'" />
+    <Compile Include="Surface.cs" />
+  </ItemGroup>
+</Project>
