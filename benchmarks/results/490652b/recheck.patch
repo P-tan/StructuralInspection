@@ -1,0 +1,22 @@
+--- a/Program.cs
++++ b/Program.cs
+@@ -35,6 +35,3 @@
+-    Report("HasChanges",()=>Has()?1:0);
+-    Report("Diff enumerate",()=>Count(Diff()));
+-    Report("Compare enumerate",()=>Count(Compare().Changes));
+-    Report("Compare cached foreach",()=>Count(cached.Changes));
+-    Report("Compare and full projection",()=>Compare().Project(changesOnly:false).Changes.Count);
+-    Report("Inspect full traversal",()=>CountNodes(Inspect()));
++    if (!reflection && !keyed && scenario=="none") Report("Diff enumerate",()=>Count(Diff()));
++    if (reflection && keyed && scenario=="last") Report("Compare enumerate",()=>Count(Compare().Changes));
++    if (keyed && (scenario=="none" || scenario=="last")) Report("Inspect full traversal",()=>CountNodes(Inspect()));
+@@ -44,3 +41,3 @@
+-        for(int i=0;i<8;i++)_=action();
+-        var samples=Enumerable.Range(0,5).Select(_=>Measure(action)).ToArray();
+-        Console.WriteLine(FormattableString.Invariant($"| {(reflection?"reflection":"generated")} | {(keyed?"keyed":"scalar")} | {scenario} | {op} | {samples.Select(x=>x.Us).Order().ElementAt(2):F3} | {samples.Select(x=>x.Bytes).Order().ElementAt(2):F0} |"));
++        for(int i=0;i<128;i++)_=action();
++        var samples=Enumerable.Range(0,15).Select(_=>Measure(action)).ToArray();
++        Console.WriteLine(FormattableString.Invariant($"| {(reflection?"reflection":"generated")} | {(keyed?"keyed":"scalar")} | {scenario} | {op} | {samples.Select(x=>x.Us).Order().ElementAt(7):F3} | {samples.Select(x=>x.Bytes).Order().ElementAt(7):F0} |"));
+@@ -70 +67 @@
+-        if(Stopwatch.GetElapsedTime(start).TotalMilliseconds>=15)break;
++        if(Stopwatch.GetElapsedTime(start).TotalMilliseconds>=30)break;
