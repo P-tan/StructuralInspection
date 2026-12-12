@@ -105,7 +105,7 @@ v4 系の本体 DLL は AssemblyVersion を `4.0.0.0` に固定する。v3 お�
 
 #### v4 の最適化前後
 
-[最適化前 5ef88a8](https://github.com/P-tan/StructuralInspection/commit/5ef88a8) と [候補 fa94b94](https://github.com/P-tan/StructuralInspection/commit/fa94b94) を同じ Linux x64 環境で比較した。候補は #277 の製品コードと本体 DLL の版変更を含む。SDK 11.0.101、.NET 10.0.16、Release、生成経路。[測定手順と警告条件](../benchmarks/V4PairedComparison/README.md#公開前の回帰検出)に従い、基準、候補、候補、基準の順で独立に実行した。時間は各プロセスで 7 ラウンドの中央値を取り、2 回の範囲を表示。割当は現在のスレッドの 1 操作あたりのバイト数で、保持量とは異なる。
+[最適化前 6a88f2b](https://github.com/P-tan/StructuralInspection/commit/6a88f2b) と [候補 4302dae](https://github.com/P-tan/StructuralInspection/commit/4302dae) を同じ Linux x64 環境で比較した。候補は #277 の製品コードと本体 DLL の版変更を含む。SDK 11.0.101、.NET 10.0.16、Release、生成経路。[測定手順と警告条件](../benchmarks/V4PairedComparison/README.md#公開前の回帰検出)に従い、基準、候補、候補、基準の順で独立に実行した。時間は各プロセスで 7 ラウンドの中央値を取り、2 回の範囲を表示。割当は現在のスレッドの 1 操作あたりのバイト数で、保持量とは異なる。
 
 | 処理 | 基準 ms | 候補 ms | 基準 B | 候補 B |
 |---|---:|---:|---:|---:|
@@ -121,7 +121,7 @@ v4 系の本体 DLL は AssemblyVersion を `4.0.0.0` に固定する。v3 お�
 
 #### 過去の v3 比較と保持量測定
 
-[GitHub Actions での比較](https://github.com/P-tan/StructuralInspection/actions/runs/48906591337) は成功。以下はローカルでの別測定。両版を同じクラウド環境に置き、[v3 と v4 の比較](../benchmarks/V4PairedComparison) を実行した。v3 は固定タグのソース、v4 は bf390b3。SDK 11.0.101、.NET 10.0.16、x64。以下は 4,096 行の生成経路、キー付き照合、各版 2 回の中央値の範囲。他の検証も動いていたため時間は参考値に留める。
+[GitHub Actions での比較](https://github.com/P-tan/StructuralInspection/actions/runs/48906591337) は成功。以下はローカルでの別測定。両版を同じクラウド環境に置き、[v3 と v4 の比較](../benchmarks/V4PairedComparison) を実行した。v3 は固定タグのソース、v4 は b408743。SDK 11.0.101、.NET 10.0.16、x64。以下は 4,096 行の生成経路、キー付き照合、各版 2 回の中央値の範囲。他の検証も動いていたため時間は参考値に留める。
 
 | 最初の全列挙 | 変更なしの割当 | 全変更の割当 | 変更なしの時間 | 全変更の時間 |
 |---|---:|---:|---:|---:|
@@ -131,9 +131,9 @@ v4 系の本体 DLL は AssemblyVersion を `4.0.0.0` に固定する。v3 お�
 
 v4 は比較結果を再利用でき、v3 Compare より割当が減った。v3 の直接 Diff と比べると無変更の所要時間と全変更の割当には課題がある。単一測定から一律の高速化は主張しない。
 
-[保持量と選択の測定](../benchmarks/DiffBenchmarks) は d67b407 で実行。8,192 要素の入力を共通に保持し、全差分列挙後の GC ベースの増分を 3 回の中央値で概算した。10 進 MB 表示で、両経路とも位置照合の単純値列は無変更約 0.013 MB、全変更約 3.09 MB。キー付きの行は無変更約 1.08 MB、全変更約 4.49 MB。測定対象に全投影の保持量は含めていない。
+[保持量と選択の測定](../benchmarks/DiffBenchmarks) は 9611634 で実行。8,192 要素の入力を共通に保持し、全差分列挙後の GC ベースの増分を 3 回の中央値で概算した。10 進 MB 表示で、両経路とも位置照合の単純値列は無変更約 0.013 MB、全変更約 3.09 MB。キー付きの行は無変更約 1.08 MB、全変更約 4.49 MB。測定対象に全投影の保持量は含めていない。
 
-最適化前の d67b407 では、4,096 行の選択比較で生成経路の割当は ByKey で 1 行を選ぶと約 0.42 MB、Where で同じ行を選ぶと約 9.39 MB、All で全行を選ぶと約 37.43 MB。既知のキーには ByKey を使う。全行選択時の割当と全投影の保持量は [#125](https://github.com/P-tan/StructuralInspection/issues/125) で追跡する。[競合比較の実行](https://github.com/P-tan/StructuralInspection/actions/runs/48906591065) は成功。取得できなかった詳細出力に基づく順位付けは行わない。
+最適化前の 9611634 では、4,096 行の選択比較で生成経路の割当は ByKey で 1 行を選ぶと約 0.42 MB、Where で同じ行を選ぶと約 9.39 MB、All で全行を選ぶと約 37.43 MB。既知のキーには ByKey を使う。全行選択時の割当と全投影の保持量は [#125](https://github.com/P-tan/StructuralInspection/issues/125) で追跡する。[競合比較の実行](https://github.com/P-tan/StructuralInspection/actions/runs/48906591065) は成功。取得できなかった詳細出力に基づく順位付けは行わない。
 
 ## 承認後の作業
 

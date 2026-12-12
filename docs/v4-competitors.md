@@ -1,7 +1,7 @@
 # v4 公開前の競合比較
 
 <!-- versions -->
-**SI v4 = StructuralInspection 4.0.0-alpha.1** （[ソース 598f3a2](https://github.com/P-tan/StructuralInspection/commit/598f3a2618ac300f948e59bfe66e7585debaf319)）。比較対象は [CompareNETObjects 4.84.0](https://www.nuget.org/packages/CompareNETObjects/4.84.0)、[SmartObjectDiffKit 1.0.1](https://www.nuget.org/packages/SmartObjectDiffKit/1.0.1)、[ObjectDiff.Net 0.3.0](https://www.nuget.org/packages/ObjectDiff.Net/0.3.0)、[aqua-graphcompare 1.4.0](https://www.nuget.org/packages/aqua-graphcompare/1.4.0)。
+**SI v4 = StructuralInspection 4.0.0-alpha.1** （[ソース cbd429d](https://github.com/P-tan/StructuralInspection/commit/cbd429dd8a437995c77ec9ce3dee4922de5c90f5)）。比較対象は [CompareNETObjects 4.84.0](https://www.nuget.org/packages/CompareNETObjects/4.84.0)、[SmartObjectDiffKit 1.0.1](https://www.nuget.org/packages/SmartObjectDiffKit/1.0.1)、[ObjectDiff.Net 0.3.0](https://www.nuget.org/packages/ObjectDiff.Net/0.3.0)、[aqua-graphcompare 1.4.0](https://www.nuget.org/packages/aqua-graphcompare/1.4.0)。
 <!-- /versions -->
 
 同じピーク ID を追跡し、面積の変更を比べた。**変更の有無を調べる**場合と、**全件の差分を取り出す**場合で結果が変わる。末尾に[再現手順](#測定条件と再現手順)を掲載した。
@@ -72,7 +72,7 @@
 
 ## 機能の実測
 
-[測定時の実行コード](https://github.com/P-tan/StructuralInspection/blob/598f3a2618ac300f948e59bfe66e7585debaf319/benchmarks/CompetitorComparison/Program.cs)で各実装が報告した変更件数。[機能検証の生出力](../benchmarks/CompetitorComparison/v4-feature-probes.txt) にはパスと値の例も収録した。SI は生成経路と明示的 Reflection で同数。例外や 0 件も記録した。件数だけでは変更の意味や情報量の一致は判定できない。
+[測定時の実行コード](https://github.com/P-tan/StructuralInspection/blob/cbd429dd8a437995c77ec9ce3dee4922de5c90f5/benchmarks/CompetitorComparison/Program.cs)で各実装が報告した変更件数。[機能検証の生出力](../benchmarks/CompetitorComparison/v4-feature-probes.txt) にはパスと値の例も収録した。SI は生成経路と明示的 Reflection で同数。例外や 0 件も記録した。件数だけでは変更の意味や情報量の一致は判定できない。
 
 | 入力 | SI v4 | CompareNETObjects | SmartObjectDiffKit | ObjectDiff.Net | aqua-graphcompare |
 |---|---:|---:|---:|---:|---:|
@@ -171,7 +171,7 @@ python3 benchmarks/CompetitorComparison/report.py
 
 ### 計測をやり直す
 
-同じ開発版番号でも実装が異なるため、測定時のソースと計測コードをコミット `598f3a2618ac300f948e59bfe66e7585debaf319` に固定する。本体 DLL の AssemblyVersion は 4.0.0.0、パッケージ版は 4.0.0-alpha.1。
+同じ開発版番号でも実装が異なるため、測定時のソースと計測コードをコミット `cbd429dd8a437995c77ec9ce3dee4922de5c90f5` に固定する。本体 DLL の AssemblyVersion は 4.0.0.0、パッケージ版は 4.0.0-alpha.1。
 
 [必要な環境と照合方法](../benchmarks/CompetitorComparison/README.md)を確認してから、現行のリポジトリのルートで実行する。測定対象を一時領域に展開するので、手元のブランチは切り替わらない。
 

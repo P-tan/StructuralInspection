@@ -2,7 +2,7 @@
 
 ## v4 の重点監査
 
-対象は構造の比較、キーの相対順序、差分列挙、投影での順序の可視性。[GitHub Actions](https://github.com/P-tan/StructuralInspection/actions/runs/48904644426) と同じ Stryker.NET 5.2.0、.NET 10、[テスト選択設定](../eng/quality_cost_audit.py) を使ったローカル測定。製品コードは 648dfe8 に固定した。
+対象は構造の比較、キーの相対順序、差分列挙、投影での順序の可視性。[GitHub Actions](https://github.com/P-tan/StructuralInspection/actions/runs/48904644426) と同じ Stryker.NET 5.2.0、.NET 10、[テスト選択設定](../eng/quality_cost_audit.py) を使ったローカル測定。製品コードは 855899f に固定した。
 
 | 条件 | 実行可能 | テスト失敗で検出 | 未検出 | タイムアウト |
 |---|---:|---:|---:|---:|

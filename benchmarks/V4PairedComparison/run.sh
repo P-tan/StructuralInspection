@@ -5,7 +5,7 @@ program=Program.cs
 if [[ "${1:-}" == --release ]]; then
     program=Release.cs
     BASELINE_GENERATION=V4
-    BASELINE_COMMIT="${BASELINE_COMMIT:-5ef88a8652dbde431ff473f59390430fb8b3a5cd}"
+    BASELINE_COMMIT="${BASELINE_COMMIT:-6a88f2b25c8c667082ad337594550acdbb561ccf}"
 fi
 baseline="${BASELINE_COMMIT:-df30e847e83b625880810cf7da89ccc991d2a375}"
 baseline_generation="${BASELINE_GENERATION:-V3}"
