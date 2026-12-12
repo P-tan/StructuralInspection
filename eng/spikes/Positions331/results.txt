@@ -1,0 +1,8 @@
+3896 1 System.InvalidOperationException : Position matching did not consume all rows. Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 59 ms - StructuralInspection.Tests.dll (net10.0)
+3897 1 System.InvalidOperationException : Position matching did not consume all rows. Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 90 ms - StructuralInspection.Tests.dll (net10.0)
+3903 1 System.InvalidOperationException : Position matching did not consume all rows. Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 50 ms - StructuralInspection.Tests.dll (net10.0)
+3904 1 System.InvalidOperationException : Position matching did not consume all rows. Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 59 ms - StructuralInspection.Tests.dll (net10.0)
+3911 1 System.InvalidOperationException : Position matching did not consume all rows. Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 47 ms - StructuralInspection.Tests.dll (net10.0)
+3913 1 System.InvalidOperationException : Position matching did not consume all rows. Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 55 ms - StructuralInspection.Tests.dll (net10.0)
+3914 1 System.InvalidOperationException : Position matching did not consume all rows. Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 64 ms - StructuralInspection.Tests.dll (net10.0)
+0 0 Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 57 ms - StructuralInspection.Tests.dll (net10.0)
