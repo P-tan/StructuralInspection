@@ -65,7 +65,7 @@ internal sealed class CatalogPlan<TSource>
     {
         this.inspect=inspect;
         // A builder supplies a finite tree even when distinct levels have the same CLR type.
-        // Inferred schemas still require recursion detection. Runtime cycle checks apply to both.
+        // Inferred schemas still require recursion detection. Both paths retain the depth limit.
         Visit(root,"",[],finiteDefinition ? null : new HashSet<Type>(),metadata);
     }
 
