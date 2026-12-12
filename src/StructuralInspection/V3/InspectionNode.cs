@@ -179,7 +179,7 @@ public abstract record InspectionNode
             => new(segment, value, InspectionIdentity.CreateTyped(comparer, policyId));
 
         internal override bool ContentEquals(InspectionNode other)
-            => other is Scalar scalar && InspectionIdentity.SamePolicy(Policy, scalar.Policy) &&
+            => other is Scalar scalar && IsMapKey == scalar.IsMapKey && InspectionIdentity.SamePolicy(Policy, scalar.Policy) &&
                 InspectionIdentity.Equal(Policy, Value, scalar.Value);
 
         /// <inheritdoc/>
@@ -187,7 +187,7 @@ public abstract record InspectionNode
             other is not null && base.Equals(other) && ContentEquals(other);
 
         /// <inheritdoc/>
-        public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), InspectionIdentity.Hash(Policy, Value));
+        public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), IsMapKey, InspectionIdentity.Hash(Policy, Value));
     }
 
     /// <summary>比較意味論と子ノードを保持する構造ノード。</summary>
@@ -435,10 +435,10 @@ public abstract record InspectionNode
         // Retain the exact key/index metadata while replacing lazy
         // row views. The original typed comparison shortcut cannot compare
         // new extension fields, so the augmented group uses normal alignment.
-        internal Group MapElementViews(Func<int,InspectionNode> select)
-            => new(this,select);
+        internal Group MapElementViews(Func<int,InspectionNode> select, IInspectionEquality? valueOverride = null)
+            => new(this, select, valueOverride is { Kind: EqualityPolicyKind.Default } ? null : valueOverride ?? metadata?.Value);
 
-        private Group(Group original,Func<int,InspectionNode> select):base(original.Segment)
+        private Group(Group original,Func<int,InspectionNode> select, IInspectionEquality? valuePolicy):base(original.Segment)
         {
             if(original.Kind is not (GroupKind.Sequence or GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set))
                 throw new NotSupportedException("Expected repeated group.");
@@ -446,7 +446,8 @@ public abstract record InspectionNode
                 throw new NotSupportedException("Priority sequence.");
             Kind=original.Kind;
             DeclaredType=original.DeclaredType;
-            metadata=original.metadata;
+            metadata = ReferenceEquals(valuePolicy, original.metadata?.Value) ? original.metadata :
+                new(original.metadata?.Key, valuePolicy, original.metadata?.Ordering);
             typedKeys=original.typedKeys;
             deferredKeys=original.deferredKeys;
             keyIndex=typedKeys is null&&Kind!=GroupKind.Sequence?original.KeyIndex():null;
@@ -462,10 +463,13 @@ public abstract record InspectionNode
             }));
         }
 
-        internal Group SelectElements(int[]? slots,Func<int,InspectionNode> select)
+        internal Group SelectElements(int[]? slots,Func<int,InspectionNode> select, bool keysOnly = false)
         {
-            // Selecting all rows preserves key identities and original positions.
-            if (slots is null) return MapElementViews(select);
+            // For key-only views the dictionary's value comparer is irrelevant.
+            // Keep the default policy for its declared type so that switching
+            // from keys to values can still align the individual entries.
+            var valuePolicy = keysOnly ? null : metadata?.Value;
+            if (slots is null) return new Group(this, select, valuePolicy);
             ValidateSlots(slots);
             if(Kind==GroupKind.Sequence)
             {
@@ -478,7 +482,7 @@ public abstract record InspectionNode
             var keys=slots.Select(KeyIdentity).ToImmutableArray();
             var original=Kind==GroupKind.KeyedSequence
                 ?slots.Select(OriginalPosition).ToImmutableArray():default;
-            return new Group(Segment,Kind,keys,metadata!.Key!,i=>select(slots[i]),DeclaredType!,metadata.Value,null,original);
+            return new Group(Segment,Kind,keys,metadata!.Key!,i=>select(slots[i]),DeclaredType!,valuePolicy,null,original);
         }
 
         internal int FindKey(object? key)

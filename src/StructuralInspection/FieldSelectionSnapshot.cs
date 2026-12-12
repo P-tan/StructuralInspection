@@ -6,6 +6,26 @@ public sealed class FieldSelectionSnapshot
 {
     internal const int CurrentVersion = 1;
 
+    // A serializer could replace a lone surrogate and silently select a different field or key.
+    internal static string RequireText(string value)
+    {
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (!char.IsSurrogate(value[i])) continue;
+            if (!char.IsSurrogatePair(value, i))
+                throw new NotSupportedException("Saved identifiers and string keys must contain well-formed UTF-16.");
+            i++;
+        }
+        return value;
+    }
+
+    internal static FieldReference RequireReference(FieldReference reference)
+    {
+        RequireText(reference.CatalogId.Value);
+        RequireText(reference.FieldId.Value);
+        return reference;
+    }
+
     /// <summary>保存した版と選択順を指定します。</summary>
     public FieldSelectionSnapshot(int version, IReadOnlyList<SavedFieldSelection> selections)
     {
