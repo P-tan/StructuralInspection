@@ -14,7 +14,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace StructuralInspection.Generator;
 
 [Generator(LanguageNames.CSharp)]
-public sealed class InspectionGenerator : IIncrementalGenerator
+public sealed partial class InspectionGenerator : IIncrementalGenerator
 {
     private const string Prefix = "StructuralInspection.";
     private static readonly DiagnosticDescriptor Unsupported = new(
@@ -102,7 +102,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         public string? SchemaExpression;
     }
 
-    private sealed class Emitter
+    private sealed partial class Emitter
     {
         private readonly SourceProductionContext context;
         private readonly List<Node> nodes = new();
@@ -504,6 +504,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             source.AppendLine("/// <param name=\"options\">実効スキーマに適用する比較設定。null は既定設定。</param>");
             source.AppendLine($"public static global::StructuralInspection.FieldCatalog<{node.Name}> CreateFieldCatalog(global::StructuralInspection.InspectionConfiguration? options = null)");
             source.AppendLine($"    => global::StructuralInspection.GeneratedInspectionExtensions.ConfiguredSchemas.{node.S}.CreateFieldCatalog(new global::StructuralInspection.CatalogId({Q(id)}), options);");
+            EmitTrialFields(source, symbol, id);
             source.Append('}', hierarchy.Count);
             context.AddSource($"StructuralInspection.FieldCatalog.{node.S}.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
         }
