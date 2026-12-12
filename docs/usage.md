@@ -242,12 +242,16 @@ var members = children[element.Reference]; // Area と Id
 
 これは `Document` のようにオブジェクトを繰り返す例です。数値のリストでは要素自体が `Scalar`、辞書ではキーと値が繰り返しの直下に並びます。明示 ID は `area` のように親の名前を含まないこともあるので、階層は `Parent` でたどります。
 
-**2. どの値を取得するかを選び、入力に対して展開します。** 全ピークの面積を選んで `Inspect` すると、次のツリーが得られます。
+**2. 読みたい項目を指定してから、入力を展開します。**
+
+`Select` は「どの項目を、どの要素について読むか」を表す `FieldSelection` を 1 件作ります。例えば「すべてのピークの面積」という指定は、ピークが 0 件でも 100 件でも一つです。ここで入力は不要です。LINQ の `Select` のように要素を変換する処理は行いません。
 
 ```csharp
+FieldSelection target = peaks.Area.Select(peaks.All()); // 全ピークの面積を指定
+var allAreas = catalog.Prepare(target);                 // 定義と照合
+
 var before = new Document([new Peak(1, 120), new Peak(2, 200)]);
-var allAreas = catalog.Prepare(peaks.Area.Select(peaks.All()));
-var tree = allAreas.Inspect(before);
+var tree = allAreas.Inspect(before);                    // 入力に適用
 ```
 
 ```text
@@ -317,11 +321,13 @@ public sealed record Peak([property: InspectionKey] int Id, double Area);
 同じ対象を、画面で選んだ識別子から指定することもできます。`FieldSelection` が選ぶ対象は単一値の定義です。親グループは `Inspect` や `Compare` でその葉に至る経路として残ります。
 
 ```csharp
-var target = new FieldSelection(
+var byId = new FieldSelection(
     peaks.Area.Reference,
     RepeatBinding.ByKey(peaks.Reference, 1));
-var same = catalog.Prepare(target);
+var same = catalog.Prepare(byId);
 ```
+
+この `byId` と `peaks.Area.Select(peaks.ByKey(1))` はどちらも ID 1 の面積を指定します。型付きの `Select` はさらに、期待する値の型を `Prepare` に伝えます。入力に ID 1 があるかは、実際にその入力の値を調べる段階で分かります。例えば `same.Read(before).Single()` は `FieldValue.Present` として 120 を返し、ID 1 が存在しなければ `FieldValue.Missing` を返します。
 
 ### 繰り返しが入れ子の場合
 
