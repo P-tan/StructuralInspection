@@ -14,7 +14,7 @@
 
 - モデル全体を扱うならそのまま Inspect / Compare を呼ぶ。
 - 固定の計算列は View 型で宣言し、MapSource で入力に接続する。元の項目も残すなら Extend を使う。
-- 実行時に列が決まるなら FieldCatalog<T>.Define に型付きの取得処理を渡す。引数順は `Field(id, getter, culture => 表示名)`。表示名は CultureInfo を受け取る関数で指定し、省略できる。[計算列の例](results.md#元の差分を種類別部分木別に数える)を参照。
+- 実行時に列が決まるなら FieldCatalog<T>.Define に型付きの取得処理を渡す。引数順は `Field(id, getter, culture => 表示名)`。表示名は CultureInfo を受け取る関数で指定し、省略できる。[計算列の例](results.md#動的な列と逆引き)を参照。
 - カタログの Prepare で比較する項目を決める。結果の見せ方だけを変える場合は Project を使う。
 
 ## 入力と対応範囲
