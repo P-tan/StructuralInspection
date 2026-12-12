@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
-    <!-- Keep the runtime assembly identity stable throughout the v4 line. -->
-    <AssemblyVersion>4.0.0.0</AssemblyVersion>
+    <!-- Keep the runtime identity stable within each major, including prereleases. -->
+    <AssemblyVersion>$(Version.Split('.')[0]).0.0.0</AssemblyVersion>
+    <FileVersion>$(Version.Split('-')[0]).0</FileVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageId>StructuralInspection</PackageId>
     <EnablePackageValidation>true</EnablePackageValidation>

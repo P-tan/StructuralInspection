@@ -1,8 +1,17 @@
 using StructuralInspection;
+using System.Reflection;
 
-var runtimeVersion = typeof(InspectionNode).Assembly.GetName().Version;
-if (runtimeVersion != new Version(4, 0, 0, 0))
-    throw new InvalidOperationException($"Expected the v4 runtime assembly, loaded {runtimeVersion}.");
+// The consumer references [$(Version)] and uses the SDK's default numeric version.
+var packageVersion = Assembly.GetExecutingAssembly().GetName().Version!;
+var expectedIdentity = new Version(packageVersion.Major, 0, 0, 0);
+var runtime = typeof(InspectionNode).Assembly;
+if (runtime.GetName().Version != expectedIdentity)
+    throw new InvalidOperationException($"Expected {expectedIdentity}, loaded {runtime.FullName}.");
+#if !NATIVE_AOT_PROBE
+var fileVersion = runtime.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version;
+if (fileVersion != packageVersion.ToString())
+    throw new InvalidOperationException($"Expected file version {packageVersion}, found {fileVersion}.");
+#endif
 
 SelectedReport.Verify(Orders.CreateFieldCatalog());
 PeakReading.Verify(Model.CreateFieldCatalog(), PeakReading.CreateFieldCatalog());
