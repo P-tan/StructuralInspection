@@ -34,6 +34,32 @@ public sealed class V4MemberLayoutTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Selecting_every_member_shares_only_layout_and_keeps_nested_restrictions(bool reflection)
+    {
+        var input = new MemberLayoutSample(1, 2, fail: true);
+        var source = Assert.IsType<InspectionNode.Group>(
+            reflection ? ReflectionInspection.Inspect(input) : input.Inspect());
+        int calls = 0;
+        var slots = Enumerable.Range(0, source.Children.Count).ToArray();
+        var selected = source.SelectMembers(slots, i =>
+        {
+            calls++;
+            return Scalar.Create(source.MemberIdentity(i), 42);
+        });
+        Assert.NotNull(source.Layout);
+        Assert.Same(source.Layout, selected.Layout);
+        Assert.Equal(0, calls);
+        Assert.True(selected.TryGetNode(Path("Guard"), out var result));
+        Assert.Equal(42, Assert.IsType<Scalar>(result).Value);
+        Assert.Equal(1, calls);
+        Assert.Equal(0, input.GuardReads());
+        slots[^1] = slots[0];
+        Assert.Throws<ArgumentException>(() => source.SelectMembers(slots, i => source.Children[i]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Lookup_and_alignment_share_a_failure_only_within_one_snapshot(bool reflection)
     {
         Comparison CompareStructure(MemberLayoutSample left, MemberLayoutSample right) =>

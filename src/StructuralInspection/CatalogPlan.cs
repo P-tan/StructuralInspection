@@ -182,7 +182,7 @@ internal sealed class CatalogPlan<TSource>
             if(node is InspectionNode.Scalar {Value:null})return node;
             if(node is not InspectionNode.Group {Kind:GroupKind.Object} group)
                 throw new InvalidOperationException("Expected object for catalog placement.");
-            var members=Enumerable.Range(0,group.Children.Count).Select(group.MemberIdentity).ToImmutableArray();
+            var members=group.MemberIdentities();
             if(depth==parent.Steps.Length)
             {
                 return InspectionNode.Group.DeferredObject(group.Segment,members.Add(member),
@@ -258,7 +258,7 @@ internal sealed class CatalogPlan<TSource>
                     if(row is InspectionNode.Scalar {Value:null})return row;
                     if(row is not InspectionNode.Group {Kind:GroupKind.Object} obj)
                         throw new InvalidOperationException("Expected object row.");
-                    var members=Enumerable.Range(0,obj.Children.Count).Select(obj.MemberIdentity).ToImmutableArray();
+                    var members=obj.MemberIdentities();
                     return InspectionNode.Group.DeferredObject(obj.Segment,members.Add(member),
                         j=>j==members.Length?extension.inspect(slots.GetElement(i)).MountCatalogRoot(member):obj.Children[j],
                         obj.DeclaredType!);
@@ -270,7 +270,7 @@ internal sealed class CatalogPlan<TSource>
                 return group.MapElementViews(i=>Attach(group.Children[i],depth+1));
             }
             if(group.Kind!=GroupKind.Object)throw new InvalidOperationException("Expected object parent.");
-            var identities=Enumerable.Range(0,group.Children.Count).Select(group.MemberIdentity).ToImmutableArray();
+            var identities=group.MemberIdentities();
             int index=-1;
             for(int i=0;i<identities.Length;i++)
                 if(identities[i].Id==scope.Steps[depth].Member){index=i;break;}
@@ -326,7 +326,7 @@ internal sealed class CatalogPlan<TSource>
             if(node is InspectionNode.Scalar {Value:null})return node;
             if(node is not InspectionNode.Group {Kind:GroupKind.Object} obj)
                 throw new InvalidOperationException("Expected object group.");
-            var members=Enumerable.Range(0,obj.Children.Count).Select(obj.MemberIdentity).ToImmutableArray();
+            var members=obj.MemberIdentities();
             if(depth==parent.Steps.Length)
                 return InspectionNode.Group.DeferredObject(obj.Segment,
                     members.AddRange(mounted.Select(m=>m.Segment)),
@@ -851,7 +851,7 @@ internal sealed class CatalogPlan<TSource>
         {
             var byMember = rules.GroupBy(r => r.Steps[depth].Member!, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
-            var members = Enumerable.Range(0, group.Children.Count).Select(group.MemberIdentity).ToImmutableArray();
+            var members = group.MemberIdentities();
             return InspectionNode.Group.DeferredObject(group.Segment, members, i =>
                 byMember.TryGetValue(members[i].Id, out var selected)
                     ? ApplyPolicies(group.Children[i], selected, depth + 1) : group.Children[i], group.DeclaredType!);

@@ -357,6 +357,9 @@ public abstract record InspectionNode
         internal PathSegment.Member MemberIdentity(int index)
             => Layout is { } layout ? layout.Members[index] : (PathSegment.Member)Children[index].Segment;
 
+        internal ImmutableArray<PathSegment.Member> MemberIdentities()
+            => Layout?.Members ?? Enumerable.Range(0, Children.Count).Select(MemberIdentity).ToImmutableArray();
+
         internal int FindMember(string id)
         {
             if (Layout is { } layout) return layout.Find(id);
@@ -416,6 +419,10 @@ public abstract record InspectionNode
         {
             if(Kind!=GroupKind.Object)throw new InvalidOperationException("Expected object.");
             ValidateSlots(slots);
+            // Ascending, distinct slots covering every member are the identity
+            // mapping. The selector still defines a fresh lazy child per slot.
+            if (slots.Length == Children.Count && Layout is { } layout)
+                return DeferredObject(Segment, layout, select, DeclaredType!);
             var members = ImmutableArray.CreateBuilder<PathSegment.Member>(slots.Length);
             foreach (int slot in slots) members.Add(MemberIdentity(slot));
             return DeferredObject(Segment,members.MoveToImmutable(),
