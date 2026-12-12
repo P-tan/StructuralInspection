@@ -1,0 +1,7 @@
+fd038dc1f17aed5556458158ba081e55162e25a5
+root one_path sibling repeat
+24 296 296 0
+first_catalog another_catalog held_catalog
+151592 168 0
+170496 bin/Release/net10.0/ScopeCost.dll
+337030 generated C# bytes
