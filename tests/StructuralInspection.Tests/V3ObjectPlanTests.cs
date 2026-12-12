@@ -32,16 +32,16 @@ public sealed class V3ObjectPlanTests
         Assert.Equal(b, ReflectionInspection.Inspect(before, options));
         Assert.Equal(a, ReflectionInspection.Inspect(after, options));
         Assert.Equal(typeof(Model), Assert.IsType<Node.Group>(b).DeclaredType);
-        var expected = b.Compare(a).Changes.ToArray();
-        Assert.Equal(expected, Schema.Compare(before, after, options).Changes.ToArray());
-        Assert.Equal(expected, ReflectionInspection.Compare(before, after, options).Changes.ToArray());
+        var expected = b.CompareStructure(a).Changes.ToArray();
+        Assert.Equal(expected, Schema.CompareStructure(before, after, options).Changes.ToArray());
+        Assert.Equal(expected, ReflectionInspection.CompareStructure(before, after, options).Changes.ToArray());
         var change = Assert.IsType<Delta.Modified>(Assert.Single(expected));
         Assert.Equal(new[] { "Detail", "Count" }, change.Path.Cast<Segment.Member>().Select(x => x.Id).ToArray());
         var absent = new Model("abc", null);
-        Assert.Equal(a.Compare(Schema.Inspect(absent, options)).Changes.ToArray(),
-            Schema.Compare(after, absent, options).Changes.ToArray());
-        Assert.Equal(Schema.Compare(after, absent, options).Changes.ToArray(),
-            ReflectionInspection.Compare(after, absent, options).Changes.ToArray());
+        Assert.Equal(a.CompareStructure(Schema.Inspect(absent, options)).Changes.ToArray(),
+            Schema.CompareStructure(after, absent, options).Changes.ToArray());
+        Assert.Equal(Schema.CompareStructure(after, absent, options).Changes.ToArray(),
+            ReflectionInspection.CompareStructure(after, absent, options).Changes.ToArray());
     }
 
     public sealed class LazyModel(int first)
@@ -58,8 +58,8 @@ public sealed class V3ObjectPlanTests
             GeneratedMember<LazyModel>.Create(new PathSegment.Member("Z", "Z", typeof(LazyModel)), x => x.Z, () => Number));
         var before = new LazyModel(1);
         var after = new LazyModel(2);
-        Assert.True(schema.Compare(before, after).HasChanges);
-        Assert.True(ReflectionInspection.Compare(before, after).HasChanges);
+        Assert.True(schema.CompareStructure(before, after).HasChanges);
+        Assert.True(ReflectionInspection.CompareStructure(before, after).HasChanges);
     }
 
     [Fact]
@@ -72,8 +72,8 @@ public sealed class V3ObjectPlanTests
         var schema = GeneratedSchema<Model>.Object(GeneratedMember<Model>.Create(name, x => x.Name, () => text));
         var b = schema.Inspect(new("a", null));
         var a = schema.Inspect(new("b", null));
-        var change = Assert.IsType<Delta.Modified>(Assert.Single(schema.Compare(new("a", null), new("b", null)).Changes));
-        Assert.Equal(b.Compare(a).Changes.ToArray(), new Delta[] { change });
+        var change = Assert.IsType<Delta.Modified>(Assert.Single(schema.CompareStructure(new("a", null), new("b", null)).Changes));
+        Assert.Equal(b.CompareStructure(a).Changes.ToArray(), new Delta[] { change });
         Assert.Equal(0, labels);
         Assert.Equal(0, formats);
         var member = Assert.IsType<Segment.Member>(change.After.Segment);

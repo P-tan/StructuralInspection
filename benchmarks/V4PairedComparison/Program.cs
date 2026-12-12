@@ -17,7 +17,7 @@ foreach(string scenario in new[]{"none","first","last","all"})
     var before=new BenchRoot(keyed?[]:left,keyed?left.Select((v,i)=>new BenchRow(i,v)).ToArray():[]);
     var after=new BenchRoot(keyed?[]:right,keyed?right.Select((v,i)=>new BenchRow(i,v)).ToArray():[]);
     int expected=scenario=="none"?0:scenario=="all"?n:1;
-    Comparison Compare()=>reflection?ReflectionInspection.Compare(before,after):before.Compare(after);
+    Comparison Compare()=>reflection?ReflectionInspection.CompareStructure(before,after):before.CompareStructure(after);
     InspectionNode Inspect()=>reflection?ReflectionInspection.Inspect(before):before.Inspect();
 #if V4
     bool Has()=>Compare().HasChanges;

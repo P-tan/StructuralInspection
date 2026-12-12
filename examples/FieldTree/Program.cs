@@ -46,7 +46,7 @@ var first = catalog.Prepare(peaks.Area.Select(peaks.ByKey(1)));
 var same = catalog.Prepare(new FieldSelection(peaks.Area.Reference, RepeatBinding.ByKey(peaks.Reference, 1)));
 foreach (var view in new[] { first, same })
 {
-    if (view.Compare(before, after).Changes.Single() is not Change.Modified
+    if (view.CompareStructure(before, after).Changes.Single() is not Change.Modified
         { Before: InspectionNode.Scalar { Value: 120d }, After: InspectionNode.Scalar { Value: 135d } })
         throw new InvalidOperationException("ID 1 の面積だけが変わるはずです。");
 }

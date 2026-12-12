@@ -23,7 +23,7 @@ public sealed class FiniteDomainTests
         foreach(var b in words)
         {
             var left=new FiniteSequence(a);var right=new FiniteSequence(b);
-            var changes=left.Compare(right).Changes.ToArray();
+            var changes=left.CompareStructure(right).Changes.ToArray();
             Assert.Equal(a.SequenceEqual(b),changes.Length==0);
             Assert.Equal(a.SequenceEqual(b),left.Inspect().Equals(right.Inspect()));
             if(changes.Length==0)Assert.Equal(left.Inspect().GetHashCode(),right.Inspect().GetHashCode());
@@ -43,7 +43,7 @@ public sealed class FiniteDomainTests
                 Assert.Equal(e.Before,c switch { Modified { Before: Scalar bs }=>(int?)bs.Value, Removed { Before: Scalar rs }=>(int?)rs.Value,_=>null });
                 Assert.Equal(e.After,c switch { Modified { After: Scalar ass }=>(int?)ass.Value, Added { After: Scalar ads }=>(int?)ads.Value,_=>null });
             }
-            Assert.Equal(changes,left.Compare(right).Changes.ToArray());
+            Assert.Equal(changes,left.CompareStructure(right).Changes.ToArray());
         }
     }
 }

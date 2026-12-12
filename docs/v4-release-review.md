@@ -6,10 +6,10 @@
 
 ## 責務の判定
 
-ライブラリが提供する基本操作は、型の構造を展開する Inspect と、同じ構造規則で変更を検出する Compare。比較するものを決めるのはアプリである。
+ライブラリが提供する基本操作は、型の構造を展開する Inspect と、同じ構造規則で変更を検出する CompareStructure。比較するものを決めるのはアプリである。
 
 - 入力そのものと、アプリが定義した固定の View は、どちらも通常のモデルとして扱える。View を使うためにカタログや Renderer を用意する必要はない。
-- 実行時に利用者が項目を選ぶ場合、カタログから元の入力を View に変換する MapSource、元の項目を引き継ぐ Extend と ExtendElement が使える。選択した Compare は対象の構造を作り、元モデルと同じ Comparison に渡す。[実装](../src/StructuralInspection/CatalogPlan.cs) の PreparedBatch.Compare を参照。
+- 実行時に利用者が項目を選ぶ場合、カタログから元の入力を View に変換する MapSource、元の項目を引き継ぐ Extend と ExtendElement が使える。選択後の [CompareStructure](../src/StructuralInspection/PreparedFieldSelection.cs) は対象の構造を作り、元モデルと同じ結果型 Comparison を返す。
 - 表示順・表示名・省略・数値書式は Project と表示設定、媒体への変換は Renderer が担う。WhereDisplayValue は画面に見える値による**選択**を明示する操作である。表示する言語を変えるだけで比較の等価性は変わらない。
 - ReportValue は標準の帳票値を使いたい場合の選択肢である。状態に応じた抽出はカタログで扱い、比較エンジンは一つの Scalar として扱う。業務固有の状態は独自型のまま利用できる。計算式・単位・翻訳辞書・帳票テンプレート・保存先は利用側に残す。
 
@@ -17,7 +17,7 @@
 
 ### 公開面を広げずに残す制約
 
-- 選択の Read は欠損を含む列ごとの値、Inspect は単一の入力のツリー、Compare は選択に対応する構造と差分を返す。呼び出しごとに別の評価が始まる。比較と表示で共有したい場合は一度作った Comparison を再利用する。
+- 選択の Read は欠損を含む列ごとの値、Inspect は単一の入力のツリー、CompareStructure は選択に対応する構造と差分を返す。呼び出しごとに別の評価が始まる。比較と表示で共有したい場合は一度作った Comparison を再利用する。
 - 元のパス上のメンバーは PathSegment.Member、カタログで選ぶ項目は FieldReference を使う。Member.Id は比較用文字列で、InspectionId 属性と DisplayKey の設定に対応する。さらに MemberId を設ける場合は既存のパス処理にも変更が及ぶ。今回は元のパスの同一性と文字列の契約を維持する。
 - 永続選択の契約は版付きデータとその変換・検証まで。未知の版、失効した参照、キーの型や符号化方式の不一致は検出する。意味や単位の世代間検査、任意の条件関数の保存には対応しない。[移行例](usage.md#保存した項目をモデル変更後も使う) を参照。
 
@@ -25,11 +25,13 @@
 
 | 利用場面 | v4 の判断 | 後続で守ること |
 |---|---|---|
-| 既存の型に順序比較がある | [Compare の解決規則](usage.md#順序比較と構造比較の使い分け) を実パッケージで確認。別名は増やさない | 同じ引数で競合する拡張メソッドを追加しない |
+| 既存の型に順序比較がある | [CompareStructure の解決規則](usage.md#順序比較と構造比較の使い分け) を実パッケージで確認。別名は増やさない | 同じ引数で競合する拡張メソッドを追加しない |
 | 辞書のキーを監視する | キーだけの選択では値の比較規則の変更を無視する。値に指定した比較規則は論理比較にだけ適用する | キー照合と表示の規則を独立に保つ。キーと値が同じ値でも役割は異なる |
 | 既存グループに計算列を配置する | 現状は独立 View にまとめる | [#273](https://github.com/P-tan/StructuralInspection/issues/273) で既存の親参照や保存済み ID が変わらないことを確認する |
 | 項目の単位や比較規則を変える | 保存済み選択の復元と期待値をアプリの CI で検証する | [#274](https://github.com/P-tan/StructuralInspection/issues/274) の世代間検査には意味の宣言が必要。保存形式の版と分ける |
 | 多次元配列を展開する | [#47](https://github.com/P-tan/StructuralInspection/issues/47) は範囲外 | 既存の位置指定を座標に読み替えない。次元や下限を含むパスと既存の分岐への影響を再審査する |
+
+以前の開発版で `catalog.Prepare(...)` や `catalog.Restore(...)` の結果に対して呼んでいた `selected.Compare(before, after)` は、`selected.CompareStructure(before, after)` に変更する。保存した選択データの形式は変わらない。
 
 開発版からの更新では、`ReportValue<T>` のコピーコンストラクターを経由した外部派生型は使用できなくなる。独自状態は自前の型と `WithVariant` に移し、再ビルドする。保存する識別子と文字列キーには正しい UTF-16 を使う。置換済みの旧データは元の値と照合する。
 
@@ -39,11 +41,13 @@ v4 系の本体 DLL は AssemblyVersion を `4.0.0.0` に固定する。v3 お�
 
 | v3 の利用箇所 | v4 への移行 |
 |---|---|
-| Diff の先頭確認と列挙 | 一度 Compare し、HasChanges と Changes を使う。差分を表示するときも同じ比較を Project する |
+| 生成モデルや取得済みルートの `before.Compare(after)` | `before.CompareStructure(after)`。旧名の別名はない。順序比較の `Compare` や `CompareTo` はそのまま使う |
+| `ReflectionInspection.Compare<T>(before, after, options)` | `ReflectionInspection.CompareStructure<T>(before, after, options)` |
+| Diff の先頭確認と列挙 | 一度 CompareStructure を呼び、HasChanges と Changes を使う。差分を表示するときも同じ比較を Project する |
 | Comparison.Changes のインデックス参照や Count プロパティ | IEnumerable&lt;Change&gt; として列挙する。位置で何度も使う場合だけ ToArray で固定する |
 | Inspect / Compare の呼び出し時点に全取得を期待 | 結果の利用中は入力と規則を不変に保つ。未評価部分の Getter や Comparer の例外は評価時に観測する。全差分が必要なら最後まで列挙する |
 | Inspection、Projection、Presentation の Options 系 | 集約設定は Configuration、構築は ConfigurationBuilder、局所設定は Scope。旧名の別名はない |
-| 静的クラス SnapshotComparison / ProjectionOperations | InspectionComparison / ProjectionTransform。拡張メソッドの通常の呼び出しは維持できる |
+| 静的クラス SnapshotComparison / ProjectionOperations | `InspectionComparison.CompareStructure(beforeRoot, afterRoot)` で取得済みルートを比較する。投影の静的クラスは ProjectionTransform |
 | GeneratedShapes や生成済みソースへの依存 | GeneratedSchemaFactory と現行の生成署名に合わせ、ランタイムと同じ版の Generator で利用側を再ビルドする |
 
 ### 実パッケージの照合
@@ -109,7 +113,7 @@ v4 系の本体 DLL は AssemblyVersion を `4.0.0.0` に固定する。v3 お�
 |---|---:|---:|---:|---:|
 | v3 Diff | 1.43 MB | 2.68 MB | 1.31–1.33 ms | 2.85–3.54 ms |
 | v3 Compare | 12.12 MB | 12.38 MB | 8.12–36.83 ms | 29.38–33.20 ms |
-| v4 Compare | 0.59 MB | 3.12 MB | 4.21–4.81 ms | 2.56–2.65 ms |
+| v4 Compare（計測当時の名称） | 0.59 MB | 3.12 MB | 4.21–4.81 ms | 2.56–2.65 ms |
 
 v4 は比較結果を再利用でき、v3 Compare より割当が減った。v3 の直接 Diff と比べると無変更の所要時間と全変更の割当には課題がある。単一測定から一律の高速化は主張しない。
 

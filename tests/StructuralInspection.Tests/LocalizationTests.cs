@@ -53,7 +53,7 @@ public sealed class LocalizationTests
             var after = before with { Threshold = 4 };
             var tree = Assert.IsType<Group>(before.Inspect());
             var member = Assert.IsType<Member>(tree.Children.Single(n => n.Segment is Member m && m.Id == "stable.threshold").Segment);
-            var diffMember = Assert.IsType<Member>(Assert.Single(before.Compare(after).Changes).Path.LastSegment!);
+            var diffMember = Assert.IsType<Member>(Assert.Single(before.CompareStructure(after).Changes).Path.LastSegment!);
             Assert.Equal(new Member("stable.threshold"), member);
             Assert.Equal(member, diffMember);
             Assert.Equal(member.GetHashCode(), diffMember.GetHashCode());
@@ -154,7 +154,7 @@ public sealed class EnumLocalizationTests
             Set = new HashSet<LocalizedMode> { LocalizedMode.Disabled },
             Items = before.Items.Reverse().ToArray()
         };
-        var changes = before.Compare(after).Changes;
+        var changes = before.CompareStructure(after).Changes;
         var mode = Assert.IsType<Modified>(changes.Single(c => c.Path.LastSegment is Member m && m.Id == "Mode"));
         Assert.Equal("有効", Assert.IsType<Scalar>(mode.Before).RenderValue(Ja));
         Assert.Equal("Disabled label", Assert.IsType<Scalar>(mode.After).RenderValue(Ja));
@@ -167,7 +167,7 @@ public sealed class EnumLocalizationTests
         var reorder = Assert.IsType<Reordered>(Assert.Single(changes, c => c is Reordered));
         Assert.Equal("有効", reorder.BeforeOrder[0].RenderLabel(Ja));
         Assert.Equal("Disabled label", reorder.AfterOrder[0].RenderLabel(Ja));
-        Assert.Empty(before.Compare(before with { Mode = LocalizedMode.Alias }).Changes);
+        Assert.Empty(before.CompareStructure(before with { Mode = LocalizedMode.Alias }).Changes);
     }
 
     [Theory]
@@ -246,7 +246,7 @@ public sealed class ResourceDefaultTests
         var configured=options.Build();
         foreach(var snapshot in new[]{sample.Inspect(),ReflectionInspection.Inspect(sample)})
             Assert.Equal("Override",Assert.Single(snapshot.Project()!.Children,x=>x.Origin.Node.Segment is Member {Id:"Value"}).GetDisplayName(PresentationContext.ForCulture(ja),configured));
-        Assert.Equal("Value label",Assert.Single(sample.Compare(sample with {Value=2}).Changes).Path.LastSegment!.RenderLabel(en));
+        Assert.Equal("Value label",Assert.Single(sample.CompareStructure(sample with {Value=2}).Changes).Path.LastSegment!.RenderLabel(en));
     }
 
     private static InspectionNode FindMember(Group tree,string id)
@@ -342,8 +342,8 @@ public sealed class ResourceBoundaryTests
             Assert.Equal(new[]{"Flag B","フラグA"},flags.Children.Select(x=>x.Segment.RenderLabel(ja)).OrderBy(x=>x,StringComparer.Ordinal));
             Assert.Equal(new[]{"Flag B","フラグA"},flags.Children.Select(x=>Assert.IsType<Scalar>(x).RenderValue(ja)).OrderBy(x=>x,StringComparer.Ordinal));
         }
-        var changes=new[]{Assert.Single(before.Compare(after).Changes),Assert.Single(ReflectionInspection.Compare(before,after).Changes),
-            Assert.Single(generated.Compare(after.Inspect()).Changes),Assert.Single(reflected.Compare(ReflectionInspection.Inspect(after)).Changes)};
+        var changes=new[]{Assert.Single(before.CompareStructure(after).Changes),Assert.Single(ReflectionInspection.CompareStructure(before,after).Changes),
+            Assert.Single(generated.CompareStructure(after.Inspect()).Changes),Assert.Single(reflected.CompareStructure(ReflectionInspection.Inspect(after)).Changes)};
         foreach(var change in changes)
         {
             Assert.Equal(changes[0],change);

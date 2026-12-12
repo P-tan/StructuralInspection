@@ -48,7 +48,7 @@ public sealed class SnapshotDiffTests
                 else if(before[i]!=after[i])expected.Add(new Modified(path,Scalar.Create(new Index(i), before[i]),Scalar.Create(new Index(i), after[i])));
             }
 
-            var actual=b.Compare(a).Changes.ToArray();
+            var actual=b.CompareStructure(a).Changes.ToArray();
             Assert.Equal(expected.ToArray(),actual);
             Assert.Equal(b.Equals(a),actual.Length==0);
             if(b.Equals(a))Assert.Equal(b.GetHashCode(),a.GetHashCode());
@@ -106,7 +106,7 @@ public sealed class SnapshotDiffTests
                         newOrder.Select(x=>Key.Create(x)).ToImmutableArray()));
             }
 
-            var actual=b.Compare(a).Changes.ToArray();
+            var actual=b.CompareStructure(a).Changes.ToArray();
             Assert.Equal(expected.ToArray(),actual);
             Assert.Equal(b.Equals(a),actual.Length==0);
             if(b.Equals(a))Assert.Equal(b.GetHashCode(),a.GetHashCode());
@@ -122,7 +122,7 @@ public sealed class SnapshotDiffTests
         var b=new Group(RootSegment, GroupKind.Object,[
             Scalar.Create(new Member("b"), 3),
             Scalar.Create(new Member("a"), 1)]);
-        Assert.Collection(a.Compare(b).Changes,
+        Assert.Collection(a.CompareStructure(b).Changes,
             x=>Assert.Equal(new Added(Root.Append(new Member("a")),Scalar.Create(new Member("a"), 1)),x),
             x=>Assert.Equal(new Modified(Root.Append(new Member("b")),Scalar.Create(new Member("b"), 2),Scalar.Create(new Member("b"), 3)),x),
             x=>Assert.Equal(new Removed(Root.Append(new Member("z")),Scalar.Create(new Member("z"), 0)),x));
@@ -137,12 +137,12 @@ public sealed class SnapshotDiffTests
 
         var a = Set("abc", "abc");
         var b = Set("ABC", "ABC");
-        var diff = Assert.IsType<Modified>(Assert.Single(a.Compare(b).Changes));
+        var diff = Assert.IsType<Modified>(Assert.Single(a.CompareStructure(b).Changes));
         Assert.Equal("ABC", Assert.IsType<Key>(diff.Path.LastSegment).Value);
         Assert.NotEqual(a,b);
         var c = Set("abc", "ABC");
         Assert.Equal(b,c);
-        Assert.Empty(b.Compare(c).Changes);
+        Assert.Empty(b.CompareStructure(c).Changes);
     }
 
     [Fact]
@@ -150,13 +150,13 @@ public sealed class SnapshotDiffTests
     {
         InspectionNode a=Scalar.Create<int?>(RootSegment, null);
         InspectionNode b=Sequence([]);
-        Assert.Equal(new Modified(Root,a,b),Assert.Single(a.Compare(b).Changes));
+        Assert.Equal(new Modified(Root,a,b),Assert.Single(a.CompareStructure(b).Changes));
         var old=Scalar.Create(RootSegment, "x",StringComparer.Ordinal);
         var current=Scalar.Create(RootSegment, "x",StringComparer.OrdinalIgnoreCase);
-        Assert.Equal(new Modified(Root,old,current),Assert.Single(old.Compare(current).Changes));
+        Assert.Equal(new Modified(Root,old,current),Assert.Single(old.CompareStructure(current).Changes));
         var m=Keyed([],GroupKind.Map);
         var s=Keyed([],GroupKind.Set);
-        Assert.Equal(CollectionPolicyChange.Domain,Assert.IsType<Modified>(Assert.Single(m.Compare(s).Changes)).PolicyChanges);
+        Assert.Equal(CollectionPolicyChange.Domain,Assert.IsType<Modified>(Assert.Single(m.CompareStructure(s).Changes)).PolicyChanges);
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public sealed class SnapshotDiffTests
     {
         var before=Sequence([1,2,3]);
         var after=Sequence([2,3,4]);
-        var changes=before.Compare(after).Changes;
+        var changes=before.CompareStructure(after).Changes;
         Assert.Equal(3,changes.Count());
         Assert.True(changes.Any());
         Assert.Equal(changes.ToArray(),changes.ToArray());

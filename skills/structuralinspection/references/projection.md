@@ -36,13 +36,13 @@ using StructuralInspection;
 
 var before = new Method(10, [new Peak(1, 1.2344), new Peak(2, 2), new Peak(3, 3)], 100);
 var after = new Method(11, [new Peak(2, 2), new Peak(1, 1.2345), new Peak(4, 4)], 200);
-if (!before.Compare(after).HasChanges) throw new InvalidOperationException("Expected a change.");
-var comparison = before.Compare(after);
+if (!before.CompareStructure(after).HasChanges) throw new InvalidOperationException("Expected a change.");
+var comparison = before.CompareStructure(after);
 if (comparison.Changes.Count() != 5 ||
     comparison.Changes.OfType<Change.Added>().Count() != 1 ||
     comparison.Changes.OfType<Change.Removed>().Count() != 1 ||
     comparison.Changes.OfType<Change.Reordered>().Count() != 1 ||
-    !before.Compare(after).Changes.SequenceEqual(comparison.Changes))
+    !before.CompareStructure(after).Changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Unexpected change set.");
 
 var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);

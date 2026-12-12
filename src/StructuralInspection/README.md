@@ -12,7 +12,7 @@ using StructuralInspection;
 var before = new Document([new Peak(1, 120), new Peak(2, 200)]);
 var after = new Document([new Peak(1, 135), new Peak(3, 300)]);
 var tree = after.Inspect();
-var changes = before.Compare(after).Changes.ToArray();
+var changes = before.CompareStructure(after).Changes.ToArray();
 
 if (tree is not InspectionNode.Group || changes.Length != 3 ||
     changes.Count(c => c is Change.Modified) != 1 ||
@@ -30,7 +30,7 @@ public sealed record Peak([property: InspectionKey] int Id, double Area);
 
 どちらの入力もピークが 2 行あります。`InspectionKey` で ID を照合するため、ID 2 の削除（Removed）、ID 1 の面積の変更（Modified）、ID 3 の追加（Added）が各 1 件表示されます。
 
-変更の有無だけを確認するには `before.Compare(after).HasChanges` を使います。詳細や帳票も必要なら、同じ比較結果を保持し、`Changes` や `RenderMarkdown()` を使えます。必要な値を遅延評価するので、結果を使い終えるまで入力を変更しないでください。
+変更の有無だけを確認するには `before.CompareStructure(after).HasChanges` を使います。詳細や帳票も必要なら、同じ比較結果を保持し、`Changes` や `RenderMarkdown()` を使えます。必要な値を遅延評価するので、結果を使い終えるまで入力を変更しないでください。
 
 ## 詳しく調べる
 

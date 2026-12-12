@@ -136,7 +136,7 @@ public sealed class FieldSelectionTests
         var old = new SelectionRow(3);
         var current = new SelectionRow(9);
         var skipped = new SelectionRow(1);
-        var comparison = prepared.Compare(Input(skipped, old), Input(null, current));
+        var comparison = prepared.CompareStructure(Input(skipped, old), Input(null, current));
         Assert.Equal(0, old.Reads + current.Reads);
         Assert.True(comparison.HasChanges);
         var change = Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
@@ -162,6 +162,6 @@ public sealed class FieldSelectionTests
         var result = Assert.IsType<FieldValue.Present>(Assert.Single(keys.Read(Input())));
         Assert.True(result.IsMapKey);
         Assert.Equal("A", result.Scalar.Value);
-        Assert.False(keys.Compare(Input(), Input()).HasChanges);
+        Assert.False(keys.CompareStructure(Input(), Input()).HasChanges);
     }
 }

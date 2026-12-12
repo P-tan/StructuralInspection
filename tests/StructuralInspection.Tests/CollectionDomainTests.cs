@@ -33,9 +33,9 @@ public sealed class CollectionDomainTests
             Assert.Equal(GroupKind.Sequence, Child(next.Inspect()).Kind);
             Assert.Equal(positional.Inspect(), next.Inspect());
             Assert.Equal(positional.Inspect().GetHashCode(), next.Inspect().GetHashCode());
-            Assert.Empty(positional.Compare(next).Changes);
+            Assert.Empty(positional.CompareStructure(next).Changes);
         }
-        Assert.Empty(new ErasedSequence(ValueStack<int>.Empty).Compare(new ErasedSequence(ValueQueue<int>.Empty)).Changes);
+        Assert.Empty(new ErasedSequence(ValueStack<int>.Empty).CompareStructure(new ErasedSequence(ValueQueue<int>.Empty)).Changes);
     }
 
     [Fact]
@@ -45,9 +45,9 @@ public sealed class CollectionDomainTests
         var b = new ErasedKeyed(new ValueDeque<Peak>([new Peak(1,1)]));
         Assert.Equal(GroupKind.KeyedSequence, Child(a.Inspect()).Kind);
         Assert.Equal(a.Inspect(), b.Inspect());
-        Assert.Empty(a.Compare(b).Changes);
+        Assert.Empty(a.CompareStructure(b).Changes);
         var next = new ErasedKeyed(new ValueDeque<Peak>([new Peak(1,2)]));
-        Assert.IsType<Modified>(Assert.Single(b.Compare(next).Changes));
+        Assert.IsType<Modified>(Assert.Single(b.CompareStructure(next).Changes));
     }
 
     [Fact]
@@ -59,19 +59,19 @@ public sealed class CollectionDomainTests
         var b = new SupportedMapOfSets(other);
         Assert.Equal(GroupKind.Map,Child(a.Inspect()).Kind);
         Assert.Equal(GroupKind.Set,Assert.IsType<Group>(Child(a.Inspect()).Children[0]).Kind);
-        Assert.Equal(a.Inspect().Compare(b.Inspect()).Changes.ToArray(),a.Compare(b).Changes.ToArray());
-        Assert.Equal(a.Compare(b).Changes.ToArray(),ReflectionInspection.Compare(a,b).Changes.ToArray());
+        Assert.Equal(a.Inspect().CompareStructure(b.Inspect()).Changes.ToArray(),a.CompareStructure(b).Changes.ToArray());
+        Assert.Equal(a.CompareStructure(b).Changes.ToArray(),ReflectionInspection.CompareStructure(a,b).Changes.ToArray());
         var unsupported = new DomainMulti(new ValueMultiMap<string,int>([new("a",1)]));
         Assert.Throws<NotSupportedException>(()=>unsupported.Inspect().EnumerateNodes().ToArray());
         Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Inspect(unsupported).EnumerateNodes().ToArray());
         Assert.Throws<NotSupportedException>(()=>new ErasedSequence(new ValueSet<int>([1])).Inspect().EnumerateNodes().ToArray());
-        Assert.Throws<NotSupportedException>(()=>new ErasedSequence([1]).Compare(new ErasedSequence(new HashSet<int>{1})).Changes.ToArray());
+        Assert.Throws<NotSupportedException>(()=>new ErasedSequence([1]).CompareStructure(new ErasedSequence(new HashSet<int>{1})).Changes.ToArray());
         var erased = new ErasedPriority(new ValuePriorityQueue<int,int>([(1,1)]));
         var builder=InspectionConfiguration.CreateBuilder();
         builder.For<(int,int)>().Atomic();
         var options=builder.Build();
         Assert.Equal(new ErasedPriority([(1,1)]).Inspect(options),erased.Inspect(options));
-        Assert.Empty(new ErasedPriority([(1,1)]).Compare(erased,options).Changes);
+        Assert.Empty(new ErasedPriority([(1,1)]).CompareStructure(erased,options).Changes);
     }
 
     [Fact]
@@ -80,14 +80,14 @@ public sealed class CollectionDomainTests
         var p=StringComparer.OrdinalIgnoreCase;
         var a=new PolicyList(new ValueArray<string>([],p));
         var b=new PolicyList(ValueArray<string>.Empty);
-        Assert.Empty(a.Compare(b).Changes); // erased sequence does not inherit a hidden native comparer
+        Assert.Empty(a.CompareStructure(b).Changes); // erased sequence does not inherit a hidden native comparer
         var builder=InspectionConfiguration.CreateBuilder();
         builder.For<string>().Equality(p);
         var options=builder.Build();
-        Assert.Empty(new PolicyList(new ValueArray<string>(["A"],p)).Compare(new PolicyList(["a"]),options).Changes);
+        Assert.Empty(new PolicyList(new ValueArray<string>(["A"],p)).CompareStructure(new PolicyList(["a"]),options).Changes);
         var left=new PolicyMap(ImmutableDictionary.Create<string,string>(p,p).Add("A","X"));
         var right=new PolicyMap(ImmutableDictionary.Create<string,string>().Add("A","X"));
-        var change=Assert.IsType<Modified>(Assert.Single(left.Compare(right).Changes));
+        var change=Assert.IsType<Modified>(Assert.Single(left.CompareStructure(right).Changes));
         Assert.Equal(CollectionPolicyChange.KeyEquality|CollectionPolicyChange.ValueEquality,change.PolicyChanges);
         var child=Assert.IsType<Scalar>(Child(left.Inspect()).Children[0]);
         Assert.Same(p,Assert.IsType<SegmentKey>(child.Segment).Policy.Comparer);
@@ -105,7 +105,7 @@ public sealed class CollectionDomainTests
         var builder=InspectionConfiguration.CreateBuilder();
         builder.For<(int,int)>().Atomic();
         var options=builder.Build();
-        Assert.Empty(a.Compare(b,options).Changes);
+        Assert.Empty(a.CompareStructure(b,options).Changes);
         Assert.Equal(a.Inspect(options),b.Inspect(options));
     }
 }

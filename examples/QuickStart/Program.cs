@@ -3,7 +3,7 @@ using StructuralInspection;
 var before = new Document([new Peak(1, 120), new Peak(2, 200)]);
 var after = new Document([new Peak(1, 135), new Peak(3, 300)]);
 var tree = after.Inspect();
-var changes = before.Compare(after).Changes.ToArray();
+var changes = before.CompareStructure(after).Changes.ToArray();
 
 if (tree is not InspectionNode.Group || changes.Length != 3 ||
     changes.Count(c => c is Change.Modified) != 1 ||

@@ -10,7 +10,7 @@
 
 1. リリース時の選択データを固定する。対象と繰り返しの完全修飾 ID、指定順、指定方法、キーの方式・版・値を残す。候補版の Export で正解を作り直さない。
 2. 同じ設定で生成した実効カタログについて、旧設定を Restore し、項目と各繰り返しの型を固定した期待値と照合する。ネストした場合は外側から各 scope を確認する。
-3. 取り違えやすい入力を使い、Read の到達結果と Compare の変更を検査する。計算式と単位の変更に備え、入力から期待する数値もアプリで固定する。
+3. 取り違えやすい入力を使い、Read の到達結果と CompareStructure の変更を検査する。計算式と単位の変更に備え、入力から期待する数値もアプリで固定する。
 
 ```csharp
 // Released は旧版の格納型、基本型、繰り返し種別、キー型を持つ。
@@ -33,7 +33,7 @@ dotnet test StructuralInspection.slnx -c Release -warnaserror --filter FullyQual
 | 未知の項目、繰り返しの順序違い、ByKey のキー型・方式・版の不一致 | 失敗 | [エラー位置と参照](../tests/StructuralInspection.Tests/FieldSelectionSnapshotTests.cs) を検査 |
 | キーが文字列から整数へ変更、または位置照合に変更 | All は成功し得る | FieldDefinition.Repetition の Kind と KeyType |
 | 同じ格納型から取り出す基本値が decimal? から double? に変更 | 成功し得る | ValueType と BasicType を別々に照合 |
-| キーの大小文字規則、値の丸め比較、状態の解釈、意味や単位の変更 | 成功し得る | アプリの契約 ID と境界例の Read / Compare。型だけでは判定できない |
+| キーの大小文字規則、値の丸め比較、状態の解釈、意味や単位の変更 | 成功し得る | アプリの契約 ID と境界例の Read / CompareStructure。型だけでは判定できない |
 | CLR 名や親の変更 | 同じ ID と繰り返し契約なら復元可能 | [改名と明示移行の例](../tests/StructuralInspection.Tests/SavedReportTests.cs) で旧設定を固定 |
 | 一度廃止した ID の再使用 | 復元できる場合もある | 全世代の ID 履歴と照合 |
 

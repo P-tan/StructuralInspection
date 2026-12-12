@@ -25,7 +25,7 @@ public sealed class V3ProjectionCollectionTests
     public void Reorder_visibility_minimal_regressions(string before,string after,
         string leftKeys,string rightKeys,ProjectionVisibility expected)
     {
-        var comparison=List(before).Compare(List(after));
+        var comparison=List(before).CompareStructure(List(after));
         ProjectionRule Filter(ProjectionOrigin origin,string keys) =>
             origin.Node.Segment is Segment.Key {Value:string key}
                 ? new(Ignore:!keys.Contains(key,StringComparison.Ordinal)) : AsList(origin);
@@ -41,7 +41,7 @@ public sealed class V3ProjectionCollectionTests
         const string original = "ABC";
         foreach (var permutation in new[] { "ACB", "BAC", "BCA", "CAB", "CBA" })
         {
-            var comparison = List(original).Compare(List(permutation));
+            var comparison = List(original).CompareStructure(List(permutation));
             var change = Assert.IsType<Delta.Reordered>(Assert.Single(comparison.Changes));
             for (int left = 0; left < 8; left++)
             for (int right = 0; right < 8; right++)
@@ -78,7 +78,7 @@ public sealed class V3ProjectionCollectionTests
     [Fact]
     public void Insertions_and_removals_are_not_reorder_participants()
     {
-        var comparison = List("ABC").Compare(List("Dba"));
+        var comparison = List("ABC").CompareStructure(List("Dba"));
         var view = ProjectionEngine.Project(comparison,true,AsList,AsList);
         Assert.Equal(3,view.Changes.Count());
         Assert.All(view.Changes, item => Assert.Equal(ProjectionVisibility.Visible,item.Visibility));
@@ -99,7 +99,7 @@ public sealed class V3ProjectionCollectionTests
              new Node.Group(Segment.Key.Create("empty",Keys),GroupKind.Object,[])],
             InspectionIdentity.CreateTyped<string>(Keys));
         ProjectionRule Entries(ProjectionOrigin o) => o.Path.IsRoot ? new(Shape: ProjectionShape.AsEntries) : new();
-        var comparison = Map("A",null).Compare(Map("a",1));
+        var comparison = Map("A",null).CompareStructure(Map("a",1));
         var view = ProjectionEngine.Project(comparison,false,Entries,Entries);
         var left = view.Before!.ChildArray[0];
         var right = view.After!.ChildArray[0];

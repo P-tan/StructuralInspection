@@ -35,7 +35,7 @@ internal static class SelectedReport
         var pump = new OrderLine(7, "P", 100);
         var valve = new OrderLine(7, "V", 120);
         var excluded = new OrderLine(8, "V", 999);
-        var result = selected.Compare(new([pump, excluded], 7854), new([excluded, valve], 7855));
+        var result = selected.CompareStructure(new([pump, excluded], 7854), new([excluded, valve], 7855));
         if (tests != 0 || pump.Reads + valve.Reads + excluded.Reads != 0)
             throw new InvalidOperationException("Comparison started before enumeration.");
 

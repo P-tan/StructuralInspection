@@ -32,7 +32,7 @@ public sealed class V3ScalarMemberFastPathTests
         var builder=InspectionConfiguration.CreateBuilder();
         builder.For<int>().Equality(comparer);
         var options=builder.Build();
-        var comparison=reflection?ReflectionInspection.Compare(before,after,options):before.Compare(after,options);
+        var comparison=reflection?ReflectionInspection.CompareStructure(before,after,options):before.CompareStructure(after,options);
         var diff=comparison.Changes;
         Assert.Equal(0,before.Reads());
         Assert.Equal(0,after.Reads());
@@ -53,7 +53,7 @@ public sealed class V3ScalarMemberFastPathTests
         Assert.Equal("A",Assert.IsType<PathSegment.Member>(change.Path.LastSegment).Id);
         Assert.Equal(1,Assert.IsType<Node.Scalar>(change.Before).Value);
         Assert.Equal(3,Assert.IsType<Node.Scalar>(change.After).Value);
-        Assert.Equal(change,Assert.Single(before.Inspect(options).Compare(after.Inspect(options)).Changes));
-        Assert.Equal(change,Assert.Single(ReflectionInspection.Compare(before,after,options).Changes));
+        Assert.Equal(change,Assert.Single(before.Inspect(options).CompareStructure(after.Inspect(options)).Changes));
+        Assert.Equal(change,Assert.Single(ReflectionInspection.CompareStructure(before,after,options).Changes));
     }
 }

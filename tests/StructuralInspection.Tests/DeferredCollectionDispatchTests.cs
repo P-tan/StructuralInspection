@@ -26,10 +26,10 @@ public sealed class DeferredCollectionDispatchTests
     public void Null_transitions_do_not_read_snapshots_until_enumeration()
     {
         var probe=new Probe();var a=new NullableSequenceRoot(null);var b=new NullableSequenceRoot(probe);
-        var changes=a.Compare(b).Changes;Assert.Equal(0,probe.Reads);
+        var changes=a.CompareStructure(b).Changes;Assert.Equal(0,probe.Reads);
         var c=Assert.IsType<Modified>(Assert.Single(changes));Assert.Equal(2,probe.Reads);
         Assert.Null(Assert.IsType<Scalar>(c.Before).Value);Assert.IsType<Group>(c.After);
-        var reverse=b.Compare(a).Changes;Assert.Equal(2,probe.Reads);Assert.Single(reverse);Assert.Equal(4,probe.Reads);
+        var reverse=b.CompareStructure(a).Changes;Assert.Equal(2,probe.Reads);Assert.Single(reverse);Assert.Equal(4,probe.Reads);
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class DeferredCollectionDispatchTests
     {
         var a=new NullableSequenceRoot(new[]{double.NaN,-0.0,1.0,5.0});
         var b=new NullableSequenceRoot(new[]{double.NaN,0.0,Math.BitIncrement(1.0)});
-        var changes=a.Compare(b).Changes.ToArray();Assert.Equal(2,changes.Length);
+        var changes=a.CompareStructure(b).Changes.ToArray();Assert.Equal(2,changes.Length);
         Assert.Equal(new StructuralInspection.PathSegment.Index(2),changes[0].Path.LastSegment!);
         Assert.Equal(Math.BitIncrement(1.0),Assert.IsType<Scalar>(Assert.IsType<Modified>(changes[0]).After).Value);
         Assert.Equal(3,Assert.IsType<Removed>(changes[1]).BeforeIndex);

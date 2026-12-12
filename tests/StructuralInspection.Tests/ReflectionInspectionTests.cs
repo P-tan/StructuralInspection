@@ -58,12 +58,12 @@ public sealed class ReflectionInspectionTests
     {
         var a=new V2ReflectionParitySample(1,"a",3);
         var b=new V2ReflectionParitySample(2,"b",null);
-        var direct=a.Compare(b).Changes.ToArray();
-        var reflected=ReflectionInspection.Compare(a,b).Changes.ToArray();
+        var direct=a.CompareStructure(b).Changes.ToArray();
+        var reflected=ReflectionInspection.CompareStructure(a,b).Changes.ToArray();
         Assert.Equal(a.Inspect(),ReflectionInspection.Inspect(a));
         Assert.Equal(b.Inspect(),ReflectionInspection.Inspect(b));
         Assert.Equal(direct,reflected);
-        Assert.Equal(direct,ReflectionInspection.Inspect(a).Compare(ReflectionInspection.Inspect(b)).Changes.ToArray());
+        Assert.Equal(direct,ReflectionInspection.Inspect(a).CompareStructure(ReflectionInspection.Inspect(b)).Changes.ToArray());
     }
 
     [Fact]
@@ -73,12 +73,12 @@ public sealed class ReflectionInspectionTests
         Base b=new Derived(2){BaseValue=3,Extra=5};
         var baseTree=Assert.IsType<Group>(ReflectionInspection.Inspect(a));
         Assert.Equal("BaseValue",Assert.IsType<Member>(Assert.Single(baseTree.Children).Segment).Id);
-        Assert.Empty(ReflectionInspection.Compare(a,b).Changes);
-        Assert.Equal(2,ReflectionInspection.Compare((Derived)a,(Derived)b).Changes.Count());
+        Assert.Empty(ReflectionInspection.CompareStructure(a,b).Changes);
+        Assert.Equal(2,ReflectionInspection.CompareStructure((Derived)a,(Derived)b).Changes.Count());
         var s=new SampleStruct(7);
         var group=Assert.IsType<Group>(ReflectionInspection.Inspect(s));
         Assert.Equal(new[]{"Field","Property"},group.Children.Select(x=>Assert.IsType<Member>(x.Segment).Id));
-        Assert.Equal(2,ReflectionInspection.Compare(s,new SampleStruct(9)).Changes.Count());
+        Assert.Equal(2,ReflectionInspection.CompareStructure(s,new SampleStruct(9)).Changes.Count());
     }
 
     [Fact]
@@ -96,11 +96,11 @@ public sealed class ReflectionInspectionTests
         var options=builder.Build();
         var a=new Configured{Text="a",Hidden=1};
         var b=new Configured{Text="A",Hidden=2};
-        var change=Assert.IsType<Modified>(Assert.Single(ReflectionInspection.Compare(a,b,options).Changes));
+        var change=Assert.IsType<Modified>(Assert.Single(ReflectionInspection.CompareStructure(a,b,options).Changes));
         Assert.Equal("Hidden",Assert.IsType<Member>(change.Path.LastSegment!).Id);
         var before=ReflectionInspection.Inspect(a,options);
         var after=ReflectionInspection.Inspect(b,options);
-        Assert.Equal(change,Assert.Single(before.Compare(after).Changes));
+        Assert.Equal(change,Assert.Single(before.CompareStructure(after).Changes));
         var group=Assert.IsType<Group>(before);
         var text=Assert.Single(group.Children,c=>c.Segment is Member m&&m.Id=="Text");
         var row=Assert.Single(before.Project()!.Children,c=>c.Origin.Node.Segment is Member {Id:"Text"});
@@ -116,7 +116,7 @@ public sealed class ReflectionInspectionTests
         var b=new Tracked(2,20);
         var builder=InspectionConfiguration.CreateBuilder();
         builder.For<Tracked>().Member(x=>x.Reads).Ignore();
-        var changes=ReflectionInspection.Compare(a,b,builder.Build()).Changes;
+        var changes=ReflectionInspection.CompareStructure(a,b,builder.Build()).Changes;
         Assert.Equal(0,a.Reads);
         Assert.True(changes.Any());
         Assert.Equal(0,a.Reads);
@@ -136,21 +136,21 @@ public sealed class ReflectionInspectionTests
         cycle.Left=cycle;
         Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Inspect(cycle).EnumerateNodes().ToArray());
         // A root-level short circuit is legal; it does not validate unvisited branches.
-        Assert.Empty(ReflectionInspection.Compare(cycle,cycle).Changes);
+        Assert.Empty(ReflectionInspection.CompareStructure(cycle,cycle).Changes);
         var other=new Node{AValue=2};
         other.Left=other;
-        Assert.True(ReflectionInspection.Compare(cycle,other).HasChanges);
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(cycle,other).Changes.ToArray());
+        Assert.True(ReflectionInspection.CompareStructure(cycle,other).HasChanges);
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.CompareStructure(cycle,other).Changes.ToArray());
     }
 
     [Fact]
     public void Invalid_schema_and_incoherent_policy_are_rejected_at_call()
     {
-        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Compare(new Empty(),new Empty()).Changes);
-        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Compare(new int[1,1],new int[1,1]).Changes);
+        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.CompareStructure(new Empty(),new Empty()).Changes);
+        Assert.Throws<NotSupportedException>(()=>ReflectionInspection.CompareStructure(new int[1,1],new int[1,1]).Changes);
         var builder=InspectionConfiguration.CreateBuilder();
         builder.For<Node>().Equality(EqualityComparer<Node>.Default);
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(new Node(),new Node(),builder.Build()).Changes);
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.CompareStructure(new Node(),new Node(),builder.Build()).Changes);
         var emptyBuilder=InspectionConfiguration.CreateBuilder();
         emptyBuilder.For<Base>().Member(x=>x.BaseValue).Ignore();
         Assert.Empty(Assert.IsType<Group>(ReflectionInspection.Inspect(new Base(),emptyBuilder.Build())).Children);
@@ -166,6 +166,6 @@ public sealed class ReflectionInspectionTests
         var a=new SampleStruct(1);
         var b=new SampleStruct(2);
         Assert.Equal(Scalar.Create(PathSegment.Root.Instance,a),ReflectionInspection.Inspect(a,options));
-        Assert.Equal(Scalar.Create(PathSegment.Root.Instance,b),Assert.IsType<Modified>(Assert.Single(ReflectionInspection.Compare(a,b,options).Changes)).After);
+        Assert.Equal(Scalar.Create(PathSegment.Root.Instance,b),Assert.IsType<Modified>(Assert.Single(ReflectionInspection.CompareStructure(a,b,options).Changes)).After);
     }
 }

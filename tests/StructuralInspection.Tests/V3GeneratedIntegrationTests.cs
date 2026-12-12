@@ -39,7 +39,7 @@ public sealed class V3GeneratedIntegrationTests
         Assert.Equal(a,ReflectionInspection.Inspect(after));
         // Independent fixture oracle: specify events and operand values without
         // deriving the expected change set from any comparison engine.
-        var changes=before.Compare(after).Changes.ToArray();
+        var changes=before.CompareStructure(after).Changes.ToArray();
         Assert.Equal(9,changes.Length);
         Assert.Collection(changes,
             x=>Assert.IsType<Delta.Removed>(x),
@@ -65,8 +65,8 @@ public sealed class V3GeneratedIntegrationTests
         Assert.Equal(new object[]{1,2},reorder.BeforeOrder.Select(k=>k.Value));
         Assert.Equal(new object[]{2,1},reorder.AfterOrder.Select(k=>k.Value));
         var expected=changes;
-        Assert.Equal(expected,ReflectionInspection.Compare(before,after).Changes.ToArray());
-        Assert.Equal(expected,b.Compare(a).Changes.ToArray());
+        Assert.Equal(expected,ReflectionInspection.CompareStructure(before,after).Changes.ToArray());
+        Assert.Equal(expected,b.CompareStructure(a).Changes.ToArray());
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class V3GeneratedIntegrationTests
             null,
             (v,_)=>{formatCalls++;return $"value:{v}";},null);
         var b=Assert.IsType<Node.Scalar>(schema.Inspect(1));
-        var change=Assert.IsType<Delta.Modified>(Assert.Single(schema.Compare(1,2).Changes));
+        var change=Assert.IsType<Delta.Modified>(Assert.Single(schema.CompareStructure(1,2).Changes));
         Assert.Equal(0,formatCalls);
         Assert.Equal("value:1",b.Formatter!(b.Value,System.Globalization.CultureInfo.InvariantCulture));
         var a=Assert.IsType<Node.Scalar>(change.After);

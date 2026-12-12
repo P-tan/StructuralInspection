@@ -28,7 +28,7 @@ public sealed partial class PeakReading(Peak peak)
         var report = catalog.Restore(saved);
         var before = new Model(1, [new(9, 1), new(7, -1)], new Dictionary<string, int>());
         var after = new Model(2, [new(7, 47), new(9, 2)], new Dictionary<string, int>());
-        var comparison = report.Compare(before, after);
+        var comparison = report.CompareStructure(before, after);
         if (maps != 0) throw new InvalidOperationException("Eager mapper.");
         var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
         var display = catalog.CreatePresentation(FieldFormat.Variant<Reading, decimal?>(result,

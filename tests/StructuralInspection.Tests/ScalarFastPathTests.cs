@@ -23,11 +23,11 @@ public sealed class ScalarFastPathTests
         var options=builder.Build();
         var before=a.Inspect(options);
         var after=b.Inspect(options);
-        var expected=a.Compare(b).Changes.ToArray();
+        var expected=a.CompareStructure(b).Changes.ToArray();
         Assert.Equal(4,expected.Length);
-        Assert.Equal(expected,a.Compare(b,options).Changes.ToArray());
-        Assert.Equal(expected,ReflectionInspection.Compare(a,b,options).Changes.ToArray());
-        Assert.Equal(expected,before.Compare(after).Changes.ToArray());
+        Assert.Equal(expected,a.CompareStructure(b,options).Changes.ToArray());
+        Assert.Equal(expected,ReflectionInspection.CompareStructure(a,b,options).Changes.ToArray());
+        Assert.Equal(expected,before.CompareStructure(after).Changes.ToArray());
         Assert.Equal(a.Inspect(),before);
         Assert.Equal(b.Inspect(),after);
         Assert.Equal(before,ReflectionInspection.Inspect(a,options));
@@ -42,15 +42,15 @@ public sealed class ScalarFastPathTests
         var builder=InspectionConfiguration.CreateBuilder();
         builder.For<ScalarFastPathRoot>().Member(x=>x.Text).Include();
         var options=builder.Build();
-        Assert.Single(a.Compare(b,options).Changes);
-        Assert.Single(ReflectionInspection.Compare(a,b,options).Changes);
+        Assert.Single(a.CompareStructure(b,options).Changes);
+        Assert.Single(ReflectionInspection.CompareStructure(a,b,options).Changes);
         Assert.NotEqual(a.Inspect(options),b.Inspect(options));
 
         builder.For<string?>().Equality(StringComparer.Ordinal,"ordinal-explicit");
         var explicitOptions=builder.Build();
-        var expected=a.Compare(b,explicitOptions).Changes.ToArray();
+        var expected=a.CompareStructure(b,explicitOptions).Changes.ToArray();
         Assert.IsType<Modified>(Assert.Single(expected));
-        Assert.Equal(expected,ReflectionInspection.Compare(a,b,explicitOptions).Changes.ToArray());
-        Assert.Equal(expected,a.Inspect(explicitOptions).Compare(b.Inspect(explicitOptions)).Changes.ToArray());
+        Assert.Equal(expected,ReflectionInspection.CompareStructure(a,b,explicitOptions).Changes.ToArray());
+        Assert.Equal(expected,a.Inspect(explicitOptions).CompareStructure(b.Inspect(explicitOptions)).Changes.ToArray());
     }
 }

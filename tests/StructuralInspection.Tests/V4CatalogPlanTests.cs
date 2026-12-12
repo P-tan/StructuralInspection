@@ -66,7 +66,7 @@ public sealed class V4CatalogPlanTests
         Assert.Equal(values[0].Result, values[2].Result);
         Assert.True(values[1].Result.IsMapKey);
         Assert.Equal("A", Assert.IsType<InspectionNode.Scalar>(values[1].Result.Node).Value);
-        Assert.False(batch.Compare(input, input).HasChanges);
+        Assert.False(batch.CompareStructure(input, input).HasChanges);
         Assert.Equal(0, CatalogPlanCounts.Areas + CatalogPlanCounts.Keys + CatalogPlanCounts.Other);
     }
 
@@ -88,7 +88,7 @@ public sealed class V4CatalogPlanTests
         var before = catalog.Open(Root(5));
         var after = catalog.Open(Root(7));
         var values = batch.Read(before);
-        var comparison = batch.Compare(before, after);
+        var comparison = batch.CompareStructure(before, after);
         Assert.Equal(0, CatalogPlanCounts.Areas + CatalogPlanCounts.Keys + CatalogPlanCounts.Other);
         Assert.Equal(new[] { 2, 5 }, values.Select(v => (int)Assert.IsType<InspectionNode.Scalar>(v.Result.Node).Value!));
         var change = Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
@@ -118,7 +118,7 @@ public sealed class V4CatalogPlanTests
             new CatalogPlan<CatalogPlanRoot>.Binding.ByKey(inner,typeof(string),"X"));
         var left=catalog.Open(Root(1));
         var right=catalog.Open(Root(10));
-        var comparison=catalog.Compare(left,right);
+        var comparison=catalog.CompareStructure(left,right);
         Assert.Equal(0,CatalogPlanCounts.Keys+CatalogPlanCounts.Areas+CatalogPlanCounts.Other);
         var old=Assert.Single(selected.Read(left));
         var current=Assert.Single(selected.Read(right));
@@ -138,7 +138,7 @@ public sealed class V4CatalogPlanTests
         Assert.Equal(0,CatalogPlanCounts.Other);
         var other=Create(reflection,builder.Build());
         Assert.Throws<ArgumentException>(()=>selected.Read(other.Open(Root(9))));
-        Assert.Throws<ArgumentException>(()=>catalog.Compare(left,other.Open(Root(9))));
+        Assert.Throws<ArgumentException>(()=>catalog.CompareStructure(left,other.Open(Root(9))));
     }
 
     [Theory]

@@ -47,7 +47,7 @@ foreach (var value in report.Read(after))
         _ => throw new NotSupportedException()
     });
 
-var comparison = report.Compare(before, after);
+var comparison = report.CompareStructure(before, after);
 var view = comparison.Project();
 string markdown = view.RenderMarkdown(context);
 string html = view.RenderHtml(context);

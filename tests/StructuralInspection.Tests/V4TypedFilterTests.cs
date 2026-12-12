@@ -46,7 +46,7 @@ public sealed class V4TypedFilterTests
         }));
         TypedPositionalRow?[] before = [new(1, 10), null, new(3, 30)];
         List<TypedPositionalRow?> after = [new(2, 20), null, new(4, 40)];
-        var comparison = selected.Compare(new(before), new(after));
+        var comparison = selected.CompareStructure(new(before), new(after));
         Assert.Equal(0, calls);
         var change = Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
         Assert.Equal(1, Assert.IsType<InspectionNode.Scalar>(change.Before).Value);
@@ -114,7 +114,7 @@ public sealed class V4TypedFilterTests
         var selected = catalog.Prepare(new FieldSelection(Field("/e/m:Value"), active));
         KeyedFilterRow[] before = [new("A", true, 1), new("B", false, 2), new("C", false, 3)];
         KeyedFilterRow[] after = [new("b", true, 4), new("D", false, 5), new("a", false, 6)];
-        var changes = selected.Compare(new(before), new(after)).Changes.ToArray();
+        var changes = selected.CompareStructure(new(before), new(after)).Changes.ToArray();
         Assert.Equal(3, changes.Length);
         Assert.Single(changes.OfType<Change.Reordered>());
         Assert.Equal([(2, 4), (1, 6)], changes.OfType<Change.Modified>().Select(change => (

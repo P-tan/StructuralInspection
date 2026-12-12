@@ -30,12 +30,12 @@ foreach (var value in report.Read(after).OfType<FieldValue.Present>())
     Console.WriteLine(value.GetDisplayValue(context, display));
 
 // 表示が同じ「1.23」でも、数値から文字列への変更を検出する。
-if (report.Compare(before, after).Changes.Count() != 2)
+if (report.CompareStructure(before, after).Changes.Count() != 2)
     throw new InvalidOperationException("元の値の変更が失われました。");
 
 // 測定不能から回復した行を、画面の表示文字列で検索して出力する。
 var filter = rows.WhereDisplayValue(area, context, text => text.Contains("測定不能"), display);
-var changes = catalog.Prepare(area.Select(filter)).Compare(before, after);
+var changes = catalog.Prepare(area.Select(filter)).CompareStructure(before, after);
 var render = new RenderConfiguration { Presentation = display };
 var view = changes.Project();
 string markdown = view.RenderMarkdown(context, render);

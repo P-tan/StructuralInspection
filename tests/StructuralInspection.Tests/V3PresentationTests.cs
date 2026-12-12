@@ -21,7 +21,7 @@ public sealed class V3PresentationTests
         var old = new V3PresentationSample(1.01);
         var current = new V3PresentationSample(1.02);
         Node Inspect(V3PresentationSample m) => reflection ? ReflectionInspection.Inspect(m) : m.Inspect();
-        var comparison = Inspect(old).Compare(Inspect(current));
+        var comparison = Inspect(old).CompareStructure(Inspect(current));
         var change = Assert.Single(comparison.Changes);
         var view = ProjectionEngine.Project(comparison,true);
         var row = Assert.Single(view.After!.Children);
@@ -92,7 +92,7 @@ public sealed class V3PresentationTests
     {
         var before=new V3PresentationSample(1.01).Inspect();
         var after=new V3PresentationSample(1.02).Inspect();
-        var comparison=before.Compare(after);
+        var comparison=before.CompareStructure(after);
         var view=ProjectionEngine.Project(comparison,true);
         var row=Assert.Single(view.After!.Children);
         var original=Assert.Single(comparison.Changes);

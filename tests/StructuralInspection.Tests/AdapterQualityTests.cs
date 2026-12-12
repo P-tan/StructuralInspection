@@ -42,7 +42,7 @@ public sealed class AdapterQualityTests
         var options=builder.Build();
         var bt=baseline.Inspect(options);
         var et=expected.Inspect(options);
-        var changes=baseline.Compare(expected).Changes.ToArray();
+        var changes=baseline.CompareStructure(expected).Changes.ToArray();
         Assert.Equal(2,changes.Length);
         for(int i=0;i<6;i++)
         for(int j=0;j<5;j++)
@@ -57,11 +57,11 @@ public sealed class AdapterQualityTests
             Assert.Equal(et.GetHashCode(),after.GetHashCode());
             Assert.Equal(at,ReflectionInspection.Inspect(a,options));
             Assert.Equal(after,ReflectionInspection.Inspect(b,options));
-            Assert.Equal(changes,a.Compare(b).Changes.ToArray());
-            Assert.Equal(changes,a.Compare(b,options).Changes.ToArray());
-            Assert.Equal(changes,ReflectionInspection.Compare(a,b,options).Changes.ToArray());
-            Assert.Equal(changes,at.Compare(after).Changes.ToArray());
-            Assert.Empty(a.Compare(baseline,options).Changes);
+            Assert.Equal(changes,a.CompareStructure(b).Changes.ToArray());
+            Assert.Equal(changes,a.CompareStructure(b,options).Changes.ToArray());
+            Assert.Equal(changes,ReflectionInspection.CompareStructure(a,b,options).Changes.ToArray());
+            Assert.Equal(changes,at.CompareStructure(after).Changes.ToArray());
+            Assert.Empty(a.CompareStructure(baseline,options).Changes);
         }
     }
 
@@ -75,8 +75,8 @@ public sealed class AdapterQualityTests
         {
             Assert.Throws<NotSupportedException>(()=>invalid.Inspect().EnumerateNodes().ToArray());
             Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Inspect(invalid).EnumerateNodes().ToArray());
-            Assert.Throws<NotSupportedException>(()=>valid.Compare(invalid).Changes.ToArray());
-            Assert.Throws<NotSupportedException>(()=>ReflectionInspection.Compare(valid,invalid).Changes.ToArray());
+            Assert.Throws<NotSupportedException>(()=>valid.CompareStructure(invalid).Changes.ToArray());
+            Assert.Throws<NotSupportedException>(()=>ReflectionInspection.CompareStructure(valid,invalid).Changes.ToArray());
         }
     }
 }

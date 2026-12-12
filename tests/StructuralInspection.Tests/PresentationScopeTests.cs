@@ -52,12 +52,12 @@ public sealed class PresentationScopeTests
         var a=new DisplayFlattenRoot(new(1),new(2));
         var b=new DisplayFlattenRoot(new(3),new(4));
         var tree=a.Inspect();
-        var direct=a.Compare(b).Changes.ToArray();
+        var direct=a.CompareStructure(b).Changes.ToArray();
         Assert.Equal(new[]{"Value","Second/Value"},direct.Select(VisiblePath));
         Assert.Equal(new[]{"Value","Second/Value"},VisibleLeaves(tree));
-        Assert.Equal(new[]{"Value","Second/Value"},ReflectionInspection.Compare(a,b).Changes.Select(VisiblePath));
+        Assert.Equal(new[]{"Value","Second/Value"},ReflectionInspection.CompareStructure(a,b).Changes.Select(VisiblePath));
         Assert.Equal(new[]{"Value","Second/Value"},VisibleLeaves(ReflectionInspection.Inspect(a)));
-        Assert.Equal(direct,tree.Compare(b.Inspect()).Changes.ToArray());
+        Assert.Equal(direct,tree.CompareStructure(b.Inspect()).Changes.ToArray());
         Assert.Equal("First",Assert.IsType<Member>(direct[0].Path.First()).Id);
         Assert.Equal(2,direct[0].Path.Count);
         Assert.IsType<Group>(Assert.IsType<Group>(tree).Children[0]);
@@ -72,8 +72,8 @@ public sealed class PresentationScopeTests
         builder.For<DisplayFlattenRoot>().Member(x=>x.Second).DisplayName("");
         var options=builder.Build();
         var tree=a.Inspect();
-        var changes=a.Compare(b).Changes.ToArray();
-        foreach(var comparison in new[]{a.Compare(b),ReflectionInspection.Compare(a,b)})
+        var changes=a.CompareStructure(b).Changes.ToArray();
+        foreach(var comparison in new[]{a.CompareStructure(b),ReflectionInspection.CompareStructure(a,b)})
         {
             var view=comparison.Project();
             Assert.Equal(changes,comparison.Changes.ToArray());
@@ -83,7 +83,7 @@ public sealed class PresentationScopeTests
             Assert.Equal(tree,comparison.Before);
             Assert.Equal(tree.GetHashCode(),comparison.Before.GetHashCode());
         }
-        Assert.Equal(changes,tree.Compare(b.Inspect()).Changes.ToArray());
+        Assert.Equal(changes,tree.CompareStructure(b.Inspect()).Changes.ToArray());
     }
 
     [Fact]
@@ -105,9 +105,9 @@ public sealed class PresentationScopeTests
             Assert.Equal(1.2345.ToString("R",Context.Culture),item.Segment.RenderLabel(Context));
             Assert.Equal(1.2345.ToString("F3",Context.Culture)+" mg/L",Assert.IsType<Scalar>(item).RenderValue(Context));
         }
-        var changes=a.Compare(b).Changes.ToArray();
+        var changes=a.CompareStructure(b).Changes.ToArray();
         Assert.Equal(2,changes.Length);
-        foreach(var candidate in new[]{a.Compare(b,options).Changes,ReflectionInspection.Compare(a,b).Changes,ReflectionInspection.Compare(a,b,options).Changes,trees[0].Compare(b.Inspect()).Changes})
+        foreach(var candidate in new[]{a.CompareStructure(b,options).Changes,ReflectionInspection.CompareStructure(a,b).Changes,ReflectionInspection.CompareStructure(a,b,options).Changes,trees[0].CompareStructure(b.Inspect()).Changes})
         {
             var actual=candidate.ToArray();
             Assert.Equal(changes,actual);
@@ -123,16 +123,16 @@ public sealed class PresentationScopeTests
         // Compare a real removed and added bit in each traversal direction.
         var a=LocalizedFlags.A;
         var b=LocalizedFlags.B;
-        var changes=ReflectionInspection.Compare(a,b).Changes.ToArray();
+        var changes=ReflectionInspection.CompareStructure(a,b).Changes.ToArray();
         var before=Assert.IsType<Removed>(changes[0]);
         var after=Assert.IsType<Added>(changes[1]);
         Assert.Equal("Flag A",before.Path.LastSegment!.RenderLabel(Context));
         Assert.Equal("Flag A",Assert.IsType<Scalar>(before.Before).RenderValue(Context));
         Assert.Equal("B",after.Path.LastSegment!.RenderLabel(Context));
         Assert.Equal("B",Assert.IsType<Scalar>(after.After).RenderValue(Context));
-        var added=Assert.IsType<Added>(ReflectionInspection.Compare(b,a).Changes.Last());
+        var added=Assert.IsType<Added>(ReflectionInspection.CompareStructure(b,a).Changes.Last());
         Assert.Equal("Flag A",added.Path.LastSegment!.RenderLabel(Context));
         Assert.Equal("Flag A",Assert.IsType<Scalar>(added.After).RenderValue(Context));
-        Assert.Equal(changes,ReflectionInspection.Inspect(a).Compare(ReflectionInspection.Inspect(b)).Changes.ToArray());
+        Assert.Equal(changes,ReflectionInspection.Inspect(a).CompareStructure(ReflectionInspection.Inspect(b)).Changes.ToArray());
     }
 }

@@ -9,7 +9,7 @@ public sealed class V3PresentationOptionsTests
     [Fact]
     public void Presentation_builder_can_reformat_without_reinspection_and_preserves_independent_snapshots()
     {
-        var comparison=new V3PresentationSample(1.01).Compare(new V3PresentationSample(1.02));
+        var comparison=new V3PresentationSample(1.01).CompareStructure(new V3PresentationSample(1.02));
         var row=Assert.Single(ProjectionEngine.Project(comparison,true).After!.Children);
         var builder=PresentationConfiguration.CreateBuilder();
         builder.For<double>().Formatter((v,c)=>v.ToString("F3",c));

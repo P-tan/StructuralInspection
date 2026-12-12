@@ -34,7 +34,7 @@ using StructuralInspection;
 var before = new Configuration(new Calibration(1), new Calibration(2),
     new Dictionary<int,double> { [7] = 1.25 }, Mode.Disabled);
 var after = before with { Details = new Calibration(3), Mode = Mode.Enabled };
-var comparison = before.Compare(after);
+var comparison = before.CompareStructure(after);
 var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
 var view = comparison.Project(changesOnly: false);
 var rows = view.After!.Children.ToArray();
@@ -51,7 +51,7 @@ if (atomic.Origin.Node is not InspectionNode.Scalar ||
     entry.GetDisplayKey(context) != "#7" ||
     entry.GetDisplayValue(context) != "1.250 mg/L" ||
     comparison.Changes.Count() != 2 ||
-    !before.Compare(after).Changes.SequenceEqual(comparison.Changes))
+    !before.CompareStructure(after).Changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Declarative attribute contract failed.");
 
 [GenerateInspection]
@@ -92,7 +92,7 @@ using StructuralInspection;
 
 var before = new Report(new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["A"] = 7 });
 var after = new Report(new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) { ["a"] = 8 });
-var comparison = before.Compare(after);
+var comparison = before.CompareStructure(after);
 var change = comparison.Changes.OfType<Change.Modified>().Single();
 if (comparison.Changes.Count() != 1 ||
     change.Before.Segment is not PathSegment.Key { Value: "A" } ||

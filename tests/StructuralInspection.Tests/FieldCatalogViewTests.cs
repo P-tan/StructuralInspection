@@ -71,7 +71,7 @@ public sealed class FieldCatalogViewTests
         var error = Assert.Throws<InvalidOperationException>(() => failed.First());
         Assert.Same(error, Assert.Throws<InvalidOperationException>(() => failed.First()));
         Assert.Equal(2, calls);
-        Assert.Equal(2, selected.Compare(new(10), new(20)).Changes.Count());
+        Assert.Equal(2, selected.CompareStructure(new(10), new(20)).Changes.Count());
         Assert.Equal(4, calls);
     }
 
@@ -95,7 +95,7 @@ public sealed class FieldCatalogViewTests
         var originalPath = Assert.Single(original.Prepare(amount).Read(order)).Path;
         var baseOnly = extended.Prepare(amount);
         Assert.Equal(originalPath, Assert.Single(baseOnly.Read(order)).Path);
-        Assert.Equal(originalPath, Assert.Single(baseOnly.Compare(order, new(200)).Changes).Path);
+        Assert.Equal(originalPath, Assert.Single(baseOnly.CompareStructure(order, new(200)).Changes).Path);
         Assert.Equal(0, calls);
 
         var combined = extended.Prepare(amount, new FieldSelection(TaxAmount),
@@ -108,7 +108,7 @@ public sealed class FieldCatalogViewTests
         Assert.Equal(originalPath, values[0].Path);
         Assert.Equal("catalog:tax", Assert.IsType<PathSegment.Member>(values[1].Path.First()).Id);
         Assert.Equal(2, values[1].Path.Count);
-        var comparison = combined.Compare(order, new(200));
+        var comparison = combined.CompareStructure(order, new(200));
         Assert.Equal(1, calls);
         Assert.Equal(3, comparison.Changes.Count());
         Assert.Contains(comparison.Changes, change => change.Path.Equals(values[1].Path));

@@ -24,7 +24,7 @@ using StructuralInspection;
 var before = new Document([new Peak(1, 120), new Peak(2, 200)]);
 var after = new Document([new Peak(1, 135), new Peak(3, 300)]);
 var tree = after.Inspect();
-var changes = before.Compare(after).Changes.ToArray();
+var changes = before.CompareStructure(after).Changes.ToArray();
 
 if (tree is not InspectionNode.Group || changes.Length != 3 ||
     changes.Count(c => c is Change.Modified) != 1 ||
@@ -44,10 +44,10 @@ public sealed record Peak([property: InspectionKey] int Id, double Area);
 
 ### 次に何をしたいですか
 
-- **変更があるかだけ知りたい**ときは `before.Compare(after).HasChanges` を使います。最初の差分で判定できます。
+- **変更があるかだけ知りたい**ときは `before.CompareStructure(after).HasChanges` を使います。最初の差分で判定できます。
 - **ID 1 の面積だけを比較したい**ときは [ツリーから比較する項目を選びます](docs/usage.md#定義のツリーから値をたどる)。`peaks.Area.Select(peaks.ByKey(1))` と指定すると、ID 2 の削除と ID 3 の追加は比較対象から外れます。
 - **入力の中身をたどる**には `after.Inspect()` が返すツリーを使います。必要になった値から読み取り、結果を保持します。
-- **同じ差分を画面と帳票に出す**には `before.Compare(after)` の戻り値を保持し、そこから `Changes`、`Project()`、`RenderMarkdown()` や `RenderHtml()` を使います。表示から項目を隠しても元の差分は残ります。
+- **同じ差分を画面と帳票に出す**には `before.CompareStructure(after)` の戻り値を保持し、そこから `Changes`、`Project()`、`RenderMarkdown()` や `RenderHtml()` を使います。表示から項目を隠しても元の差分は残ります。
 
 ## 何を比較するか
 
@@ -55,8 +55,8 @@ public sealed record Peak([property: InspectionKey] int Id, double Area);
 
 | 目的 | 使う機能 | 変更件数 |
 |---|---|---:|
-| 元の入力を監査する | 元モデルの `Inspect` / `Compare` | 2 |
-| 補正後面積だけを確認する | 計算結果を持つ View の `Inspect` / `Compare` | 0 |
+| 元の入力を監査する | 元モデルの `Inspect` / `CompareStructure` | 2 |
+| 補正後面積だけを確認する | 計算結果を持つ View の `Inspect` / `CompareStructure` | 0 |
 | 面積と補正後面積を利用者が選ぶ | `Extend` で両方の項目を用意し、`Prepare` で選んで比較 | 1 |
 
 固定の View は通常のモデルと同じように扱えます。項目の列挙・選択・再利用が必要なときは Field Catalog を使います。[比較と表示の使い分け](docs/public-api-use-cases.md#比較対象と表示の選び方) も参照してください。
@@ -75,14 +75,14 @@ dotnet run --project examples/PeakReport -c Release --no-restore
 | 項目の定義をたどり、入力をツリーに展開して表にする | [FieldTree](examples/FieldTree/Program.cs) | `Parent`、`Select`、`RepeatBinding`、`Inspect` |
 | 同じデータから元の値と計算結果を別々に比較する | [ViewComparison](examples/ViewComparison/Program.cs) | `MapSource`、`Extend` |
 | 指定したピークの計算列を選び、保存・復元して出力する | [PeakReport](examples/PeakReport/Program.cs) | `ExtendElement`、`ByKey`、`Export`、`Restore` |
-| 実行時に装置別の列を追加し、単一の帳票と差分を作る | [DynamicReport](examples/DynamicReport/Program.cs) | `Define`、`Prepare`、`Inspect`、`Compare` |
+| 実行時に装置別の列を追加し、単一の帳票と差分を作る | [DynamicReport](examples/DynamicReport/Program.cs) | `Define`、`Prepare`、`Inspect`、`CompareStructure` |
 | 数値・測定不能・エラーを含む列を翻訳後の文字列で検索する | [MeasurementReport](examples/MeasurementReport/Program.cs) | `ReportValue<T>`、`WhereDisplayValue` |
 | 条件を変えて平均・標準偏差・CV・件数を比較する | [AggregateReport](examples/AggregateReport/Program.cs) | [アプリ側の集計と評価の共有](docs/aggregate-report.md) |
 | 差分や帳票の行から再計算せずに項目設定へ戻る | [ReportReview](examples/ReportReview/Program.cs) | [同じカタログでの逆引き](docs/report-review.md) |
 
 ## 主な機能
 
-- `[GenerateFieldCatalog("method")]` を付けた partial 型から `Method.CreateFieldCatalog()` で[項目一覧・親子関係・繰り返しの型情報](docs/usage.md#カタログ識別子)を取得できます。入力インスタンスは不要です。項目を選んで値・ツリー・差分を取得するには [Prepare と Read / Inspect / Compare](docs/usage.md#項目の選択と値取得) を使います。
+- `[GenerateFieldCatalog("method")]` を付けた partial 型から `Method.CreateFieldCatalog()` で[項目一覧・親子関係・繰り返しの型情報](docs/usage.md#カタログ識別子)を取得できます。入力インスタンスは不要です。項目を選んで値・ツリー・差分を取得するには [Prepare と Read / Inspect / CompareStructure](docs/usage.md#項目の選択と値取得) を使います。
 - [表示文字列や元の値で要素を絞り込む](docs/usage.md#表示文字列や元の値で要素を絞り込む) ことができます。比較では前後どちらかが一致する行を対象にします。
 - [計算項目の View](docs/usage.md#計算項目の-view) を元の入力から生成し、単独で使うか既存のカタログに追加できます。
 - 宣言型に基づくclass、struct、interface、Scalar、Nullable、辞書、集合、順序付きコレクションの構造展開。
