@@ -2,9 +2,11 @@
 
 2026-12-11 / #135 #153 #150 #96 #137。設計レビュー。承認済みのCompare契約と未確定の命名・型候補を区別する。既存リリースは変更しない。AGENTS.mdを設計原則の正本とする。
 
-## 根拠と監査範囲
+## 初期監査時の記録
 
-v3.0.0タグの docs/v3-public-api-candidate.txt（535行）とmain（551行）の集合差: 削除0、追加16行。ComparisonRow / ComparisonRowOrder / ProjectionTraversalの3型および対応シグネチャの追加。mainのtype行は70型（nested/生成専用含む）。これらはリポジトリ内の公開API記録であり、今回実パッケージから独立抽出した結果ではない。#149 Flattenローカライズの追加API（mainへマージ済み）、#137 Renderer、#151 Catalog、#159 Lazyの候補は別枠。最終監査で安定版実nupkg・生成コード・v4最終パッケージを照合する。
+v3.0.0タグの docs/v3-public-api-candidate.txt（535行）と調査当時の main（551行）の集合差: 削除0、追加16行。ComparisonRow / ComparisonRowOrder / ProjectionTraversalの3型および対応シグネチャの追加。当時の main の type 行は70型（nested/生成専用含む）。これらはリポジトリ内の公開API記録であり、今回実パッケージから独立抽出した結果ではない。#149 Flattenローカライズの追加API（mainへマージ済み）、#137 Renderer、#151 Catalog、#159 Lazyの候補は別枠。最終監査で安定版実nupkg・生成コード・v4最終パッケージを照合する。
+
+現在の全体像は [公開 API と利用場面](public-api-use-cases.md) を参照。以下の初期監査と当時の候補は検討の経緯を示す。
 
 ## 1. 統合方針
 
