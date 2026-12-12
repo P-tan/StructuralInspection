@@ -32,6 +32,10 @@ public sealed record Peak([property: InspectionKey] int Id, double Area);
 
 変更の有無だけを確認するには `before.CompareStructure(after).HasChanges` を使います。詳細や帳票も必要なら、同じ比較結果を保持し、`Changes` や `RenderMarkdown()` を使えます。必要な値を遅延評価するので、結果を使い終えるまで入力を変更しないでください。
 
+## 特定のピークだけを比較する
+
+上の `Document` に `[GenerateFieldCatalog("document", TypedFields = true)]` も付け、宣言を `public sealed partial record Document(...)` に変更します。`var peaks = Document.Fields.Peaks;` とすると、ID 1 の面積は `Document.CreateFieldCatalog().Prepare(peaks.ByKey(1).Area)` で選べます。この結果の `CompareStructure(before, after)` では面積の変更が 1 件だけ残ります。全ピークの面積を対象にする場合は `peaks.All().Area` を渡します。
+
 ## 詳しく調べる
 
 以下は GitHub の開発ブランチ（main）にある資料です。手元の版に対応する Agent Skill は、このパッケージ内の `skills/structuralinspection/SKILL.md` から読めます。

@@ -244,14 +244,14 @@ var members = children[element.Reference]; // Area と Id
 
 **2. 読みたい項目を指定してから、入力を展開します。**
 
-`Select` は「どの項目を、どの要素について読むか」を表す `FieldSelection` を 1 件作ります。例えば「すべてのピークの面積」という指定は、ピークが 0 件でも 100 件でも一つです。ここで入力は不要です。LINQ の `Select` のように要素を変換する処理は行いません。
+「すべてのピークの面積」を指定するには、`Peaks` から `All()` で全要素を選び、`Area` をたどります。この指定を表すのが `FieldSelection` です。ピークが 0 件でも 100 件でも指定は一つで、作る時点では入力は不要です。
 
 ```csharp
-FieldSelection target = peaks.Area.Select(peaks.All()); // 全ピークの面積を指定
-var allAreas = catalog.Prepare(target);                 // 定義と照合
+FieldSelection target = peaks.All().Area; // 全ピークの面積を指定
+var allAreas = catalog.Prepare(target);   // 定義と照合
 
 var before = new Document([new Peak(1, 120), new Peak(2, 200)]);
-var tree = allAreas.Inspect(before);                    // 入力に適用
+var tree = allAreas.Inspect(before);      // 入力に適用
 ```
 
 ```text
@@ -280,14 +280,14 @@ Document
 
 ### ツリーから比較する項目を選ぶ
 
-`peaks.Area.Select(peaks.ByKey(1))` は「`Peaks` のうち ID 1 の要素にある `Area`」を指定します。
+繰り返しを通るたびに、どの要素を対象にするかを指定します。**全件なら `All()` が必要です。** 同じ測定で選び方を変えると、対象となる値も変わります。
 
-| 式 | 役割 |
-|---|---|
-| `peaks.Area` | どの葉を読むか。全ピークに共通の面積の定義を参照する |
-| `peaks.ByKey(1)` | どの要素を通るか。`peaks.All()` なら全要素を通る |
-| `Select(...)` | 両者を組み合わせて `FieldSelection` を作る。入力値はまだ読まない |
-| `catalog.Prepare(...)` | 選択を実効定義と照合し、`Read`・`Inspect`・`CompareStructure` で再利用できるようにする |
+| 式 | 用途 | 上の入力で `Read` した値 |
+|---|---|---|
+| `peaks.Area` | 面積の定義。条件・書式・比較規則の指定に使う | 要素が未指定のため `Prepare` に渡すとコンパイルエラー |
+| `peaks.All().Area` | 全ピークの面積 | 120、200 |
+| `peaks.ByKey(1).Area` | ID 1 のピークの面積 | 120 |
+| `peaks.Where(peaks.Area, x => x > 150).Area` | 面積が 150 を超えるピークの面積 | 200 |
 
 次のコードは独立した `Program.cs` です。ルートを `partial` にし、`TypedFields = true` を指定すると、C# のメンバー名で選べます。
 
@@ -299,7 +299,7 @@ var after = new Document([new Peak(1, 135), new Peak(3, 300)]);
 
 var catalog = Document.CreateFieldCatalog();
 var peaks = Document.Fields.Peaks;
-var selected = catalog.Prepare(peaks.Area.Select(peaks.ByKey(1)));
+var selected = catalog.Prepare(peaks.ByKey(1).Area);
 var comparison = selected.CompareStructure(before, after);
 Console.WriteLine(comparison.Changes.Single().GetType().Name); // Modified
 Console.WriteLine(comparison.RenderMarkdown());
@@ -309,40 +309,64 @@ public sealed partial record Document(IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property: InspectionKey] int Id, double Area);
 ```
 
-面積の変更 120 → 135 だけが残ります。`peaks.All()` を渡すと ID 2 の削除と ID 3 の追加も対象です。キーを宣言していないリストでは `peaks.ByIndex(0)` で先頭要素を選べます。
+ID 1 の面積の変更 120 → 135 だけが残ります。`catalog.Prepare(peaks.All().Area)` に変えると ID 2 の削除と ID 3 の追加も対象です。キーを宣言していないリストの先頭なら `peaks.ByIndex(0).Area` を選びます。
 
-生成 API の `FieldColumn` は繰り返しの中の単一値、`FieldRow` はその繰り返しでの要素の指定を表します。型で所属を区別するため、同じ要素型の別のリストから選んだ要素を渡すとコンパイルエラーになります。
+- 要素を決める前の `peaks.Area` は `FieldColumn` です。`peaks.Area.Format((value, c) => value.ToString("F2", c.Culture))` で書式を作り、`catalog.CreatePresentation(...)` に渡せます。`peaks.Area.WithComparer(catalog, comparer)` は面積の比較規則を指定したカタログを返します。
+- `Document.Fields` はモデルの宣言に沿って生成されます。`catalog.Fields` は設定を適用した項目一覧です。`Prepare` は選択をこの定義と照合し、選択した項目・要素の指定・値の型を確認します。準備した選択は `Read`・`Inspect`・`CompareStructure` で再利用できます。
+- 型付きでたどれるのはオブジェクトと、オブジェクトを要素とする `IReadOnlyList<T>` などのリストです。辞書、実行時に追加した項目、Reflection 経路などでは識別子を使います。既存の `Fields` やリスト要素の `Reference` などと生成名が衝突するときは、メンバー名を変更するか `TypedFields` を省略します。
+- 大きなモデルでは、同じ型を多くの経路から参照すると生成量が増えます。生成するグループと一覧の型の展開が 4,096 回、またはモデルの深さが 128 を超える場合は、診断 `SI001` を返します。`TypedFields` を省略して参照を指定するか、カタログを分けてください。
 
-- ルート直下の単一値は `Model.Fields.Name.Select()` のように要素指定を省きます。値の型を使って `peaks.Area.Format((value, c) => value.ToString("F2", c.Culture))` で書式を作り、`catalog.CreatePresentation(...)` に渡せます。項目ごとの比較規則は `peaks.Area.WithComparer(catalog, comparer)` が返すカタログに適用されます。
-- 型付きの参照は、ルートの単一値と、直下の `IReadOnlyList<TRow>` などのリストとその要素直下の単一値に生成されます。要素直下に単一値がない一覧には生成されません。入れ子の繰り返し、動的な列、Reflection や画面で選んだ項目は、次節の `FieldReference` と `RepeatBinding` を使います。
-- `Document.Fields` はコードから参照するための宣言です。`catalog.Fields` は設定適用後の項目一覧です。型付きの選択も `Prepare` に渡し、実際に使える項目、要素の指定、値の型を確認します。保存データの版 1 に CLR 型は含まれません。
-- 既存の `Fields` や、行の `Reference` などと生成名が衝突するときは、メンバー名を変更するか `TypedFields` を省略し、次節の識別子で指定します。
+### 同じ名前の項目が別の親にある場合
 
-同じ対象を、画面で選んだ識別子から指定することもできます。`FieldSelection` が選ぶ対象は単一値の定義です。親グループは `Inspect` や `CompareStructure` でその葉に至る経路として残ります。
+例えば `Method` に同じ型の `Pump` と `Detector` があり、どちらにも `Name` があるとします。通常のグループでは親のプロパティをたどるだけで項目が決まります。
+
+```csharp
+var method = Method.CreateFieldCatalog();
+var names = method.Prepare(Method.Fields.Pump.Name, Method.Fields.Detector.Name);
+```
+
+繰り返しを通らない葉は `ScalarField<TValue>` で、`Prepare` に渡すと `FieldSelection` に変換されます。自動 ID はそれぞれ `auto:m:Pump/m:Name` と `auto:m:Detector/m:Name` です。明示 ID は同じカタログ内で重複しないようにします。
+
+### 実行時に決めた項目を選ぶ
+
+先ほどの ID 1 の面積を、画面で選んだ識別子から指定することもできます。`FieldSelection` が選ぶ対象は単一値の定義です。親グループは `Inspect` や `CompareStructure` でその葉に至る経路として残ります。
 
 ```csharp
 var byId = new FieldSelection(
     peaks.Area.Reference,
-    RepeatBinding.ByKey(peaks.Reference, 1));
+    ElementSelector.ByKey(peaks.Reference, 1));
 var same = catalog.Prepare(byId);
 ```
 
-この `byId` と `peaks.Area.Select(peaks.ByKey(1))` はどちらも ID 1 の面積を指定します。型付きの `Select` はさらに、期待する値の型を `Prepare` に伝えます。入力に ID 1 があるかは、実際にその入力の値を調べる段階で分かります。例えば `same.Read(before).Single()` は `FieldValue.Present` として 120 を返し、ID 1 が存在しなければ `FieldValue.Missing` を返します。
+この `byId` と `peaks.ByKey(1).Area` はどちらも ID 1 の面積を指定します。生成されたプロパティをたどると、参照に加えて期待する値の型を `Prepare` に伝えます。要素の選び方だけを画面で決める場合も、`FieldSelection.From(peaks.Area, [selector])` に画面で組み立てた `ElementSelector` を渡すと、値の型を検証できます。
+
+入力に ID 1 があるかは、実際にその入力の値を調べる段階で分かります。例えば `same.Read(before).Single()` は `FieldValue.Present` として 120 を返し、ID 1 が存在しなければ `FieldValue.Missing` を返します。
 
 ### 繰り返しが入れ子の場合
 
-測定の一覧 `Documents` の中に `Peaks` がある場合を考えます。2 番目の測定で ID 1 のピークの面積を読むには、外側と内側で一つずつ要素を指定します。[実行例の Series](../examples/FieldTree/Program.cs) では、選択に使う `documents`、`peaks`、`area` に明示 ID を付けています。
+測定の一覧 `Documents` の中に `Peaks` があるとします。外側の測定は位置、内側のピークは ID で選べます。`Series` に `TypedFields = true` を指定した場合は次のように書けます。
+
+```csharp
+var documents = Series.Fields.Documents;
+FieldSelection one = documents.ByIndex(1).Peaks.ByKey(1).Area; // 2 番目の測定の ID 1
+FieldSelection each = documents.All().Peaks.ByKey(1).Area;     // 各測定の ID 1
+FieldSelection all = documents.All().Peaks.All().Area;         // 全測定の全ピーク
+```
+
+外側の `All()` は測定だけに適用されます。内側のピークもすべて選ぶ場合は、`Peaks` の後でも `All()` を呼びます。
+
+識別子から `one` と同じ対象を選ぶには、外側から順に要素を指定します。[実行例の Series](../examples/FieldTree/Program.cs) では、`documents`、`peaks`、`area` に明示 ID を付けています。
 
 ```csharp
 var series = Series.CreateFieldCatalog();
 FieldReference Field(string id) => new(series.Id, new FieldId(id));
 var secondMeasurement = series.Prepare(new FieldSelection(
     Field("area"),
-    RepeatBinding.ByIndex(Field("documents"), 1),
-    RepeatBinding.ByKey(Field("peaks"), 1)));
+    ElementSelector.ByIndex(Field("documents"), 1),
+    ElementSelector.ByKey(Field("peaks"), 1)));
 ```
 
-`RepeatBinding` は、経路上の **どの繰り返しにどの要素指定を適用するか** を表します。外側の `1` は 0 始まりの位置、内側の `1` はキーです。通常のグループは親子関係で経路が決まるため指定は不要です。外側だけ `RepeatBinding.All(Field("documents"))` に変えると、各測定で ID 1 の面積を探せます。
+`ElementSelector` は、経路上の **どの繰り返しにどの要素指定を適用するか** を表します。外側の `1` は 0 始まりの位置、内側の `1` はキーです。通常のグループは親子関係で経路が決まるため指定は不要です。外側だけ `ElementSelector.All(Field("documents"))` に変えると、各測定で ID 1 の面積を探せます。
 
 ### カタログ識別子
 
@@ -377,7 +401,7 @@ public sealed record Peak([property: FieldId("area")] double Area);
 var peaks = new FieldReference(catalog.Id, new FieldId("auto:m:Peaks"));
 if (catalog.TryGetField(peaks, out var list) && list.Repetition is { } repeat)
     Console.WriteLine($"{repeat.Kind} / {repeat.ElementType.Name} / {repeat.KeyType?.Name}");
-var selection = catalog.Prepare(new FieldSelection(area, RepeatBinding.ByIndex(peaks, 0)));
+var selection = catalog.Prepare(new FieldSelection(area, ElementSelector.ByIndex(peaks, 0)));
 var before = new Method([new Peak(10)]);
 var after = new Method([new Peak(20)]);
 var values = selection.Read(after);
@@ -400,7 +424,7 @@ Console.WriteLine(changed.RenderMarkdown());
 
 - `All(scope)` は全要素を選びます。空のコレクションでは結果も空です。`ByIndex(scope, index)` はキーのない列の 0 始まりの位置を指定します。
 - `ByKey(scope, key)` はキー付きの列、辞書、集合で宣言された型のキーを指定します。照合には入力側の比較規則を使います。異なる指定が同じ項目の同じ値ノードを指した場合は、遅延評価中に重複を検出します。
-- 入れ子では各 `RepeatBinding` を外側から順に渡します。辞書ではキー定義が `/k`、値の定義が `/e` です。キーの定義だけを選ぶと、値を比較せずキーの増減を取得できます。
+- 入れ子では各 `ElementSelector` を外側から順に渡します。辞書ではキー定義が `/k`、値の定義が `/e` です。キーの定義だけを選ぶと、値を比較せずキーの増減を取得できます。
 
 準備した選択は目的に応じて使い分けます。
 
@@ -436,7 +460,7 @@ display.For<Row>().Member(x => x.Name).Formatter((code, _) =>
     code == "P" ? "ポンプ" : "バルブ");
 var filter = rows.WhereDisplayValue(rows.Name, context,
     text => text.Contains("ポンプ", StringComparison.Ordinal), display.Build());
-var selected = catalog.Prepare(rows.Amount.Select(filter));
+var selected = catalog.Prepare(filter.Amount);
 var before = new Report([new Row(1, "P", 100m)]);
 var after = new Report([new Row(1, "V", 120m)]);
 var change = selected.CompareStructure(before, after).Changes.Single(); // Modified
@@ -449,7 +473,7 @@ public sealed record Row([property: InspectionKey] int Id, string Name, decimal 
 
 上の例では `selected.Read(after)` は空です。比較では変更前の名前が一致するため、同じ ID の金額を両側で比較し、100 から 120 への変更を検出します。両側で一致しなかった行の金額は読みません。比較の一致判定には元の値と比較規則を使います。
 
-`Where<TValue>` の関数に渡るのは指定した項目の宣言型の値です。例の `code` は string です。`WhereDisplayValue` の関数に渡るのは翻訳・書式化した項目の表示値です。項目の見出しや HTML のタグは含みません。任意の文字列を自動翻訳する機能はありません。同じ判定を複数の項目に使うときは同じ `RepeatBinding` を渡します。遅延評価のため、判定には結果が安定した関数を使います。関数は保存できません。
+`Where<TValue>` の関数に渡るのは指定した項目の宣言型の値です。例の `code` は string です。`WhereDisplayValue` の関数に渡るのは翻訳・書式化した項目の表示値です。項目の見出しや HTML のタグは含みません。任意の文字列を自動翻訳する機能はありません。同じ判定を複数の項目に使うときは、`filter` を使い回します。遅延評価のため、判定には結果が安定した関数を使います。関数は保存できません。
 
 ### 選択した金額の差分を集計して出力する
 
@@ -519,7 +543,7 @@ public sealed partial class TaxView(Order order)
 [実行できるサンプル](../examples/PeakReport/Program.cs) で、項目選択から設定の読み込み、帳票出力までを確認できます。
 
 1. `ExtendElement` で各ピークに計算項目を追加します。対象は列、辞書の値、集合のオブジェクト要素です。変換の引数型と要素の宣言型は合成時に確認します。
-2. `var row = peaks.ByKey(7);` で行を指定します。元の面積は `peaks.Area.Select(row)` で選びます。追加した View の補正後面積は `new FieldSelection(corrected.Reference, row.Binding)` として同じ行に結び付けます。計算項目は追加側のカタログ ID、繰り返しは元のカタログ ID を使います。
+2. 元の面積は `peaks.ByKey(7).Area` で選びます。追加した View の補正後面積には `new FieldSelection(corrected.Reference, ElementSelector.ByKey(peaks.Reference, 7))` として同じピーク ID を指定します。計算項目は追加側のカタログ ID、繰り返しは元のカタログ ID を使います。
 3. `prepared.Export()` の戻り値をアプリ側で保存します。サンプルでは JSON を使用します。保存先やファイル形式はアプリが決めます。
 4. `catalog.Restore(snapshot)` はデータを開く前に全件を確認します。失敗時は `FieldSelectionRestoreException.Errors` に各選択の最初の不備を保存順で返します。位置は 0 始まりです。未知版など設定全体の問題では位置が null になります。旧設定を保持して修正し、有効な項目だけの帳票を黙って出力しないでください。
 5. 復元した選択で Read / CompareStructure を実行します。ピーク ID 7 の面積は 100 のまま、補正係数が 1.0 から 1.2 になり、補正後面積 100 → 120 の変更 1 件が出ます。別の試料に ID 7 がなければ Read は Missing を返します。
@@ -571,7 +595,7 @@ var catalog = FieldCatalog<Run>.Define(new("run"), fields =>
     }));
 var peaks = new FieldReference(catalog.Id, new("peaks"));
 var area = new FieldReference(catalog.Id, new("area"));
-var view = catalog.Prepare(new FieldSelection(area, RepeatBinding.ByKey(peaks, 7)));
+var view = catalog.Prepare(new FieldSelection(area, ElementSelector.ByKey(peaks, 7)));
 var tree = view.Inspect(after);
 var comparison = view.CompareStructure(before, after);
 Console.WriteLine(tree.RenderMarkdown());

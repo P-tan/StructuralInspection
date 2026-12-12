@@ -77,7 +77,7 @@ var catalog = Report.CreateFieldCatalog();
 var scope = new FieldReference(catalog.Id, new("auto:m:Rows"));
 var value = new FieldReference(catalog.Id, new("auto:m:Rows/e/m:Value"));
 var revision = new FieldReference(catalog.Id, new("auto:m:Revision"));
-var selected = catalog.Prepare(new FieldSelection(value, RepeatBinding.ByKey(scope, 2)),
+var selected = catalog.Prepare(new FieldSelection(value, ElementSelector.ByKey(scope, 2)),
     new FieldSelection(revision));
 var saved = selected.Export();
 var restored = catalog.Restore(saved);
