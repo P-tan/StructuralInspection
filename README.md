@@ -1,10 +1,20 @@
 # StructuralInspection
 
-StructuralInspection は .NET 10 / .NET 11 向けのライブラリです。不変の入力を型付きのツリーに展開し、追加・削除・変更・並べ替えを検出します。元のモデル、計算項目を宣言した View、実行時に定義した列のどれからでも、同じ形式のツリーと差分を取得できます。
+同じ ID の行を追跡して、値の変更・追加・削除・並べ替えを調べられます。たとえば、計測結果の 2 行目が別の ID に入れ替わったときは、元の行の削除と新しい行の追加を区別できます。
 
-**この README は[開発版 v4](Directory.Build.props) 向けです。** v4 は未配布です。公開済みの [安定版 v3.0.0](https://github.com/P-tan/StructuralInspection/releases/tag/v3.0.0) には [v3 の README](https://github.com/P-tan/StructuralInspection/blob/v3.0.0/README.md) を使用してください。移行時は [v4 の変更点](docs/v4-release-review.md#v300-からの移行) を確認してください。以前の v4 開発版を使っている場合は、[DLL の版変更に伴う再ビルド](docs/nuget.md#以前の-v4-開発版からの更新)が必要です。
+StructuralInspection は .NET 10 / 11 向けのライブラリです。不変の入力を型付きのツリーに展開し、比較結果を画面や帳票で再利用できます。
+
+**このページは未配布の開発版 v4 向けです。** [安定版 v3.0.0 の使い方](https://github.com/P-tan/StructuralInspection/blob/v3.0.0/README.md)・[v3 からの移行](docs/v4-release-review.md#v300-からの移行)・[以前の v4 開発版からの再ビルド](docs/nuget.md#以前の-v4-開発版からの更新)
 
 ## クイックスタート
+
+次の例ではピークを ID で照合します。変更前も変更後も 2 行あります。**どのピークが残ったか**に注目してください。
+
+| ピーク ID | 変更前の面積 | 変更後の面積 | 検出する差分 |
+|---|---:|---:|---|
+| 1 | 120 | 135 | 変更（Modified） |
+| 2 | 200 | 行なし | 削除（Removed） |
+| 3 | 行なし | 300 | 追加（Added） |
 
 [ローカルで v4 をビルドして参照する手順](docs/nuget.md#開発版-v4) に従い、コンソールアプリの `Program.cs` に次のコードを貼り付けます。Source Generator はパッケージに含まれます。モデルに共通インターフェースを実装する必要はありません。
 
@@ -30,15 +40,17 @@ public sealed record Document(IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property: InspectionKey] int Id, double Area);
 ```
 
-この例は ID 2 の削除、ID 1 の面積変更、ID 3 の追加を検出します。[サンプル](examples/QuickStart/Program.cs) は CI でビルドしたパッケージに対して実行します。
+実行すると、上の表にある 3 種類の差分が各 1 回表示されます。照合に使うプロパティを指定しているのが、最後の行の `InspectionKey` です。[実行例](examples/QuickStart/Program.cs) は CI で実パッケージを使って検証しています。
 
-- `Inspect()` は必要な値から評価し、取得した値を保持します。
-- `Compare()` の結果で変更の有無だけを知るには `HasChanges`、詳細を順に読むには `Changes` を使います。
-- 同じ結果を `Project()` で表示用に並べ替えたり、`RenderMarkdown()` や `RenderHtml()` で出力したりできます。項目を隠す設定や書式は元の比較結果を変えません。
+### 次に何をしたいですか
+
+- **変更があるかだけ知りたい**ときは `before.Compare(after).HasChanges` を使います。最初の差分で判定できます。
+- **入力の中身をたどる**には `after.Inspect()` が返すツリーを使います。必要になった値から読み取り、結果を保持します。
+- **同じ差分を画面と帳票に出す**には `before.Compare(after)` の戻り値を保持し、そこから `Changes`、`Project()`、`RenderMarkdown()` や `RenderHtml()` を使います。表示から項目を隠しても元の差分は残ります。
 
 ## 何を比較するか
 
-[同じ試料を三つの観点で比較する例](examples/ViewComparison/Program.cs) では、面積を 100 から 50、係数を 1 から 2 に変えています。
+[同じ試料を三つの観点で比較する例](examples/ViewComparison/Program.cs) では、面積を 100 から 50、係数を 1 から 2 に変えています。補正後面積は変更前が 100 × 1、変更後が 50 × 2 で、どちらも 100 です。何を比較するかで、検出する件数が変わります。
 
 | 目的 | 使う機能 | 変更件数 |
 |---|---|---:|

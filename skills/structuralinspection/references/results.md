@@ -20,6 +20,14 @@ GetChildren は Scalar では空。EnumerateNodes / EnumerateScalars は起点�
 
 主要な結果型にはDebuggerDisplayによる簡易表示がある。任意型の値は型名で表示し、必要に応じValueを展開する。長いプレビューは省略される。デバッグ表示は比較・投影・書式の公開契約とは独立。
 
+## 動的な列と逆引き
+
+1. `FieldCatalog<T>.Define` で列を定義する。単一値は `Field(id, getter, culture => 表示名)`。第 2 引数は型付きの取得関数。第 3 引数は省略可能。子項目には Group、位置またはキーで照合する行には Repeat を使う。
+2. `FieldReference` は CatalogId と FieldId の組。表示名・列番号・パスから ID を作らない。保存するのは [選択](source-generator.md#選択を次回も使う) で、計算式はアプリが再構築する。
+3. 復元した選択から Compare を一度呼ぶ。差分には Change、表示行には該当側の ProjectedNode を使い、比較に使った同じカタログの TryGetField に渡す。個別値では Selection.Reference を参照する。
+
+次の実行例の `var computed` 以降が定義から逆引きまでの一連の処理。実行には末尾の Row 型も使う。
+
 ## 元の差分を種類別・部分木別に数える
 
 元イベントは `Comparison.Changes` に一度ずつ現れる。表示行数は展開や省略で変わる。下の例は3つの要素のうち1つを削除し、1つを追加し、残った2つを並べ替え、1つの値を変更する。部分木のルート自身の並べ替えも数える。全件は `InspectionPath.Root` から集計できる。
