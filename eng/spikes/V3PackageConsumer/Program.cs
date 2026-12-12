@@ -13,6 +13,7 @@ if (fileVersion != packageVersion.ToString())
     throw new InvalidOperationException($"Expected file version {packageVersion}, found {fileVersion}.");
 #endif
 
+CompareResolution.Verify();
 SelectedReport.Verify(Orders.CreateFieldCatalog());
 PeakReading.Verify(Model.CreateFieldCatalog(), PeakReading.CreateFieldCatalog());
 #if !NATIVE_AOT_PROBE

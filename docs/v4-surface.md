@@ -18,7 +18,7 @@
 
 ## 利用の流れ
 
-[実行可能な全体](../examples/DynamicReport/Program.cs) から抜粋。装置で使える列を登録し、測定の並べ替え後もピーク 7 の補正値を比較する。
+[動的な分析帳票](../examples/DynamicReport/Program.cs) の選択処理。入力型 `Run` には `[GenerateFieldCatalog("run", TypedFields = true)]` を指定する。装置で使える列は実行時に登録し、行は元のピーク ID で選ぶ。ID 7 の面積が 5 から 6 に変わると、係数 2 の補正値は 10 から 12 に変わる。
 
 ```csharp
 var calibration = FieldCatalog<Peak>.Define(new("calibration"), fields =>
@@ -27,10 +27,11 @@ var calibration = FieldCatalog<Peak>.Define(new("calibration"), fields =>
         fields.Field(new FieldId(column.Id), peak => peak.Area * column.Factor);
 });
 var runs = Run.CreateFieldCatalog();
-var peaks = new FieldReference(runs.Id, new("peaks"));
-var catalog = runs.ExtendElement(peaks, calibration, (Peak peak) => peak);
+var peaks = Run.Fields.Peaks;
+var catalog = runs.ExtendElement(peaks.Reference, calibration, (Peak peak) => peak);
 var corrected = new FieldReference(calibration.Id, new("corrected"));
-var saved = catalog.Prepare(new FieldSelection(corrected, RepeatBinding.ByKey(peaks, 7))).Export();
+var row = peaks.ByKey(7);
+var saved = catalog.Prepare(new FieldSelection(corrected, row.Binding)).Export();
 
 var view = catalog.Restore(saved);
 var values = view.Read(after);           // 欠損を説明する
@@ -40,7 +41,7 @@ var html = tree.RenderHtml();
 var markdown = diff.RenderMarkdown();
 ```
 
-3 操作を常に呼ぶ必要はない。比較と前後の帳票が欲しいなら、diff.Before と diff.After を再利用できる。
+`Read`、`Inspect`、`Compare` はそれぞれ新しい評価を開始する。比較と前後の帳票が必要なら、`Compare` を 1 回呼び、`diff.Before` と `diff.After` を再利用できる。
 表示形状は Project、翻訳や書式は Presentation、媒体ごとの出力は Renderer が扱う。
 
 ## 動的定義と単一ツリーの公開 API

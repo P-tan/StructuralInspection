@@ -236,6 +236,15 @@ def package():
             nuspec = ET.fromstring(archive.read(ID+".nuspec"))
             require(not any(n.attrib.get("id", "").lower() == "valuecollections" for n in nuspec.iter() if n.tag.split("}")[-1] == "dependency"),
                     "v3 package must not depend on ValueCollections")
+            if parse(current)[0][0] >= 4:
+                readme = archive.read("README.md").decode("utf-8").replace("\r\n", "\n")
+                example = (ROOT/"examples/QuickStart/Program.cs").read_text().strip()
+                fence = chr(96)*3
+                require(fence+"csharp\n"+example+"\n"+fence in readme, "Packaged QuickStart differs from executable example")
+                for link in re.findall(r"\]\(([^)\s]+)\)", readme):
+                    target = link.split("#", 1)[0]
+                    require(not target or target.startswith("https://") or target in archive.namelist(),
+                            f"Packaged README link has no target: {target}")
             skill_examples, skill_resources = validate_skill(archive)
         for tfm in frameworks:
             require(f"lib/{tfm}/{ID}.dll" in archive.namelist(), f"Missing {tfm} assembly")
