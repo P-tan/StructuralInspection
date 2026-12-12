@@ -4,6 +4,9 @@
 
 ## 4.0.0-alpha.1
 
+- 本体 DLL の AssemblyVersion を v4 系で 4.0.0.0 に固定。以前の開発版を使用している場合は[アプリと依存プロジェクトを再ビルド](docs/nuget.md#以前の-v4-開発版からの更新)してください。
+- キー照合に使用した元値と、繰り返しの選択経路を再利用し、比較時のメモリ割り当てを削減。
+
 - [帳票の変更・投影行から設定へ戻る](docs/report-review.md) ため、同じカタログの TryGetField で項目を取得できる。
 
 - [装置ごとの計算列を追加する例](examples/DynamicReport/Program.cs) とともに、型付きの Field、Group、Repeat を登録する FieldCatalog<T>.Define と、選択後に単一のツリーを得る PreparedFieldSelection<T>.Inspect を追加。
