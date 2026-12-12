@@ -19,7 +19,7 @@ public static class ReflectionInspection
     [RequiresDynamicCode("Reflection inspection constructs closed generic execution plans at runtime.")]
     public static InspectionNode Inspect<T>(T value, InspectionConfiguration? options = null)
         => GetPlan<T>(options ?? InspectionConfiguration.Empty)
-            .InspectNode(value, new TraversalState(true), PathSegment.Root.Instance);
+            .InspectNode(value, TraversalState.Root, PathSegment.Root.Instance);
 
     /// <summary>宣言型Tの左右の構造と差分を取得します。</summary>
     /// <typeparam name="T">対象の宣言型。</typeparam>
@@ -31,8 +31,8 @@ public static class ReflectionInspection
     public static Comparison Compare<T>(T before, T after, InspectionConfiguration? options = null)
     {
         var plan = GetPlan<T>(options ?? InspectionConfiguration.Empty);
-        return new(() => plan.InspectNode(before, new TraversalState(true), PathSegment.Root.Instance),
-            () => plan.InspectNode(after, new TraversalState(true), PathSegment.Root.Instance),
+        return new(() => plan.InspectNode(before, TraversalState.Root, PathSegment.Root.Instance),
+            () => plan.InspectNode(after, TraversalState.Root, PathSegment.Root.Instance),
             !typeof(T).IsValueType && ReferenceEquals(before, after));
     }
 
@@ -46,43 +46,48 @@ public static class ReflectionInspection
     internal static CatalogPlan<T> CreateCatalogPlan<T>(InspectionConfiguration? options=null, CatalogMetadata? metadata=null)
     {
         var plan=GetPlan<T>(options??InspectionConfiguration.Empty);
-        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,new TraversalState(true),PathSegment.Root.Instance),metadata);
+        return new(plan.DescribeCatalog(),value=>plan.InspectNode(value,TraversalState.Root,PathSegment.Root.Instance),metadata);
     }
 
     private static ReflectionPlan GetPlan<T>(InspectionConfiguration options)
         => options.GetPlan(typeof(T),()=>new ReflectionPlanBuilder(options).Build(typeof(T)));
 }
 
+// A deferred child can safely retain its parent's immutable ancestry.
+// Only entering a structural node adds a frame. Scalar leaves share it.
 internal sealed class TraversalState
 {
-    private const int MaxDepth=256;
-    private readonly HashSet<object> active=new(ReferenceEqualityComparer.Instance);
-    private int depth;
-
-    // Delayed descendants own a stable copy of their parent's ancestry.
+    private const int MaxDepth = 256;
+    private readonly TraversalState? parent;
+    private readonly object? tracked;
+    private readonly int depth;
     internal bool Deferred { get; }
-    internal TraversalState(bool deferred=false) => Deferred=deferred;
-    internal TraversalState ForkForChild()
+    internal static TraversalState Root { get; } = new(true);
+    internal TraversalState(bool deferred = false) => Deferred = deferred;
+
+    private TraversalState(TraversalState parent, object? tracked)
     {
-        if(!Deferred)return this;
-        var fork=new TraversalState(true) { depth=depth };
-        fork.active.UnionWith(active);
-        return fork;
+        this.parent = parent;
+        this.tracked = tracked;
+        depth = parent.depth + 1;
+        Deferred = parent.Deferred;
     }
 
-    internal bool CanEnter(object value,bool trackReference)
-        => depth<MaxDepth && (!trackReference || !active.Contains(value));
-
-    internal void Enter(object value,bool trackReference)
+    internal bool CanEnter(object value, bool trackReference)
     {
-        if(depth>=MaxDepth)throw new InvalidOperationException("Inspection depth limit exceeded.");
-        if(trackReference && !active.Add(value))throw new InvalidOperationException("Cycle in inspection input.");
-        depth++;
+        if (depth >= MaxDepth) return false;
+        if (trackReference)
+            for (var frame = this; frame is not null; frame = frame.parent)
+                if (ReferenceEquals(value, frame.tracked)) return false;
+        return true;
     }
-    internal void Exit(object value,bool trackReference)
+
+    internal TraversalState Enter(object value, bool trackReference)
     {
-        depth--;
-        if(trackReference)active.Remove(value);
+        if (!CanEnter(value, trackReference))
+            throw new InvalidOperationException(depth >= MaxDepth
+                ? "Inspection depth limit exceeded." : "Cycle in inspection input.");
+        return new(this, trackReference ? value : null);
     }
 }
 
@@ -129,7 +134,7 @@ internal sealed class ReflectionObjectPlan(Type type,Func<PathSegment,Inspection
     private readonly (BoundReflectionMember Member, PathSegment.Member Segment)[] v3Members =
         members.Select(member => (member, member.Name)).ToArray();
 
-    private readonly ImmutableArray<PathSegment.Member> memberNames = members.Select(member => member.Name).ToImmutableArray();
+    private readonly MemberLayout layout = new(members.Select(member => member.Name).ToImmutableArray());
 
     internal override CatalogShape DescribeCatalog()=>new(type,CatalogKind.Object,
         v3Members.Select(m=>new CatalogMember(m.Segment,m.Member.Plan.DescribeCatalog,
@@ -148,7 +153,7 @@ internal sealed class ReflectionObjectPlan(Type type,Func<PathSegment,Inspection
             var factory=typeof(ReflectionObjectPlan).GetMethod(nameof(CreateColumn),BindingFlags.Static|BindingFlags.NonPublic)!;
             columns[i]=(TypedRowMember<TSource>)factory.MakeGenericMethod(typeof(TSource),valueType).Invoke(null,[member,scalar])!;
         }
-        return new((value,state,segment)=>InspectNode(value,state,segment),columns);
+        return new((value,state,segment)=>InspectNode(value,state,segment),columns,layout);
     }
 
     private static TypedRowMember<TSource> CreateColumn<TSource,TValue>(BoundReflectionMember member,ReflectionScalarPlan<TValue> plan)
@@ -161,22 +166,16 @@ internal sealed class ReflectionObjectPlan(Type type,Func<PathSegment,Inspection
     internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
     {
         if (value is null) return nullNode(segment);
-        state.Enter(value, trackReference);
-        try
-        {
-            if (state.Deferred)
-            {
-                var ancestry = state.ForkForChild();
-                return InspectionNode.Group.DeferredObject(segment,memberNames,
-                    i => v3Members[i].Member.Plan.InspectNode(v3Members[i].Member.Read(value),
-                        ancestry.ForkForChild(), v3Members[i].Segment), type);
-            }
-            var children = ImmutableArray.CreateBuilder<InspectionNode>(v3Members.Length);
-            foreach (var entry in v3Members)
-                children.Add(entry.Member.Plan.InspectNode(entry.Member.Read(value), state, entry.Segment));
-            return new InspectionNode.Group(segment, GroupKind.Object, children.MoveToImmutable(), declaredType: type);
-        }
-        finally { state.Exit(value, trackReference); }
+        var ancestry = state.Enter(value, trackReference);
+        if (state.Deferred)
+            return InspectionNode.Group.DeferredObject(segment, layout,
+                i => v3Members[i].Member.Plan.InspectNode(v3Members[i].Member.Read(value),
+                    ancestry, v3Members[i].Segment), type);
+
+        var children = ImmutableArray.CreateBuilder<InspectionNode>(v3Members.Length);
+        foreach (var entry in v3Members)
+            children.Add(entry.Member.Plan.InspectNode(entry.Member.Read(value), ancestry, entry.Segment));
+        return new InspectionNode.Group(segment, GroupKind.Object, children.MoveToImmutable(), declaredType: type);
     }
 
 

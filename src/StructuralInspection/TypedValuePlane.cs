@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
 
@@ -10,12 +9,7 @@ internal sealed record TypedRowMember<TSource>(PathSegment.Member Name,
 
 internal sealed record TypedRowPlan<TSource>(
     Func<TSource, TraversalState, PathSegment, InspectionNode> InspectNode,
-    TypedRowMember<TSource>[] Members)
-{
-    internal int[] Order { get; }=Enumerable.Range(0,Members.Length)
-        .OrderBy(i=>Members[i].Name.Id,StringComparer.Ordinal).ToArray();
-    internal ImmutableArray<PathSegment.Member> Names { get; }=Members.Select(m=>m.Name).ToImmutableArray();
-}
+    TypedRowMember<TSource>[] Members, MemberLayout Layout);
 
 // A typed single-side value cache owned by the inspection tree. The scalar
 // node is a lazy view of the same slot, not a separate evaluation.
@@ -131,8 +125,8 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
     {
         var value=rows[index];
         var segment=RowSegment(index);
-        if(!Valid(value)) return plan.InspectNode(value,ancestry.ForkForChild(),segment);
-        return InspectionNode.Group.DeferredObject(segment,plan.Names,
+        if(!Valid(value)) return plan.InspectNode(value,ancestry,segment);
+        return InspectionNode.Group.DeferredObject(segment,plan.Layout,
             column=>columns[column].Node(index),typeof(T));
     }
 
@@ -155,7 +149,7 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
             this.after=after;
             this.count=count;
             this.match=match;
-            changes=before.plan.Order.Select(column=>new DeferredInspectionList<Change?>(count,index=>
+            changes=before.plan.Layout.Order.Select(column=>new DeferredInspectionList<Change?>(count,index=>
             {
                 var left=before.columns[column];
                 var right=after.columns[column];
@@ -168,7 +162,7 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
         }
 
         public int MemberCount=>changes.Length;
-        public int MemberIndex(int orderedMember)=>before.plan.Order[orderedMember];
+        public int MemberIndex(int orderedMember)=>before.plan.Layout.Order[orderedMember];
         private (int Before,int After) Pair(int index)=>match?.Invoke(index) ?? (index,index);
         public bool SupportsRow(int index)
         {
