@@ -1,0 +1,20 @@
+.NET 10.0.16 linux-x64
+rows mode changes keys maps total raw unused compare_B live_B render1_B render2_B liveAfterRender_B changesOnly_B
+ready 3283552
+32768 direct 32 65536 65536 65536 0 0 5147032 3283552 630920 281136 3486728 30592
+.NET 10.0.16 linux-x64
+rows mode changes keys maps total raw unused compare_B live_B render1_B render2_B liveAfterRender_B changesOnly_B
+ready 3269176
+32768 base 32 65536 0 0 65536 0 3574168 3269176 630920 281136 3486728 30592
+.NET 10.0.16 linux-x64
+rows mode changes keys maps total raw unused compare_B live_B render1_B render2_B liveAfterRender_B changesOnly_B
+ready 58077920
+32768 raw 32 65536 0 0 65536 0 169790376 58077920 5663784 281136 58094216 30640
+.NET 10.0.16 linux-x64
+rows mode changes keys maps total raw unused compare_B live_B render1_B render2_B liveAfterRender_B changesOnly_B
+ready 92541632
+32768 all 32 65536 65536 65536 0 0 273886360 92541632 8399072 345824 92572912 31512
+.NET 10.0.16 linux-x64
+rows mode changes keys maps total raw unused compare_B live_B render1_B render2_B liveAfterRender_B changesOnly_B
+ready 378216
+32768 key 16 65536 128 128 0 0 3791624 378216 373992 230752 394112 25272

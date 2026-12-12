@@ -1,0 +1,90 @@
+diff --git a/src/StructuralInspection/CatalogPlan.cs b/src/StructuralInspection/CatalogPlan.cs
+index 7328725..46193d1 100644
+--- a/src/StructuralInspection/CatalogPlan.cs
++++ b/src/StructuralInspection/CatalogPlan.cs
+@@ -280 +280 @@ internal sealed class CatalogPlan<TSource>
+-                return group.MapElementViews(i=>
++                return group.AppendElementView(i=>
+@@ -684,0 +685,13 @@ internal sealed class CatalogPlan<TSource>
++        private MemberLayout? column;
++
++        private MemberLayout SingleColumn(PathSegment.Member member)
++        {
++            var layout = Volatile.Read(ref column);
++            if (layout is null)
++            {
++                layout = new([member]);
++                return Interlocked.CompareExchange(ref column, layout, null) is { } other
++                    && ReferenceEquals(member, other.Members[0]) ? other : layout;
++            }
++            return ReferenceEquals(member, layout.Members[0]) ? layout : new([member]);
++        }
+@@ -722,2 +735,3 @@ internal sealed class CatalogPlan<TSource>
+-                return group.SelectMembers([slot], i =>
+-                    child.Apply(group.Children[i], context?.Descend(group.MemberIdentity(i), child.cursors)));
++                var member = group.MemberIdentity(slot);
++                return InspectionNode.Group.DeferredObject(group.Segment, SingleColumn(member), _ =>
++                    child.Apply(group.Children[slot], context?.Descend(member, child.cursors)), group.DeclaredType!);
+diff --git a/src/StructuralInspection/V3/InspectionArray.cs b/src/StructuralInspection/V3/InspectionArray.cs
+index a4d3934..9b74f82 100644
+--- a/src/StructuralInspection/V3/InspectionArray.cs
++++ b/src/StructuralInspection/V3/InspectionArray.cs
+@@ -91 +91,32 @@ internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
+-    private readonly Page?[] pages;
++    private sealed class Single
++    {
++        internal T Value = default!;
++        internal System.Runtime.ExceptionServices.ExceptionDispatchInfo? Error;
++    }
++
++    private readonly object storage;
++
++    private T ReadSingle(Single slot)
++    {
++        if (Volatile.Read(ref factory) is not null)
++        {
++            lock (slot)
++            {
++                if (factory is { } read)
++                {
++                    if (remaining == 0)
++                        throw new InvalidOperationException("Reentrant deferred slot evaluation.");
++                    remaining = 0;
++                    try { slot.Value = read(0); }
++                    catch (Exception ex)
++                    {
++                        slot.Error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
++                        throw;
++                    }
++                    finally { Volatile.Write(ref factory, null); }
++                }
++            }
++        }
++        slot.Error?.Throw();
++        return slot.Value;
++    }
+@@ -101 +132 @@ internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
+-        pages = new Page?[count / PageSize + (count % PageSize == 0 ? 0 : 1)];
++        storage = count == 1 ? new Single() : new Page?[count / PageSize + (count % PageSize == 0 ? 0 : 1)];
+@@ -113,0 +145,2 @@ internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
++            if (count == 1) return ReadSingle((Single)storage);
++            var pages = (Page?[])storage;
+diff --git a/src/StructuralInspection/V3/InspectionNode.cs b/src/StructuralInspection/V3/InspectionNode.cs
+index 423c260..f6bb46d 100644
+--- a/src/StructuralInspection/V3/InspectionNode.cs
++++ b/src/StructuralInspection/V3/InspectionNode.cs
+@@ -442,0 +443,14 @@ public abstract record InspectionNode
++        // Appending a view does not change direct columns on the source.
++        // Only an explicit selection can re-enable their typed comparisons.
++        internal Group AppendElementView(Func<int, InspectionNode> select)
++            => new(this, select, metadata?.Value, TypedRows is null or SourceColumns
++                ? TypedRows : new SourceColumns(TypedRows));
++
++        private sealed class SourceColumns(ITypedRows original) : ITypedRows
++        {
++            public ITypedRows? SelectMembers(string[] ids) => original.SelectMembers(ids);
++
++            public ITypedRowComparison? BindComparison(ITypedRows other, InspectionPath path,
++                int count, Func<int, (int Before, int After)>? match = null) => null;
++        }
++

@@ -1,0 +1,24 @@
+all.txt
+  131332  Group
+   65536  Scalar
+   98434  StructuralInspection.AlignmentNode
+  196868  StructuralInspection.InspectionPath
+  131206  StructuralInspection.MemberLayout
+  132228  Page<StructuralInspection.InspectionNode>
+   66114  Page<StructuralInspection.AlignmentNode>
+raw.txt
+   65796  Group
+   65536  Scalar
+   65666  StructuralInspection.AlignmentNode
+  131332  StructuralInspection.InspectionPath
+   65670  StructuralInspection.MemberLayout
+   67716  Page<StructuralInspection.InspectionNode>
+   33346  Page<StructuralInspection.AlignmentNode>
+base.txt
+     388  Group
+      64  Scalar
+     130  StructuralInspection.AlignmentNode
+     324  StructuralInspection.InspectionPath
+     131  StructuralInspection.MemberLayout
+     196  Page<StructuralInspection.InspectionNode>
+      66  Page<StructuralInspection.AlignmentNode>
