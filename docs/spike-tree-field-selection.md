@@ -66,3 +66,25 @@ var pair = catalog.Prepare(large.Name, large.Area);
 3. 上記のコンパイル可否と、全 15 条件で生成テキストと DLL の反復一致を確認する。
 
 ローカルでは上記を確認済み。今回の追加構文による Native AOT のサイズ差、IDE 操作、既存 DLL の差し替え、任意のモデルでの衝突回避は未検証。製品化する場合は別 PR で対象 API と移行方針を決め、実パッケージ、生成診断、ドキュメントと Skill も検証する。
+
+## 補足検証（ローカルのみ）
+
+[PR #298](https://github.com/P-tan/StructuralInspection/pull/298) の生成器 `3475377` に対し、使い勝手とモデル移行の負担を追加で確認した。次の検査は PR の CI に含めていない。
+
+### ドットを入力した後に何が見えるか
+
+.NET SDK 11.0.101 に同梱された Roslyn 5.12 の CompletionService で、別 DLL を参照する C# 14 の利用者を再現。補完結果から `object` の共通メソッドを除くと次のとおり。
+
+| 入力位置 | 現行 | 専用型・拡張 |
+|---|---|---|
+| `peaks.ByKey(1).` | Binding | Area, Binding, Id, Name |
+| `peaks.All().` | Binding | Area, Binding, Id, Name |
+| `peaks.Area.` | Format, Reference, Select, WithComparer | 同左 |
+
+両案ともキー指定後に `Area` の候補を確定し、結果をコンパイルできた。拡張案で `using Run = Chromatography.Run;` だけがある場合、手入力では CS1061 だが、補完による編集は `using Chromatography;` も追加した。実際の IDE の設定や候補順には依存するので、全エディタでの動作は保証しない。
+
+[補完の全記録](../eng/spikes/TreeSelection/Completion/results.txt) は `bash eng/spikes/TreeSelection/Completion/verify.sh` で再確認できる。SDK 付属の dotnet-format の DLL を検査にだけ使う。
+
+### 既存の利用例への影響
+
+[検査スクリプト](../eng/spikes/TreeSelection/Samples/verify.sh) は既存サンプルのコピーで新構文を試す。FieldTree で 2 か所、PeakReport で 1 か所、MeasurementReport で 2 か所を書き換え、実行時に追加した項目を扱う DynamicReport はそのまま使った。`bash eng/spikes/TreeSelection/Samples/verify.sh` を実行し、.NET 10 で 4 例 × 3 方式すべてが成功。各例の標準出力も現行と一致した。製品のサンプルと Skill は採否が決まるまで変更しない。

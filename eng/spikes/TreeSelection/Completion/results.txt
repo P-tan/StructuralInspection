@@ -1,0 +1,34 @@
+Testing Current
+Roslyn 5.12.0.0
+using Chromatography; peaks. => All, Area, ByKey, Equals, GetHashCode, GetType, Id, Name, Reference, ToString, Where, WhereDisplayValue
+using Chromatography; peaks.ByKey(1). => Binding, Equals, GetHashCode, GetType, ToString
+using Chromatography; peaks.All(). => Binding, Equals, GetHashCode, GetType, ToString
+using Chromatography; peaks.Area. => Equals, Format, GetHashCode, GetType, Reference, Select, ToString, WithComparer
+using Run = Chromatography.Run; peaks. => All, Area, ByKey, Equals, GetHashCode, GetType, Id, Name, Reference, ToString, Where, WhereDisplayValue
+using Run = Chromatography.Run; peaks.ByKey(1). => Binding, Equals, GetHashCode, GetType, ToString
+using Run = Chromatography.Run; peaks.All(). => Binding, Equals, GetHashCode, GetType, ToString
+using Run = Chromatography.Run; peaks.Area. => Equals, Format, GetHashCode, GetType, Reference, Select, ToString, WithComparer
+Testing SI_TREE_STRUCT
+Roslyn 5.12.0.0
+using Chromatography; peaks. => All, Area, ByKey, Equals, GetHashCode, GetType, Id, Name, Reference, ToString, Where, WhereDisplayValue
+Accept Area => using StructuralInspection; using Chromatography; class Example { void Report() { var peaks = Run.Fields.Peaks; var field = peaks.ByKey(1).Area; } }
+using Chromatography; peaks.ByKey(1). => Area, Binding, Equals, GetHashCode, GetType, Id, Name, ToString
+using Chromatography; peaks.All(). => Area, Binding, Equals, GetHashCode, GetType, Id, Name, ToString
+using Chromatography; peaks.Area. => Equals, Format, GetHashCode, GetType, Reference, Select, ToString, WithComparer
+using Run = Chromatography.Run; peaks. => All, Area, ByKey, Equals, GetHashCode, GetType, Id, Name, Reference, ToString, Where, WhereDisplayValue
+Accept Area => using StructuralInspection; using Run = Chromatography.Run; class Example { void Report() { var peaks = Run.Fields.Peaks; var field = peaks.ByKey(1).Area; } }
+using Run = Chromatography.Run; peaks.ByKey(1). => Area, Binding, Equals, GetHashCode, GetType, Id, Name, ToString
+using Run = Chromatography.Run; peaks.All(). => Area, Binding, Equals, GetHashCode, GetType, Id, Name, ToString
+using Run = Chromatography.Run; peaks.Area. => Equals, Format, GetHashCode, GetType, Reference, Select, ToString, WithComparer
+Testing SI_TREE_EXTENSION
+Roslyn 5.12.0.0
+using Chromatography; peaks. => All, Area, ByKey, Equals, GetHashCode, GetType, Id, Name, Reference, ToString, Where, WhereDisplayValue
+Accept Area => using StructuralInspection; using Chromatography; class Example { void Report() { var peaks = Run.Fields.Peaks; var field = peaks.ByKey(1).Area; } }
+using Chromatography; peaks.ByKey(1). => Area, Binding, Equals, GetHashCode, GetType, Id, Name, ToString
+using Chromatography; peaks.All(). => Area, Binding, Equals, GetHashCode, GetType, Id, Name, ToString
+using Chromatography; peaks.Area. => Equals, Format, GetHashCode, GetType, Reference, Select, ToString, WithComparer
+using Run = Chromatography.Run; peaks. => All, Area, ByKey, Equals, GetHashCode, GetType, Id, Name, Reference, ToString, Where, WhereDisplayValue
+Accept Area => using Chromatography; using StructuralInspection; using Run = Chromatography.Run; class Example { void Report() { var peaks = Run.Fields.Peaks; var field = peaks.ByKey(1).Area; } }
+using Run = Chromatography.Run; peaks.ByKey(1). => Area, Binding, Equals, GetHashCode, GetType, Id, Name, ToString
+using Run = Chromatography.Run; peaks.All(). => Area, Binding, Equals, GetHashCode, GetType, Id, Name, ToString
+using Run = Chromatography.Run; peaks.Area. => Equals, Format, GetHashCode, GetType, Reference, Select, ToString, WithComparer
