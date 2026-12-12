@@ -15,6 +15,70 @@ public sealed class V4DirectFieldPlacementTests
         return Assert.IsType<GeneratedSchema<T>>(descriptor.GetValue(null)).CreateCatalogPlan();
     }
 
+    private static string Id(string name)
+        => CatalogPlan<CatalogMountRoot>.Qualify(new FieldReference(new("metrics"), new("auto:m:" + name)));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Null_parent_remains_a_single_null_node_and_skips_direct_fields(bool reflection)
+    {
+        var extra = Create<CatalogMountMetrics>(reflection).MapSource<CatalogMountRoot>(
+            _ => throw new InvalidOperationException("A null parent has no metrics."));
+        var plan = Create<CatalogMountRoot>(reflection).MountDirectFields("auto:m:Pump", "metrics",
+            extra, "auto:m:Flow", "auto:m:Volume");
+        var selected = new CatalogPlan<CatalogMountRoot>.PreparedBatch(plan,
+            [plan.Prepare(Id("Flow")), plan.Prepare(Id("Volume"))]);
+        var input = new CatalogMountRoot(null);
+        var session = plan.Open(input);
+        var tree = selected.Inspect(session);
+        Assert.Equal(0, input.Reads);
+        var parent = Assert.Single(tree.EnumerateScalars());
+        Assert.Null(parent.Scalar.Value);
+        Assert.Equal("Pump", Assert.IsType<PathSegment.Member>(Assert.Single(parent.Path)).Id);
+        var values = selected.Read(session).ToArray();
+        Assert.Equal(2, values.Length);
+        Assert.All(values, item =>
+        {
+            Assert.Equal(CatalogPlan<CatalogMountRoot>.Status.NullAncestor, item.Result.Status);
+            Assert.Equal(parent.Path, item.Result.Path);
+        });
+        Assert.Equal(1, input.Reads);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Null_mapper_result_fails_only_for_selected_direct_fields_and_is_shared_per_input(bool reflection)
+    {
+        int maps = 0;
+        var extra = Create<CatalogMountMetrics>(reflection).MapSource<CatalogMountRoot>(_ =>
+        {
+            Interlocked.Increment(ref maps);
+            return null!;
+        });
+        var plan = Create<CatalogMountRoot>(reflection).MountDirectFields("auto:m:Pump", "metrics",
+            extra, "auto:m:Flow", "auto:m:Volume");
+        var before = plan.Open(new(1));
+        var after = plan.Open(new(2));
+        var baseline = plan.CompareSelected(before, after, [plan.Prepare("auto:m:Pump/m:Flow")]);
+        Assert.Single(baseline.Project().Changes);
+        Assert.Equal(0, maps);
+
+        var flow = plan.Prepare(Id("Flow"));
+        var volume = plan.Prepare(Id("Volume"));
+        var selected = new CatalogPlan<CatalogMountRoot>.PreparedBatch(plan, [flow, volume]);
+        var tree = selected.Inspect(before);
+        Assert.Equal(0, maps);
+        Parallel.Invoke(
+            () => Assert.Throws<InvalidOperationException>(() => flow.Read(before).Single()),
+            () => Assert.Throws<InvalidOperationException>(() => volume.Read(before).Single()));
+        Assert.Throws<InvalidOperationException>(() => tree.EnumerateScalars().First());
+        Assert.Equal(1, maps);
+        Assert.Throws<InvalidOperationException>(() => selected.Read(after).First());
+        Assert.Equal(2, maps);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -25,7 +89,6 @@ public sealed class V4DirectFieldPlacementTests
         var extra=Create<CatalogMountMetrics>(reflection).MapSource<CatalogMountRoot>(root=>
         {maps++;return new(root.Pump!.Flow);});
         var mounted=original.MountDirectFields("auto:m:Pump","metrics",extra,"auto:m:Flow","auto:m:Volume");
-        string Id(string name)=>CatalogPlan<CatalogMountRoot>.Qualify(new FieldReference(new("metrics"), new("auto:m:"+name)));
         var flow=mounted.Prepare(Id("Flow"));
         var volume=mounted.Prepare(Id("Volume"));
         var baseline=mounted.Prepare("auto:m:Pump/m:Flow");
