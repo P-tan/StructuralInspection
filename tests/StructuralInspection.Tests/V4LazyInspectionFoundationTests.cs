@@ -85,6 +85,25 @@ public sealed class V4LazyInspectionFoundationTests
         Assert.Equal(valid.Inspect(),InspectDeferred(valid,reflection));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Deferred_depth_limit_is_path_local_and_failure_is_cached(bool reflection)
+    {
+        var root = new LazyFoundationCycle();
+        var tail = root;
+        for (int i = 1; i <= 256; i++) tail = tail.Left = new LazyFoundationCycle();
+        root.Right = tail;
+        var tree = Assert.IsType<InspectionNode.Group>(InspectDeferred(root, reflection));
+        var current = tree;
+        for (int i = 1; i < 256; i++)
+            current = Assert.IsType<InspectionNode.Group>(current.Children[0]);
+        var error = Assert.Throws<InvalidOperationException>(() => current.Children[0]);
+        Assert.Equal("Inspection depth limit exceeded.", error.Message);
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => current.Children[0]));
+        Assert.IsType<InspectionNode.Group>(tree.Children[1]);
+    }
+
     [Fact]
     public void Slots_cache_null_and_failure_and_release_the_factory()
     {

@@ -520,6 +520,7 @@ internal sealed class CatalogPlan<TSource>
             cursors = this.selections.Select(s => s.CreateCursor(owner)).ToArray();
             restriction = new(cursors);
             hasFilter = cursors.Any(c => c.Bindings.Any(b => b is Binding.Filter));
+            if (cursors.Length == 1) return;
             foreach (var group in cursors.Index().GroupBy(c => c.Item.Definition.Id, StringComparer.Ordinal))
             {
                 var entries = group.ToArray();
@@ -636,12 +637,21 @@ internal sealed class CatalogPlan<TSource>
         private readonly Cursor[] cursors;
         private readonly Dictionary<string, Restriction>? members;
         private readonly bool complete;
+        private readonly Restriction? singleChild;
 
         internal Restriction(Cursor[] cursors)
         {
             this.cursors = cursors;
             complete = cursors.Any(c => c.Complete);
-            if (!complete && cursors[0].Step.Member is not null)
+            if (complete) return;
+            if (cursors.Length == 1)
+            {
+                var cursor = cursors[0];
+                if (!cursor.Step.MapKey)
+                    singleChild = new([cursor.Next(cursor.Step.Member is null)]);
+                return;
+            }
+            if (cursors[0].Step.Member is not null)
                 members = cursors.GroupBy(c => c.Step.Member!, StringComparer.Ordinal)
                     .ToDictionary(g => g.Key, g => new Restriction(g.Select(c => c.Next(false)).ToArray()), StringComparer.Ordinal);
         }
@@ -658,10 +668,18 @@ internal sealed class CatalogPlan<TSource>
                 if (node is InspectionNode.Scalar { Value: null }) return node;
                 throw new InvalidOperationException("Catalog shape mismatch.");
             }
-            if (members is null) return RestrictElements(group, cursors, context);
+            if (cursors[0].Step.Member is null)
+                return RestrictElements(group, cursors, context, singleChild);
             if (group.Kind != GroupKind.Object) throw new InvalidOperationException("Expected a catalog object.");
 
-            var slots = new int[members.Count];
+            if (singleChild is { } child)
+            {
+                int slot = MemberSlot(group, cursors[0].Step.Member!);
+                return group.SelectMembers([slot], i =>
+                    child.Apply(group.Children[i], context?.Descend(group.MemberIdentity(i), child.cursors)));
+            }
+
+            var slots = new int[members!.Count];
             int count = 0;
             for (int i = 0; i < group.Children.Count; i++)
                 if (members.ContainsKey(group.MemberIdentity(i).Id)) slots[count++] = i;
@@ -681,16 +699,31 @@ internal sealed class CatalogPlan<TSource>
         }
     }
 
-    private static InspectionNode RestrictElements(InspectionNode.Group group, Cursor[] cursors, FilterContext? context)
+    private static InspectionNode RestrictElements(InspectionNode.Group group, Cursor[] cursors,
+        FilterContext? context, Restriction? singleChild)
     {
         foreach (var cursor in cursors) PreparedSelection.ValidateCollection(group, cursor.Step);
-        if (cursors.Length == 1 && cursors[0].Binding is Binding.Filter singleFilter)
+        // One request has no overlapping ranges to group or sort. Its
+        // continuation is reusable even when each input matches different slots.
+        if (cursors.Length == 1)
         {
-            // MatchingSlots is already in source order. Every match shares the same selection.
-            var matches = context!.MatchingSlots(group, singleFilter).ToArray();
-            var selected = PrepareElement(cursors);
-            return group.SelectElements(matches, i => Select(i, selected));
+            var binding = cursors[0].Binding;
+            int[]? matches = binding switch
+            {
+                Binding.All => null,
+                Binding.Filter filter => context!.MatchingSlots(group, filter).ToArray(),
+                _ => FindSlot(binding) is >= 0 and var index ? [index] : []
+            };
+            return group.SelectElements(matches, i => Select(i, singleChild));
         }
+
+        int FindSlot(Binding binding) => binding switch
+        {
+            Binding.ByKey key => group.FindKey(key.Key),
+            Binding.ByIndex position => group.FindPosition(position.Index),
+            _ => -1
+        };
+
         var all = cursors.Where(c => c.Binding is Binding.All).ToArray();
         var specific=new Dictionary<int,List<Cursor>>();
         void Include(int index, Cursor cursor)
@@ -706,13 +739,7 @@ internal sealed class CatalogPlan<TSource>
                 foreach (int slot in context!.MatchingSlots(group, filter)) Include(slot, cursor);
                 continue;
             }
-            int index=cursor.Binding switch
-            {
-                Binding.ByKey key=>group.FindKey(key.Key),
-                Binding.ByIndex position=>group.FindPosition(position.Index),
-                _=>-1
-            };
-            Include(index, cursor);
+            Include(FindSlot(cursor.Binding), cursor);
         }
         // All-only rows have the same member paths, including in a mixed selection.
         // Keep runtime map-key overlap checks deferred until a matching row exists.
@@ -1062,9 +1089,8 @@ internal sealed class CatalogPlan<TSource>
 
     private static int MemberSlot(InspectionNode.Group group, string id)
     {
-        for (int i = 0; i < group.Children.Count; i++)
-            if (group.MemberIdentity(i).Id == id) return i;
-        throw new InvalidOperationException("Catalog member missing from bound inspection.");
+        int index = group.FindMember(id);
+        return index >= 0 ? index : throw new InvalidOperationException("Catalog member missing from bound inspection.");
     }
 
     internal sealed class PreparedSelection(CatalogPlan<TSource> owner,Definition definition, ImmutableArray<Binding> bindings)

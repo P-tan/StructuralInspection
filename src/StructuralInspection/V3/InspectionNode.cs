@@ -206,7 +206,7 @@ public abstract record InspectionNode
         private HashSet<InspectionNode>? unordered;
         private KeyedIndex<PathSegment.Key,int>? keyIndex;
         private readonly IKeySlots? typedKeys;
-        private readonly ImmutableArray<PathSegment.Member> deferredMembers;
+        internal MemberLayout? Layout { get; }
         private readonly ImmutableArray<PathSegment.Key> deferredKeys;
         private readonly ImmutableArray<int> selectedPositions;
         internal bool HasSelectedPositions=>!selectedPositions.IsDefault;
@@ -284,6 +284,22 @@ public abstract record InspectionNode
         private readonly object? sourceSlots;
         internal IElementSlots<T>? GetElementSlots<T>()=> (sourceSlots??TypedRows) as IElementSlots<T>;
 
+        // Typed scalar nodes construct Index(i) themselves. Both the tree and
+        // the comparison must observe the same value, failure and node.
+        internal static Group DeferredScalars<T>(PathSegment segment, TypedScalarSequence<T> sequence,
+            Type declaredType, IInspectionEquality? policy)
+            => new(segment,sequence.Nodes,declaredType,policy,sequence);
+
+        private Group(PathSegment segment, DeferredInspectionList<InspectionNode> nodes,
+            Type declaredType, IInspectionEquality? policy, ITypedRows sequence) : base(segment)
+        {
+            Kind=GroupKind.Sequence;
+            DeclaredType=declaredType;
+            metadata=policy is null?null:new(null,policy,null);
+            TypedRows=sequence;
+            Children=new(nodes);
+        }
+
         internal static Group DeferredSequence(PathSegment segment, int count,
             Func<int,InspectionNode> getChild, Type declaredType,IInspectionEquality? valuePolicy=null,
             ITypedRows? typedRows=null,object? elementSlots=null)
@@ -310,26 +326,19 @@ public abstract record InspectionNode
         // Known declaration identity: construct children on access.
         internal static Group DeferredObject(PathSegment segment,
             ImmutableArray<PathSegment.Member> members,Func<int,InspectionNode> getChild,Type declaredType)
-            => new(segment,members,getChild,declaredType);
+            => new(segment,new MemberLayout(members),getChild,declaredType);
 
-        private Group(PathSegment segment,ImmutableArray<PathSegment.Member> members,
+        internal static Group DeferredObject(PathSegment segment,
+            MemberLayout layout,Func<int,InspectionNode> getChild,Type declaredType)
+            => new(segment,layout,getChild,declaredType);
+
+        private Group(PathSegment segment,MemberLayout layout,
             Func<int,InspectionNode> getChild,Type declaredType) : base(segment)
         {
-            // Follow the eager group's small-set check without allocating a hash set for every row.
-            HashSet<string>? seen = members.Length > 8 ? new(members.Length, StringComparer.Ordinal) : null;
-            for (int i = 0; i < members.Length; i++)
-            {
-                if (seen is not null)
-                {
-                    if (!seen.Add(members[i].Id)) throw new ArgumentException("Duplicate member identities.");
-                    continue;
-                }
-                for (int j = 0; j < i; j++)
-                    if (members[i].Id == members[j].Id) throw new ArgumentException("Duplicate member identities.");
-            }
+            var members = layout.Members;
             Kind=GroupKind.Object;
             DeclaredType=declaredType;
-            deferredMembers=members;
+            Layout=layout;
             Children=new(new DeferredInspectionList<InspectionNode>(members.Length,i=>
             {
                 var child=getChild(i);
@@ -346,7 +355,15 @@ public abstract record InspectionNode
             => new Group(segment,kind,keys,policy,getChild,declaredType,valuePolicy,typedRows,elementSlots:elementSlots);
 
         internal PathSegment.Member MemberIdentity(int index)
-            => deferredMembers.IsDefault?(PathSegment.Member)Children[index].Segment:deferredMembers[index];
+            => Layout is { } layout ? layout.Members[index] : (PathSegment.Member)Children[index].Segment;
+
+        internal int FindMember(string id)
+        {
+            if (Layout is { } layout) return layout.Find(id);
+            for (int i = 0; i < Children.Count; i++)
+                if (MemberIdentity(i).Id == id) return i;
+            return -1;
+        }
 
         internal PathSegment.Key KeyIdentity(int index)
             => typedKeys is {} typed?typed.KeyAt(index):

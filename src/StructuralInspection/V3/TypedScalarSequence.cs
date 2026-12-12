@@ -9,7 +9,7 @@ internal sealed class TypedScalarSequence<T> : ITypedRows
     private readonly DeferredInspectionList<T>? values;
     private readonly T[]? trustedArray;
     private readonly bool bulkDefault;
-    private readonly DeferredInspectionList<InspectionNode> nodes;
+    internal DeferredInspectionList<InspectionNode> Nodes { get; }
 
     internal TypedScalarSequence(IReadOnlyList<T> source,ScalarBinding<T> plan,
         IEqualityComparer<T> collectionComparer,IInspectionEquality? policy)
@@ -21,7 +21,7 @@ internal sealed class TypedScalarSequence<T> : ITypedRows
         if(trustedArray is null)values=new(source.Count,i=>source[i]);
         bulkDefault=plan.UsesNativeScalarEquality && ReferenceEquals(comparer,EqualityComparer<T>.Default)
             && trustedArray is not null && IsPureDefaultType();
-        nodes=new(source.Count,i=>plan.CreateNode(Read(i),new PathSegment.Index(i),policy));
+        Nodes=new(source.Count,i=>plan.CreateNode(Read(i),new PathSegment.Index(i),policy));
     }
 
     private T Read(int index)=>trustedArray is {} array?array[index]:values![index];
@@ -31,8 +31,6 @@ internal sealed class TypedScalarSequence<T> : ITypedRows
            typeof(T)==typeof(ulong)||typeof(T)==typeof(short)||typeof(T)==typeof(ushort)||
            typeof(T)==typeof(byte)||typeof(T)==typeof(sbyte)||typeof(T)==typeof(char)||
            typeof(T)==typeof(bool)||typeof(T)==typeof(float)||typeof(T)==typeof(double);
-
-    internal InspectionNode Node(int index)=>nodes[index];
 
     public ITypedRowComparison? BindComparison(ITypedRows other,InspectionPath path,int count,
         Func<int,(int Before,int After)>? match=null)
@@ -61,7 +59,7 @@ internal sealed class TypedScalarSequence<T> : ITypedRows
             changes=new(count,i=>
             {
                 var same=ScalarBinding<T>.PolicyEquals(before.Read(i),after.Read(i),before.comparer);
-                return same ? null : new Change.Modified(path.Append(new PathSegment.Index(i)),before.Node(i),after.Node(i));
+                return same ? null : new Change.Modified(path.Append(new PathSegment.Index(i)),before.Nodes[i],after.Nodes[i]);
             });
         }
         public bool IsScalarElement=>true;
