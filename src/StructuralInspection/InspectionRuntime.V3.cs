@@ -13,23 +13,20 @@ public static partial class InspectionRuntime
             : throw new InvalidOperationException("Scalar policy requires a scalar node.");
 
     internal static Node.Group InspectSequenceV3<T>(BclCollectionPolicies policies, IReadOnlyCollection<T> values, Segment segment, Type declaredType,
-        Func<T,Segment,Node> inspect, bool nativeScalar, IInspectionEquality? explicitPolicy,
-        bool deferChildren=false, Func<T,T,bool?>? scalarEquals=null,object? scalarPlan=null)
+        Func<T,Segment,Node> inspect, ScalarBinding<T>? scalar, bool deferChildren)
     {
         var kind = policies.SequenceKind(values);
-        var policy = InspectionIdentity.Create(EffectiveValueComparer(policies.SequencePolicy(values), nativeScalar));
+        var comparer = EffectiveValueComparer(policies.SequencePolicy(values), scalar?.UsesNativeScalarEquality == true);
+        var policy = InspectionIdentity.Create(comparer);
+        var explicitPolicy = scalar?.ExplicitScalarPolicy;
         if(deferChildren && kind==GroupKind.Sequence)
         {
             // Non-indexable sources are enumerated once, not retained as
             // a suspended iterator. The payload getters still remain lazy.
             var indexed=values as IReadOnlyList<T> ?? values.ToArray();
-            if(scalarEquals is not null && scalarPlan is not null)
+            if(scalar is not null)
             {
-                var comparer=EffectiveValueComparer(policies.SequencePolicy(values),nativeScalar);
-                Func<T,T,bool?> equal=nativeScalar ? (x,y)=>PolicyEquals(x,y,comparer) : scalarEquals;
-                var typed=new TypedScalarSequence<T>(indexed,scalarPlan,equal,
-                    (value,i)=>ApplyScalarPolicy(inspect(value,new Segment.Index(i)),policy),
-                    nativeScalar&&ReferenceEquals(comparer,EqualityComparer<T>.Default));
+                var typed=new TypedScalarSequence<T>(indexed,scalar,comparer,policy);
                 return Node.Group.DeferredSequence(segment,indexed.Count,typed.Node,declaredType,
                     policy??explicitPolicy,typed);
             }

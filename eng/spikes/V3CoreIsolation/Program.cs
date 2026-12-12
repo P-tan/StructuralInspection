@@ -46,8 +46,8 @@ InspectionNode Read(int value,PathSegment s)
     return InspectInt(value,s);
 }
 var leftSeq=InspectionRuntime.InspectSequenceV3(policies,new[]{1,2,3},PathSegment.Root.Instance,
-    typeof(int[]),Read,true,null,true);
+    typeof(int[]),Read,null,true);
 var rightSeq=InspectionRuntime.InspectSequenceV3(policies,new[]{4,5,6},PathSegment.Root.Instance,
-    typeof(int[]),Read,true,null,true);
+    typeof(int[]),Read,null,true);
 if(!leftSeq.Compare(rightSeq).HasChanges || read!=2)
     throw new InvalidOperationException("Sequence Compare did not short-circuit.");
