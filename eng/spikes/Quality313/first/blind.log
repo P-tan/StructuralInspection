@@ -1,0 +1,14 @@
+  Determining projects to restore...
+  Restored first/First.csproj (in 51 ms).
+  First -> first/bin/Release/net10.0/First.dll
+  First -> first/bin/Release/net11.0/First.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:02.04
+net10.0
+送液量 40 → 42（1 件）。Noise だけの変更は 0 件。
+net11.0
+送液量 40 → 42（1 件）。Noise だけの変更は 0 件。
