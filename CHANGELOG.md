@@ -4,6 +4,9 @@
 
 ## 4.0.0-alpha.1
 
+- `FieldCatalog<TSource>.GetChildren()` で最上位、`GetChildren(parent.Reference)` で直下の定義を取得できます。同じ型を多数の経路で使う大規模なカタログでは実効定義を共有し、必要な経路を展開します。定義数が `int.MaxValue` を超える場合は構築時に拒否します。
+- `TypedFields` の生成コードで、親にアクセスしたときに未使用の子グループまで初期化する処理を省きました。
+
 - 単一値として扱う独自の値型 `T` で、`T?` の値がある場合にも宣言型を維持するよう修正。生成・Reflection ともに `T?` 用の書式と比較器を使用できる。取得済みの `T` と `T?` の直接比較では、値が同じでも型の違いを変更として検出する。
 
 - `[GenerateFieldCatalog("method", TypedFields = true)]` で [親から葉までたどる項目選択](docs/usage.md#ツリーから比較する項目を選ぶ) を生成します。繰り返しでは `peaks.ByKey(7).Area` や `peaks.All().Area` のように対象を明示します。

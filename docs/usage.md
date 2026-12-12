@@ -312,6 +312,16 @@ foreach (var change in comparison.Changes)
 
 ID 1 の面積の変更、ID 2 の削除、ID 3 の追加が各 1 件です。`dotnet run --project examples/FieldTree` で定義のツリー、面積の表、差分の種類を順に確認できます。
 
+#### 二つの Fields の使い分け
+
+| 目的 | 使うもの | 決まる時点 |
+|---|---|---|
+| 開発時に面積を指定して、値型やキーの型をコンパイラーに確認させる | `Document.Fields.Peaks.ByKey(7).Area` | `TypedFields = true` を指定してビルドしたときに、モデルに沿ったプロパティを生成 |
+| 実行時の選択画面に利用可能な項目を表示する | `catalog.GetChildren()` と `catalog.GetChildren(parent.Reference)` | 除外設定や追加 View を適用したカタログを構築したときに確定 |
+| 定義をすべて書き出す | `catalog.Fields` | 列挙したときに全経路をたどる |
+
+`Document.CreateFieldCatalog()` は `FieldCatalog<Document>` を返します。生成した `Document.Fields` は型付きの指定を作る入口で、実行時のカタログ設定には依存しません。グループにアクセスするだけで配下のグループをすべて初期化することはありません。生成した指定でも、実効設定で除外した項目を `Prepare` に渡すと拒否されます。
+
 #### 大きなカタログで項目を探す
 
 同じ型の項目が左と右にある場合、定義の内部表現を共有しても左右の `FieldReference` は別です。項目の同一性は `Reference` で判定してください。大きなカタログでは定義を必要なときに作るため、同じ項目でも毎回同じオブジェクトを返す保証はありません。
