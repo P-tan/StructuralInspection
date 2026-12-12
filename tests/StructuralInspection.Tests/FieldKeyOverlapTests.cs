@@ -16,7 +16,7 @@ public sealed class FieldKeyOverlapTests
             : OffsetReadings.CreateFieldCatalog();
         var scope = new FieldReference(catalog.Id, new("auto:m:Values"));
         var value = new FieldReference(catalog.Id, new("auto:m:Values/e"));
-        FieldSelection Select(DateTimeOffset key) => new(value, RepeatBinding.ByKey(scope, key));
+        FieldSelection Select(DateTimeOffset key) => new(value, ElementSelector.ByKey(scope, key));
         var utc = DateTimeOffset.UnixEpoch;
         var local = utc.ToOffset(TimeSpan.FromHours(1));
         var selected = catalog.Prepare(Select(local), Select(utc));
@@ -51,7 +51,7 @@ public sealed class FieldKeyOverlapTests
         var catalog = InventoryCatalog.CreateFieldCatalog();
         var prices = new FieldReference(catalog.Id, new("auto:m:Prices"));
         var price = new FieldReference(catalog.Id, new("auto:m:Prices/e"));
-        FieldSelection Select(string key) => new(price, RepeatBinding.ByKey(prices, key));
+        FieldSelection Select(string key) => new(price, ElementSelector.ByKey(prices, key));
         var first = new string('x', 1);
         var second = new string('x', 1);
         Assert.Throws<ArgumentException>(() => catalog.Prepare(Select(first), Select(first)));
@@ -64,7 +64,7 @@ public sealed class FieldKeyOverlapTests
         var catalog = InventoryCatalog.CreateFieldCatalog();
         var items = new FieldReference(catalog.Id, new("auto:m:Items"));
         var name = new FieldReference(catalog.Id, new("auto:m:Items/e/m:Name"));
-        FieldSelection Select() => new(name, RepeatBinding.ByKey(items, Guid.Empty));
+        FieldSelection Select() => new(name, ElementSelector.ByKey(items, Guid.Empty));
         Assert.Throws<ArgumentException>(() => catalog.Prepare(Select(), Select()));
     }
 }

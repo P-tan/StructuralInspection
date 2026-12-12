@@ -49,7 +49,7 @@ public sealed class DynamicFieldPersistenceTests
         Assert.Equal(Saved.Version, exported.Version);
         var selection = Assert.Single(exported.Selections);
         Assert.Equal(Area, selection.Reference);
-        Assert.Equal(Saved.Selections[0].Bindings, selection.Bindings);
+        Assert.Equal(Saved.Selections[0].ElementSelectors, selection.ElementSelectors);
     }
 
     [Fact]
@@ -79,8 +79,8 @@ public sealed class DynamicFieldPersistenceTests
 
         AssertInvalidSelection(current);
         var migrated = current.Prepare(new FieldSelection(Area,
-            RepeatBinding.ByIndex(Runs, 1), RepeatBinding.ByKey(Peaks, 7L))).Export();
-        Assert.Equal(new CatalogKeyToken("int64", 1, "7"), migrated.Selections[0].Bindings[1].Key);
+            ElementSelector.ByIndex(Runs, 1), ElementSelector.ByKey(Peaks, 7L))).Export();
+        Assert.Equal(new CatalogKeyToken("int64", 1, "7"), migrated.Selections[0].ElementSelectors[1].Key);
         var input = new DynamicBatch([new(null), new([new(7, 12)])]);
         var value = Assert.Single(current.Restore(migrated).Read(input));
         Assert.Equal(12d, Assert.IsType<FieldValue.Present>(value).Scalar.Value);

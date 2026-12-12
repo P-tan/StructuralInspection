@@ -14,9 +14,11 @@ if (fileVersion != packageVersion.ToString())
 #endif
 
 CompareResolution.Verify();
+FieldChains.Verify(Chromatogram.CreateFieldCatalog());
 SelectedReport.Verify(Orders.CreateFieldCatalog());
 PeakReading.Verify(Model.CreateFieldCatalog(), PeakReading.CreateFieldCatalog());
 #if !NATIVE_AOT_PROBE
+FieldChains.Verify(ReflectionInspection.CreateFieldCatalog<Chromatogram>(new("chromatogram")));
 SelectedReport.Verify(ReflectionInspection.CreateFieldCatalog<Orders>(new("orders")));
 PeakReading.Verify(ReflectionInspection.CreateFieldCatalog<Model>(new("model")),
     ReflectionInspection.CreateFieldCatalog<PeakReading>(new("derived")));
@@ -52,30 +54,30 @@ if (!catalog.TryGetField(peaks, out var peakList) ||
     peakList.Repetition is not { Kind: GroupKind.KeyedSequence } repeat ||
     repeat.KeyType != typeof(int) || repeat.ElementType != typeof(Peak) || peakValue.Repetition is not null)
     throw new InvalidOperationException("Invalid repeat metadata.");
-var selected = catalog.Prepare(new FieldSelection(peakValue.Reference, RepeatBinding.ByKey(peaks, 2)));
+var selected = catalog.Prepare(new FieldSelection(peakValue.Reference, ElementSelector.ByKey(peaks, 2)));
 if (selected.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } ||
     selected.Read(right).Single() is not FieldValue.Present { Scalar.Value: 3 } ||
     selected.CompareStructure(left, right).Changes.Single() is not Change.Modified)
     throw new InvalidOperationException("Selected field read or comparison failed.");
 var matching = catalog.Prepare(new FieldSelection(peakValue.Reference,
-    RepeatBinding.Where<int>(peaks, peakValue.Reference, value => value >= 3)));
+    ElementSelector.Where<int>(peaks, peakValue.Reference, value => value >= 3)));
 var formatted = catalog.Prepare(new FieldSelection(peakValue.Reference,
-    RepeatBinding.WhereDisplayValue(peaks, peakValue.Reference,
+    ElementSelector.WhereDisplayValue(peaks, peakValue.Reference,
         PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture), text => text == "2")));
 var mapKeys = catalog.Prepare(new FieldSelection(new(catalog.Id, new("auto:m:Map/k")),
-    RepeatBinding.All(new(catalog.Id, new("auto:m:Map")))));
+    ElementSelector.All(new(catalog.Id, new("auto:m:Map")))));
 if (matching.Read(left).Any() || matching.CompareStructure(left, right).Changes.Single() is not Change.Modified ||
     formatted.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } ||
     mapKeys.CompareStructure(left, right).HasChanges)
     throw new InvalidOperationException("Predicate selection or key membership comparison failed.");
 
 var view = ModelReport.CreateFieldCatalog();
-var reportField = ModelReport.Fields.DoubleId.Select();
+var reportField = ModelReport.Fields.DoubleId;
 var independent = view.MapSource<Model>(model => new ModelReport(model.Id)).Prepare(reportField);
 var merged = catalog.Extend(view, model => new ModelReport(model.Id));
-var extended = merged.Prepare(Model.Fields.Id.Select(), reportField);
+var extended = merged.Prepare(Model.Fields.Id, reportField);
 var typedRows = Model.Fields.Peaks;
-var saved = merged.Prepare(typedRows.Value.Select(typedRows.ByKey(2)), reportField).Export();
+var saved = merged.Prepare(typedRows.ByKey(2).Value, reportField).Export();
 if (merged.Restore(saved).CompareStructure(left, right).Changes.Count() != 2)
     throw new InvalidOperationException("Typed selections from independent assemblies failed to round-trip.");
 if (independent.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } ||

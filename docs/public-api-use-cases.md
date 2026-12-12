@@ -15,7 +15,7 @@
 ### 責務と再利用の境界
 
 - アプリが View の計算式、業務上の意味、単位、桁数、テンプレート、保存先を決める。標準の ReportValue は値の状態を表す任意の型で、既存の独自型にも通常の数値にも変換義務はない。
-- カタログは入力を開く前に列の定義を提示する。FieldReference は列、InspectionPath は実際の出現位置を表す。選択の保存データは入力データを含まない。復元時の構造検査では計算式の意味や単位の変更は検出しない。
+- カタログは入力を開く前に列の定義を提示する。FieldReference はツリー内の定義、InspectionPath は実際の出現位置を表す。選択の保存データは入力データを含まない。復元時の構造検査では計算式の意味や単位の変更は検出しない。
 - 選択結果の Read は項目ごとに値・欠損・途中の null を区別する。同じ選択の Inspect は単一の入力を元の階層で返し、存在しない行は作らない。固定 View のツリーには View 自体の Inspect が使える。
 - 選択後の CompareStructure は選択範囲を決めてから共通の比較処理に渡す。同じ Comparison であれば Before / After、差分、投影を再利用できる。独立に呼んだ Read と CompareStructure、元のモデルと別の View の Getter 実行は共有されない。View が計算で読む入力の範囲はアプリが決める。
 - WhereDisplayValue は表示された値で選択するため、言語・書式によって対象行が変わる。対象を言語によらず固定するには Where や ByKey を使う。どちらも行の照合規則と値の等価性は変えない。
@@ -25,7 +25,7 @@
 [実行例の全文](../skills/structuralinspection/references/results.md#元の差分を種類別部分木別に数える) は、並び替えを含む明細とリビジョンを比較し、帳票には選んだ行だけを表示する。次の各行で処理を止めても結果を利用できる。
 
 ```csharp
-var selected = catalog.Prepare(new FieldSelection(value, RepeatBinding.ByKey(scope, 2)),
+var selected = catalog.Prepare(new FieldSelection(value, ElementSelector.ByKey(scope, 2)),
     new FieldSelection(revision));
 var comparison = selected.CompareStructure(before, after);
 int count = comparison.Changes.Count();
@@ -63,10 +63,10 @@ Simple は、入力・出力・失敗条件が明確で、単独でも他の処�
 | 測定結果を検索し、回復した行を出力 | `FieldFormat` | [計測帳票](../examples/MeasurementReport/Program.cs)。[独自型](../tests/StructuralInspection.Tests/FieldFormatTests.cs) は WithVariant で基本型を定義し、必要なときだけ WithVariantComparer で等価性を指定。CreatePresentation に通常列の For と状態を持つ列の Variant を組み合わせ、取得・検索・出力で共用する |
 | 装置の設定に応じて計算列や入れ子の行を定義 | `FieldBuilder` | [動的な分析帳票](../examples/DynamicReport/Program.cs)。Define の中で Field / Group / Repeat を組み合わせる |
 | 項目のツリーを選択画面に表示し、必要なら計算項目を合成 | `FieldCatalog` `FieldDefinition` `FieldKind` `FieldRepetition` | [定義のツリー](usage.md#定義のツリーから値をたどる) で親・表示名・値型と繰り返し種別を取得。ID や [変更と投影行](report-review.md) から TryGetField で検索し、[独立・拡張・行ごとの View](usage.md#計算項目の-view) を選べる |
-| モデルの項目名で葉を指定し、繰り返しや値の型の取り違えを防ぐ | `ScalarField` `FieldColumn` `FieldRow` | [型付きの項目選択](usage.md#ツリーから比較する項目を選ぶ)。ルートの値は `Select()`、繰り返し内の値は `Select(peaks.ByKey(1))`。同じ項目に型付きの条件・表示書式・比較規則を設定できる |
-| 葉と経路上の要素を選んで値を取得・展開・比較 | `FieldSelection` `RepeatBinding` `PreparedFieldSelection` | [入れ子の指定](usage.md#繰り返しが入れ子の場合)と[条件検索](usage.md#表示文字列や元の値で要素を絞り込む)。全件、位置、キー、元値、翻訳後の値を使い分ける。Prepare の結果を Read と CompareStructure に再利用 |
+| モデルの項目名で葉を指定し、繰り返しや値の型の取り違えを防ぐ | `ScalarField` `FieldColumn` | [型付きの項目選択](usage.md#ツリーから比較する項目を選ぶ)。`Method.Fields.Pump.Name` は直接 Prepare に渡す。`peaks.Area` は条件・書式・比較規則に使い、取得には `peaks.All().Area` や `peaks.ByKey(1).Area` を選ぶ |
+| 葉と経路上の要素を選んで値を取得・展開・比較 | `FieldSelection` `ElementSelector` `PreparedFieldSelection` | [入れ子の指定](usage.md#繰り返しが入れ子の場合)と[条件検索](usage.md#表示文字列や元の値で要素を絞り込む)。要素だけが実行時に決まるなら `FieldSelection.From(peaks.Area, [selector])` で値の宣言型を保つ。Prepare の結果を Read、Inspect、CompareStructure に再利用 |
 | 選択画面から保存用データを渡し、別の入力で復元 | `FieldSelectionSnapshot` `SavedFieldSelection` | [分析レポート](../examples/PeakReport/Program.cs)。Export と Restore で版、選択順、完全修飾参照と繰り返しの順序を引き継ぐ。保存媒体はアプリが選ぶ |
-| DB の列に行指定を分けて保存し、読み込み時に元の型に戻す | `SavedRepeatBinding` `SavedRepeatKind` `CatalogKeyToken` | [保存用データ](field-catalog-contract.md#保存用データと検証)。全件と位置、キーを区別し、キー方式と版と値を維持。入力側の等価性を変更しない |
+| DB の列に要素指定を分けて保存し、読み込み時に元の型に戻す | `SavedElementSelector` `SavedRepeatKind` `CatalogKeyToken` | [保存用データ](field-catalog-contract.md#保存用データと検証)。全件と位置、キーを区別し、キー方式と版と値を維持。入力側の等価性を変更しない |
 | 読めない設定の箇所をまとめて画面に戻す | `FieldSelectionRestoreException` `FieldSelectionError` | [設定の修正](usage.md#ピーク別の補正後面積を帳票にする)。無効な項目の位置、参照、原因を表示する。未解決のまま出力しない |
 | 欠損を帳票に示し、値が null の場合と区別 | `FieldValue` `FieldValue.Present` `FieldValue.Missing` `FieldValue.NullAncestor` | [取得結果](usage.md#項目の選択と値取得)。選択と到達パスを保持し、取得成功時だけ Scalar と辞書キーの役割を調べる |
 | モデルごとに既定の表示構造を指定 | `ProjectionIgnoreAttribute` `ProjectionFlattenAttribute` `ProjectionAsListAttribute` | [投影](../skills/structuralinspection/references/projection.md)。非表示、子の繰り上げ、リスト表示を比較から独立させる |

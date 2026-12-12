@@ -10,7 +10,7 @@ public sealed class GenerateFieldCatalogAttribute(string catalogId) : Attribute
     /// <summary>宣言したカタログの識別子です。</summary>
     public string CatalogId { get; } = catalogId;
 
-    /// <summary>単一値と一覧の列を型付きで選ぶための Fields を生成します。既定は false です。</summary>
+    /// <summary>グループや一覧をたどって単一値を型付きで選ぶための Fields を生成します。既定は false です。</summary>
     public bool TypedFields { get; set; }
 }
 

@@ -58,9 +58,14 @@ TotalVolumeの式は例示（固定60分の仮定）。直接方式と独立方�
 
 ### コードから指定する項目と保存する参照
 
-`GenerateFieldCatalogAttribute.TypedFields` の既定値は false。true の場合だけモデルに `Fields` を生成する。ルート直下の単一値は `ScalarField<TValue>`、対応するルート直下の行リストの単一値は `FieldColumn<TScope, TValue>` とする。同じ要素型でもリストごとに異なる型を生成し、`FieldRow<TScope>` による行指定と列の組み合わせを制約する。深い階層への連鎖は生成しない。
+`GenerateFieldCatalogAttribute.TypedFields` の既定値は false。true の場合だけモデルに `Fields` を生成する。同じ型のグループを複数の場所で使っても、宣言された親からの経路ごとに項目を区別する。明示 ID はカタログ内で一意にする。
 
-`Select` は既存の `FieldSelection` を作る。型付きの選択を受け取った `Prepare` は実効カタログ上の参照と繰り返し条件に加え、列の CLR 型を確認する。実行時に決まる項目との合成には `Reference` と `Binding` を使う。[実行例](../examples/PeakReport/Program.cs) を参照。
+- 繰り返しを通らない単一値は `ScalarField<TValue>`。親グループをたどり、`FieldSelection` へ暗黙変換できる。
+- オブジェクト要素のリストでは、対象を指定する前の葉 `peaks.Area` は `FieldColumn<TScope, TValue>`。一覧ごとの型で条件の所属を区別し、書式や比較規則も指定できる。要素を選ぶまで `FieldSelection` には変換しない。
+- 一覧ごとに `All()`、`ByIndex`、`ByKey`、`Where`、`WhereDisplayValue` のうち照合方法に合う指定を行う。通常のグループはそのままたどる。`runs.All().Peaks.ByKey(7).Area` は、各測定から ID 7 の面積を選ぶ一つの `FieldSelection`。
+- 要素指定だけを実行時に決める場合は `FieldSelection.From(peaks.Area, [selector])` で値の宣言型を保つ。項目自体も実行時に決まる場合は `new FieldSelection(reference, selector)` を使う。[追加項目の例](../examples/PeakReport/Program.cs) を参照。
+
+`Prepare` は実効カタログで項目と要素指定を検証する。型付きの選択では値の CLR 型も確認する。
 
 保存するのは従来の完全修飾参照と繰り返し指定。版 1 に CLR 型や生成したスコープ型を含めない。`Restore` は保存時の CLR 型との一致を検証できない。意味や型の変更には [利用側の互換性検査](catalog-compatibility-review.md) を併用する。
 
@@ -141,7 +146,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 - All: 現在/将来の全要素。子フィールドは固定選択。全要素選択と全子フィールド選択を区別する。
 - ByIndex: 位置照合Sequenceの0始まり位置（個体IDでない）。KeyedSequenceの表示行番号を永続個体IDにしない。
 - ByKey: Map/Set/KeyedSequenceの元キー。型付き値＋安定codec ID/版＋比較ポリシー契約により現行キーへ解決。任意Comparerの等価類を自動canonicalizeできない。標準対応キーの範囲と独自codec/正規化を別レビュー。キー不在は既知項目のデータ欠損、未知IDとは別。null set要素、特殊文字、型区別、ネスト、Comparer変更を検証。
-- 実行時の指定は RepeatBinding.All(scope) / ByIndex(scope, index) / ByKey(scope, key)。FieldSelectionはFieldReferenceと外側から内側へ並べた不変RepeatBinding列。Scopeを各束縛に明示して旧設定を別スコープへ誤適用しない。必須scopeの不足/過剰/順序不一致、負のindex、種別不一致は値取得前に拒否。Allは空集合も正常、特定キー/位置不在は欠損。選択集合では同一実行時項目を重複出力しない（重複配置は別のプレースホルダー参照）。Allと具体指定の重複は準備時に拒否し、カスタムComparerによる実行時重複も検出する。永続表現はレビュー候補。
+- 実行時の指定は ElementSelector.All(scope) / ByIndex(scope, index) / ByKey(scope, key)。FieldSelectionはFieldReferenceと外側から内側へ並べた不変ElementSelector列。Scopeを各要素指定に明示して旧設定を別スコープへ誤適用しない。必須scopeの不足/過剰/順序不一致、負のindex、種別不一致は値取得前に拒否。Allは空集合も正常、特定キー/位置不在は欠損。選択集合では同一実行時項目を重複出力しない（重複配置は別のプレースホルダー参照）。Allと具体指定の重複は準備時に拒否し、カスタムComparerによる実行時重複も検出する。永続表現はレビュー候補。
 - FieldDefinition.Repetition は Repeated のときだけ FieldRepetition を返し、他は null。Kind は実効設定を反映した GroupKind、ElementType は要素の宣言型（辞書は値型）、KeyType はキーの宣言型（位置列は null、集合は要素型）。入力データや mapper は評価しない。既存GroupKind.Objectは通常Group、Sequence/KeyedSequence/Map/SetはRepeated。ルートコレクションにも明示scopeが必要。Flags等の合成形状はPoC。要素定義のIDは実キーを含まない。
 - KeyTokenは永続化可能な不変値（安定KeyCodecId、codec版、文字列payload）の候補。型付きキーをカタログのscopeに対応するcodecでencode/decodeする。codecは可逆かつ現行Comparerで等価なキーに復元することが必要。文字列payloadの一致をキーの意味的等価性としない。標準codecはstring、整数、Guid、enum等の必要な型からPoCし、型の取り違えや範囲外/不正payloadは拒否。独自キー型は利用アプリ提供の型付きcodec（IKeyCodec<TKey>等の候補）をscopeに明示登録。任意objectの自動JSON化、CLR型名による復元、ToStringを永続キーにしない。比較ポリシーの安定ID/版はmanifestで検証、異なる契約への読み替えは明示移行。永続化可能なキーcodec未登録の場合もAll選択は利用可能にする。
 - 要素拡張は ExtendElement。元の繰り返しの FieldReference と追加側のカタログ、要素型から View 型への変換を受け取る。元の行と照合規則を維持し、選択された計算項目が必要になるまで変換しない。[一連の利用例](../examples/PeakReport/Program.cs)。
@@ -166,7 +171,7 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 ### v4 で承認された実行時の選択
 
-`catalog.Prepare(params FieldSelection[] selections)` が入力から独立した `PreparedFieldSelection<TSource>` を返す。選択時には明示的な FieldReference と、繰り返しごとの RepeatBinding を外側から指定する。入力の評価は Read / Inspect / CompareStructure を呼ぶたびに開始する。既存の CatalogPlan、単一の遅延評価と比較処理を利用する。
+`catalog.Prepare(params FieldSelection[] selections)` が入力から独立した `PreparedFieldSelection<TSource>` を返す。各選択は FieldReference と、繰り返しごとの ElementSelector を外側から並べた ElementSelectors を持つ。入力の評価は Read / Inspect / CompareStructure を呼ぶたびに開始する。既存の CatalogPlan、単一の遅延評価と比較処理を利用する。
 
 `Read(source)` は選択順に `IEnumerable<FieldValue>` を返す。各結果に元の選択と到達したパスがある。Present は値が null の場合を含む Scalar と辞書キーかどうかを持つ。特定の位置やキーの欠損は Missing、途中の null は NullAncestor。All で空なら結果 0 件。`CompareStructure(before, after)` は選択範囲の Comparison を返す。キー定義だけを選ぶと辞書の照合規則で増減を比較する。値も選んだ同じエントリは元の変更を一度だけ数える。[使用例](usage.md#項目の選択と値取得)を参照。
 
@@ -178,13 +183,13 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 比較は変更前後の一方でも条件に一致すれば、対応する両側の行を比較する。例として ID が同じ行の名前が Pump A から Valve A に変わり、金額が 100 から 120 に変わった場合、Pump を含む名前で選択した金額は 100 から 120 への変更になる。名前だけが変わり金額が変わらなければ、金額の差分はない。片側にしか存在しない行は、その行が一致した場合だけ追加・削除に含める。キー付きの要素は実効キーの比較規則、位置照合の列は元の位置を使う。読み取りは単独の入力に条件を適用する。
 
-`RepeatBinding.Where<TValue>(scope, field, predicate)` は判定項目の宣言型の値を使う。`RepeatBinding.WhereDisplayValue(scope, field, context, predicate, presentation)` は指定した表示設定を既存の Presentation で解決した文字列を使う。元の比較用 ID・キー・値の等価性は変えない。表示の翻訳・書式設定によって対象行は変わり得る。検索用の条件は元の型または表示値を明示的に選ぶ。[具体例](usage.md#表示文字列や元の値で要素を絞り込む)を参照。
+`ElementSelector.Where<TValue>(scope, field, predicate)` は判定項目の宣言型の値を使う。`ElementSelector.WhereDisplayValue(scope, field, context, predicate, presentation)` は指定した表示設定を既存の Presentation で解決した文字列を使う。元の比較用 ID・キー・値の等価性は変えない。表示の翻訳・書式設定によって対象行は変わり得る。検索用の条件は元の型または表示値を明示的に選ぶ。[具体例](usage.md#表示文字列や元の値で要素を絞り込む)を参照。
 
 ### 保存用データと検証
 
 [ピーク面積レポート](../examples/PeakReport/Program.cs) で利用手順を確認する。ライブラリが版付きデータの変換と検証を提供し、保存媒体と未知のデータの保持はアプリが担う。
 
-- FieldSelectionSnapshot の版 1 は SavedFieldSelection の順序と対象の FieldReference を維持する。SavedRepeatBinding は各繰り返しの完全修飾参照を外側から順に持つ。SavedRepeatKind は All = 1、ByIndex = 2、ByKey = 3。Index は ByIndex の場合のみ、Key は ByKey の場合のみ指定する。
+- FieldSelectionSnapshot の版 1 は SavedFieldSelection の順序と対象の FieldReference を維持する。SavedFieldSelection.ElementSelectors は各繰り返しの完全修飾参照を含む SavedElementSelector を外側から順に保持する。SavedRepeatKind は All = 1、ByIndex = 2、ByKey = 3。Index は ByIndex の場合のみ、Key は ByKey の場合のみ指定する。
 - CatalogKeyToken は CodecId、Version、Payload を持つ。標準方式の版は 1。string は文字列そのもの、guid は D 形式、int8 / uint8 / int16 / uint16 / int32 / uint32 / int64 / uint64 は InvariantCulture の十進表記で書き出す。照合には実データ側の規則を使う。null キー、未対応型、実行時の条件関数があれば Export は NotSupportedException を返す。実行時に選択できる範囲は変更しない。
 - 文字列キーと識別子（カタログ、項目、繰り返し範囲）は正しい UTF-16 を正規化せず保存する。孤立サロゲートは Export で NotSupportedException、Restore で該当する選択のエラーになる。実行時の ByKey では選択できる。文字列の参照同一性は保存できない。同じ文字列の重複指定は Prepare で拒否する。
 - 版と空設定を先に検証する。未知の項目、繰り返しの数・順序・指定方法の不一致、キーの型・版・表現、静的な選択の重複などがあれば、項目ごとの最初の不備をまとめて FieldSelectionRestoreException で返し、実行を許さない。実データのキー比較規則に依存する重複は評価時に検出する。数値の単位や意味の変更には別に世代間の契約検査が必要。
