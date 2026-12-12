@@ -153,12 +153,12 @@ void MeasureFields(string engine, New.FieldCatalog<NewRoot> catalog)
         });
         Sample("Compare", () => CountLazy(selected.Compare(source, target).Changes));
         var changes = selected.Compare(source, target).Changes.ToArray();
-        Sample("TryResolveField (cached changes, warm index)", () =>
+        Sample("TryGetField (cached changes, warm index)", () =>
         {
             int resolved = 0;
             foreach (var change in changes)
             {
-                if (!catalog.TryResolveField(change, out var definition) || definition.Reference != field)
+                if (!catalog.TryGetField(change, out var definition) || definition.Reference != field)
                     throw new InvalidOperationException("Unexpected field origin.");
                 resolved++;
             }

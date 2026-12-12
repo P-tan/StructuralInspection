@@ -13,7 +13,7 @@ var after = new Method(new Pump(2m, 6));
 
 // 元モデルで変わったのは運転時間。元の定義には計算列がない。
 var original = Method.CreateFieldCatalog();
-if (!original.TryGetField(flow, out var declared) || declared.Parent != pump ||
+if (!original.TryGetField(new(id, new("flow")), out var declared) || declared.Parent != pump ||
     original.TryGetField(volume, out _) || before.Compare(after).Changes.Single() is not Change.Modified)
     throw new InvalidOperationException("元の構造が変わりました。");
 
@@ -53,9 +53,9 @@ if (!html.Contains("12") || calculations != 2)
     throw new InvalidOperationException("投影や出力で計算を繰り返しました。");
 
 // 同じカタログを使い、差分ログとクリックした表示行から同じ設定に戻る。
-if (!catalog.TryResolveField(change, out var logged) || logged.Reference != volume ||
-    !catalog.TryResolveField(clicked, out var field) || field.Reference != logged.Reference ||
-    original.TryResolveField(clicked, out _) || calculations != 2)
+if (!catalog.TryGetField(change, out var logged) || logged.Reference != volume ||
+    !catalog.TryGetField(clicked, out var field) || field.Reference != logged.Reference ||
+    original.TryGetField(clicked, out _) || calculations != 2)
     throw new InvalidOperationException("再計算せずに元の項目を特定できません。");
 Console.WriteLine($"{field.GetDisplayName(context)} → {field.Reference.CatalogId.Value}/{field.Reference.FieldId.Value}");
 

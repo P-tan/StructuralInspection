@@ -1,6 +1,6 @@
 # v4 公開前レビュー
 
-[公開範囲と保留事項](v4-surface.md) を参照。
+[公開範囲と後続の検討事項](v4-surface.md) を参照。
 
 対象は 4.0.0-alpha.1 の製品コード（[#269](https://github.com/P-tan/StructuralInspection/pull/269) と項目の逆引きを含む）。安定版の承認、タグ作成、パッケージの公開は含まない。[マイルストーン](https://github.com/P-tan/StructuralInspection/milestone/2) と [#135](https://github.com/P-tan/StructuralInspection/issues/135) で最終コミットと CI の結果を管理する。
 
