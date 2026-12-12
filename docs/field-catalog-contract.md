@@ -1,9 +1,8 @@
-# Field Catalog・永続選択・論理表示契約（設計レビュー案）
+# Field Catalog・永続選択・論理表示の設計記録
 
-[論理構造と公開 API の責務](logical-structure.md) に、宣言型と動的定義の統合方針、選択と投影の使い分けを整理する。
+v4 の現行 API は [公開範囲と制約](v4-surface.md)、[利用ガイド](usage.md#5-field-catalog-と論理比較)、[実行例](../examples/PeakReport/Program.cs) を参照してください。[論理構造と公開 API の責務](logical-structure.md) に選択と投影の境界を示します。
 
-2026-12-11 / v4.0設計 / #150、#96、#137、#135、#153。次期安定版はv4.0（ユーザー決定）。v3の公開済み資産は維持し、v4の非互換変更は理由と影響をレビューする。
-本書はv4の設計レビュー案。v3の公開済み契約ではなく、公開APIは未確定。合意済み要件と推奨する具体APIを区別する。コード例は未コンパイル。公開型・実装時期はレビューとPoC後に確定する。API設計原則・検証・配布方針は AGENTS.md に従う。
+以下は設計時の要件・候補・検証経緯を含みます。検討時のコード例には未採用の API もあります。生成済みグループ直下への任意の項目追加（[#273](https://github.com/P-tan/StructuralInspection/issues/273)）と全項目の永続契約検査（[#274](https://github.com/P-tan/StructuralInspection/issues/274)）は v4.0 の公開範囲外です。
 
 ## 1. 合意済み要件とスコープ
 
@@ -59,7 +58,7 @@ TotalVolumeの式は例示（固定60分の仮定）。直接方式と独立方�
 
 ### ID
 
-v4 で公開する識別子は CatalogId、カタログ内の FieldId、完全修飾参照 FieldReference の3型。移行・合成時にもローカル ID と名前空間を区別する。いずれも不変の sealed record で、文字列からの暗黙変換は設けない。自動 ID の文法は承認済み。保存形式・明示移行は別途レビューする。
+v4 で公開する識別子は CatalogId、カタログ内の FieldId、完全修飾参照 FieldReference の3型。移行・合成時にもローカル ID と名前空間を区別する。いずれも不変の sealed record で、文字列からの暗黙変換は設けない。自動 ID の文法と[版付きの選択データ](#保存用データと検証)を採用した。保存媒体と移行の対応表はアプリが管理する。
 
 - 完全修飾IDは (CatalogId, FieldId)。Ordinal、非空、明示名前空間。表示文字列・型名・現在値・位置・GetHashCode・ToStringをIDにしない。合成後も所属名前空間を維持。
 - 明示FieldIdはカタログ内絶対ID。Groupと繰り返しも同じ規則。再利用型を複数配置して明示IDが衝突する場合はエラー。相対InspectionIdを推奨。
@@ -175,18 +174,22 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 ### 保存用データと検証
 
-公開候補の [ピーク面積レポート](../examples/PeakReport/Program.cs) で利用手順を確認する。ライブラリが版付きデータの変換と検証を提供し、保存媒体と未知のデータの保持はアプリが担う。
+[ピーク面積レポート](../examples/PeakReport/Program.cs) で利用手順を確認する。ライブラリが版付きデータの変換と検証を提供し、保存媒体と未知のデータの保持はアプリが担う。
 
 - FieldSelectionSnapshot の版 1 は SavedFieldSelection の順序と対象の FieldReference を維持する。SavedRepeatBinding は各繰り返しの完全修飾参照を外側から順に持つ。SavedRepeatKind は All = 1、ByIndex = 2、ByKey = 3。Index は ByIndex の場合のみ、Key は ByKey の場合のみ指定する。
 - CatalogKeyToken は CodecId、Version、Payload を持つ。標準方式の版は 1。string は文字列そのもの、guid は D 形式、int8 / uint8 / int16 / uint16 / int32 / uint32 / int64 / uint64 は InvariantCulture の十進表記で書き出す。照合には実データ側の規則を使う。null キー、未対応型、実行時の条件関数があれば Export は NotSupportedException を返す。実行時に選択できる範囲は変更しない。
 - 版と空設定を先に検証する。未知の項目、繰り返しの数・順序・指定方法の不一致、キーの型・版・表現、静的な選択の重複などがあれば、項目ごとの最初の不備をまとめて FieldSelectionRestoreException で返し、実行を許さない。実データのキー比較規則に依存する重複は評価時に検出する。数値の単位や意味の変更には別に世代間の契約検査が必要。
 - 選択の復元で取得済みの値は再利用しない。デコードしたキーと選択の定義を再利用し、値の評価は入力ごとに行う。
 
+### 初期検証の履歴
+
 - #154（CI成功）: 既存Generatorでの論理View/計算値比較、手書き定義fixtureからの一回だけのキーdecode、Dictionaryの実Comparerによるlookup、未選択Getterの回避、未知参照と欠損の区別。
 - #155（CI成功）: 既存生成済みスキーマに内部記述子を追加し、値なしに宣言メンバー・Scalar/Object・4種類のコレクションの種別/要素型/キー型を探索。テスト用Reflectionでprivate生成領域を参照した限定PoC。実際の自動カタログ生成、動的InspectionConfiguration・Nullable/Flags/再帰・Reflection経路は未検証。
 - #156（CI成功）: 手書きの二階層選択計画（外側Map ByKey、内側KeyedSequence ByKey/All）、型付き要素mapper、null/欠損/空、訪問scopeの重複キー拒否と、明示的に組み立てた論理Viewの変更/追加/順序変更のGenerator/Reflection/実体化比較の一致。汎用合成・外側All・任意ネスト・遅延比較/性能は未実証。キー一意性を保証するため訪問済みKeyedSequenceは全キー走査が必要になる場合がある。値Getterの枝刈りとキー/入力検証の省略は区別する。
 
 ## 7. 永続互換性
+
+v4.0 の保証は[版付きの選択データとその検証](#保存用データと検証)まで。以下の全項目の manifest は設計候補。現行の API で行う検査は [利用側の互換性確認](catalog-compatibility-review.md) を参照。
 
 ライブラリの参照フォーマット版とアプリのCatalog契約版を独立。公開契約manifestは決定的、実データなしで生成。CatalogId、FieldReference、種別、安定型/nullability/欠損、繰り返しscope・キー型/codec/比較契約ID/版、必要な意味契約/単位、alias/廃止情報。親関係は動的Group選択/繰り返しの契約に関係する場合に評価。表示名や元パスはIDではない。CLR型名だけを長期型識別にしない。
 - 新規フィールド追加は固定選択を変えない。改名/親移動/マッピング移動は同一ID・同一型/意味/scopeを維持する場合に互換。型/意味/単位/単一↔繰り返し/キー契約変更、削除、ID変更は破壊候補。aliasは一意・非循環・互換対象、旧ID再利用禁止。

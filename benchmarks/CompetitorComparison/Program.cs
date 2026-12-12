@@ -56,12 +56,14 @@ Console.WriteLine();
 Console.WriteLine("## Full result and change-existence (same-key same-order input)");
 Console.WriteLine("| N | Scenario | Library | Operation | Median us | Min us | Max us | B/op |");
 Console.WriteLine("|---:|---|---|---|---:|---:|---:|---:|");
-foreach (int n in new[] { 128, 1024, 4096 })
+// Distinguish the logical key from both the position and the measured value.
+const int firstKey = 10_000;
+foreach (int n in args.Contains("--features-only") ? Array.Empty<int>() : new[] { 128, 1024, 4096 })
 foreach (string scenario in new[] { "none", "first", "last", "sparse", "all" })
 {
     bool Changed(int i) => scenario switch { "first" => i == 0, "last" => i == n-1, "sparse" => i % 10 == 0, "all" => true, _ => false };
-    var b = new Method(Enumerable.Range(0,n).Select(i => new Peak(i, i+1, i%8)).ToArray());
-    var a = new Method(Enumerable.Range(0,n).Select(i => new Peak(i, Changed(i) ? -i-1 : i+1, i%8)).ToArray());
+    var b = new Method(Enumerable.Range(0,n).Select(i => new Peak(firstKey + i, i+1, i%8)).ToArray());
+    var a = new Method(Enumerable.Range(0,n).Select(i => new Peak(firstKey + i, Changed(i) ? -i-1 : i+1, i%8)).ToArray());
     var expected = Enumerable.Range(0,n).Where(Changed).Select(i => (Old: (i+1).ToString(), New: (-i-1).ToString())).ToHashSet();
     // Do not time a comparison with incompatible output. Verify each adapter's
     // exact modified leaf/value pair set, and key/field path (the path syntax differs).
@@ -80,7 +82,7 @@ foreach (string scenario in new[] { "none", "first", "last", "sparse", "all" })
             var actual = adapter.Facts(b,a);
             if (actual.Length != expected.Count ||
                 actual.Any(d => d.Kind != "Modified" || !d.Path.EndsWith(".Area",StringComparison.Ordinal) ||
-                    !expected.Contains((d.Old,d.New)) || !ContainsKey(d.Path,int.Parse(d.Old)-1)) ||
+                    !expected.Contains((d.Old,d.New)) || !ContainsKey(d.Path,firstKey + int.Parse(d.Old) - 1)) ||
                 actual.Select(d => (d.Old,d.New)).Distinct().Count() != expected.Count ||
                 adapter.Any(b,a) != (expected.Count != 0))
             {
@@ -101,6 +103,8 @@ Console.WriteLine();
 Console.WriteLine("## Feature probes (observed native events; no speed ranking for different semantics)");
 foreach (var (name,b,a) in new (string,Method,Method)[]
 {
+    ("key distinct from position",new(new Peak[] {new(73,10,1)}),new(new Peak[] {new(73,20,1)})),
+    ("duplicate key",new(new Peak[] {new(73,10,1),new(73,11,2)}),new(new Peak[] {new(73,12,1)})),
     ("reorder only",new(new Peak[] {new(1,10,0),new(2,20,0),new(3,30,0)}),new(new Peak[] {new(3,30,0),new(1,10,0),new(2,20,0)})),
     ("key insert/remove/change",new(new Peak[] {new(1,10,0),new(2,20,0),new(3,30,0)}),new(new Peak[] {new(3,31,0),new(1,10,0),new(4,40,0)})),
     ("empty collection",new(Array.Empty<Peak>()),new(new Peak[] { new(1,10,0) }))
@@ -115,9 +119,52 @@ foreach (var (name,b,a) in new (string,Method,Method)[]
             Console.WriteLine($"- {adapter.Name}: {facts.Length} native events");
             foreach(var fact in facts) Console.WriteLine($"  - {fact.Kind}: {fact.Path} ({fact.Old} -> {fact.New})");
         }
-        catch(Exception ex) { Console.WriteLine($"- {adapter.Name}: ERROR {ex.GetType().Name}"); }
+        catch(Exception ex) { Console.WriteLine($"- {adapter.Name}: threw {ex.GetType().Name}"); }
     }
 }
+
+#if V4
+if (!args.Contains("--si-only"))
+{
+    // These probes compare native outputs only. A count alone cannot prove equivalent semantics.
+    foreach (var (name, before, after) in new (string, Sample, Sample)[]
+    {
+        ("nested value", new(new(1),new()), new(new(2),new())),
+        ("null parent", new(null,new()), new(new(2),new())),
+        ("missing map key to null", new(null,new()), new(null,new() { ["a"] = null })),
+        ("null map value to zero", new(null,new() { ["a"] = null }), new(null,new() { ["a"] = 0 }))
+    })
+    {
+        Console.WriteLine($"### {name}");
+        Probe("SI v4 generated", () => before.Compare(after).Changes.Count());
+        Probe("SI v4 reflection", () => ReflectionInspection.Compare(before,after).Changes.Count());
+        Probe("CompareNETObjects", () => cno.Compare(before,after).Differences.Count());
+        Probe("SmartObjectDiffKit", () => smart.Compare(before,after).Differences.Count());
+        Probe("ObjectDiff.NET", () => ObjectDiffer.Compare(before,after,options).Changes.Count());
+        Probe("aqua-graphcompare", () => aqua.Compare(before,after).Deltas.Count());
+    }
+    var matrix = new int[,] { { 1, 2 } };
+    foreach (var (name, other) in new (string, int[,])[]
+    {
+        ("matrix element", new int[,] { { 1, 3 } }),
+        ("matrix shape only", new int[,] { { 1 }, { 2 } })
+    })
+    {
+        Console.WriteLine($"### {name}");
+        Probe("SI v4 reflection", () => ReflectionInspection.Compare(matrix,other).Changes.Count());
+        Probe("CompareNETObjects", () => cno.Compare(matrix,other).Differences.Count());
+        Probe("SmartObjectDiffKit", () => smart.Compare(matrix,other).Differences.Count());
+        Probe("ObjectDiff.NET", () => ObjectDiffer.Compare(matrix,other,options).Changes.Count());
+        Probe("aqua-graphcompare", () => aqua.Compare(matrix,other).Deltas.Count());
+    }
+}
+
+static void Probe(string library, Func<int> count)
+{
+    try { Console.WriteLine($"- {library}: {count()} native events"); }
+    catch (Exception ex) { Console.WriteLine($"- {library}: threw {ex.GetType().Name}"); }
+}
+#endif
 
 static Fact AquaFact(Aqua.GraphCompare.Delta delta)
 {
@@ -193,3 +240,9 @@ internal sealed record Adapter(string Name,Func<Method,Method,object> Full,Func<
 [GenerateInspection]
 public sealed record Method(IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property:InspectionKey,SmartObjectDiffKit.DiffKey,Aqua.GraphCompare.ObjectKey] int Id,int Area,int Channel);
+
+#if V4
+[GenerateInspection]
+public sealed record Sample(Parent? Parent, Dictionary<string, int?> Values);
+public sealed record Parent(int Reading);
+#endif
