@@ -1,6 +1,6 @@
 # StructuralInspection v4 利用ガイド
 
-対象は開発版 4.0.0-alpha.1（.NET 10 / .NET 11）です。[開発版のローカルビルドと導入](nuget.md#開発版-v4)、[安定版 v3.0.0 からの移行](v4-release-review.md#v300-からの移行) を参照してください。
+対象は[開発版 v4](../Directory.Build.props)（.NET 10 / .NET 11）です。[開発版のローカルビルドと導入](nuget.md#開発版-v4)、[安定版 v3.0.0 からの移行](v4-release-review.md#v300-からの移行) を参照してください。
 
 | 目的 | 最初に読む箇所 |
 |---|---|
