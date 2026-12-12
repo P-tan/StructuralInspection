@@ -501,7 +501,8 @@ internal sealed class CatalogPlan<TSource>
         private readonly bool hasFilter;
         private readonly HashSet<string>? runtimeOverlapFields;
 
-        internal PreparedBatch(CatalogPlan<TSource> owner, IReadOnlyList<PreparedSelection> selections)
+        internal PreparedBatch(CatalogPlan<TSource> owner, IReadOnlyList<PreparedSelection> selections,
+            Action<int>? reportOverlap = null)
         {
             ArgumentNullException.ThrowIfNull(selections);
             if (selections.Count == 0) throw new ArgumentException("No selected fields.", nameof(selections));
@@ -509,16 +510,21 @@ internal sealed class CatalogPlan<TSource>
             this.selections = selections.ToArray();
             cursors = this.selections.Select(s => s.CreateCursor(owner)).ToArray();
             hasFilter = cursors.Any(c => c.Bindings.Any(b => b is Binding.Filter));
-            foreach (var group in cursors.GroupBy(c => c.Definition.Id, StringComparer.Ordinal))
+            foreach (var group in cursors.Index().GroupBy(c => c.Item.Definition.Id, StringComparer.Ordinal))
             {
                 var entries = group.ToArray();
-                if (entries.Length > 1 && entries.Any(c => c.Bindings.Any(b => b is Binding.ByKey or Binding.Filter)))
+                if (entries.Length > 1 && entries.Any(c => c.Item.Bindings.Any(b => b is Binding.ByKey or Binding.Filter)))
                     (runtimeOverlapFields ??= new(StringComparer.Ordinal)).Add(group.Key);
                 for (int i = 1; i < entries.Length; i++)
                     for (int j = 0; j < i; j++)
-                        if (entries[i].Bindings.Zip(entries[j].Bindings).All(p =>
+                        if (entries[i].Item.Bindings.Zip(entries[j].Item.Bindings).All(p =>
                             p.First is Binding.All || p.Second is Binding.All || p.First.Equals(p.Second)))
-                            throw new ArgumentException("Overlapping field selection.", nameof(selections));
+                        {
+                            if (reportOverlap is null)
+                                throw new ArgumentException("Overlapping field selection.", nameof(selections));
+                            reportOverlap(entries[i].Index);
+                            break;
+                        }
             }
         }
 

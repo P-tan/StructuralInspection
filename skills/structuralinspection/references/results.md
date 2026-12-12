@@ -70,7 +70,9 @@ var value = new FieldReference(catalog.Id, new("auto:m:Rows/e/m:Value"));
 var revision = new FieldReference(catalog.Id, new("auto:m:Revision"));
 var selected = catalog.Prepare(new FieldSelection(value, RepeatBinding.ByKey(scope, 2)),
     new FieldSelection(revision));
-var result = selected.Compare(before, after);
+var saved = selected.Export();
+var restored = catalog.Restore(saved);
+var result = restored.Compare(before, after);
 var report = result.Project(builder.Build());
 if (CountChanges(result, InspectionPath.Root) != (0, 0, 2, 0) ||
     report.Changes.Count(x => x.Visibility == ProjectionVisibility.Hidden) != 1)

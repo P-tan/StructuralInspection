@@ -155,7 +155,11 @@ public sealed class FieldCatalog<TSource>
         return new(Id, Array.AsReadOnly(Fields.Concat(extension.Fields).ToArray()), combined, mounted);
     }
 
-    internal FieldCatalog<TSource> ExtendElement<TElement, TView>(FieldReference scope,
+    /// <summary>繰り返しの各オブジェクト要素に、元の照合方法を保ったまま計算項目を追加します。</summary>
+    /// <typeparam name="TElement">繰り返しの要素の宣言型。辞書では値の型。</typeparam>
+    /// <typeparam name="TView">追加する項目を持つ型。</typeparam>
+    /// <remarks>要素の変換は追加項目が必要になったときに行い、同じ入力の評価内で共有します。</remarks>
+    public FieldCatalog<TSource> ExtendElement<TElement, TView>(FieldReference scope,
         FieldCatalog<TView> extension, Func<TElement, TView> map)
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -201,6 +205,11 @@ public sealed class FieldCatalog<TSource>
     /// <remarks>入力のキー比較規則に依存する重複は実際の値の取得時に判定します。</remarks>
     public PreparedFieldSelection<TSource> Prepare(params FieldSelection[] selections)
         => new(this, selections);
+
+    /// <summary>保存順を維持し、入力を読まずに全項目を検証して選択を復元します。</summary>
+    /// <exception cref="FieldSelectionRestoreException">設定全体または一つ以上の項目を復元できません。</exception>
+    public PreparedFieldSelection<TSource> Restore(FieldSelectionSnapshot snapshot)
+        => PreparedFieldSelection<TSource>.Restore(this, snapshot);
 
     /// <summary>完全修飾参照に一致する定義を探します。未知の参照では false を返します。</summary>
     public bool TryGetField(FieldReference reference, [NotNullWhen(true)] out FieldDefinition? field)
