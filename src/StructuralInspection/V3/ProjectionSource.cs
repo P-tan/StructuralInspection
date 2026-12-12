@@ -82,11 +82,12 @@ public sealed class ProjectionSource
         {
             if (!alignment.IsBoundary && alignment.DirectChange is not (Change.Added or Change.Removed))
             {
-                foreach (var child in alignment.Children)
-                    // A reorder belongs to the parent. Even unchanged surviving
-                    // children are needed to show the two original orders.
-                    if (!changesOnly || child.HasChanges || alignment.DirectChange is Change.Reordered)
-                        yield return new(child);
+                var children = alignment.Children;
+                // A reorder needs even unchanged survivors to show both orders.
+                bool reordered = alignment.DirectChange is Change.Reordered;
+                for (int i = 0; i < children.Count; i++)
+                    if (!changesOnly || alignment.ChildHasChanges(i) || reordered)
+                        yield return new(children[i]);
                 yield break;
             }
         }

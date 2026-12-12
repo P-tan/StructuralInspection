@@ -53,7 +53,7 @@ public static class ProjectionTraversal
     /// <param name="comparison">取得済みの比較投影。</param>
     /// <param name="order">順序を優先する側。既定は変更後。</param>
     /// <returns>左右の対応行。非優先側のみの行は次の対応行の直前、対応行がなければ末尾に配置します。</returns>
-    /// <remarks>列挙開始時に左右の照合用索引を構築します。行の参照同一性は再列挙間で保証しません。元の比較や書式化を実行しません。</remarks>
+    /// <remarks>左右で対応する順序が異なる場合に照合用索引を構築します。行の参照同一性は再列挙間で保証しません。元の比較や書式化を実行しません。</remarks>
     public static IEnumerable<ComparisonRow> EnumerateRows(this ProjectedComparison comparison,
         ComparisonRowOrder order = ComparisonRowOrder.After)
     {
@@ -103,29 +103,41 @@ public static class ProjectionTraversal
     {
         var primary = afterFirst ? comparison.After : comparison.Before;
         var secondary = afterFirst ? comparison.Before : comparison.After;
-        // The single-side case needs no matching index.
-        if (primary is null)
+        // Each (source, role) occurs at most once per side. A matching prefix
+        // cannot anchor a later unmatched row, so stream it without an index.
+        using var first = Walk(primary).GetEnumerator();
+        using var second = Walk(secondary).GetEnumerator();
+        int paired = 0;
+        while (true)
         {
-            foreach (var row in Walk(secondary)) yield return Pair(afterFirst, null, row);
-            yield break;
-        }
-        if (secondary is null)
-        {
-            foreach (var row in Walk(primary)) yield return Pair(afterFirst, row, null);
-            yield break;
+            bool hasFirst = first.MoveNext(), hasSecond = second.MoveNext();
+            if (!hasFirst || !hasSecond)
+            {
+                for (; hasFirst; hasFirst = first.MoveNext())
+                    yield return Pair(afterFirst, first.Current, null);
+                for (; hasSecond; hasSecond = second.MoveNext())
+                    yield return Pair(afterFirst, null, second.Current);
+                yield break;
+            }
+            if (!KeyComparer.Instance.Equals(Key(first.Current.Node), Key(second.Current.Node))) break;
+            yield return Pair(afterFirst, first.Current, second.Current);
+            paired++;
         }
 
         var keys = new HashSet<(ProjectionSource Source, ProjectionRole Role)>(KeyComparer.Instance);
-        foreach (var row in Walk(primary))
-            if (!keys.Add(Key(row.Node)))
+        do
+        {
+            if (!keys.Add(Key(first.Current.Node)))
                 throw new InvalidOperationException("Duplicate projection row identity.");
+        } while (first.MoveNext());
 
         // Each pending run is anchored to the next matched row in secondary order.
         var matches = new Dictionary<(ProjectionSource Source, ProjectionRole Role),
             ((ProjectedNode Node, int Depth) Row, List<(ProjectedNode Node, int Depth)>? Prefix)>(KeyComparer.Instance);
         List<(ProjectedNode Node, int Depth)>? pending = null;
-        foreach (var row in Walk(secondary))
+        do
         {
+            var row = second.Current;
             var key = Key(row.Node);
             if (!keys.Contains(key))
             {
@@ -134,9 +146,9 @@ public static class ProjectionTraversal
             }
             matches.Add(key, (row, pending));
             pending = null;
-        }
+        } while (second.MoveNext());
 
-        foreach (var row in Walk(primary))
+        foreach (var row in Walk(primary).Skip(paired))
         {
             if (matches.TryGetValue(Key(row.Node), out var match))
             {

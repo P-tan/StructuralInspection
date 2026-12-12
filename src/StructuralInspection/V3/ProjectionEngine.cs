@@ -187,7 +187,14 @@ internal static class ProjectionEngine
     private static ProjectionRule Default(ProjectionOrigin origin) => ProjectionRules.Empty.Resolve(origin);
 
     private static SourceTree Build(ProjectionSource source,bool changesOnly)
-        => new(source,source.EnumerateChildren(changesOnly).Select(child=>Build(child,changesOnly)).ToImmutableArray());
+    {
+        if (source.Before is not InspectionNode.Group && source.After is not InspectionNode.Group)
+            return new(source, []);
+        ImmutableArray<SourceTree>.Builder? children = null;
+        foreach (var child in source.EnumerateChildren(changesOnly))
+            (children ??= ImmutableArray.CreateBuilder<SourceTree>()).Add(Build(child, changesOnly));
+        return new(source, children?.DrainToImmutable() ?? []);
+    }
 
     private static ProjectionOrigin? Origin(ProjectionSource source,ProjectionSide side)
         => side==ProjectionSide.Before
@@ -286,11 +293,12 @@ internal static class ProjectionEngine
             return [new(tree.Source,origin,root ? [] : [new(origin.Node.Segment,"",origin)],[],null)];
         // Use the actual source-side order for unordered groups too. Alignment
         // enumerates object matches by comparison ID, not source display order.
-        var children = new List<(SourceTree Tree, ProjectionRule Rule, int Position)>();
+        var children = new List<(SourceTree Tree, ProjectionRule Rule, int Position)>(
+            Math.Min(tree.Children.Length, group.Children.Length));
         Dictionary<InspectionNode,int>? order = null;
-        if (group.Kind is not (GroupKind.Sequence or GroupKind.KeyedSequence))
+        if (group.Layout is null && group.Kind is not (GroupKind.Sequence or GroupKind.KeyedSequence))
         {
-            order = new(ReferenceEqualityComparer.Instance);
+            order = new(group.Children.Length, ReferenceEqualityComparer.Instance);
             for (int i = 0; i < group.Children.Length; i++) order.Add(group.Children[i], i);
         }
         bool sorted = true;
@@ -298,7 +306,8 @@ internal static class ProjectionEngine
         {
             if (Origin(child.Source,side) is not { } item) continue;
             var childRule = rules(item);
-            int position = item.Index ?? order![item.Node];
+            int position = item.Index ?? group.Layout?.Find(((PathSegment.Member)item.Node.Segment).Id)
+                ?? order![item.Node];
             sorted &= !childRule.Order.HasValue &&
                 (children.Count == 0 || children[^1].Position < position);
             children.Add((child,childRule,position));
@@ -311,7 +320,7 @@ internal static class ProjectionEngine
                 int byOrder = Nullable.Compare(x.Rule.Order,y.Rule.Order);
                 return byOrder != 0 ? byOrder : x.Position.CompareTo(y.Position);
             });
-        var output=ImmutableArray.CreateBuilder<ProjectedNode>();
+        var output=ImmutableArray.CreateBuilder<ProjectedNode>(children.Count);
         foreach(var child in children)
         {
             foreach(var row in Render(child.Tree,side,rules,coverage,false,group.Kind,child.Rule))
@@ -328,7 +337,7 @@ internal static class ProjectionEngine
         {
             // Keep name parts as metadata; localized strings are composed
             // only in Presentation. Flatten blocks retain their order.
-            if(!rule.ComposeName) return output.ToImmutable();
+            if(!rule.ComposeName) return output.DrainToImmutable();
             var rows=ImmutableArray.CreateBuilder<ProjectedNode>(output.Count);
             foreach(var row in output)
             {
@@ -340,6 +349,6 @@ internal static class ProjectionEngine
             }
             return rows.MoveToImmutable();
         }
-        return [new ProjectedNode(tree.Source,origin,name,output.ToImmutable(),null,Shape:rule.Shape)];
+        return [new ProjectedNode(tree.Source,origin,name,output.DrainToImmutable(),null,Shape:rule.Shape)];
     }
 }

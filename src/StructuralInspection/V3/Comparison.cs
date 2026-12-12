@@ -98,6 +98,22 @@ internal sealed class AlignmentNode(InspectionNode? before, InspectionNode? afte
     internal Change? DirectChange => GetExpansion().DirectChange;
     internal IReadOnlyList<AlignmentNode> Children => GetExpansion().Children;
 
+    // Probe the same memoized slots as EnumerateChanges before allocating
+    // a row, its paths and its member alignments for a filtered projection.
+    internal bool ChildHasChanges(int index)
+    {
+        if (ReferenceEquals(Before, After)) return false;
+        if (RowComparison is { } row)
+            return row.GetChange(RowIndex, index) is not null;
+
+        var state = GetExpansion();
+        if (state.TypedRows is not { } typed || !typed.SupportsRow(index))
+            return state.Children[index].HasChanges;
+        for (int member = 0; member < typed.MemberCount; member++)
+            if (typed.GetChange(index, member) is not null) return true;
+        return false;
+    }
+
     internal bool HasChanges
     {
         get

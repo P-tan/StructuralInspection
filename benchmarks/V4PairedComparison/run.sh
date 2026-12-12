@@ -6,6 +6,10 @@ if [[ "${1:-}" == --release ]]; then
     program=Release.cs
     BASELINE_GENERATION=V4
     BASELINE_COMMIT="${BASELINE_COMMIT:-6a88f2b25c8c667082ad337594550acdbb561ccf}"
+elif [[ "${1:-}" == --projection ]]; then
+    program=Projection.cs
+    BASELINE_GENERATION=V4
+    BASELINE_COMMIT="${BASELINE_COMMIT:-830d3913e2ad13db112bfc127b85d25947da5d5a}"
 fi
 baseline="${BASELINE_COMMIT:-df30e847e83b625880810cf7da89ccc991d2a375}"
 baseline_generation="${BASELINE_GENERATION:-V3}"
@@ -54,6 +58,20 @@ XML
 done
 if [[ "$program" == Release.cs ]]; then
     python3 "$root/benchmarks/V4PairedComparison/review.py" "$work"
+    exit
+fi
+if [[ "$program" == Projection.cs ]]; then
+    projection() {
+        local version="$1" label="$2"
+        shift 2
+        echo
+        echo "## $label (N=4096)"
+        DOTNET_TieredCompilation=0 dotnet "$work/consumer-$version/bin/Release/net10.0/Consumer.dll" "$@"
+    }
+    projection v3 baseline
+    projection v4 candidate
+    projection v4 candidate --reverse
+    projection v3 baseline --reverse
     exit
 fi
 # Same runner, independent processes; ABBA order limits drift.

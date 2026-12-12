@@ -69,6 +69,18 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
         columns=members.Select(m=>m.CreateColumn(rows)).ToArray();
     }
 
+    // Validity checks, keys, columns and projections can revisit one position.
+    // A user indexer must share both its value and any failure across those reads.
+    private static IReadOnlyList<T> CaptureRows(IEnumerable<T> source)
+    {
+        if (source is not IReadOnlyList<T> list) return source.ToArray();
+        if (list is T[] or DeferredInspectionList<T> || list.GetType() == typeof(List<T>)) return list;
+        return Memoize(list);
+
+        static DeferredInspectionList<T> Memoize(IReadOnlyList<T> items)
+            => new(items.Count, i => items[i]);
+    }
+
     internal static InspectionNode.Group? TryCreate(TypedRowPlan<T>? plan,IReadOnlyCollection<T> values,
         TraversalState ancestry,PathSegment segment,Type declaredType)
     {
@@ -76,7 +88,7 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
         var policies=BclCollectionPolicies.Instance;
         if(policies.SequenceKind(values)!=GroupKind.Sequence ||
             !ReferenceEquals(policies.SequencePolicy(values),EqualityComparer<T>.Default)) return null;
-        var rows=values as IReadOnlyList<T> ?? values.ToArray();
+        var rows=CaptureRows(values);
         var storage=new TypedRows<T>(rows,plan,ancestry);
         return InspectionNode.Group.DeferredSequence(segment,rows.Count,storage.Row,declaredType,typedRows:storage);
     }
@@ -89,7 +101,7 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
     {
         if(plan is null || plan.Members.Length==0 || plan.Members.Any(m=>!m.IsScalar())) return null;
         BclCollectionPolicies.Instance.RequireDefaultSequencePolicy(values);
-        var rows=values as IReadOnlyList<T> ?? values.ToArray();
+        var rows=CaptureRows(values);
         var storage=new TypedRows<T>(rows,plan,ancestry);
         var policy=InspectionIdentity.CreateTyped(comparer,policyId);
         TypedColumn<T,K>? sharedKey=null;
@@ -126,8 +138,6 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
 
     public Func<int,bool?>? BindPredicate(string member, Func<object?,bool> test)
     {
-        // Rechecking validity must not invoke a user indexer outside the cached row.
-        if(rows is not T[] && rows.GetType()!=typeof(List<T>)) return null;
         int slot=plan.Layout.Find(member);
         if(slot<0) return null;
         var column=columns[slot];
