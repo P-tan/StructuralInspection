@@ -4,23 +4,24 @@ namespace StructuralInspection;
 // with one event per matched position and no member alignment.
 internal sealed class TypedScalarSequence<T> : ITypedRows
 {
-    private readonly object plan;
-    private readonly Func<T,T,bool?> equal;
+    private readonly ScalarBinding<T> plan;
+    private readonly IEqualityComparer<T> comparer;
     private readonly DeferredInspectionList<T>? values;
     private readonly T[]? trustedArray;
     private readonly bool bulkDefault;
     private readonly DeferredInspectionList<InspectionNode> nodes;
 
-    internal TypedScalarSequence(IReadOnlyList<T> source,object plan,Func<T,T,bool?> equal,
-        Func<T,int,InspectionNode> inspect,bool nativeDefault=false)
+    internal TypedScalarSequence(IReadOnlyList<T> source,ScalarBinding<T> plan,
+        IEqualityComparer<T> collectionComparer,IInspectionEquality? policy)
     {
         this.plan=plan;
-        this.equal=equal;
+        comparer=plan.UsesNativeScalarEquality ? collectionComparer : plan.Comparer;
         // A real array has no user-defined indexer; inputs remain immutable.
         trustedArray=source as T[];
         if(trustedArray is null)values=new(source.Count,i=>source[i]);
-        bulkDefault=nativeDefault && trustedArray is not null && IsPureDefaultType();
-        nodes=new(source.Count,i=>inspect(Read(i),i));
+        bulkDefault=plan.UsesNativeScalarEquality && ReferenceEquals(comparer,EqualityComparer<T>.Default)
+            && trustedArray is not null && IsPureDefaultType();
+        nodes=new(source.Count,i=>plan.CreateNode(Read(i),new PathSegment.Index(i),policy));
     }
 
     private T Read(int index)=>trustedArray is {} array?array[index]:values![index];
@@ -59,8 +60,7 @@ internal sealed class TypedScalarSequence<T> : ITypedRows
                 });
             changes=new(count,i=>
             {
-                var same=before.equal(before.Read(i),after.Read(i))
-                    ?? throw new InvalidOperationException("Inconsistent bound scalar plan.");
+                var same=ScalarBinding<T>.PolicyEquals(before.Read(i),after.Read(i),before.comparer);
                 return same ? null : new Change.Modified(path.Append(new PathSegment.Index(i)),before.Node(i),after.Node(i));
             });
         }

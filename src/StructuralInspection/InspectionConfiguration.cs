@@ -70,11 +70,6 @@ internal readonly record struct RuleAddress(Type DeclaredType, MemberInfo? Membe
 }
 internal sealed record OptionRule(object Value);
 
-internal sealed record EqualityRule<T>(IEqualityComparer<T> Comparer, string? PolicyId)
-{
-    internal IInspectionEquality Policy => InspectionIdentity.CreateTyped(Comparer, PolicyId);
-}
-
 // The backend provides accessors; rule registration supplies the closed typed
 // composition. This does not require runtime tuple construction or Compile().
 internal interface IKeyAccessorSource<T>
