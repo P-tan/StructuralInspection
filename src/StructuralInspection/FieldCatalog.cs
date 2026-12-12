@@ -225,6 +225,9 @@ public sealed partial class FieldCatalog<TSource>
         => PreparedFieldSelection<TSource>.Restore(this, snapshot);
 
     /// <summary>完全修飾参照に一致する定義を探します。未知の参照では false を返します。</summary>
+    // Preserve target-typed new(catalogId, fieldId) when lookup by row or
+    // change is also available. Typed arguments still select their own overload.
+    [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
     public bool TryGetField(FieldReference reference, [NotNullWhen(true)] out FieldDefinition? field)
         => index.TryGetValue(reference, out field);
 }

@@ -1,8 +1,8 @@
 # v4 公開前レビュー
 
-[公開範囲と保留事項](v4-surface.md) を参照。
+[公開範囲と後続の検討事項](v4-surface.md) を参照。
 
-対象は 4.0.0-alpha.1 の製品コード（[#269 統合時点](https://github.com/P-tan/StructuralInspection/commit/e6f632d9a4d411fc8c1e3de5af80f84c33315e2e)）。安定版の承認、タグ作成、パッケージの公開は含まない。[マイルストーン](https://github.com/P-tan/StructuralInspection/milestone/2) と [#135](https://github.com/P-tan/StructuralInspection/issues/135) で最終コミットと CI の結果を管理する。
+対象は 4.0.0-alpha.1 の製品コード（[#269](https://github.com/P-tan/StructuralInspection/pull/269) と項目の逆引きを含む）。安定版の承認、タグ作成、パッケージの公開は含まない。[マイルストーン](https://github.com/P-tan/StructuralInspection/milestone/2) と [#135](https://github.com/P-tan/StructuralInspection/issues/135) で最終コミットと CI の結果を管理する。
 
 ## 責務の判定
 
@@ -45,13 +45,15 @@
 | 対象 | 公開型 | 署名・型などの記録行 |
 |---|---:|---:|
 | 3.0.0 | 67 | 535 |
-| 4.0.0-alpha.1 | 116 | 1,022 |
+| 4.0.0-alpha.1 | 116 | 1,024 |
 | v3 のみにある記録 | 17 | 108 |
-| v4 のみにある記録 | 66 | 595 |
+| v4 のみにある記録 | 66 | 597 |
 
 集合差には改名の前後、record の自動生成メンバー、生成コードから使うランタイムヘルパーも含む。行数は破壊的変更の件数ではない。AnalyzerReleases の診断一覧は v3.0.0 と同一。生成された呼び出しは [独立 consumer](../eng/spikes/V3PackageConsumer) と実行例で検証する。安定版 v4 の基準パッケージはまだ存在しない。今回の ApiCompat の成功は、v3 とのバイナリ互換を意味しない。
 
 ## 検証範囲
+
+- [ポンプの帳票](../examples/ReportReview/Program.cs) と [逆引きのテスト](../tests/StructuralInspection.Tests/FieldOriginTests.cs) で、元のカタログだけが対応項目を解決できること、計算回数、辞書のキーと値の区別を確認する。同じ ID から再構築したカタログでも、別の結果を直接逆引きできない。
 
 - [#269 の CI](https://github.com/P-tan/StructuralInspection/actions/runs/48917472284) で動的定義と単一ツリーの取得を含む実パッケージを確認。[3 経路の照合](../tests/StructuralInspection.Tests/FieldSelectionParityTests.cs) では同じ選択を生成、Reflection、動的定義に復元する。2 キーの有無と順序、列の null、値の null と 2 種類の整数を組み合わせた 26 入力で、単一ツリーの表示を照合。左右の全入力対と 3 種類の選択条件（全件、キー 1、キー 2）を組み合わせた 2,028 通りで、変更の種類・元パス・Markdown を照合する。
 

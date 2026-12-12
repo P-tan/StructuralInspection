@@ -478,6 +478,12 @@ internal sealed class CatalogPlan<TSource>
         }
     }
 
+    // A catalog owns its plan. Do not intern this marker across catalog instances,
+    // even for identical schemas. It is allocated only for selected trees.
+    private PathSegment.Root? selectionRoot;
+    internal PathSegment.Root SelectionRoot =>
+        LazyInitializer.EnsureInitialized(ref selectionRoot, static () => new(new InspectionPath()));
+
     internal Session Open(TSource input)=>new(this,new(()=>inspect(input)));
 
     internal Comparison Compare(Session before,Session after)
@@ -555,7 +561,8 @@ internal sealed class CatalogPlan<TSource>
         }
 
         private InspectionNode Select(Session current, Session? other)
-            => Restrict(current.LogicalRoot, cursors, hasFilter ? new(current, other, InspectionPath.Root) : null);
+            => Restrict(current.LogicalRoot, cursors, hasFilter ? new(current, other, InspectionPath.Root) : null)
+                .WithEquivalentSegment(owner.SelectionRoot);
 
         internal InspectionNode Inspect(Session input)
         {
@@ -756,6 +763,42 @@ internal sealed class CatalogPlan<TSource>
     // Compile field rules once, independently of concrete row indices and keys.
     // This resolver is used only for results of this catalog; it is not a
     // public general-purpose configuration for unrelated inspection roots.
+    // A member ID is never empty. Use a single edge for all positions/keys of
+    // the same collection. Walking leaf-first avoids allocating or encoding a
+    // path string, and never calls a user-supplied key comparer.
+    internal sealed class PathIndex<T> where T : class
+    {
+        private Dictionary<string, PathIndex<T>>? parents;
+        private T? value;
+        private T? mapKey;
+
+        internal void Add(ImmutableArray<Step> steps, T item)
+        {
+            var index = this;
+            for (int i = steps.Length - 1; i >= 0; i--)
+            {
+                var id = steps[i].Member ?? string.Empty;
+                var edges = index.parents ??= new(StringComparer.Ordinal);
+                if (!edges.TryGetValue(id, out var parent)) edges.Add(id, parent = new());
+                index = parent;
+            }
+            ref var slot = ref (!steps.IsEmpty && steps[^1].MapKey ? ref index.mapKey : ref index.value);
+            if (slot is not null) throw new ArgumentException("Duplicate catalog path.", nameof(steps));
+            slot = item;
+        }
+
+        internal T? Find(InspectionPath path, bool isMapKey = false)
+        {
+            var index = this;
+            for (var p = path; !p.IsRoot; p = p.Parent!)
+            {
+                var id = p.LastSegment is PathSegment.Member member ? member.Id : string.Empty;
+                if (index.parents is null || !index.parents.TryGetValue(id, out index)) return null;
+            }
+            return isMapKey ? index.mapKey : index.value;
+        }
+    }
+
     internal PresentationConfiguration BindFieldFormatters(
         IReadOnlyDictionary<string,CatalogFieldFormatter> formatters,PresentationConfiguration? defaults=null)
     {
@@ -763,7 +806,7 @@ internal sealed class CatalogPlan<TSource>
         var rules=defaults?.Rules??PresentationRules.Empty;
         if(rules.FieldFormatter is not null)throw new ArgumentException("Field formatters already bound.",nameof(defaults));
         if(formatters.Count==0)return defaults??PresentationConfiguration.Empty;
-        var bound=new Dictionary<string,CatalogFieldFormatter>(StringComparer.Ordinal);
+        var bound = new PathIndex<CatalogFieldFormatter>();
         foreach(var (id,formatter) in formatters)
         {
             ArgumentNullException.ThrowIfNull(formatter);
@@ -773,18 +816,12 @@ internal sealed class CatalogPlan<TSource>
                 throw new ArgumentException("Field formatter contract mismatch: "+id,nameof(formatters));
             if(definition.Steps.Length!=0&&definition.Steps[^1].MapKey)
                 throw new ArgumentException("Map key formatting requires a key rule.",nameof(formatters));
-            string path="";
-            foreach(var step in definition.Steps)
-                path=Append(path,step.Member is {} member?"m:"+Encode(member):"e");
-            bound.Add(path,formatter);
+            bound.Add(definition.Steps, formatter);
         }
         return new(rules with {FieldFormatter=(origin,context)=>
         {
             if(origin.Node is not InspectionNode.Scalar scalar)return null;
-            string path="";
-            foreach(var segment in origin.Path)
-                path=Append(path,segment is PathSegment.Member member?"m:"+Encode(member.Id):"e");
-            if(!bound.TryGetValue(path,out var formatter))return null;
+            if (bound.Find(origin.Path) is not { } formatter) return null;
             if(scalar.DeclaredType!=formatter.StorageType)
                 throw new InvalidOperationException("Field formatter origin type mismatch.");
             return formatter.Format(scalar.Value,context);

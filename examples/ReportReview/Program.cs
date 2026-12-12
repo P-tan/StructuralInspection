@@ -13,7 +13,7 @@ var after = new Method(new Pump(2m, 6));
 
 // 元モデルで変わったのは運転時間。元の定義には計算列がない。
 var original = Method.CreateFieldCatalog();
-if (!original.TryGetField(flow, out var declared) || declared.Parent != pump ||
+if (!original.TryGetField(new(id, new("flow")), out var declared) || declared.Parent != pump ||
     original.TryGetField(volume, out _) || before.Compare(after).Changes.Single() is not Change.Modified)
     throw new InvalidOperationException("元の構造が変わりました。");
 
@@ -39,7 +39,8 @@ if (view.Read(new Method(Pump: null)).Any(v => v is not FieldValue.NullAncestor)
     throw new InvalidOperationException("ポンプがない入力で値を計算しました。");
 
 var comparison = view.Compare(before, after);
-if (comparison.Changes.Single() is not Change.Modified
+var change = comparison.Changes.Single();
+if (change is not Change.Modified
     { Before: InspectionNode.Scalar { Value: 10m }, After: InspectionNode.Scalar { Value: 12m } })
     throw new InvalidOperationException("流量 2 mL/min で 5 分と 6 分の送液量が想定と異なります。");
 
@@ -51,13 +52,12 @@ var html = projected.RenderHtml(context);
 if (!html.Contains("12") || calculations != 2)
     throw new InvalidOperationException("投影や出力で計算を繰り返しました。");
 
-// 個別値の画面で Read 済みならその値を再利用する。比較しかないときは別の評価が必要。
-var values = view.Read(after);
-var current = values.OfType<FieldValue.Present>().Single(v => v.Path.Equals(clicked.Origin.Path));
-var selected = current.Selection.Reference;
-if (selected != volume || !catalog.TryGetField(selected, out var field) || calculations != 3)
-    throw new InvalidOperationException("変更された列を特定できません。");
-Console.WriteLine($"{field.GetDisplayName(context)} → {selected.CatalogId.Value}/{selected.FieldId.Value}");
+// 同じカタログを使い、差分ログとクリックした表示行から同じ設定に戻る。
+if (!catalog.TryGetField(change, out var logged) || logged.Reference != volume ||
+    !catalog.TryGetField(clicked, out var field) || field.Reference != logged.Reference ||
+    original.TryGetField(clicked, out _) || calculations != 2)
+    throw new InvalidOperationException("再計算せずに元の項目を特定できません。");
+Console.WriteLine($"{field.GetDisplayName(context)} → {field.Reference.CatalogId.Value}/{field.Reference.FieldId.Value}");
 
 [GenerateInspection, GenerateFieldCatalog("method")]
 public sealed partial record Method([property: FieldId("pump")] Pump? Pump);

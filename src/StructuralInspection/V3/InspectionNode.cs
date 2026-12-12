@@ -15,8 +15,15 @@ public abstract record PathSegment
     public sealed record Root : PathSegment
     {
         private string DebuggerText => "$";
-        internal static Root Instance { get; } = new();
-        private Root() { }
+        internal static Root Instance { get; } = new(InspectionPath.Root);
+        internal InspectionPath Path { get; }
+        internal Root(InspectionPath path) => Path = path;
+        // The root path marks the producing catalog by reference only. A path
+        // never retains a catalog, its delegates or inputs. All roots are equal.
+        /// <inheritdoc/>
+        public bool Equals(Root? other) => other is not null;
+        /// <inheritdoc/>
+        public override int GetHashCode() => typeof(Root).GetHashCode();
         internal override bool IsRoot => true;
     }
 
