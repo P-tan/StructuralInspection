@@ -1,0 +1,3 @@
+Two private copies of the trial helper: mixed selection rejected at Prepare (CS1503).
+Separate typed selections and explicit raw reference composition: PASS
+Two scalar models with shared trial types: typed composition PASS

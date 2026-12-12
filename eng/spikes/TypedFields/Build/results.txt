@@ -1,0 +1,22 @@
+Original 1 840 544 898
+A 1 791 485 736
+Scoped 1 818 555 784
+Plain 1 706 548 694
+A 2 780 499 787
+Scoped 2 893 502 847
+Plain 2 687 543 556
+Original 2 713 475 709
+Scoped 3 845 542 777
+Plain 3 635 474 582
+Original 3 791 455 672
+A 3 803 466 785
+Plain 4 724 454 520
+Original 4 743 571 741
+A 4 744 446 738
+Scoped 4 1137 468 780
+mode median-rebuild-ms median-unchanged-ms median-other-edit-ms
+Plain 697 509 569
+Original 767 509 725
+A 786 475 761
+Scoped 869 522 782
+Second assembly without SI generator: PASS
