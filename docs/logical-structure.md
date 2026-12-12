@@ -1,7 +1,7 @@
 # 論理構造と公開 API の責務
 
 [公開型と利用例](public-api-use-cases.md) を、構造を決める時点と結果を使う時点から見直す。
-[#153](https://github.com/P-tan/StructuralInspection/issues/153) の監査。[追加候補のレビュー](v4-surface.md) で今回の範囲と保留事項を区別する。
+[#153](https://github.com/P-tan/StructuralInspection/issues/153) の監査。[公開範囲のレビュー](v4-surface.md) で今回の範囲と保留事項を区別する。
 
 ## 何を比較するか
 
