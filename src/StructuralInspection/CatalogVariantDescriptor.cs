@@ -7,7 +7,41 @@ internal sealed record CatalogVariantDescriptor
 {
     internal Type StorageType {get;}
     internal Type BasicType {get;}
-    internal CatalogValueContract Contract {get;}
+    internal CatalogValueContract? Contract {get;}
+    private Delegate? Extract {get;}
+
+    // A runtime extractor does not declare a persistent semantic contract.
+    private CatalogVariantDescriptor(Type storageType, Type basicType, Delegate extract)
+    {
+        StorageType = storageType;
+        BasicType = basicType;
+        Extract = extract;
+    }
+
+    internal static CatalogVariantDescriptor Runtime<TStorage, TBasic>(
+        Func<TStorage, (bool IsValue, TBasic Value)> extract)
+        => new(typeof(TStorage), typeof(TBasic), extract);
+
+    private CatalogVariantDescriptor(Type storageType, Type basicType)
+    {
+        StorageType = storageType;
+        BasicType = basicType;
+    }
+
+    internal static CatalogVariantDescriptor? Standard(Type type)
+        => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ReportValue<>)
+            ? new(type, type.GetGenericArguments()[0]) : null;
+
+    internal Func<TStorage, (bool IsValue, TBasic Value)> Extractor<TStorage, TBasic>()
+    {
+        if (StorageType == typeof(TStorage) && BasicType == typeof(TBasic))
+        {
+            if (Extract is Func<TStorage, (bool, TBasic)> extract) return extract;
+            if (StorageType == typeof(ReportValue<TBasic>))
+                return static value => value is ReportValue<TBasic>.Value item ? (true, item.Data) : (false, default!);
+        }
+        throw new ArgumentException("Variant extractor type mismatch.");
+    }
 
     private CatalogVariantDescriptor(Type storageType,Type basicType,CatalogValueContract contract)
     {
