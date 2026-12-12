@@ -6,9 +6,9 @@
 
 ## 記録済みの v4 比較を再実行する
 
-[測定値](v4-measurements.csv)と[相対比較](v4-relative.csv)の対象は、[c11da7543c05de22ddcaf279e5bc78f4cb73433c](https://github.com/P-tan/StructuralInspection/commit/c11da7543c05de22ddcaf279e5bc78f4cb73433c) の StructuralInspection 4.0.0-alpha.1。比較コード、モデル、生成器、本体をこのコミットから取り出す。同じ開発版の番号でもコミットが異なると結果が変わり得る。
+[測定値](v4-measurements.csv)と[相対比較](v4-relative.csv)の対象は、[598f3a2618ac300f948e59bfe66e7585debaf319](https://github.com/P-tan/StructuralInspection/commit/598f3a2618ac300f948e59bfe66e7585debaf319) の StructuralInspection 4.0.0-alpha.1。比較コード、モデル、生成器、本体をこのコミットから取り出す。同じ開発版の番号でもコミットが異なると結果が変わり得る。
 
-Linux x64 で Bash、Git、tar、Python 3、.NET SDK 11.0.101、Microsoft.NETCore.App 10.0.16 を用意する。元の測定環境は Debian 13、CPU は 4 個として認識された。NuGet.org にアクセスでき、上記コミットを含むリポジトリのルートで実行する。浅いクローンで対象コミットがなければ `git fetch origin c11da7543c05de22ddcaf279e5bc78f4cb73433c` で取得する。
+Linux x64 で Bash、Git、tar、Python 3、.NET SDK 11.0.101、Microsoft.NETCore.App 10.0.16 を用意する。元の測定環境は Debian 13、CPU は 4 個として認識された。NuGet.org にアクセスでき、上記コミットを含むリポジトリのルートで実行する。浅いクローンで対象コミットがなければ `git fetch origin 598f3a2618ac300f948e59bfe66e7585debaf319` で取得する。
 
 ```sh
 bash benchmarks/CompetitorComparison/reproduce.sh /tmp/si-competitors-run

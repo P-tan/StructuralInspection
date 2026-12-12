@@ -1,7 +1,7 @@
 # v4 公開前の競合比較
 
 <!-- versions -->
-**SI v4 = StructuralInspection 4.0.0-alpha.1** （[ソース c11da75](https://github.com/P-tan/StructuralInspection/commit/c11da7543c05de22ddcaf279e5bc78f4cb73433c)）。比較対象は [CompareNETObjects 4.84.0](https://www.nuget.org/packages/CompareNETObjects/4.84.0)、[SmartObjectDiffKit 1.0.1](https://www.nuget.org/packages/SmartObjectDiffKit/1.0.1)、[ObjectDiff.Net 0.3.0](https://www.nuget.org/packages/ObjectDiff.Net/0.3.0)、[aqua-graphcompare 1.4.0](https://www.nuget.org/packages/aqua-graphcompare/1.4.0)。
+**SI v4 = StructuralInspection 4.0.0-alpha.1** （[ソース 598f3a2](https://github.com/P-tan/StructuralInspection/commit/598f3a2618ac300f948e59bfe66e7585debaf319)）。比較対象は [CompareNETObjects 4.84.0](https://www.nuget.org/packages/CompareNETObjects/4.84.0)、[SmartObjectDiffKit 1.0.1](https://www.nuget.org/packages/SmartObjectDiffKit/1.0.1)、[ObjectDiff.Net 0.3.0](https://www.nuget.org/packages/ObjectDiff.Net/0.3.0)、[aqua-graphcompare 1.4.0](https://www.nuget.org/packages/aqua-graphcompare/1.4.0)。
 <!-- /versions -->
 
 同じピーク ID を追跡し、面積の変更を比べた。**変更の有無を調べる**場合と、**全件の差分を取り出す**場合で結果が変わる。末尾に[再現手順](#測定条件と再現手順)を掲載した。
@@ -42,23 +42,23 @@
 
 | 実装 | 変更なし | 410 件変更 | 全変更 | 先頭変更・有無 | 128 行・全変更 |
 |---|---:|---:|---:|---:|---:|
-| **SI v4 生成** | 1.974 (1.00×) | 1.568 (1.00×) | 3.112 (1.00×) | 0.210 (1.00×) | 0.083 (1.00×) |
-| SI v4 Reflection | 1.364 (0.69×) | 1.552 (0.99×) | 3.904 (1.25×) | 0.214 (1.02×) | 0.082 (0.99×) |
-| CompareNETObjects | 23.302 (11.81×) | 28.880 (18.41×) | 23.898 (7.68×) | 4.123 (19.61×) | 0.401 (4.82×) |
-| SmartObjectDiffKit | 2.101 (1.06×) | 1.971 (1.26×) | 2.125 (0.68×) | 1.807 (8.60×) | 0.063 (0.76×) |
-| ObjectDiff.Net | 2.422 (1.23×) | 2.432 (1.55×) | 2.726 (0.88×) | 2.395 (11.39×) | 0.064 (0.77×) |
-| aqua-graphcompare | — | — | — | — | 76.171 (915.91×) |
+| **SI v4 生成** | 1.378 (1.00×) | 1.676 (1.00×) | 2.560 (1.00×) | 0.222 (1.00×) | 0.074 (1.00×) |
+| SI v4 Reflection | 1.363 (0.99×) | 1.475 (0.88×) | 2.512 (0.98×) | 0.220 (0.99×) | 0.074 (1.00×) |
+| CompareNETObjects | 28.861 (20.94×) | 24.590 (14.67×) | 24.228 (9.46×) | 4.822 (21.69×) | 0.470 (6.32×) |
+| SmartObjectDiffKit | 1.991 (1.44×) | 2.130 (1.27×) | 2.236 (0.87×) | 2.164 (9.74×) | 0.058 (0.78×) |
+| ObjectDiff.Net | 2.675 (1.94×) | 2.580 (1.54×) | 2.722 (1.06×) | 2.612 (11.75×) | 0.060 (0.81×) |
+| aqua-graphcompare | — | — | — | — | 86.858 (1169.84×) |
 
 ### 割当量（MB）
 
 | 実装 | 変更なし | 410 件変更 | 全変更 | 先頭変更・有無 | 128 行・全変更 |
 |---|---:|---:|---:|---:|---:|
-| **SI v4 生成** | 0.646 (1.00×) | 1.054 (1.00×) | 3.202 (1.00×) | 0.333 (1.00×) | 0.111 (1.00×) |
-| SI v4 Reflection | 0.646 (1.00×) | 1.029 (0.98×) | 2.941 (0.92×) | 0.333 (1.00×) | 0.103 (0.93×) |
-| CompareNETObjects | 17.206 (26.65×) | 17.289 (16.40×) | 18.016 (5.63×) | 5.511 (16.56×) | 0.561 (5.05×) |
-| SmartObjectDiffKit | 2.211 (3.42×) | 2.272 (2.15×) | 2.801 (0.87×) | 2.211 (6.65×) | 0.088 (0.79×) |
-| ObjectDiff.Net | 3.192 (4.94×) | 3.220 (3.05×) | 3.454 (1.08×) | 3.192 (9.59×) | 0.098 (0.88×) |
-| aqua-graphcompare | — | — | — | — | 56.754 (511.15×) |
+| **SI v4 生成** | 0.520 (1.00×) | 0.798 (1.00×) | 2.238 (1.00×) | 0.327 (1.00×) | 0.077 (1.00×) |
+| SI v4 Reflection | 0.520 (1.00×) | 0.798 (1.00×) | 2.238 (1.00×) | 0.327 (1.00×) | 0.077 (1.00×) |
+| CompareNETObjects | 17.206 (33.11×) | 17.289 (21.68×) | 18.016 (8.05×) | 5.511 (16.86×) | 0.561 (7.29×) |
+| SmartObjectDiffKit | 2.211 (4.26×) | 2.272 (2.85×) | 2.801 (1.25×) | 2.211 (6.77×) | 0.088 (1.14×) |
+| ObjectDiff.Net | 3.192 (6.14×) | 3.220 (4.04×) | 3.454 (1.54×) | 3.192 (9.77×) | 0.098 (1.27×) |
+| aqua-graphcompare | — | — | — | — | 56.754 (737.91×) |
 <!-- /summary -->
 
 [全 160 条件の絶対値・倍率 CSV](../benchmarks/CompetitorComparison/v4-relative.csv) では、1,024 行や末尾変更なども選べる。時間の単位は µs、割当量はバイト。倍率は時間が `TimeRatio`、割当量が `AllocationRatio`。
@@ -72,7 +72,7 @@
 
 ## 機能の実測
 
-[測定時の実行コード](https://github.com/P-tan/StructuralInspection/blob/c11da7543c05de22ddcaf279e5bc78f4cb73433c/benchmarks/CompetitorComparison/Program.cs)で各実装が報告した変更件数。[機能検証の生出力](../benchmarks/CompetitorComparison/v4-feature-probes.txt) にはパスと値の例も収録した。SI は生成経路と明示的 Reflection で同数。例外や 0 件も記録した。件数だけでは変更の意味や情報量の一致は判定できない。
+[測定時の実行コード](https://github.com/P-tan/StructuralInspection/blob/598f3a2618ac300f948e59bfe66e7585debaf319/benchmarks/CompetitorComparison/Program.cs)で各実装が報告した変更件数。[機能検証の生出力](../benchmarks/CompetitorComparison/v4-feature-probes.txt) にはパスと値の例も収録した。SI は生成経路と明示的 Reflection で同数。例外や 0 件も記録した。件数だけでは変更の意味や情報量の一致は判定できない。
 
 | 入力 | SI v4 | CompareNETObjects | SmartObjectDiffKit | ObjectDiff.Net | aqua-graphcompare |
 |---|---:|---:|---:|---:|---:|
@@ -116,45 +116,45 @@ SI は[取得済みのツリーの翻訳](../tests/StructuralInspection.Tests/Lo
 
 | 実装 | 無変更 | 410 件変更 | 全変更 |
 |---|---:|---:|---:|
-| SI v4 生成 | 1.39–2.56 / 0.65 | 1.54–1.60 / 1.05 | 2.86–3.37 / 3.20 |
-| SI v4 Reflection | 1.33–1.39 / 0.65 | 1.55 / 1.03 | 2.71–5.10 / 2.94 |
-| CompareNETObjects | 23.28–23.32 / 17.21 | 22.36–35.40 / 17.29 | 22.80–25.00 / 18.02 |
-| SmartObjectDiffKit | 1.75–2.45 / 2.21 | 1.96–1.98 / 2.27 | 2.11–2.14 / 2.80 |
-| ObjectDiff.Net | 2.41–2.43 / 3.19 | 2.41–2.45 / 3.22 | 2.70–2.75 / 3.45 |
+| SI v4 生成 | 1.24–1.52 / 0.52 | 1.52–1.83 / 0.80 | 2.33–2.79 / 2.24 |
+| SI v4 Reflection | 1.29–1.44 / 0.52 | 1.41–1.54 / 0.80 | 2.36–2.66 / 2.24 |
+| CompareNETObjects | 26.69–31.03 / 17.21 | 22.98–26.20 / 17.29 | 23.29–25.16 / 18.02 |
+| SmartObjectDiffKit | 1.92–2.06 / 2.21 | 2.01–2.26 / 2.27 | 2.17–2.30 / 2.80 |
+| ObjectDiff.Net | 2.58–2.77 / 3.19 | 2.54–2.62 / 3.22 | 2.55–2.89 / 3.45 |
 
 ### 4,096 行の変更の有無
 
 | 実装 | 無変更 | 先頭だけ変更 | 末尾だけ変更 |
 |---|---:|---:|---:|
-| SI v4 生成 | 1.71–1.99 / 0.65 | 0.21 / 0.33 | 1.32–1.37 / 0.65 |
-| SI v4 Reflection | 1.31–1.34 / 0.65 | 0.21 / 0.33 | 1.34–1.38 / 0.65 |
-| CompareNETObjects | 22.35–22.47 / 17.21 | 4.05–4.20 / 5.51 | 22.61–23.05 / 17.20 |
-| SmartObjectDiffKit | 1.73–1.97 / 2.21 | 1.72–1.90 / 2.21 | 1.75–1.77 / 2.21 |
-| ObjectDiff.Net | 2.37–2.54 / 3.19 | 2.37–2.43 / 3.19 | 2.41–2.48 / 3.19 |
+| SI v4 生成 | 1.27–1.45 / 0.52 | 0.22–0.23 / 0.33 | 1.38–1.40 / 0.52 |
+| SI v4 Reflection | 1.25–1.37 / 0.52 | 0.22 / 0.33 | 1.37–1.43 / 0.52 |
+| CompareNETObjects | 25.01–25.64 / 17.21 | 4.64–5.00 / 5.51 | 23.41–24.83 / 17.20 |
+| SmartObjectDiffKit | 2.00–2.09 / 2.21 | 2.07–2.25 / 2.21 | 1.78–2.07 / 2.21 |
+| ObjectDiff.Net | 2.55–2.68 / 3.19 | 2.49–2.73 / 3.19 | 2.33–2.65 / 3.19 |
 
 ### 128 行の全差分取得
 
 | 実装 | 無変更 | 全変更 |
 |---|---:|---:|
-| SI v4 生成 | 0.13–0.21 / 0.03 | 0.08 / 0.11 |
-| SI v4 Reflection | 0.05–0.17 / 0.03 | 0.08 / 0.10 |
-| CompareNETObjects | 1.27–1.60 / 0.63 | 0.39–0.41 / 0.56 |
-| SmartObjectDiffKit | 0.21–0.23 / 0.07 | 0.06–0.07 / 0.09 |
-| ObjectDiff.Net | 0.14–0.26 / 0.09 | 0.06–0.07 / 0.10 |
-| aqua-graphcompare | 78.26–82.56 / 56.73–56.75 | 74.01–78.33 / 56.75–56.76 |
+| SI v4 生成 | 0.10–0.14 / 0.02 | 0.07–0.08 / 0.08 |
+| SI v4 Reflection | 0.11–0.16 / 0.02 | 0.07–0.08 / 0.08 |
+| CompareNETObjects | 1.21–1.74 / 0.63 | 0.46–0.48 / 0.56 |
+| SmartObjectDiffKit | 0.19–0.34 / 0.07 | 0.05–0.06 / 0.09 |
+| ObjectDiff.Net | 0.15–0.43 / 0.09 | 0.06 / 0.10 |
+| aqua-graphcompare | 83.09–146.83 / 56.73–56.75 | 86.73–86.99 / 56.75–56.76 |
 <!-- /detail -->
 
 ### 読み取りと改善の優先度
 
-- キー付き 4,096 行で変更がない場合と 410 件変更の場合、SI は今回測定した各競合より少ない割当で全件を取得できた。先頭だけ変更したときの存在判定は両経路で約 0.21 ms だった。キー索引の作成があるため先頭の 1 行だけを読むコストとは異なる。
-- 全件変更では、SmartObjectDiffKit が SI の両経路より短い時間、少ない割当で取得した。ObjectDiff.Net の全件取得も SI の生成経路より短い時間だった。高密度の変更を初めて取り出す際の割当と実行時間は [#125](https://github.com/P-tan/StructuralInspection/issues/125) の改善対象に残す。
-- 生成と Reflection の計測範囲には重なりがある。初期の 128 行試験や一部の 4,096 行試験にはプロセス間の変動もあり、単一測定やわずかな差から恒常的な順位は判断できない。
+- キー付き 4,096 行の変更なし・410 件変更では、SI の両経路が今回測定した各競合より短い時間、少ない割当で全件を取得した。先頭だけ変更したときの存在判定は両経路で約 0.22 ms だった。キー索引を作るため、先頭の 1 行だけを読むコストとは異なる。
+- 4,096 行すべてが変わると、SmartObjectDiffKit の全件取得は 2.236 ms、SI 生成は 2.560 ms だった。一方、割当量はそれぞれ 2.801 MB、2.238 MB だった。変更が多い場合は、初回の処理時間とメモリ消費のどちらを重視するかで選択が変わる。
+- 生成と Reflection の計測範囲には重なりがある。4,096 行の 410 件変更では Reflection の平均時間が短かったが、他の変更密度や環境にも同じ順位が当てはまるとは限らない。
 
 ## 測定条件と再現手順
 
 - Debian 13、Intel Xeon Platinum 8573C、x64、実行環境から見える CPU は 4、SDK 11.0.101、.NET 10.0.16、Release。共有環境でのローカル実測。信頼区間や製品の性能保証を示すものではない。
 - 同じ順序・同じキーを持つ別々の入力を作成。各行は int 型の Id、Area、Channel で構成し、Id で照合した。ID は 10,000 からの連番で元位置とは異なる。Area の符号を変更し、変更なし、先頭のみ、末尾のみ、10 行ごと、全件の 5 条件で測定。計測前に変更件数、Area とキー、旧値と新値、重複、存在判定を照合した。CompareNETObjects ではアダプターが Modified のラベルを補う。aqua は Breadcrumb の元オブジェクトからキーを取得した。
-- Full は SI で `Compare(...).Changes.ToArray()`、競合で各比較結果の取得。Any は SI で HasChanges、CompareNETObjects は MaxDifferences を 1 に設定、他は結果の等価フラグを参照した。Any の割当には共通計測コードでの bool のボックス化を含む。結果の具体的な型や情報量、内部での打ち切りの有無は異なる。
+- Full は SI で `CompareStructure(...).Changes.ToArray()`、競合で各比較結果の取得。Any は SI で HasChanges、CompareNETObjects は MaxDifferences を 1 に設定、他は結果の等価フラグを参照した。Any の割当には共通計測コードでの bool のボックス化を含む。結果の具体的な型や情報量、内部での打ち切りの有無は異なる。
 - 取得設定を再利用し、入力・設定の作成、出力の正規化・検証は計測外。順方向とライブラリの実行順を反転した別プロセスで各 5 バッチの中央値を採用した。割当は現スレッドのマネージド割当量。コールド起動、GC 後の保持量、投影・レンダリングを含む総時間は対象外。CSV の Forward と Reverse がこの 2 回に対応し、MedianUs・MinUs・MaxUs はバッチの代表値と範囲、AllocatedBytes は 1 操作あたりの割当量の中央値を示す。
 - aqua は[過去の 1,024 行での割当](../benchmarks/CompetitorComparison/aqua-initial-results.md)が 1 操作あたり約 3.55 GB であり、今回の反復は 128 行に制限した。
 
@@ -171,7 +171,7 @@ python3 benchmarks/CompetitorComparison/report.py
 
 ### 計測をやり直す
 
-同じ開発版番号でも実装が異なるため、測定時のソースと計測コードをコミット `c11da7543c05de22ddcaf279e5bc78f4cb73433c` に固定する。当時の本体 DLL は AssemblyVersion 3.0.0.0 で、パッケージ版は 4.0.0-alpha.1。後の [#278](https://github.com/P-tan/StructuralInspection/pull/278) で DLL の版を変更した。
+同じ開発版番号でも実装が異なるため、測定時のソースと計測コードをコミット `598f3a2618ac300f948e59bfe66e7585debaf319` に固定する。本体 DLL の AssemblyVersion は 4.0.0.0、パッケージ版は 4.0.0-alpha.1。
 
 [必要な環境と照合方法](../benchmarks/CompetitorComparison/README.md)を確認してから、現行のリポジトリのルートで実行する。測定対象を一時領域に展開するので、手元のブランチは切り替わらない。
 
@@ -182,4 +182,4 @@ python3 benchmarks/CompetitorComparison/report.py --from-run /tmp/si-competitors
 
 新規ディレクトリに 2 回の生出力、版情報、比較用の `summary.md` と `v4-relative.csv` が残る。保存済みの測定値は上書きしない。処理時間は CPU や同時負荷で変動する。
 
-[GitHub Actions](../.github/workflows/competitor-comparison.yml) では v3.0.0 のソースも別の利用側プロジェクトで実行する。[同じコミットでの CI](https://github.com/P-tan/StructuralInspection/actions/runs/48923477176) は完了し成功した。上表はローカルで測定した値。[v3 からの移行と測定範囲](v4-release-review.md)を参照。
+[GitHub Actions](../.github/workflows/competitor-comparison.yml) では v3.0.0 のソースも別の利用側プロジェクトで実行する。[同じコミットでの CI](https://github.com/P-tan/StructuralInspection/actions/runs/48960234529) は完了し成功した。上表はローカルで測定した値。[v3 からの移行と測定範囲](v4-release-review.md)を参照。
