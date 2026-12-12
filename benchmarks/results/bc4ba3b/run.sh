@@ -2,11 +2,12 @@
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
 cd "$src"
+repo=$(git rev-parse --show-toplevel)
 tmp=$(mktemp -d)
 echo "Output: $tmp"
 mkdir "$tmp"/{base,head,steady}
-git archive ce669fade25c87e9ca08e39f7a2eb011d8601113 | tar -x -C "$tmp/base"
-git archive bc4ba3b095e9556e3cf7b357571facd3fd6943e2 | tar -x -C "$tmp/head"
+git -C "$repo" archive ce669fade25c87e9ca08e39f7a2eb011d8601113 | tar -x -C "$tmp/base"
+git -C "$repo" archive bc4ba3b095e9556e3cf7b357571facd3fd6943e2 | tar -x -C "$tmp/head"
 cp Extra.txt "$tmp/"
 cd "$tmp"
 {
