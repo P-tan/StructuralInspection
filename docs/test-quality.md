@@ -20,6 +20,12 @@
 dotnet test tests/StructuralInspection.Tests -c Release -warnaserror --filter 'FullyQualifiedName~CatalogTraversalLawTests|FullyQualifiedName~RecursiveFieldCatalogTests|FullyQualifiedName~GuideCompilationTests'
 ```
 
+### キーと元位置で同じ規則を検査する
+
+[位置照合の追試](https://github.com/P-tan/StructuralInspection/tree/7c83a46/eng/spikes/Review320/mutation)では、過去に時間切れになった変異 9 件で進行しない例を再現できた。左右の選択数を L、R とすれば、1 回の照合で少なくとも 1 行を消費するので反復は最大 L + R 回になる。製品の [MatchPositions](../src/StructuralInspection/V3/InspectionComparison.cs) はこの上限で未消費行があれば失敗する。出力がないまま繰り返す誤りも対象になる。
+
+[取得済みの列](../tests/StructuralInspection.Tests/MutationGapTests.cs)に加え、[遅延取得の列](../tests/StructuralInspection.Tests/DafnyOracleTests.cs)でも左右 4 位置の全 256 組を検査する。左右にあるかどうかは、キーでも元位置でも同じ集合の規則で決まる。formal ジョブでは位置 0〜2 と 1〜3 をそれぞれ 0〜2 に対応づけ、各 3 位置の削除・一致・追加を既存の Dafny の出力と照合する。順序と値は C# 側の独立した期待値で調べる。Dafny が C# のループの停止性を証明するわけではない。
+
 ## v4 の重点監査
 
 対象は構造の比較、キーの相対順序、差分列挙、投影での順序の可視性。[GitHub Actions](https://github.com/P-tan/StructuralInspection/actions/runs/48904644426) と同じ Stryker.NET 5.2.0、.NET 10、[テスト選択設定](../eng/quality_cost_audit.py) を使ったローカル測定。製品コードは 855899f に固定した。

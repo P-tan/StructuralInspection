@@ -56,12 +56,7 @@ public sealed class DafnyOracleTests
     public void Key_partition_matches_verified_integer_model_and_preserves_both_positions()
     {
         var words=Permutations([0,1,2]).ToArray();
-        var path=Environment.GetEnvironmentVariable("SI_DAFNY_MATCHING");
-        if(Environment.GetEnvironmentVariable("SI_REQUIRE_DAFNY")=="1")
-            Assert.False(string.IsNullOrEmpty(path),"Formal CI must supply matching vectors.");
-        var oracle=string.IsNullOrEmpty(path)?null:File.ReadAllLines(path)
-            .Select(line=>line.Split('|')).ToDictionary(parts=>(parts[1],parts[2]),parts=>parts[3]);
-        if(oracle is not null)Assert.Equal(256,oracle.Count);
+        var oracle = MatchingOracle();
         foreach(var before in words)
         foreach(var after in words)
         {
@@ -81,6 +76,73 @@ public sealed class DafnyOracleTests
                 if(m.After is {} current)Assert.Equal(Array.IndexOf(after,current.Key),current.Position);
                 if(m.Before is {} l && m.After is {} r)Assert.Equal(l.Key,r.Key);
             }
+        }
+    }
+
+    private static Dictionary<(string, string), string>? MatchingOracle()
+    {
+        var path = Environment.GetEnvironmentVariable("SI_DAFNY_MATCHING");
+        if (Environment.GetEnvironmentVariable("SI_REQUIRE_DAFNY") == "1")
+            Assert.False(string.IsNullOrEmpty(path), "Formal CI must supply matching vectors.");
+        if (string.IsNullOrEmpty(path)) return null;
+        var oracle = File.ReadAllLines(path).Select(line => line.Split('|'))
+            .ToDictionary(parts => (parts[1], parts[2]), parts => parts[3]);
+        Assert.Equal(256, oracle.Count);
+        return oracle;
+    }
+
+    [Fact]
+    public void Sparse_position_changes_preserve_indices_values_and_the_same_partition_as_integer_keys()
+    {
+        // Original positions form a strictly ordered set. The existing Dafny
+        // partition covers membership for three positions, not ordering or values.
+        var oracle = MatchingOracle();
+        const int width = 4;
+        var subsets = Enumerable.Range(0, 1 << width).Select(mask =>
+            Enumerable.Range(0, width).Where(i => (mask & (1 << i)) != 0).ToArray()).ToArray();
+        foreach (var before in subsets)
+        foreach (var after in subsets)
+        {
+            var comparison = Select(before, 10).CompareStructure(Select(after, 20));
+            var changes = comparison.Changes.ToArray();
+            var positions = before.Union(after).Order().ToArray();
+            Assert.Equal(positions.Length, changes.Length);
+            Assert.Equal(positions.Length != 0, comparison.HasChanges);
+            var partition = new char[width];
+            Array.Fill(partition, '0');
+            foreach (var (index, change) in positions.Zip(changes))
+            {
+                Assert.Equal(index, Assert.IsType<PathSegment.Index>(change.Path.LastSegment).Position);
+                int? old = before.Contains(index) ? 10 + index : null;
+                int? current = after.Contains(index) ? 20 + index : null;
+                (int? Before, int? After, char Status) actual = change switch
+                {
+                    Change.Removed r => (Value(r.Before), null, '1'),
+                    Change.Modified m => (Value(m.Before), Value(m.After), '2'),
+                    Change.Added a => (null, Value(a.After), '3'),
+                    _ => throw new InvalidOperationException("Unexpected positional change.")
+                };
+                Assert.Equal((old, current), (actual.Before, actual.After));
+                partition[index] = actual.Status;
+            }
+            // Membership is independent of the omitted position. Two overlapping
+            // windows cover all four positions with the three-key model.
+            if (oracle is null) continue;
+            for (int start = 0; start <= width - 3; start++)
+            {
+                string Keys(int[] side) => string.Concat(side.Where(i => i >= start && i < start + 3)
+                    .Select(i => i - start));
+                Assert.Equal(oracle[(Keys(before), Keys(after))], new string(partition, start, 3));
+            }
+        }
+
+        static int Value(InspectionNode node) => Assert.IsType<int>(Assert.IsType<InspectionNode.Scalar>(node).Value);
+
+        static InspectionNode.Group Select(int[] indices, int offset)
+        {
+            var rows = InspectionNode.Group.DeferredSequence(PathSegment.Root.Instance, width,
+                i => InspectionNode.Scalar.Create(new PathSegment.Index(i), offset + i), typeof(int[]));
+            return rows.SelectElements(indices, i => rows.Children[i]);
         }
     }
 

@@ -16,17 +16,24 @@ public static class InspectionComparison
         return new(() => before, () => after, ReferenceEquals(before, after));
     }
 
-    private static IEnumerable<(int Before,int After)> MatchPositions(InspectionNode.Group before,InspectionNode.Group after)
+    private static IEnumerable<(int Before, int After)> MatchPositions(
+        InspectionNode.Group before, InspectionNode.Group after)
     {
-        int b=0,a=0;
-        while(b<before.Children.Count||a<after.Children.Count)
+        int b = 0, a = 0;
+        int left = before.Children.Count, right = after.Children.Count;
+        // Each match consumes at least one slot. Bound even a non-yielding
+        // iteration before materializing the result for deferred expansion.
+        for (long remaining = (long)left + right; remaining > 0; remaining--)
         {
-            if(a==after.Children.Count||b<before.Children.Count&&before.OriginalPosition(b)<after.OriginalPosition(a))
-                yield return(b++,-1);
-            else if(b==before.Children.Count||after.OriginalPosition(a)<before.OriginalPosition(b))
-                yield return(-1,a++);
-            else yield return(b++,a++);
+            if (b == left && a == right) yield break;
+            if (a == right || b < left && before.OriginalPosition(b) < after.OriginalPosition(a))
+                yield return (b++, -1);
+            else if (b == left || after.OriginalPosition(a) < before.OriginalPosition(b))
+                yield return (-1, a++);
+            else yield return (b++, a++);
         }
+        if (b != left || a != right)
+            throw new InvalidOperationException("Position matching did not consume all rows.");
     }
 
     internal static AlignmentNode.Expansion Expand(AlignmentNode parent)
