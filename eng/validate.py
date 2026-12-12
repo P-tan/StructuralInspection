@@ -127,13 +127,17 @@ def compatibility_package(prior, work):
               flush=True)
     return verify_baseline_package(package, prior)
 
-def validate():
-    current = version()
+def validate_version(current):
     core, pre = parse(current)
     approved = json.loads((ROOT / "eng/release-policy.json").read_text())["approvedStableMajor"]
     require(type(approved) is int and approved >= 0, "Invalid approvedStableMajor")
     require(pre is not None or core[0] <= approved, "Stable major requires explicit readiness approval")
     baseline(current)
+    return core, pre
+
+def validate():
+    current = version()
+    core, pre = validate_version(current)
     if 1 <= core[0] < 3 and pre is None:
         project = ET.parse(ROOT/"src/StructuralInspection/StructuralInspection.csproj").getroot()
         dependency = next((node.attrib["Version"] for node in project.iter("PackageReference")
