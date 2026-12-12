@@ -1,8 +1,11 @@
 using StructuralInspection;
 
 SelectedReport.Verify(Orders.CreateFieldCatalog());
+PeakReading.Verify(Model.CreateFieldCatalog(), PeakReading.CreateFieldCatalog());
 #if !NATIVE_AOT_PROBE
 SelectedReport.Verify(ReflectionInspection.CreateFieldCatalog<Orders>(new("orders")));
+PeakReading.Verify(ReflectionInspection.CreateFieldCatalog<Model>(new("model")),
+    ReflectionInspection.CreateFieldCatalog<PeakReading>(new("derived")));
 #endif
 
 var catalog = Model.CreateFieldCatalog();
