@@ -67,6 +67,14 @@ Meter.Check("Shared.GetAncestors", definitions, () => definitionTree.GetAncestor
 Meter.Check("Shared.GetDescendants", definitions, () => definitionTree.GetDescendants(maxDepth: 2).Count(),
     3, 16384, 49152);
 
+// Each parent ID carries its full prefix. Bound temporary storage as well as the IDs.
+var chain = RecursiveNode.CreateFieldCatalog();
+const int levels = 128;
+var deep = new FieldReference(chain.Id,
+    new("auto:" + string.Concat(Enumerable.Repeat("m:Next/", levels)) + "m:Value"));
+Meter.Check("Shared.DeepAncestors", levels, () => chain.GetAncestors(deep).Count(),
+    levels, 524288, 4194304);
+
 foreach (int n in new[] { 32, 512 })
 {
     var before = new Sheet(Enumerable.Range(0, n).Select(i => new Row(i, i)).ToArray());
@@ -203,3 +211,6 @@ public sealed record Branch<T>(T Left, T Right);
 public sealed record Leaf(int Value);
 [GenerateFieldCatalog("binary")]
 public sealed partial record BinaryTree(Branch<Branch<Branch<Branch<Branch<Branch<Branch<Branch<Leaf>>>>>>>> Node);
+
+[GenerateFieldCatalog("recursive")]
+public sealed partial record RecursiveNode(int Value, RecursiveNode? Next);

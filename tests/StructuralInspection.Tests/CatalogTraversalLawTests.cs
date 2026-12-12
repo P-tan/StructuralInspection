@@ -17,6 +17,12 @@ public sealed class NavigationBranch
     [InspectionId("a/µ"), Display(Name = "Amount")] public int Amount => throw new InvalidOperationException();
 }
 
+// A wide node exercises the indexed lookup as well as the small shared children.
+[GenerateFieldCatalog("dispatch")]
+public sealed partial record Dispatch(
+    IReadOnlyList<NavigationBranch> Incoming, IReadOnlyList<NavigationBranch> Outgoing,
+    int A, int B, int C, int D, int E, int F, int G);
+
 public sealed class CatalogTraversalLawTests
 {
     private sealed record Entry(FieldReference Reference, FieldReference? Parent, FieldKind Kind, int Depth);
@@ -161,6 +167,25 @@ public sealed class CatalogTraversalLawTests
         Assert.Equal(element, joined.GetParent(details)!.Reference);
         Assert.Null(joined.GetParent(scope));
         Assert.Empty(joined.GetAncestors(scope));
+    }
+
+    [Fact]
+    public void A_recursive_view_only_affects_the_mounted_list_even_after_mapping_and_configuration()
+    {
+        var source = Dispatch.CreateFieldCatalog();
+        var incoming = new FieldReference(source.Id, new("auto:m:Incoming"));
+        var outgoing = new FieldReference(source.Id, new("auto:m:Outgoing"));
+        var shipment = RecursiveShipment.CreateFieldCatalog();
+        var batch = new FieldReference(shipment.Id, new("batch"));
+        var joined = source.Extend(incoming, shipment, (NavigationBranch _) => throw new InvalidOperationException())
+            .MapSource<int>(_ => throw new InvalidOperationException())
+            .WithComparer(batch, StringComparer.OrdinalIgnoreCase);
+
+        Assert.Throws<InvalidOperationException>(() => joined.GetDescendants(incoming));
+        Assert.Equal([FieldKind.Group, FieldKind.Scalar], joined.GetDescendants(outgoing).Select(f => f.Kind));
+        Assert.Equal(incoming, joined.GetAncestors(batch).Last().Reference);
+        Assert.Equal(batch, joined.GetDescendants(incoming, 2).Single(f => f.Reference == batch).Reference);
+        Assert.False(joined.TryGetField(new(source.Id, new("auto:m:incoming")), out _));
     }
 
     [Fact]

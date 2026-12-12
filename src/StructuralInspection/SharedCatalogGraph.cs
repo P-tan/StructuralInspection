@@ -25,11 +25,12 @@ internal sealed class SharedCatalogGraph
             ReachesCycle = children.Any(e => e.Child.ReachesCycle);
         }
 
-        internal Edge? Find(string part)
+        internal Edge? Find(ReadOnlySpan<char> part)
         {
-            if (byName is not null) return byName.GetValueOrDefault(part);
+            if (byName is not null)
+                return byName.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(part, out var match) ? match : null;
             foreach (var child in Children)
-                if (child.Segment == part) return child;
+                if (part.SequenceEqual(child.Segment)) return child;
             return null;
         }
     }
@@ -41,7 +42,7 @@ internal sealed class SharedCatalogGraph
 
     internal bool ReachesCycle(FieldReference? parent) => parent is null
         ? IsRecursive
-        : PathOf(parent) is { } path && Locate(path)!.Child.ReachesCycle;
+        : ResolveField(parent, out _)?.Child.ReachesCycle == true;
 
     internal SharedCatalogGraph(CatalogId id, CatalogShape shape)
     {
@@ -117,52 +118,62 @@ internal sealed class SharedCatalogGraph
         if (!path.StartsWith("auto:", StringComparison.Ordinal)) return null;
         var edge = new Edge("", null, root);
         if (path.Length == 5) return edge;
-        foreach (var part in path[5..].Split('/'))
+        var segments = path.AsSpan(5);
+        foreach (var range in segments.Split('/'))
         {
-            edge = edge.Child.Find(part);
+            edge = edge.Child.Find(segments[range]);
             if (edge is null) return null;
         }
         return edge;
     }
 
-    private string? PathOf(FieldReference reference)
+    private Edge? ResolveField(FieldReference reference, out string path)
     {
+        path = reference.FieldId.Value;
         if (reference.CatalogId != id) return null;
-        string name = reference.FieldId.Value;
-        if (pinned.TryGetValue(name, out var path)) return path;
-        if (name == "auto:" && root.Shape.Kind == CatalogKind.Object) return null;
-        return Locate(name) is { } edge && edge.Member?.FieldId is null ? name : null;
+        if (pinned.TryGetValue(path, out var mapped))
+        {
+            path = mapped;
+            return Locate(path);
+        }
+        if (path == "auto:" && root.Shape.Kind == CatalogKind.Object) return null;
+        var edge = Locate(path);
+        return edge?.Member?.FieldId is null ? edge : null;
     }
 
     internal FieldDefinition? Find(FieldReference reference)
-        => PathOf(reference) is { } path ? Describe(path) : null;
-
-    internal IEnumerable<FieldDefinition> Children(FieldReference? parent)
     {
-        if (parent is null && root.Shape.Kind != CatalogKind.Object)
-        {
-            yield return Describe("auto:");
-            yield break;
-        }
-        var path = parent is null ? "auto:" : PathOf(parent);
-        if (path is null) yield break;
-        foreach (var edge in Locate(path)!.Child.Children)
-            yield return Describe(Append(path, edge.Segment));
-    }
-
-    private FieldDefinition Describe(string path)
-    {
-        var edge = Locate(path)!;
-        var node = edge.Child;
-        var shape = node.Shape;
+        if (ResolveField(reference, out var path) is not { } edge) return null;
         FieldReference? parent = null;
         int slash = path.LastIndexOf('/');
         if (slash >= 0)
         {
             var prefix = path[..slash];
-            parent = new(id, new(Locate(prefix)!.Member?.FieldId ?? prefix));
+            var explicitId = pinned.Count == 0 ? null : Locate(prefix)!.Member?.FieldId;
+            parent = new(id, new(explicitId ?? prefix));
         }
         else if (path != "auto:" && root.Shape.Kind != CatalogKind.Object) parent = new(id, new("auto:"));
+        return Describe(path, edge, parent);
+    }
+
+    internal IEnumerable<FieldDefinition> Children(FieldReference? parent)
+    {
+        if (parent is null && root.Shape.Kind != CatalogKind.Object)
+        {
+            yield return Describe("auto:", new("", null, root), null);
+            yield break;
+        }
+        string path = "auto:";
+        var node = parent is null ? root : ResolveField(parent, out path)?.Child;
+        if (node is null) yield break;
+        foreach (var edge in node.Children)
+            yield return Describe(Append(path, edge.Segment), edge, parent);
+    }
+
+    private FieldDefinition Describe(string path, Edge edge, FieldReference? parent)
+    {
+        var node = edge.Child;
+        var shape = node.Shape;
         var reference = new FieldReference(id, new(edge.Member?.FieldId ?? path));
         var member = edge.Member?.Identity;
         bool key = edge.Segment == "k";
@@ -185,12 +196,12 @@ internal sealed class SharedCatalogGraph
         {
             // A schema may be navigated arbitrarily far. Only materialize
             // paths that can be evaluated within the existing input limit.
-            if (PathOf(reference) is not { } path) continue;
+            if (ResolveField(reference, out var path) is not { } resolved) continue;
             int segments = path == "auto:" ? 0 : path.AsSpan().Count('/') + 1;
             if (segments > TraversalState.MaxDepth) continue;
             // A scalar needs only its ancestors. A collection selected as an
             // extension point also needs the collection and an object element.
-            if (segments > TraversalState.MaxDepth - 2 && Locate(path)!.Child.Shape.Kind != CatalogKind.Scalar)
+            if (segments > TraversalState.MaxDepth - 2 && resolved.Child.Shape.Kind != CatalogKind.Scalar)
                 continue;
             while (paths.Add(path) && path.LastIndexOf('/') is >= 0 and var slash)
                 path = path[..slash];
