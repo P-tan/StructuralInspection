@@ -211,21 +211,10 @@ Extendは不変・追加専用、型付きmapperを値取得時のみ呼ぶ。�
 
 ### 基本型と実行時値バリアント（#193、R10）
 
-数値が基本の分析結果でも、N.D.、N/A、計算エラー、任意の代替文字列を返すことがある。基本型をobject/stringに広げない。通常のT型フィールドはそのまま利用できる。値バリアントが必要な場合のみ型付き直和を検討する。公開署名は候補。
-
-```csharp
-public abstract record FieldValue<T>
-{
-    private FieldValue() { }
-    public sealed record Value(T Data) : FieldValue<T>;
-    public sealed record Text(string Data) : FieldValue<T>;
-    public sealed record Unavailable(string Code) : FieldValue<T>;
-    public sealed record Error(string Code, string? Detail) : FieldValue<T>;
-}
-```
+数値が基本の分析結果でも、N.D.、N/A、計算エラー、任意の代替文字列を返すことがある。基本型をobject/stringに広げない。通常のT型フィールドはそのまま利用できる。標準の [ReportValue<T>](../src/StructuralInspection/ReportValue.cs) は Value(T)、Text(string)、Unavailable(code)、Error(code, detail) を表す。既存の独自型は WithVariant で基本値を宣言できる。[計測帳票のコード](../examples/MeasurementReport/Program.cs) と [利用ガイド](usage.md#数値と測定不能を同じ列に表示する) を参照。FieldValue は項目への到達結果を示す。
 
 - 静的定義は基本型Tと宣言/格納型を区別する。通常Tと直和を同じ基本型としてUIから扱える。IsNumeric等の静的メタデータで数値書式設定の対象をデータ取得前に判定する。整数/浮動小数点/decimal/nullable/enumの境界、独自数値型の拡張を検証。数値型と丸め対応可否は同義ではなく、具体書式・有効数字・小数桁設定の責務はアプリ側。
-- FieldValue<double>のValue(123.456)にだけdouble Formatterを適用し、Text("N.D.")、Unavailable("NotApplicable")、Error("CalculationFailed",...)には別経路を適用。コード翻訳は明示的なPresentationResource等で、任意文字列は勝手に翻訳しない。エラー詳細はデータであり、Getter例外を暗黙に捕捉してError値へ変換しない。
+- ReportValue<double>のValue(123.456)にだけdouble Formatterを適用し、Text("N.D.")、Unavailable("NotApplicable")、Error("CalculationFailed",...)には別経路を適用。コード翻訳は明示的なPresentationResource等で、任意文字列は勝手に翻訳しない。エラー詳細はデータであり、Getter例外を暗黙に捕捉してError値へ変換しない。
 - 直和は一つの論理Scalarとして比較し、基本値は型付きComparer、バリアント間は区別、同一バリアントは明示payload契約で比較する。数値と同じ文字列、Unavailableと同じ文字列、ErrorとTextは異なる。実データ欠損/Missing、NullAncestor、存在するnull、Unavailable、Errorは別。丸め後に同じ値を表示しても元差分を維持し、DisplayCollisionを検出する。
 - Manifestに基本値型/nullableと許容バリアントの安定契約を追加。バリアント追加を自動的に互換とみなさず、固定選択・値消費者の両面で検証。既存ドメイン独自型との接続は型付きView・既存Scalar/Presentationの再利用を優先し、全フィールドのラッピングは強制しない。
 - 受入: 生成/Reflectionの静的メタデータ一致、基本値・各状態・null/欠損の比較、独自Comparer、型付きFormatterの非数値バリアント非呼出、ローカライズ・表示衝突、未選択Getter非評価、値キャッシュ・差分/Projection共有、Manifest互換性、通常Tの性能退行回避。具体公開型名・バリアント構成・拡張APIは実証後のレビューで確定。

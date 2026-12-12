@@ -783,6 +783,73 @@ StructuralInspection.RepeatBinding method public static   ByKeyTKey:None: (None 
 StructuralInspection.RepeatBinding method public static   WhereDisplayValue (None scope:StructuralInspection.FieldReference[NotNull/NotNull], None field:StructuralInspection.FieldReference[NotNull/NotNull], None context:StructuralInspection.PresentationContext[NotNull/NotNull], None predicate:System.Func`2<System.String,System.Boolean>[NotNull/NotNull]<System.String[NotNull/NotNull],System.Boolean[NotNull/NotNull]>, Optional, HasDefault presentation:StructuralInspection.PresentationConfiguration[Nullable/Nullable]=null) -> StructuralInspection.RepeatBinding[NotNull/NotNull]
 StructuralInspection.RepeatBinding method public static   WhereTValue:None: (None scope:StructuralInspection.FieldReference[NotNull/NotNull], None field:StructuralInspection.FieldReference[NotNull/NotNull], None predicate:System.Func`2<TValue,System.Boolean>[NotNull/NotNull]<TValue[Nullable/Nullable],System.Boolean[NotNull/NotNull]>) -> StructuralInspection.RepeatBinding[NotNull/NotNull]
 StructuralInspection.RepeatBinding property Scope () : StructuralInspection.FieldReference[NotNull/Unknown] accessors=get_Scope:public instance
+StructuralInspection.ReportValue`1+Error<T> constructor public instance   (None code:System.String[NotNull/NotNull], Optional, HasDefault detail:System.String[Nullable/Nullable]=null)
+StructuralInspection.ReportValue`1+Error<T> method protected instance virtual  PrintMembers (None builder:System.Text.StringBuilder[NotNull/NotNull]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Error<T> method protected instance virtual  get_EqualityContract () -> System.Type[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Error<T> method public instance   get_Code () -> System.String[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Error<T> method public instance   get_Detail () -> System.String[Nullable/Nullable]
+StructuralInspection.ReportValue`1+Error<T> method public instance virtual  <Clone>$ () -> StructuralInspection.ReportValue`1+Error<T>[NotNull/NotNull]<T[Unknown/Unknown]>
+StructuralInspection.ReportValue`1+Error<T> method public instance virtual  Equals (None obj:System.Object[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Error<T> method public instance virtual  GetHashCode () -> System.Int32[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Error<T> method public instance virtual final Equals (None other:StructuralInspection.ReportValue`1+Error<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Error<T> method public instance virtual final Equals (None other:StructuralInspection.ReportValue`1<T>[Nullable/Nullable]<T[Nullable/Nullable]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Error<T> method public static   op_Equality (None left:StructuralInspection.ReportValue`1+Error<T>[Nullable/Nullable]<T[Unknown/Unknown]>, None right:StructuralInspection.ReportValue`1+Error<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Error<T> method public static   op_Inequality (None left:StructuralInspection.ReportValue`1+Error<T>[Nullable/Nullable]<T[Unknown/Unknown]>, None right:StructuralInspection.ReportValue`1+Error<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Error<T> property Code () : System.String[NotNull/Unknown] accessors=get_Code:public instance
+StructuralInspection.ReportValue`1+Error<T> property Detail () : System.String[Nullable/Unknown] accessors=get_Detail:public instance
+StructuralInspection.ReportValue`1+Error<T> property EqualityContract () : System.Type[NotNull/Unknown] accessors=get_EqualityContract:protected instance virtual
+StructuralInspection.ReportValue`1+Text<T> constructor public instance   (None data:System.String[NotNull/NotNull])
+StructuralInspection.ReportValue`1+Text<T> method protected instance virtual  PrintMembers (None builder:System.Text.StringBuilder[NotNull/NotNull]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Text<T> method protected instance virtual  get_EqualityContract () -> System.Type[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Text<T> method public instance   get_Data () -> System.String[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Text<T> method public instance virtual  <Clone>$ () -> StructuralInspection.ReportValue`1+Text<T>[NotNull/NotNull]<T[Unknown/Unknown]>
+StructuralInspection.ReportValue`1+Text<T> method public instance virtual  Equals (None obj:System.Object[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Text<T> method public instance virtual  GetHashCode () -> System.Int32[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Text<T> method public instance virtual final Equals (None other:StructuralInspection.ReportValue`1+Text<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Text<T> method public instance virtual final Equals (None other:StructuralInspection.ReportValue`1<T>[Nullable/Nullable]<T[Nullable/Nullable]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Text<T> method public static   op_Equality (None left:StructuralInspection.ReportValue`1+Text<T>[Nullable/Nullable]<T[Unknown/Unknown]>, None right:StructuralInspection.ReportValue`1+Text<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Text<T> method public static   op_Inequality (None left:StructuralInspection.ReportValue`1+Text<T>[Nullable/Nullable]<T[Unknown/Unknown]>, None right:StructuralInspection.ReportValue`1+Text<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Text<T> property Data () : System.String[NotNull/Unknown] accessors=get_Data:public instance
+StructuralInspection.ReportValue`1+Text<T> property EqualityContract () : System.Type[NotNull/Unknown] accessors=get_EqualityContract:protected instance virtual
+StructuralInspection.ReportValue`1+Unavailable<T> constructor public instance   (None code:System.String[NotNull/NotNull])
+StructuralInspection.ReportValue`1+Unavailable<T> method protected instance virtual  PrintMembers (None builder:System.Text.StringBuilder[NotNull/NotNull]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Unavailable<T> method protected instance virtual  get_EqualityContract () -> System.Type[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Unavailable<T> method public instance   get_Code () -> System.String[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Unavailable<T> method public instance virtual  <Clone>$ () -> StructuralInspection.ReportValue`1+Unavailable<T>[NotNull/NotNull]<T[Unknown/Unknown]>
+StructuralInspection.ReportValue`1+Unavailable<T> method public instance virtual  Equals (None obj:System.Object[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Unavailable<T> method public instance virtual  GetHashCode () -> System.Int32[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Unavailable<T> method public instance virtual final Equals (None other:StructuralInspection.ReportValue`1+Unavailable<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Unavailable<T> method public instance virtual final Equals (None other:StructuralInspection.ReportValue`1<T>[Nullable/Nullable]<T[Nullable/Nullable]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Unavailable<T> method public static   op_Equality (None left:StructuralInspection.ReportValue`1+Unavailable<T>[Nullable/Nullable]<T[Unknown/Unknown]>, None right:StructuralInspection.ReportValue`1+Unavailable<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Unavailable<T> method public static   op_Inequality (None left:StructuralInspection.ReportValue`1+Unavailable<T>[Nullable/Nullable]<T[Unknown/Unknown]>, None right:StructuralInspection.ReportValue`1+Unavailable<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Unavailable<T> property Code () : System.String[NotNull/Unknown] accessors=get_Code:public instance
+StructuralInspection.ReportValue`1+Unavailable<T> property EqualityContract () : System.Type[NotNull/Unknown] accessors=get_EqualityContract:protected instance virtual
+StructuralInspection.ReportValue`1+Value<T> constructor public instance   (None Data:T[Nullable/Nullable])
+StructuralInspection.ReportValue`1+Value<T> method protected instance virtual  PrintMembers (None builder:System.Text.StringBuilder[NotNull/NotNull]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Value<T> method protected instance virtual  get_EqualityContract () -> System.Type[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Value<T> method public instance   Deconstruct (Out Data:T&[Nullable/Nullable]) -> System.Void[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Value<T> method public instance   get_Data () -> T[Nullable/Nullable]
+StructuralInspection.ReportValue`1+Value<T> method public instance   set_Data (None value:T[Nullable/Nullable]) -> System.Void[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Value<T> method public instance virtual  <Clone>$ () -> StructuralInspection.ReportValue`1+Value<T>[NotNull/NotNull]<T[Unknown/Unknown]>
+StructuralInspection.ReportValue`1+Value<T> method public instance virtual  Equals (None obj:System.Object[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Value<T> method public instance virtual  GetHashCode () -> System.Int32[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Value<T> method public instance virtual final Equals (None other:StructuralInspection.ReportValue`1+Value<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Value<T> method public instance virtual final Equals (None other:StructuralInspection.ReportValue`1<T>[Nullable/Nullable]<T[Nullable/Nullable]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Value<T> method public static   op_Equality (None left:StructuralInspection.ReportValue`1+Value<T>[Nullable/Nullable]<T[Unknown/Unknown]>, None right:StructuralInspection.ReportValue`1+Value<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Value<T> method public static   op_Inequality (None left:StructuralInspection.ReportValue`1+Value<T>[Nullable/Nullable]<T[Unknown/Unknown]>, None right:StructuralInspection.ReportValue`1+Value<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1+Value<T> property Data () : T[Nullable/Nullable] accessors=get_Data:public instance  ;set_Data:public instance
+StructuralInspection.ReportValue`1+Value<T> property EqualityContract () : System.Type[NotNull/Unknown] accessors=get_EqualityContract:protected instance virtual
+StructuralInspection.ReportValue`1<T> constructor protected instance   (None original:StructuralInspection.ReportValue`1<T>[NotNull/NotNull]<T[Unknown/Unknown]>)
+StructuralInspection.ReportValue`1<T> method protected instance virtual  PrintMembers (None builder:System.Text.StringBuilder[NotNull/NotNull]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1<T> method protected instance virtual  get_EqualityContract () -> System.Type[NotNull/NotNull]
+StructuralInspection.ReportValue`1<T> method public instance abstract  <Clone>$ () -> StructuralInspection.ReportValue`1<T>[NotNull/NotNull]<T[Unknown/Unknown]>
+StructuralInspection.ReportValue`1<T> method public instance virtual  Equals (None obj:System.Object[Nullable/Nullable]) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1<T> method public instance virtual  Equals (None other:StructuralInspection.ReportValue`1<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1<T> method public instance virtual  GetHashCode () -> System.Int32[NotNull/NotNull]
+StructuralInspection.ReportValue`1<T> method public instance virtual final ToString () -> System.String[NotNull/NotNull]
+StructuralInspection.ReportValue`1<T> method public static   op_Equality (None left:StructuralInspection.ReportValue`1<T>[Nullable/Nullable]<T[Unknown/Unknown]>, None right:StructuralInspection.ReportValue`1<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1<T> method public static   op_Inequality (None left:StructuralInspection.ReportValue`1<T>[Nullable/Nullable]<T[Unknown/Unknown]>, None right:StructuralInspection.ReportValue`1<T>[Nullable/Nullable]<T[Unknown/Unknown]>) -> System.Boolean[NotNull/NotNull]
+StructuralInspection.ReportValue`1<T> property EqualityContract () : System.Type[NotNull/Unknown] accessors=get_EqualityContract:protected instance virtual
 StructuralInspection.SavedFieldSelection constructor public instance   (None reference:StructuralInspection.FieldReference[NotNull/NotNull], None bindings:System.Collections.Generic.IReadOnlyList`1<StructuralInspection.SavedRepeatBinding>[NotNull/NotNull]<StructuralInspection.SavedRepeatBinding[NotNull/NotNull]>)
 StructuralInspection.SavedFieldSelection method public instance   get_Bindings () -> System.Collections.Generic.IReadOnlyList`1<StructuralInspection.SavedRepeatBinding>[NotNull/NotNull]<StructuralInspection.SavedRepeatBinding[NotNull/NotNull]>
 StructuralInspection.SavedFieldSelection method public instance   get_Reference () -> StructuralInspection.FieldReference[NotNull/NotNull]
@@ -933,6 +1000,11 @@ type StructuralInspection.RenderLayout+Flat sealed class base=StructuralInspecti
 type StructuralInspection.RenderLayout+Grouped sealed class base=StructuralInspection.RenderLayout interfaces=
 type StructuralInspection.RenderLayout+Tree sealed class base=StructuralInspection.RenderLayout interfaces=
 type StructuralInspection.RepeatBinding sealed class base=System.Object interfaces=
+type StructuralInspection.ReportValue`1+Error<T> sealed class base=StructuralInspection.ReportValue`1<T> interfaces=System.IEquatable`1<StructuralInspection.ReportValue`1+Error<T>>;System.IEquatable`1<StructuralInspection.ReportValue`1<T>>;System.IFormattable T:None:
+type StructuralInspection.ReportValue`1+Text<T> sealed class base=StructuralInspection.ReportValue`1<T> interfaces=System.IEquatable`1<StructuralInspection.ReportValue`1+Text<T>>;System.IEquatable`1<StructuralInspection.ReportValue`1<T>>;System.IFormattable T:None:
+type StructuralInspection.ReportValue`1+Unavailable<T> sealed class base=StructuralInspection.ReportValue`1<T> interfaces=System.IEquatable`1<StructuralInspection.ReportValue`1+Unavailable<T>>;System.IEquatable`1<StructuralInspection.ReportValue`1<T>>;System.IFormattable T:None:
+type StructuralInspection.ReportValue`1+Value<T> sealed class base=StructuralInspection.ReportValue`1<T> interfaces=System.IEquatable`1<StructuralInspection.ReportValue`1+Value<T>>;System.IEquatable`1<StructuralInspection.ReportValue`1<T>>;System.IFormattable T:None:
+type StructuralInspection.ReportValue`1<T> abstract class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.ReportValue`1<T>>;System.IFormattable T:None:
 type StructuralInspection.SavedFieldSelection sealed class base=System.Object interfaces=
 type StructuralInspection.SavedRepeatBinding sealed class base=System.Object interfaces=System.IEquatable`1<StructuralInspection.SavedRepeatBinding>
 type StructuralInspection.SavedRepeatKind enum base=System.Enum interfaces=System.IComparable;System.IConvertible;System.IFormattable;System.ISpanFormattable

@@ -234,10 +234,11 @@ internal sealed class CatalogMetadata(CatalogId id)
     internal List<FieldDefinition> Fields { get; } = [];
 
     internal FieldReference Add(string localId, FieldReference? parent, FieldKind kind,
-        Type? valueType, PathSegment.Member? member, bool mapKey = false, FieldRepetition? repetition = null)
+        Type? valueType, PathSegment.Member? member, bool mapKey = false, FieldRepetition? repetition = null,
+        CatalogVariantDescriptor? variant = null)
     {
         var reference = new FieldReference(id, new FieldId(localId));
-        Fields.Add(new(reference, parent, kind, valueType, member, mapKey, repetition));
+        Fields.Add(new(reference, parent, kind, valueType, member, mapKey, repetition, variant));
         return reference;
     }
 }
