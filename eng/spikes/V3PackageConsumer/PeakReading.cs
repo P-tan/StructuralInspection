@@ -24,7 +24,7 @@ public sealed partial class PeakReading(Peak peak)
         if (!catalog.TryGetField(result, out var field) || !field.IsNumeric || field.BasicType != typeof(decimal?))
             throw new InvalidOperationException("Missing numeric metadata.");
 
-        var saved = catalog.Prepare(new FieldSelection(result, RepeatBinding.ByKey(rows, 7))).Export();
+        var saved = catalog.Prepare(new FieldSelection(result, ElementSelector.ByKey(rows, 7))).Export();
         var report = catalog.Restore(saved);
         var before = new Model(1, [new(9, 1), new(7, -1)], new Dictionary<string, int>());
         var after = new Model(2, [new(7, 47), new(9, 2)], new Dictionary<string, int>());

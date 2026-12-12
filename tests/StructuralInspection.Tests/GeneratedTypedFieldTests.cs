@@ -37,22 +37,23 @@ public sealed class GeneratedTypedFieldTests
         Assert.Equal(Ref("auto:m:a%2F%C2%B5/e/m:Area"), rows.Area.Reference);
         Assert.Equal(Ref("pinned"), rows.Note.Reference);
         Assert.Equal(Ref("auto:m:Name"), TypedExperiment.Fields.Name.Reference);
-        Assert.Equal(rows.Reference, seventh.Binding.Scope);
+        Assert.Equal(rows.Area.Reference, seventh.Area.Reference);
 
         var originalCatalog = TypedExperiment.CreateFieldCatalog();
         var original = originalCatalog.Prepare(
             new FieldSelection(Ref("auto:m:Name")),
-            new FieldSelection(Ref("auto:m:a%2F%C2%B5/e/m:Area"), RepeatBinding.ByKey(Ref("old"), 7)),
-            new FieldSelection(Ref("pinned"), RepeatBinding.All(Ref("old"))),
-            new FieldSelection(Ref("auto:m:Counters/e/m:Count"), RepeatBinding.ByIndex(Ref("auto:m:Counters"), 1)));
+            new FieldSelection(Ref("auto:m:a%2F%C2%B5/e/m:Area"), ElementSelector.ByKey(Ref("old"), 7)),
+            new FieldSelection(Ref("pinned"), ElementSelector.All(Ref("old"))),
+            new FieldSelection(Ref("auto:m:Counters/e/m:Count"), ElementSelector.ByIndex(Ref("auto:m:Counters"), 1)));
         var expected = JsonSerializer.SerializeToUtf8Bytes(original.Export());
         var catalog = Create(reflection);
-        var typed = catalog.Prepare(TypedExperiment.Fields.Name.Select(), rows.Area.Select(seventh),
-            rows.Note.Select(rows.All()), counters.Count.Select(counters.ByIndex(1)));
+        var typed = catalog.Prepare(TypedExperiment.Fields.Name, seventh.Area,
+            rows.All().Note, counters.ByIndex(1).Count);
         var actual = JsonSerializer.SerializeToUtf8Bytes(typed.Export());
         Assert.Equal(expected, actual);
         var snapshot = JsonSerializer.Deserialize<FieldSelectionSnapshot>(actual)!;
         Assert.Equal(1, snapshot.Version);
+        Assert.Equal(rows.Reference, Assert.Single(snapshot.Selections[1].ElementSelectors).Scope);
         var restored = catalog.Restore(snapshot);
         Assert.Equal(expected, JsonSerializer.SerializeToUtf8Bytes(restored.Export()));
 
@@ -74,21 +75,21 @@ public sealed class GeneratedTypedFieldTests
     [Fact]
     public void Pinning_the_previous_auto_id_keeps_saved_selections_valid_after_a_rename()
     {
-        var saved = TypedExperiment.CreateFieldCatalog().Prepare(TypedExperiment.Fields.Name.Select()).Export();
+        var saved = TypedExperiment.CreateFieldCatalog().Prepare(TypedExperiment.Fields.Name).Export();
         var title = RenamedExperiment.Fields.Title;
         Assert.Equal(TypedExperiment.Fields.Name.Reference, title.Reference);
         var renamed = RenamedExperiment.CreateFieldCatalog();
         var restored = renamed.Restore(saved);
         Assert.Equal("B", Assert.IsType<FieldValue.Present>(Assert.Single(restored.Read(new("B")))).Scalar.Value);
         Assert.Equal(JsonSerializer.SerializeToUtf8Bytes(saved),
-            JsonSerializer.SerializeToUtf8Bytes(renamed.Prepare(title.Select()).Export()));
+            JsonSerializer.SerializeToUtf8Bytes(renamed.Prepare(title).Export()));
     }
 
     [Fact]
     public void Prepare_checks_the_effective_value_type_in_mixed_selections_but_v1_data_carries_no_type()
     {
         var name = TypedExperiment.Fields.Name;
-        var typed = name.Select();
+        FieldSelection typed = name;
         var untyped = new FieldSelection(name.Reference);
         var other = new FieldSelection(Ref("other"));
         var reads = 0;
@@ -124,9 +125,9 @@ public sealed class GeneratedTypedFieldTests
         var display = rows.WhereDisplayValue(rows.Area, context, text => text == "120,50", presentation);
         var before = new TypedExperiment([new(7, 120.5m, "old"), new(8, 10m, "skip")], [], "A");
         var after = before with { Rows = [new(8, 11m, "ignored"), new(7, 90m, "new")] };
-        foreach (var binding in new[] { raw, display })
+        foreach (var match in new[] { raw, display })
         {
-            var selected = catalog.Prepare(rows.Note.Select(binding));
+            var selected = catalog.Prepare(match.Note);
             Assert.Throws<NotSupportedException>(() => selected.Export());
             Assert.Equal("old", Assert.IsType<FieldValue.Present>(Assert.Single(selected.Read(before))).Scalar.Value);
             Assert.Empty(selected.Read(after));
@@ -146,12 +147,12 @@ public sealed class GeneratedTypedFieldTests
         var comparer = EqualityComparer<decimal>.Create(
             (a, b) => decimal.Truncate(a) == decimal.Truncate(b), v => decimal.Truncate(v).GetHashCode());
         var rounded = rows.Area.WithComparer(catalog, comparer);
-        var area = rows.Area.Select(rows.ByKey(7));
+        var area = rows.ByKey(7).Area;
         var before = new TypedExperiment([new(7, 90.1m, null)], [], "A");
         var after = before with { Rows = [new(7, 90.2m, null)] };
         Assert.False(rounded.Prepare(area).Compare(before, after).HasChanges);
         Assert.True(catalog.Prepare(area).Compare(before, after).HasChanges);
-        var manual = rounded.Prepare(new FieldSelection(rows.Area.Reference, rows.ByKey(7).Binding));
+        var manual = rounded.Prepare(new FieldSelection(rows.Area.Reference, ElementSelector.ByKey(rows.Reference, 7)));
         Assert.IsType<FieldValue.Missing>(Assert.Single(manual.Read(before with { Rows = [new(8, 90.1m, null)] })));
         Assert.IsType<FieldValue.NullAncestor>(Assert.Single(manual.Read(before with { Rows = null })));
     }
@@ -163,7 +164,7 @@ public sealed class GeneratedTypedFieldTests
         options.For<TypedExperiment>().Member(x => x.Rows).Ignore();
         var catalog = TypedExperiment.CreateFieldCatalog(options.Build());
         var rows = TypedExperiment.Fields.Rows;
-        Assert.Throws<ArgumentException>(() => catalog.Prepare(rows.Area.Select(rows.ByKey(7))));
+        Assert.Throws<ArgumentException>(() => catalog.Prepare(rows.ByKey(7).Area));
     }
 }
 
@@ -192,7 +193,7 @@ public sealed class TypedNullableTests
         });
         Assert.All(columns, column => Assert.Same(PublicationModel.Fields.Rows.Count, column));
         Assert.All(roots, root => Assert.Same(PublicationModel.Fields.First, root));
-        Assert.Throws<InvalidOperationException>(() => PublicationModel.Fields.Rows.Count.Select(default));
+        Assert.Throws<InvalidOperationException>(() => default(PublicationModel.Fields.RowsScope.Element).Count);
     }
 
 
@@ -205,7 +206,7 @@ public sealed class TypedNullableTests
             ? ReflectionInspection.CreateFieldCatalog<TypedNullableInput>(new("nullable"))
             : TypedNullableInput.CreateFieldCatalog();
         var rows = TypedNullableInput.Fields.Rows;
-        var report = catalog.Prepare(TypedNullableInput.Fields.Price.Select(), rows.Area.Select(rows.ByIndex(1)));
+        var report = catalog.Prepare(TypedNullableInput.Fields.Price, rows.ByIndex(1).Area);
         var input = new TypedNullableInput(new(41), [null, new(17)]);
         Assert.Collection(report.Read(input),
             value => Assert.Equal(new TypedAmount(41), Assert.IsType<FieldValue.Present>(value).Scalar.Value),

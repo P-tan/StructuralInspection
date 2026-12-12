@@ -43,7 +43,7 @@ Check(!metrics.Compare(Select(1), Select(4)).HasChanges, "対象の違いだけ�
 
 // 4. 行の指定と集計条件は独立。面積や件数だけなら統計計算は実行しない。
 var completed = calculations;
-var row = RepeatBinding.ByKey(Field("peaks"), 1);
+var row = ElementSelector.ByKey(Field("peaks"), 1);
 var areas = catalog.Prepare(new FieldSelection(Field("area"), row), new FieldSelection(Field("corrected"), row), count);
 Check(areas.Read(after).Select(v => ((FieldValue.Present)v).Scalar.Value).ToArray() is [10d, 20d, 1],
     "元の面積、補正後面積と対象件数を確認してください。");
@@ -51,7 +51,7 @@ Check(calculations == completed, "選択していない統計量を計算しま�
 
 // 5. 行なし、親の null、面積の null、集計不能、測定エラーを区別する。
 FieldValue Area(ReportInput input, int id) => catalog.Prepare(new FieldSelection(
-    Field("area"), RepeatBinding.ByKey(Field("peaks"), id))).Read(input).Single();
+    Field("area"), ElementSelector.ByKey(Field("peaks"), id))).Read(input).Single();
 Check(Area(before, 99) is FieldValue.Missing, "行がありません。");
 var noData = before with { Data = new(null) };
 Check(Area(noData, 1) is FieldValue.NullAncestor, "ピーク一覧が null です。");

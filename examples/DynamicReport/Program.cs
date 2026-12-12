@@ -21,8 +21,7 @@ var catalog = runs.ExtendElement(peaks.Reference, calibration, (Peak peak) => pe
 
 // 3. 利用者が選んだ列と行を保存。次回も元のピーク ID で行を探す。
 var corrected = new FieldReference(calibration.Id, new("corrected"));
-var row = peaks.ByKey(7);
-var saved = catalog.Prepare(new FieldSelection(corrected, row.Binding)).Export();
+var saved = catalog.Prepare(new FieldSelection(corrected, ElementSelector.ByKey(peaks.Reference, 7))).Export();
 var view = catalog.Restore(saved);
 if (view.Read(new Run([])).Single() is not FieldValue.Missing)
     throw new InvalidOperationException("行がないときは欠損を表示します。");

@@ -37,7 +37,7 @@ public sealed class FieldSelectionParityTests
             root.Repeat(new("Rows"), run => run.Rows, row => row.Id,
                 row => row.Field(new("Area"), item => item.Area)));
         var scope = new FieldReference(id, new("Rows"));
-        var binding = selectedKey is int key ? RepeatBinding.ByKey(scope, key) : RepeatBinding.All(scope);
+        var binding = selectedKey is int key ? ElementSelector.ByKey(scope, key) : ElementSelector.All(scope);
         var saved = generated.Prepare(new FieldSelection(new(id, new("Area")), binding)).Export();
         var reference = generated.Restore(saved);
         var alternatives = new[] { reflection.Restore(saved), defined.Restore(saved) };

@@ -15,8 +15,8 @@ foreach (var field in catalog.Fields.Where(f => f.Kind == FieldKind.Scalar))
 var row = peaks.ByKey(7);
 var corrected = PeakResult.Fields.CorrectedArea;
 var selected = catalog.Prepare(
-    peaks.Area.Select(row),
-    new FieldSelection(corrected.Reference, row.Binding));
+    row.Area,
+    new FieldSelection(corrected.Reference, ElementSelector.ByKey(peaks.Reference, 7)));
 
 // 3. アプリの設定に保存。JSON の読み書きはアプリ側の一例。
 string json = JsonSerializer.Serialize(selected.Export());

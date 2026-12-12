@@ -18,9 +18,9 @@ var cached = before.Compare(after);
 Sample("cached-all", () => Count(cached), n);
 foreach (var (name, binding, expected) in new[]
 {
-    ("ByKey", RepeatBinding.ByKey(rows, n - 1), 1),
-    ("Where", RepeatBinding.Where<int>(rows, id, key => key == n - 1), 1),
-    ("All", RepeatBinding.All(rows), n)
+    ("ByKey", ElementSelector.ByKey(rows, n - 1), 1),
+    ("Where", ElementSelector.Where<int>(rows, id, key => key == n - 1), 1),
+    ("All", ElementSelector.All(rows), n)
 })
 {
     var view = catalog.Prepare(new FieldSelection(value, binding));
@@ -31,7 +31,7 @@ foreach (var (name, binding, expected) in new[]
 var calculation = FieldCatalog<Row>.Define(new("computed"), b =>
     b.Field(new("corrected"), row => row.Value * 2m));
 var extended = catalog.ExtendElement(rows, calculation, (Row row) => row);
-var report = extended.Prepare(new FieldSelection(new(calculation.Id, new("corrected")), RepeatBinding.All(rows)));
+var report = extended.Prepare(new FieldSelection(new(calculation.Id, new("corrected")), ElementSelector.All(rows)));
 var left = new Run(before.Rows.Take(128).ToArray());
 var right = new Run(after.Rows.Take(128).ToArray());
 var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);

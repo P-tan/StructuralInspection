@@ -100,7 +100,7 @@ public sealed class FieldCatalogViewTests
 
         var combined = extended.Prepare(amount, new FieldSelection(TaxAmount),
             new FieldSelection(new(view.Id, new("auto:m:Entries/e")),
-                RepeatBinding.ByIndex(new(view.Id, new("auto:m:Entries")), 1)),
+                ElementSelector.ByIndex(new(view.Id, new("auto:m:Entries")), 1)),
             new FieldSelection(new(original.Id, new("catalog:tax/amount"))));
         var values = combined.Read(order).ToArray();
         Assert.Equal(1, calls);
@@ -126,7 +126,7 @@ public sealed class FieldCatalogViewTests
         var catalog = CatalogOrder.CreateFieldCatalog().Extend(view, order => new TaxReport(order));
         var study = new CatalogId("study");
         var selected = catalog.Prepare(new FieldSelection(new(study, new("auto:m:Rows/e/m:Area")),
-            RepeatBinding.All(new(study, new("auto:m:Rows")))));
+            ElementSelector.All(new(study, new("auto:m:Rows")))));
         Assert.Equal(132d, Assert.IsType<FieldValue.Present>(Assert.Single(selected.Read(new(120)))).Scalar.Value);
         Assert.Throws<ArgumentException>(() => catalog.Extend(SelectionInput.CreateFieldCatalog(),
             _ => throw new InvalidOperationException()));

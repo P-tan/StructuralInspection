@@ -78,7 +78,7 @@ public sealed class FieldRepetitionTests
     public void Key_selection_compares_membership_and_combined_selection_counts_each_entry_once(bool reflection)
     {
         var catalog = Create(reflection);
-        var all = RepeatBinding.All(Field("Prices"));
+        var all = ElementSelector.All(Field("Prices"));
         var keys = new FieldSelection(Field("Prices/k"), all);
         var prices = new FieldSelection(Field("Prices/e"), all);
         var before = new InventoryCatalog(new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase)
@@ -119,7 +119,7 @@ public sealed class FieldRepetitionTests
         var map = configuration.For<InventoryCatalog>().Member(x => x.Prices);
         map.Keys<string>().Formatter((key, _) => "Code-" + key);
         map.Elements<int?>().Formatter((_, _) => throw new InvalidOperationException());
-        var match = RepeatBinding.WhereDisplayValue(Field("Prices"), Field("Prices/k"),
+        var match = ElementSelector.WhereDisplayValue(Field("Prices"), Field("Prices/k"),
             PresentationContext.Current, text => text == "Code-A", configuration.Build());
         var value = Assert.IsType<FieldValue.Present>(Assert.Single(catalog.Prepare(
             new FieldSelection(Field("Prices/e"), match)).Read(Stock("A", 9))));
@@ -132,7 +132,7 @@ public sealed class FieldRepetitionTests
     public void Key_and_value_share_a_path_and_keep_their_own_roles(bool reflection)
     {
         var catalog = Create(reflection);
-        var match = RepeatBinding.ByKey(Field("Prices"), "a");
+        var match = ElementSelector.ByKey(Field("Prices"), "a");
         var key = new FieldSelection(Field("Prices/k"), match);
         var value = new FieldSelection(Field("Prices/e"), match);
         var input = Stock("A", null);

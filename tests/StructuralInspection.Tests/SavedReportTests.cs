@@ -58,7 +58,7 @@ public sealed class SavedReportTests
         var exported = report.Export();
         Assert.Equal(1, exported.Version);
         Assert.Equal(snapshot.Selections.Select(x => x.Reference), exported.Selections.Select(x => x.Reference));
-        Assert.Equal(snapshot.Selections.SelectMany(x => x.Bindings), exported.Selections.SelectMany(x => x.Bindings));
+        Assert.Equal(snapshot.Selections.SelectMany(x => x.ElementSelectors), exported.Selections.SelectMany(x => x.ElementSelectors));
     }
 
     [Theory]
@@ -67,13 +67,13 @@ public sealed class SavedReportTests
     public void Obsolete_references_require_explicit_application_migration(bool reflection)
     {
         var catalog = Catalog(reflection);
-        var old = new SavedFieldSelection(Field("legacy"), VersionOne().Selections[0].Bindings);
+        var old = new SavedFieldSelection(Field("legacy"), VersionOne().Selections[0].ElementSelectors);
         var wrongKey = new SavedFieldSelection(Field("reading"), [
             new(Field("channels"), SavedRepeatKind.ByKey, Key: new("int32", 1, "2147483648"))]);
         var failure = Assert.Throws<FieldSelectionRestoreException>(() =>
             catalog.Restore(new(1, [old, VersionOne().Selections[1], wrongKey])));
         Assert.Equal(new int?[] { 0, 2 }, failure.Errors.Select(error => error.SelectionIndex));
-        var migrated = new SavedFieldSelection(Field("reading"), old.Bindings);
+        var migrated = new SavedFieldSelection(Field("reading"), old.ElementSelectors);
         var report = catalog.Restore(new(1, [migrated]));
         Assert.Equal(7m, Assert.IsType<FieldValue.Present>(Assert.Single(report.Read(
             new([new(-7, 7m, ChannelFeature.None)])))).Scalar.Value);

@@ -25,7 +25,7 @@ if (repetition.Reference != peaks.Reference || repetition.Kind != FieldKind.Repe
 // 2. 全ピークの面積を選ぶ。同じ定義から、キーごとに別の値が得られる。
 var before = new Document([new Peak(1, 120), new Peak(2, 200)]);
 var after = new Document([new Peak(1, 135), new Peak(3, 300)]);
-FieldSelection target = peaks.Area.Select(peaks.All());
+FieldSelection target = peaks.All().Area;
 var allAreas = catalog.Prepare(target);
 var tree = allAreas.Inspect(before);
 
@@ -42,8 +42,8 @@ foreach (var row in rows)
     Console.WriteLine($"{row.Id} | {row.Area}");
 
 // 4. 定義を変えず、対象を ID 1 に限定する。型付き指定と汎用指定を比較する。
-var first = catalog.Prepare(peaks.Area.Select(peaks.ByKey(1)));
-var same = catalog.Prepare(new FieldSelection(peaks.Area.Reference, RepeatBinding.ByKey(peaks.Reference, 1)));
+var first = catalog.Prepare(peaks.ByKey(1).Area);
+var same = catalog.Prepare(new FieldSelection(peaks.Area.Reference, ElementSelector.ByKey(peaks.Reference, 1)));
 foreach (var view in new[] { first, same })
 {
     if (view.Compare(before, after).Changes.Single() is not Change.Modified
@@ -56,8 +56,8 @@ var series = Series.CreateFieldCatalog();
 FieldReference Field(string id) => new(series.Id, new FieldId(id));
 var secondMeasurement = series.Prepare(new FieldSelection(
     Field("area"),
-    RepeatBinding.ByIndex(Field("documents"), 1),
-    RepeatBinding.ByKey(Field("peaks"), 1)));
+    ElementSelector.ByIndex(Field("documents"), 1),
+    ElementSelector.ByKey(Field("peaks"), 1)));
 if (secondMeasurement.Read(new Series([before, after])).Single()
     is not FieldValue.Present { Scalar.Value: 135d })
     throw new InvalidOperationException("2 番目の測定で ID 1 の面積を取得できません。");

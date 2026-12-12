@@ -42,7 +42,7 @@ public sealed class FieldSelectionTests
     public void Actual_key_policy_rejects_duplicate_matches_before_returning_a_second_value(bool reflection)
     {
         var catalog = Create(reflection);
-        FieldSelection Select(string key) => new(NestedArea, RepeatBinding.ByKey(Groups, key), RepeatBinding.ByIndex(Inner, 0));
+        FieldSelection Select(string key) => new(NestedArea, ElementSelector.ByKey(Groups, key), ElementSelector.ByIndex(Inner, 0));
         var batch = catalog.Prepare(Select("A"), Select("a"));
         var input = Input();
         using var results = batch.Read(input).GetEnumerator();
@@ -58,13 +58,13 @@ public sealed class FieldSelectionTests
     public void Nested_bindings_are_checked_from_outer_to_inner(bool reflection)
     {
         var catalog = Create(reflection);
-        var outer = RepeatBinding.ByKey(Groups, "a");
-        var inner = RepeatBinding.ByIndex(Inner, 1);
+        var outer = ElementSelector.ByKey(Groups, "a");
+        var inner = ElementSelector.ByIndex(Inner, 1);
         var bindings = new[] { outer, inner };
         var selection = new FieldSelection(NestedArea, bindings);
         bindings[0] = inner;
-        Assert.Same(outer, selection.Bindings[0]);
-        Assert.Throws<NotSupportedException>(() => ((IList<RepeatBinding>)selection.Bindings).Clear());
+        Assert.Same(outer, selection.ElementSelectors[0]);
+        Assert.Throws<NotSupportedException>(() => ((IList<ElementSelector>)selection.ElementSelectors).Clear());
         var prepared = catalog.Prepare(selection);
         var input = Input();
         var result = Assert.IsType<FieldValue.Present>(Assert.Single(prepared.Read(input)));
@@ -75,10 +75,10 @@ public sealed class FieldSelectionTests
         var wrongOwner = new FieldReference(new("foreign"), NestedArea.FieldId);
         foreach (var invalid in new FieldSelection[]
         {
-            new(wrongOwner, outer, inner), new(NestedArea, RepeatBinding.ByKey(foreign, "a"), inner),
+            new(wrongOwner, outer, inner), new(NestedArea, ElementSelector.ByKey(foreign, "a"), inner),
             new(NestedArea, inner, outer), new(NestedArea, outer), new(NestedArea, outer, inner, inner),
-            new(NestedArea, RepeatBinding.ByKey(Groups, 1), inner), new(Area, RepeatBinding.ByKey(Rows, 1)),
-            new(NestedArea, RepeatBinding.ByIndex(Groups, 0), inner), new(Rows), new(Field("unknown"))
+            new(NestedArea, ElementSelector.ByKey(Groups, 1), inner), new(Area, ElementSelector.ByKey(Rows, 1)),
+            new(NestedArea, ElementSelector.ByIndex(Groups, 0), inner), new(Rows), new(Field("unknown"))
         })
             Assert.Throws<ArgumentException>(() => catalog.Prepare(invalid));
     }
@@ -89,14 +89,14 @@ public sealed class FieldSelectionTests
     public void Distinguishes_missing_row_null_parent_and_present_null(bool reflection)
     {
         var catalog = Create(reflection);
-        var selection = catalog.Prepare(new FieldSelection(Area, RepeatBinding.ByIndex(Rows, 2)));
+        var selection = catalog.Prepare(new FieldSelection(Area, ElementSelector.ByIndex(Rows, 2)));
         FieldValue Read(SelectionInput input) => Assert.Single(selection.Read(input));
         Assert.IsType<FieldValue.Missing>(Read(Input()));
         Assert.IsType<FieldValue.NullAncestor>(Read(Input() with { Rows = null }));
         Assert.IsType<FieldValue.NullAncestor>(Read(Input(null, null, null)));
         var present = Assert.IsType<FieldValue.Present>(Read(Input(null, null, new SelectionRow(null))));
         Assert.Null(present.Scalar.Value);
-        var all = catalog.Prepare(new FieldSelection(Area, RepeatBinding.All(Rows)));
+        var all = catalog.Prepare(new FieldSelection(Area, ElementSelector.All(Rows)));
         Assert.Empty(all.Read(Input()));
     }
 
@@ -106,13 +106,13 @@ public sealed class FieldSelectionTests
     public void Read_is_lazy_repeatable_and_preserves_request_identity(bool reflection)
     {
         var catalog = Create(reflection);
-        var first = new FieldSelection(Area, RepeatBinding.ByIndex(Rows, 0));
-        var second = new FieldSelection(Area, RepeatBinding.ByIndex(Rows, 1));
+        var first = new FieldSelection(Area, ElementSelector.ByIndex(Rows, 0));
+        var second = new FieldSelection(Area, ElementSelector.ByIndex(Rows, 1));
         var original = new[] { second, first };
         var prepared = catalog.Prepare(original);
         original[0] = first;
         Assert.Throws<ArgumentException>(() => catalog.Prepare(original));
-        Assert.Throws<ArgumentException>(() => catalog.Prepare(first, new FieldSelection(Area, RepeatBinding.All(Rows))));
+        Assert.Throws<ArgumentException>(() => catalog.Prepare(first, new FieldSelection(Area, ElementSelector.All(Rows))));
         var row = new SelectionRow(5);
         var input = Input(row, new SelectionRow(8));
         var values = prepared.Read(input);
@@ -132,7 +132,7 @@ public sealed class FieldSelectionTests
     public void Compare_reuses_the_comparison_engine_without_visiting_unselected_values(bool reflection)
     {
         var catalog = Create(reflection);
-        var prepared = catalog.Prepare(new FieldSelection(Area, RepeatBinding.ByIndex(Rows, 1)));
+        var prepared = catalog.Prepare(new FieldSelection(Area, ElementSelector.ByIndex(Rows, 1)));
         var old = new SelectionRow(3);
         var current = new SelectionRow(9);
         var skipped = new SelectionRow(1);
@@ -157,8 +157,8 @@ public sealed class FieldSelectionTests
         Assert.Throws<ArgumentNullException>(() => catalog.Prepare([null!]));
         Assert.Throws<ArgumentNullException>(() => new FieldSelection(null!));
         Assert.Throws<ArgumentNullException>(() => new FieldSelection(Area, [null!]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => RepeatBinding.ByIndex(Rows, -1));
-        var keys = catalog.Prepare(new FieldSelection(Field("auto:m:Groups/k"), RepeatBinding.All(Groups)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ElementSelector.ByIndex(Rows, -1));
+        var keys = catalog.Prepare(new FieldSelection(Field("auto:m:Groups/k"), ElementSelector.All(Groups)));
         var result = Assert.IsType<FieldValue.Present>(Assert.Single(keys.Read(Input())));
         Assert.True(result.IsMapKey);
         Assert.Equal("A", result.Scalar.Value);
