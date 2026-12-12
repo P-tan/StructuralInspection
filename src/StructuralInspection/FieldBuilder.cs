@@ -11,7 +11,7 @@ public sealed partial class FieldCatalog<TSource>
     {
         ArgumentNullException.ThrowIfNull(id);
         var schema = FieldBuilder<TSource>.Bind(define);
-        return new(id, metadata => schema.CreateCatalogPlan(metadata: metadata, finiteDefinition: true));
+        return schema.CreateFieldCatalog(id);
     }
 }
 
@@ -31,7 +31,7 @@ public sealed class FieldBuilder<TSource>
         var fields = new FieldBuilder<TSource>();
         try { define(fields); }
         finally { fields.closed = true; }
-        return GeneratedSchema<TSource>.Object([.. fields.members.OrderBy(m => m.Address.Name, StringComparer.Ordinal)]);
+        return GeneratedSchema<TSource>.DefinedObject([.. fields.members.OrderBy(m => m.Address.Name, StringComparer.Ordinal)]);
     }
 
     /// <summary>取得値を分解せず、単一の値として比較する項目を登録します。</summary>

@@ -125,6 +125,29 @@ public sealed class DynamicFieldTests
         Assert.Single(selected.Compare("abc", "ABC").Changes);
     }
 
+    [Fact]
+    public void Logical_groups_can_reuse_their_input_without_traversing_a_reference_cycle()
+    {
+        int groups = 0;
+        var catalog = FieldCatalog<DynamicRow>.Define(Id, root =>
+            root.Group(new("summary"), row => { groups++; return row; }, summary =>
+                summary.Group(new("metrics"), row => row, metrics =>
+                {
+                    metrics.Field(new("double"), row => row.Area * 2);
+                    metrics.Field<int>(new("unused"), _ => throw new InvalidOperationException());
+                })));
+        var view = catalog.Prepare(new FieldSelection(Ref("double")));
+        var before = new DynamicRow(7, 5);
+        var after = new DynamicRow(7, 6);
+        var tree = view.Inspect(after);
+        Assert.Equal(0, groups);
+        Assert.Equal(12d, Assert.Single(tree.EnumerateScalars()).Scalar.Value);
+        Assert.Contains("summary", tree.RenderHtml());
+        Assert.Equal(1, groups);
+        Assert.IsType<Change.Modified>(Assert.Single(view.Compare(before, after).Changes));
+        Assert.Equal(3, groups);
+    }
+
     private sealed record Branch(string Name, IReadOnlyList<Branch> Children);
 
     [Fact]
