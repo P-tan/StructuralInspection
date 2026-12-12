@@ -59,12 +59,14 @@ internal sealed class CatalogPlan<TSource>
     private readonly Dictionary<string, Definition> fields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GroupDefinition> groups = new(StringComparer.Ordinal);
     private readonly Func<TSource,InspectionNode> inspect;
+    internal static Func<CatalogShape, CatalogShape>? ProjectForProbe { get; set; }
     private readonly Definition[] policyFields = [];
     internal CatalogPlan(CatalogShape root,Func<TSource,InspectionNode> inspect, CatalogMetadata? metadata = null, bool finiteDefinition = false)
     {
         this.inspect=inspect;
         // A builder supplies a finite tree even when distinct levels have the same CLR type.
         // Inferred schemas still require recursion detection. Both paths retain the depth limit.
+        if (ProjectForProbe is { } project) root = project(root);
         Visit(root,"",[],finiteDefinition ? null : new HashSet<Type>(),metadata);
     }
 

@@ -1,0 +1,51 @@
+using StructuralInspection;
+using System.Diagnostics;
+foreach (var depth in new[] { 8, 10, 12, 14 })
+{
+    foreach (bool generated in new[] { true, false })
+    {
+        Func<int> count = (depth, generated) switch
+        {
+            (8,true) => () => Root8.CreateFieldCatalog().Fields.Count,
+            (10,true) => () => Root10.CreateFieldCatalog().Fields.Count,
+            (12,true) => () => Root12.CreateFieldCatalog().Fields.Count,
+            (14,true) => () => Root14.CreateFieldCatalog().Fields.Count,
+            (8,false) => () => ReflectionInspection.CreateFieldCatalog<Root8>(new("tree")).Fields.Count,
+            (10,false) => () => ReflectionInspection.CreateFieldCatalog<Root10>(new("tree")).Fields.Count,
+            (12,false) => () => ReflectionInspection.CreateFieldCatalog<Root12>(new("tree")).Fields.Count,
+            _ => () => ReflectionInspection.CreateFieldCatalog<Root14>(new("tree")).Fields.Count
+        };
+        long bytes = GC.GetAllocatedBytesForCurrentThread();
+        try
+        {
+            var size = count();
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            if (size != 3 * (1 << depth) - 1) throw new InvalidOperationException($"Got {size} at {depth}");
+            Console.WriteLine($"{depth} {generated} {size} {allocated}");
+        }
+        catch (NotSupportedException ex)
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            Console.WriteLine($"{depth} {generated} {ex.Message} {allocated}");
+        }
+    }
+}
+[GenerateFieldCatalog("tree")] public sealed partial record Root8(Level8 Node);
+[GenerateFieldCatalog("tree")] public sealed partial record Root10(Level10 Node);
+[GenerateFieldCatalog("tree")] public sealed partial record Root12(Level12 Node);
+[GenerateFieldCatalog("tree")] public sealed partial record Root14(Level14 Node);
+public sealed record Level0(int Value);
+public sealed record Level1(Level0 Left, Level0 Right);
+public sealed record Level2(Level1 Left, Level1 Right);
+public sealed record Level3(Level2 Left, Level2 Right);
+public sealed record Level4(Level3 Left, Level3 Right);
+public sealed record Level5(Level4 Left, Level4 Right);
+public sealed record Level6(Level5 Left, Level5 Right);
+public sealed record Level7(Level6 Left, Level6 Right);
+public sealed record Level8(Level7 Left, Level7 Right);
+public sealed record Level9(Level8 Left, Level8 Right);
+public sealed record Level10(Level9 Left, Level9 Right);
+public sealed record Level11(Level10 Left, Level10 Right);
+public sealed record Level12(Level11 Left, Level11 Right);
+public sealed record Level13(Level12 Left, Level12 Right);
+public sealed record Level14(Level13 Left, Level13 Right);
