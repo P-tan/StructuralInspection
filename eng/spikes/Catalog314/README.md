@@ -1,0 +1,47 @@
+# 定義の共有と選択画面での利用検証
+
+[課題 #314](https://github.com/P-tan/StructuralInspection/issues/314) の [製品実装 #317](https://github.com/P-tan/StructuralInspection/pull/317) を確認した。測定対象は変更前の `d8441415b037c420601e562835914ff30ea6d0ea` と変更後の `9a40e35c04bee8fb9ecd8cd01b9c9337580d6bf8`。2026-12-12、Linux x64、SDK 11.0.101、Release、.NET 10.0.16。割当は 1 回予熱後、同じスレッドで 1 回実行したときのマネージド割当バイト数。GC 後の保持量や時間短縮率は計測対象外。
+
+## 実行結果
+
+[変更前](si-main.txt) と [変更後](si-share314.txt)。同じ型の Left と Right を持つオブジェクトを n 段重ね、最下段に Value を持つ。項目数は 3 × 2ⁿ − 1。
+
+| 段数 | 項目数 | 方式 | 変更前の構築 B | 変更後の構築 B | 右端まで開く B | 1 項目の準備・保存・復元 B |
+|---:|---:|---|---:|---:|---:|---:|
+| 14 | 49,151 | 生成 | 76,261,920 | 99,648 | 107,616 | 80,936 |
+| 14 | 49,151 | Reflection | 79,407,936 | 106,288 | 107,616 | 80,120 |
+| 20 | 3,145,727 | 生成 | 未実施 | 130,872 | 191,808 | 123,560 |
+| 20 | 3,145,727 | Reflection | 未実施 | 139,496 | 191,808 | 122,744 |
+| 24 | 50,331,647 | 生成 | 未実施 | 148,808 | 261,056 | 152,728 |
+| 24 | 50,331,647 | Reflection | 未実施 | 158,648 | 261,056 | 151,912 |
+
+- 構築は CreateFieldCatalog の呼び出し。変更前は過大な割当を避けるため 14 段まで。変更後は 30 段でも試し、3,221,225,471 件は Count に収まらず構築時に拒否された。
+- 開く操作では GetChildren の直下の結果を配列にして右へ進み、最後は葉であることを検査する。最上位から末尾までの一連の費用であり、途中の段ごとに経路と ID を作るため、経路長に比例するという保証はない。全経路の一覧作成や全件の保存を高速化したものでもない。
+- 準備・保存・復元は末尾の FieldReference を作り Prepare → Export → Restore するまで。最終的に 3 → 7 の変更が 1 件であり、その変更から同じ定義を引けることを検査した。選択した経路の比較に要した割当量は表に含まない。
+- 同じコミットの通常の [API 性能回帰検査 .NET 10](fcosts-net10.0) と [.NET 11](fcosts-net11.0) は、ローカルの --strict で各 103 件すべて上限以内。時間比には実行環境による揺れがある。
+
+## 再現
+
+この記録を含むリポジトリのルートで次を実行する。別のビルド出力を使い、製品ソースの参照先を切り替える。
+
+```sh
+base=$(mktemp -d)
+git worktree add --detach "$base/old" d8441415b037c420601e562835914ff30ea6d0ea
+git worktree add --detach "$base/new" 9a40e35c04bee8fb9ecd8cd01b9c9337580d6bf8
+for target in old new; do
+  dest="$base/probe-$target"
+  mkdir "$dest"
+  cp eng/spikes/Catalog314/{Probe.csproj,Program.cs} "$dest"
+  baseline=false
+  if [ "$target" = old ]; then baseline=true; fi
+  dotnet build "$dest/Probe.csproj" -c Release -warnaserror -p:TargetRoot="$base/$target" -p:Baseline=$baseline
+  dotnet "$dest/bin/Release/net10.0/Probe.dll"
+done
+```
+
+## 初見の利用者による確認
+
+対象は 9a40e35 のローカルパッケージ 4.0.0-alpha.1、SHA-256 は `7abcc6525c72dfe6e6312fac81bd1ae2936b4061fd3f313916dab45e8c88cca3`。同梱 Skill を eng/skill_trial.py で展開した。開発履歴を渡さず、別々の新規エージェントが初稿を書いた。モデルの正確なビルド番号は不明。初稿のコードだけを評価側のプロジェクトに移し、資格情報を渡さず、新しい NuGet キャッシュと候補のみのローカルソースで復元。両方とも .NET 10 と 11 で警告エラー化ビルド、実行が成功した。各 1 回の試行で、成功率の推定や安定版の公開判定には使わない。
+
+- [規定課題の初稿](first/Program.cs) と [結果](first/output.txt)。task.txt、SKILL.md、references の entrypoints.md、results.md、projection.md を参照した。固定 ID volume、表示名「送液量」、保存・復元、40 → 42 の変更 1 件、変更と投影行の逆引き、左右各 1 回の計算、Noise のみの変更 0 件を検査。計算回数の確認と副作用の回避を両立するため、参照ごとのカウンターは検証だけに用いた。
+- [ツリー操作の追加課題の初稿](tree/Program.cs) と [結果](tree/output.txt)。SKILL.md、references の entrypoints.md、source-generator.md、inspection.md、results.md を参照した。Document → Peaks → 要素 → Area と入力なしで枝を開き、ID 7 の面積を取得。ID 8 の値も変わり順序も入れ替わる中で、ID 7 だけの 100 → 105 の変更と逆引きを検査。選択後も面積の親のパスがキーであることは初稿作成時の仮定で、実行時に確認した。

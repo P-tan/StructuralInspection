@@ -1,0 +1,9 @@
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:04.52
+net10.0
+送液量 40 → 42 の変更 1 件、左右各 1 回の計算、Noise のみの変更 0 件を確認しました。
+net11.0
+送液量 40 → 42 の変更 1 件、左右各 1 回の計算、Noise のみの変更 0 件を確認しました。
