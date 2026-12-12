@@ -213,6 +213,30 @@ view.WriteMarkdown(Console.Out, context, report);
 
 モデル全体を比較する場合はカタログを用意する必要はありません。比較対象を利用者が選ぶ場合や、実行時に計算項目を定義する場合はカタログを使います。[三つの構造定義の使い分け](logical-structure.md) も参照してください。
 
+### 再帰する型のどこまでを比較するか
+
+部品が子部品の一覧を持つとき、目的によって入口が変わります。
+
+| 目的 | 選ぶ操作 | 結果 |
+|---|---|---|
+| 組み立て全体の変更を検出する | モデルの `CompareStructure` | 有限の木を比較。同じ部品を二つの親が参照していても、それぞれの経路で変更を検出 |
+| 直下の部品の値だけを比べる | 下の例の `Define` と `Prepare` | 子の ID で照合。孫だけの変更は対象外 |
+| 孫の差分を記録し、画面では子まで見せる | 全体を比較してから投影や表示の深さを設定 | 元の変更は残る |
+
+`Node.Children` が再び `Node` を要素に持つ場合、自動カタログでは定義の経路が無限に続きます。実際の入力が空でも、生成・Reflection とも構築時に `NotSupportedException` となります。必要な深さが決まっていれば、次のように定義できます。
+
+```csharp
+var catalog = FieldCatalog<Node>.Define(new("parts"), fields =>
+    fields.Repeat(new("children"), node => node.Children, child => child.Id,
+        row => row.Field(new("value"), child => child.Value)));
+var children = new FieldReference(catalog.Id, new("children"));
+var value = new FieldReference(catalog.Id, new("value"));
+var view = catalog.Prepare(new FieldSelection(value, ElementSelector.All(children)));
+var changes = view.CompareStructure(before, after).Changes;
+```
+
+モデルの直接展開では、同一経路で祖先に戻る循環や、構造の深さが 256 段を超える入力は扱えません。コレクションも 1 段です。違反した経路を評価すると `InvalidOperationException` が発生します。`HasChanges` は最初の差分で止まるので入力全体の検証には使えません。[生成と Reflection の実行例](../tests/StructuralInspection.Tests/RecursiveStructureTests.cs) を参照してください。
+
 ### 定義のツリーから値をたどる
 
 「ピークの面積」はカタログに一度だけ定義します。ピークが 2 件ある測定では、その定義に対応する値が 2 か所に現れます。
@@ -556,7 +580,7 @@ public sealed partial class TaxView(Order order)
 
 [計測帳票の実行例](../examples/MeasurementReport/Program.cs) では、`ReportValue<decimal?>` を宣言するだけで基本型が決まります。`Value(1.234m)`、`Text("N.D.")`、`Unavailable("N/A")`、`Error("E01", "詳細")` は別の状態です。この4状態は固定です。独自の状態は独自の型と `WithVariant` で定義します。既定では代替文字列をそのまま表示し、測定不能とエラーにはコードを表示します。エラー詳細も比較対象です。画面で必要なときだけ明示的に表示します。値自体の null、Value(null)、行がない場合、途中の親が null の場合も区別します。
 
-独自の構造体 `Money` を単一値に指定した場合も、`Money?` 型の項目には `Money?` の書式と比較器を設定します。値が入っていても `Scalar.DeclaredType` は `typeof(Money?)` です。取得済みの `Money` と `Money?` を直接比べると、同額でも宣言型の違いが変更になります。
+独自の構造体 `Money` を単一値に指定した場合も、`Money?` 型の項目には `Money?` の書式と比較器をカタログの `FieldFormat.For<Money?>` と `WithComparer<Money?>` で設定します。値が入っていても `Scalar.DeclaredType` は `typeof(Money?)` です。取得済みの `Money` と `Money?` を直接比べると、同額でも宣言型の違いが変更になります。
 
 既存の独自型は `[InspectionAtomic]` で一つの値とし、抽出関数を指定します。たとえば次のように既存の型を維持できます。
 
