@@ -280,6 +280,15 @@ jobs:
           dotnet build benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release -warnaserror
           dotnet run --project benchmarks/DiffBenchmarks/DiffBenchmarks.csproj -c Release --no-build | tee diff-benchmark.md
           cat diff-benchmark.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Check v4 API time ratios and allocation budgets
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build benchmarks/V4ApiCosts -c Release -warnaserror
+          for tfm in net10.0 net11.0; do
+            echo "## API costs ($tfm)" >> "$GITHUB_STEP_SUMMARY"
+            dotnet "benchmarks/V4ApiCosts/bin/Release/$tfm/V4ApiCosts.dll" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
       - name: Measure v3 projection and presentation
         if: (github.head_ref == 'spike/v3-dependency-free-package' || github.head_ref == 'feature/v3-comparison-foundation')
         shell: bash
