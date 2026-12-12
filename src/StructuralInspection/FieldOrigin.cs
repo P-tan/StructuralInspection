@@ -9,7 +9,7 @@ public sealed partial class FieldCatalog<TSource>
     /// <summary>このカタログの選択から投影した行を、表示上の位置やラベルに依存せずに解決します。</summary>
     /// <remarks>同じインスタンスの選択を使ってください。ルート、合成用の親、辞書の見出し、
     /// モデルの直接投影、別カタログの行は false です。入力の値は読み直しません。</remarks>
-    public bool TryResolveField(ProjectedNode row, [NotNullWhen(true)] out FieldDefinition? field)
+    public bool TryGetField(ProjectedNode row, [NotNullWhen(true)] out FieldDefinition? field)
     {
         ArgumentNullException.ThrowIfNull(row);
         field = row.Role switch
@@ -24,7 +24,7 @@ public sealed partial class FieldCatalog<TSource>
     /// <summary>このカタログの選択による変更から、対応する論理項目を取得します。</summary>
     /// <remarks>並べ替えは繰り返し自体を返します。計算式の依存元は推論しません。
     /// 直接比較や別カタログの結果、対応する定義がない変更は false です。</remarks>
-    public bool TryResolveField(Change change, [NotNullWhen(true)] out FieldDefinition? field)
+    public bool TryGetField(Change change, [NotNullWhen(true)] out FieldDefinition? field)
     {
         ArgumentNullException.ThrowIfNull(change);
         field = change switch

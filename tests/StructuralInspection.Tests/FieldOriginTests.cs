@@ -196,8 +196,8 @@ public sealed class FieldOriginTests
     }
 
     private static FieldReference? Resolve<T>(FieldCatalog<T> catalog, ProjectedNode row)
-        => catalog.TryResolveField(row, out var field) ? field.Reference : null;
+        => catalog.TryGetField(row, out var field) ? field.Reference : null;
 
     private static FieldReference? Resolve<T>(FieldCatalog<T> catalog, Change change)
-        => catalog.TryResolveField(change, out var field) ? field.Reference : null;
+        => catalog.TryGetField(change, out var field) ? field.Reference : null;
 }

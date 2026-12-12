@@ -429,4 +429,4 @@ var comparison = view.Compare(before, after);
 
 ## 帳票の変更行から項目設定を開く
 
-[送液量の計算例](report-review.md) を参照。列の ID が既知なら TryGetField、取得済みの Change や ProjectedNode から対応する定義へ戻るなら同じカタログの TryResolveField を使う。表示名や並びから項目 ID を組み立てる必要はない。計算列から元の入力の依存関係を推定する機能はない。
+[送液量の計算例](report-review.md) を参照。同じカタログの TryGetField に、既知の FieldReference、取得済みの Change または ProjectedNode を渡す。表示名や並びから項目 ID を組み立てる必要はない。計算列から元の入力の依存関係を推定する機能はない。
