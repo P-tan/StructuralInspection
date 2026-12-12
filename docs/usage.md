@@ -220,7 +220,7 @@ view.WriteMarkdown(Console.Out, context, report);
 | 目的 | 選ぶ操作 | 結果 |
 |---|---|---|
 | 組み立て全体の変更を検出する | モデルの `CompareStructure` | 有限の木を比較。同じ部品を二つの親が参照していても、それぞれの経路で変更を検出 |
-| 直下の部品の値だけを比べる | 下の例の `Define` と `Prepare` | 子の ID で照合。孫だけの変更は対象外 |
+| 直下の部品の構成と値を比べる | 下の例の `Define` と `Prepare` | 子の ID で照合。孫だけの変更は対象外 |
 | 孫の差分を記録し、画面では子まで見せる | 全体を比較してから投影や表示の深さを設定 | 元の変更は残る |
 
 `Node.Children` が再び `Node` を要素に持つ場合、自動カタログでは定義の経路が無限に続きます。実際の入力が空でも、生成・Reflection とも構築時に `NotSupportedException` となります。必要な深さが決まっていれば、次のように定義できます。
@@ -241,7 +241,7 @@ var changes = view.CompareStructure(before, after).Changes;
 
 「ピークの面積」はカタログに一度だけ定義します。ピークが 2 件ある測定では、その定義に対応する値が 2 か所に現れます。
 
-**1. 入力を読む前に、定義の親子関係を確認します。** [クイックスタート](../README.md#クイックスタート) の `Document` を例にします。
+**1. 入力を開く前に、選択画面に項目を表示します。** 以下の断片は[型付きの選択例](#ツリーから比較する項目を選ぶ)の `Document` を使います。
 
 ```text
 Document（仮想ルート）
@@ -251,31 +251,32 @@ Document（仮想ルート）
       └─ Id              Scalar    ピーク ID
 ```
 
-`catalog.Fields` はこの定義を親から順に並べた一覧です。各 `FieldDefinition` の `Reference` が自身を、`Parent` が直上の定義を指します。この例では `Document` 自体は一覧に入らず、`Peaks` の定義の `Parent`は `null` です。`Area` の親はピーク 1 件の定義です。
-
-以下の断片は[型付きの選択例](#ツリーから比較する項目を選ぶ)の `Document` を使います。
+`catalog.GetChildren()` で最上位の項目を表示します。利用者が項目を開いたら、その項目の `Reference` を渡して直下の項目だけを取得します。この例では最上位に `Peaks` が一つあり、その直下にはピーク 1 件を表す `Group` があります。
 
 ```csharp
 var catalog = Document.CreateFieldCatalog();
-var peaks = Document.Fields.Peaks;
-var children = catalog.Fields.ToLookup(field => field.Parent);
-var roots = children[null];                // 最上位の定義
-var element = children[peaks.Reference].Single();
-var members = children[element.Reference]; // Area と Id
+var peaks = catalog.GetChildren().Single();                 // Peaks
+var element = catalog.GetChildren(peaks.Reference).Single(); // 要素の Group
+var members = catalog.GetChildren(element.Reference);       // Area と Id
 ```
 
-これは `Document` のようにオブジェクトを繰り返す例です。数値のリストでは要素自体が `Scalar`、辞書ではキーと値が繰り返しの直下に並びます。明示 ID は `area` のように親の名前を含まないこともあるので、階層は `Parent` でたどります。
+`catalog.Fields` はすべての定義を親から順に並べた一覧です。`Document` 自体は一覧に入らず、最上位の `Parent` は `null` です。既知の親または `null` に対し、`GetChildren(parent)` は `Fields.Where(f => f.Parent == parent)` と同じ順で項目を返します。単一値の直下は空です。カタログにない親を渡すと、呼び出した時点で `ArgumentException` が発生します。
+
+数値のリストでは要素自体が `Scalar`、辞書ではキーと値が繰り返しの直下に並びます。明示 ID は親の名前を含まないこともあるので、親に戻るには `Parent` を使います。
 
 **2. 読みたい項目を指定してから、入力を展開します。**
 
-「すべてのピークの面積」を指定するには、`Peaks` から `All()` で全要素を選び、`Area` をたどります。この指定を表すのが `FieldSelection` です。ピークが 0 件でも 100 件でも指定は一つで、作る時点では入力は不要です。
+画面で `Area` を選んだとします。次の例の 1 行目では、画面での選択を再現するために型付きの参照を使います。実際の画面では選択した行の `FieldDefinition` をそのまま `area` として使えます。
+
+選んだ葉の参照と、どのピークを対象にするかを `FieldSelection` に渡します。全件を選ぶ場合は `ElementSelector.All` に繰り返しの `Peaks` を指定します。要素の `Group` に対する指定は不要です。
 
 ```csharp
-FieldSelection target = peaks.All().Area; // 全ピークの面積を指定
-var allAreas = catalog.Prepare(target);   // 定義と照合
+var area = members.Single(f => f.Reference == Document.Fields.Peaks.Area.Reference);
+var target = new FieldSelection(area.Reference, ElementSelector.All(peaks.Reference));
+var allAreas = catalog.Prepare(target); // 入力を開く前に定義と照合
 
 var before = new Document([new Peak(1, 120), new Peak(2, 200)]);
-var tree = allAreas.Inspect(before);      // 入力に適用
+var tree = allAreas.Inspect(before);
 ```
 
 ```text
@@ -300,11 +301,28 @@ Document
 
 `tree.Project()` で投影結果が得られたとき、`ProjectedNode` の `EnumerateRows()` は投影したツリーの各項目を 1 行ずつ返します。1 ピークが複数行になることもあります。繰り返しが入れ子なら、測定ごとに表を分けるか、測定とピークの組を 1 行にするかも表示側で決めます。
 
+**4. 同じ選択で次の測定と比較します。** 値だけが必要なら `allAreas.Read(before)`、変更を確認するなら `CompareStructure` を使います。
+
+```csharp
+var after = new Document([new Peak(1, 135), new Peak(3, 300)]);
+var comparison = allAreas.CompareStructure(before, after);
+foreach (var change in comparison.Changes)
+    Console.WriteLine(change.GetType().Name);
+```
+
+ID 1 の面積の変更、ID 2 の削除、ID 3 の追加が各 1 件です。`dotnet run --project examples/FieldTree` で定義のツリー、面積の表、差分の種類を順に確認できます。
+
+#### 大きなカタログで項目を探す
+
+同じ型の項目が左と右にある場合、定義の内部表現を共有しても左右の `FieldReference` は別です。項目の同一性は `Reference` で判定してください。大きなカタログでは定義を必要なときに作るため、同じ項目でも毎回同じオブジェクトを返す保証はありません。
+
+`Fields.Count` の取得、添字でのアクセス、既知の ID の `TryGetField` に全件の列挙は不要です。保存した選択は直接 `Restore` で復元できます。全経路を展開したときの定義数が `int.MaxValue` を超えると、構築時に `NotSupportedException` が発生します。
+
 <a id="コードで比較する列を指定する"></a>
 
 ### ツリーから比較する項目を選ぶ
 
-繰り返しを通るたびに、どの要素を対象にするかを指定します。**全件なら `All()` が必要です。** 同じ測定で選び方を変えると、対象となる値も変わります。
+コードで列を決める場合は、型付きの `var peaks = Document.Fields.Peaks;` を使えます。繰り返しを通るたびに、どの要素を対象にするかを指定します。上の画面で選んだ「全ピークの面積」は `peaks.All().Area` と書けます。
 
 | 式 | 用途 | 上の入力で `Read` した値 |
 |---|---|---|
@@ -338,7 +356,7 @@ ID 1 の面積の変更 120 → 135 だけが残ります。`catalog.Prepare(pea
 - 要素を決める前の `peaks.Area` は `FieldColumn` です。`peaks.Area.Format((value, c) => value.ToString("F2", c.Culture))` で書式を作り、`catalog.CreatePresentation(...)` に渡せます。`peaks.Area.WithComparer(catalog, comparer)` は面積の比較規則を指定したカタログを返します。
 - `Document.Fields` はモデルの宣言に沿って生成されます。`catalog.Fields` は設定を適用した項目一覧です。`Prepare` は選択をこの定義と照合し、選択した項目・要素の指定・値の型を確認します。準備した選択は `Read`・`Inspect`・`CompareStructure` で再利用できます。
 - 型付きでたどれるのはオブジェクトと、オブジェクトを要素とする `IReadOnlyList<T>` などのリストです。辞書、実行時に追加した項目、Reflection 経路などでは識別子を使います。既存の `Fields` やリスト要素の `Reference` などと生成名が衝突するときは、メンバー名を変更するか `TypedFields` を省略します。
-- 大きなモデルでは、同じ型を多くの経路から参照すると生成量が増えます。生成するグループと一覧の型の展開が 4,096 回、またはモデルの深さが 128 を超える場合は、診断 `SI001` を返します。カタログを分けるか、必要な項目だけを持つ View を用意してください。`TypedFields` を省略すると選択用コードの生成は省けますが、実行時に作るカタログは経路ごとに項目を展開するため、同じ型の再利用が多い場合は構築コストが残ります。
+- 大きなモデルでは、同じ型を多くの経路から参照すると生成量が増えます。生成するグループと一覧の型の展開が 4,096 回、またはモデルの深さが 128 を超える場合は、診断 `SI001` を返します。画面で選ぶ場合は `TypedFields` を省略し、`GetChildren` で取得した項目の `Reference` を使えます。型付きで選ぶ場合は、カタログを分けるか、必要な項目だけを持つ View を用意してください。
 
 ### 同じ名前の項目が別の親にある場合
 

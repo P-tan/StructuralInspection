@@ -50,10 +50,11 @@ public sealed partial class FieldCatalog<TSource>
     {
         ArgumentNullException.ThrowIfNull(extract);
         var definition = RequireScalar(field);
+        if (sparse is not null) return Configure(field, c => c.WithVariant(field, extract));
         var descriptor = CatalogVariantDescriptor.Runtime(extract);
         var plan = Plan.BindVariants(new Dictionary<string, CatalogVariantDescriptor> { [Resolve(field)] = descriptor });
         var fields = Fields.Select(f => f == definition ? f.WithVariant(descriptor) : f).ToArray();
-        return new(Id, Array.AsReadOnly(fields), prefixes, plan);
+        return new(Id, Array.AsReadOnly(fields), Prefixes, plan);
     }
 
     /// <summary>この項目の論理比較だけに格納型の等価性を指定します。照合キーの規則は維持します。</summary>
@@ -61,11 +62,12 @@ public sealed partial class FieldCatalog<TSource>
     {
         ArgumentNullException.ThrowIfNull(comparer);
         RequireScalar(field);
+        if (sparse is not null) return Configure(field, c => c.WithComparer(field, comparer));
         var plan = Plan.BindFieldComparers(new Dictionary<string, IInspectionEquality>
         {
             [Resolve(field)] = InspectionIdentity.CreateTyped(comparer)
         });
-        return new(Id, Fields, prefixes, plan);
+        return new(Id, Fields, Prefixes, plan);
     }
 
     /// <summary>基本値どうしとその他の状態どうしの論理比較を指定します。異なる区分は常に区別します。</summary>
@@ -73,8 +75,10 @@ public sealed partial class FieldCatalog<TSource>
         IEqualityComparer<TBasic> basic, IEqualityComparer<TStorage> other)
     {
         var descriptor = RequireScalar(field).Variant ?? throw new ArgumentException("Expected a variant field.", nameof(field));
-        var plan = Plan.BindVariantComparer(Resolve(field), descriptor.Extractor<TStorage, TBasic>(), basic, other);
-        return new(Id, Fields, prefixes, plan);
+        ArgumentNullException.ThrowIfNull(basic);
+        ArgumentNullException.ThrowIfNull(other);
+        var extract = descriptor.Extractor<TStorage, TBasic>();
+        return WithComparer(field, new CatalogVariantComparer<TStorage, TBasic>(extract, basic, other));
     }
 
     /// <summary>このカタログの取得結果、表示検索と比較出力に使う表示設定を作ります。</summary>
@@ -86,6 +90,16 @@ public sealed partial class FieldCatalog<TSource>
     {
         ArgumentNullException.ThrowIfNull(defaults);
         ArgumentNullException.ThrowIfNull(formats);
+        if (sparse is not null)
+        {
+            var paths = new HashSet<FieldReference>();
+            foreach (var format in formats)
+            {
+                ArgumentNullException.ThrowIfNull(format);
+                paths.Add(format.Reference);
+            }
+            return Reduce(paths).CreatePresentation(defaults, formats);
+        }
         var bound = new Dictionary<string, CatalogFieldFormatter>(StringComparer.Ordinal);
         foreach (var format in formats)
         {

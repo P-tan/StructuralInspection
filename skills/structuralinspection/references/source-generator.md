@@ -12,7 +12,7 @@
 
 `[GenerateFieldCatalog("method", TypedFields = true)]` で宣言上のツリーを `Method.Fields` に生成する。既定は false。対象はオブジェクトと、オブジェクトを要素とする `IReadOnlyList<T>` などのリスト。既存の `Fields` やリスト要素の `Reference` などとの衝突時は名前を変更するか、識別子で選ぶ。
 
-- 設定適用後の定義は `catalog.Fields`。`var children = catalog.Fields.ToLookup(f => f.Parent);` を作り、`children[null]` から `children[field.Reference]` をたどる。ID の文字列を分割しない。値を含むツリーは `prepared.Inspect(input)`。
+- 設定適用後の定義は `catalog.GetChildren()` から `catalog.GetChildren(field.Reference)` で直下をたどる。全経路が必要なときだけ `catalog.Fields` を列挙する。ID の文字列を分割しない。値を含むツリーは `prepared.Inspect(input)`。
 - 繰り返しのない葉は `catalog.Prepare(Method.Fields.Pump.Name)`。`Prepare` への引数で `ScalarField<TValue>` が `FieldSelection` に暗黙変換される。
 - `var peaks = Method.Fields.Peaks;` とする。`peaks.Area` は定義（`FieldColumn`）。`Prepare(peaks.Area)` はコンパイル不可。全件は `peaks.All().Area`、キー付きは `peaks.ByKey(7).Area`、位置照合なら `peaks.ByIndex(0).Area`。各繰り返しで明示する。例は `Method.Fields.Runs.ByKey(3).Peaks.ByIndex(0).Area`。
 - `var area = peaks.Area;` として `area.Format((value, c) => value.ToString("F2", c.Culture))` を `catalog.CreatePresentation` に渡す。状態を持つ項目は `FieldFormat.Variant<TStorage, TBasic>(area.Reference, ...)`。項目の比較規則は `area.WithComparer(catalog, comparer)` が返すカタログに適用される。

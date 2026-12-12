@@ -16,6 +16,10 @@
 | 装置の仕様から列を作る | [FieldCatalog&lt;T&gt;.Define](../examples/DynamicReport/Program.cs) | 生成済みカタログにも合成可能。以下の選択操作は共通 |
 | 統計値の対象を変える | [データと条件を入力として渡す](../examples/AggregateReport/Program.cs) | カタログを使い回し、左右別々に集計する |
 
+## 入力を開く前に項目を選ぶ
+
+選択画面では `catalog.GetChildren()` で最上位を表示し、利用者が親を開いたら `catalog.GetChildren(parent.Reference)` で直下を列挙する。繰り返しの定義と入力中の各要素は別で、ここでは実データの行数も値も取得しない。[定義のツリーと値](usage.md#定義のツリーから値をたどる) を参照。
+
 ## 利用の流れ
 
 [動的な分析帳票](../examples/DynamicReport/Program.cs) の選択処理。入力型 `Run` には `[GenerateFieldCatalog("run", TypedFields = true)]` を指定する。装置で使える列は実行時に登録し、行は元のピーク ID で選ぶ。ID 7 の面積が 5 から 6 に変わると、係数 2 の補正値は 10 から 12 に変わる。

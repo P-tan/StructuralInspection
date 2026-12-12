@@ -7,6 +7,7 @@ public sealed class ElementSelector
     private readonly Type? keyType;
     private readonly object? key;
     private readonly Condition? condition;
+    internal FieldReference? ConditionField => condition?.Field;
     private sealed record Condition(FieldReference Field, Type? ValueType, Func<object?, bool> Test,
         PresentationContext? Context = null, PresentationConfiguration? Configuration = null);
 

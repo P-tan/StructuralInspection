@@ -66,6 +66,19 @@ internal sealed class CatalogPlan<TSource>
         // A builder supplies a finite tree even when distinct levels have the same CLR type.
         // Inferred schemas still require recursion detection. Both paths retain the depth limit.
         Visit(root,"",[],finiteDefinition ? null : new HashSet<Type>(),metadata);
+        if (metadata is { Exceeded: true })
+            metadata.Graph = new(metadata.Id, root, finiteDefinition);
+    }
+
+    // Retain only the original evaluator, not the speculative small index.
+    internal Func<HashSet<FieldReference>, FieldCatalog<TSource>> PathSelector(CatalogId id, SharedCatalogGraph graph)
+    {
+        var evaluate = inspect;
+        return paths => new(id, metadata =>
+        {
+            metadata.AllowSharing = false;
+            return new(graph.Select(paths), evaluate, metadata, finiteDefinition: true);
+        });
     }
 
     private CatalogPlan(Dictionary<string,Definition> fields,Dictionary<string,GroupDefinition> groups,
@@ -485,6 +498,9 @@ internal sealed class CatalogPlan<TSource>
     // A catalog owns its plan. Do not intern this marker across catalog instances,
     // even for identical schemas. It is allocated only for selected trees.
     private PathSegment.Root? selectionRoot;
+    // Before publishing a reduced plan, associate its marker with the catalog
+    // that owns all independently prepared selections. Never retain the catalog.
+    internal void SetSelectionOwner(object owner) => selectionRoot = new(new InspectionPath(), owner);
     internal PathSegment.Root SelectionRoot =>
         LazyInitializer.EnsureInitialized(ref selectionRoot, static () => new(new InspectionPath()));
 
@@ -935,6 +951,13 @@ internal sealed class CatalogPlan<TSource>
     private void Visit(CatalogShape shape, string path, ImmutableArray<Step> steps, HashSet<Type>? active,
         CatalogMetadata? metadata, FieldReference? parent = null, CatalogMember? origin = null)
     {
+        // Use a compact direct index for small schemas. Bound the speculative
+        // work even for an exponentially expanding tree of reused shapes.
+        if (metadata is { AllowSharing: true, Fields.Count: >= 32 })
+        {
+            metadata.Exceeded = true;
+            return;
+        }
         // Descendants keep using the relative inspection IDs, even when this definition is pinned.
         string id = origin?.FieldId ?? "auto:" + path;
         if (origin?.FieldId is not null)
@@ -958,8 +981,11 @@ internal sealed class CatalogPlan<TSource>
                 groups.Add(id, new(id, shape.Type, shape.Kind, steps));
                 var group = steps.IsEmpty ? null : metadata?.Add(id, parent, FieldKind.Group, null, origin?.Identity);
                 foreach (var member in shape.Members!.OrderBy(m => m.Identity.Id, StringComparer.Ordinal))
+                {
+                    if (metadata?.Exceeded == true) break;
                     Visit(member.Shape(), Append(path, "m:" + Encode(member.Identity.Id)),
                         steps.Add(new(member.Identity.Id, null, CatalogKind.Object, null)), active, metadata, group, member);
+                }
             }
             else if (shape.Kind is CatalogKind.Sequence or CatalogKind.KeyedSequence or CatalogKind.Map or CatalogKind.Set)
             {

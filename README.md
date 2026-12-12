@@ -72,7 +72,7 @@ dotnet run --project examples/PeakReport -c Release --no-restore
 
 | 目的 | プロジェクト | 主な操作 |
 |---|---|---|
-| 項目の定義をたどり、入力をツリーに展開して表にする | [FieldTree](examples/FieldTree/Program.cs) | `Parent`、`All()`、`ByKey`、`Inspect` |
+| 項目の定義をたどり、入力をツリーに展開して表にする | [FieldTree](examples/FieldTree/Program.cs) | `GetChildren`、`All()`、`ByKey`、`Inspect` |
 | 同じデータから元の値と計算結果を別々に比較する | [ViewComparison](examples/ViewComparison/Program.cs) | `MapSource`、`Extend` |
 | 指定したピークの計算列を選び、保存・復元して出力する | [PeakReport](examples/PeakReport/Program.cs) | `ExtendElement`、`ByKey`、`Export`、`Restore` |
 | 実行時に装置別の列を追加し、単一の帳票と差分を作る | [DynamicReport](examples/DynamicReport/Program.cs) | `Define`、`Prepare`、`Inspect`、`CompareStructure` |
@@ -82,7 +82,7 @@ dotnet run --project examples/PeakReport -c Release --no-restore
 
 ## 主な機能
 
-- `[GenerateFieldCatalog("method")]` を付けた partial 型から `Method.CreateFieldCatalog()` で[項目一覧・親子関係・繰り返しの型情報](docs/usage.md#カタログ識別子)を取得できます。入力インスタンスは不要です。項目を選んで値・ツリー・差分を取得するには [Prepare と Read / Inspect / CompareStructure](docs/usage.md#項目の選択と値取得) を使います。
+- `[GenerateFieldCatalog("method")]` を付けた partial 型から `Method.CreateFieldCatalog()` で[項目一覧・親子関係・繰り返しの型情報](docs/usage.md#カタログ識別子)を取得できます。入力インスタンスは不要です。選択画面では `catalog.GetChildren()` で最上位を表示し、親を開いたときだけ `catalog.GetChildren(parent.Reference)` で直下の定義を取得できます。項目を選んで値・ツリー・差分を取得するには [Prepare と Read / Inspect / CompareStructure](docs/usage.md#項目の選択と値取得) を使います。
 - [表示文字列や元の値で要素を絞り込む](docs/usage.md#表示文字列や元の値で要素を絞り込む) ことができます。比較では前後どちらかが一致する行を対象にします。
 - [計算項目の View](docs/usage.md#計算項目の-view) を元の入力から生成し、単独で使うか既存のカタログに追加できます。
 - 宣言型に基づくclass、struct、interface、Scalar、Nullable、辞書、集合、順序付きコレクションの構造展開。
