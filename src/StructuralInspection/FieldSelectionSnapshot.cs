@@ -45,19 +45,19 @@ public sealed class FieldSelectionSnapshot
 public sealed class SavedFieldSelection
 {
     /// <summary>対象と順序付きの繰り返し指定を保存データから組み立てます。</summary>
-    public SavedFieldSelection(FieldReference reference, IReadOnlyList<SavedRepeatBinding> bindings)
+    public SavedFieldSelection(FieldReference reference, IReadOnlyList<SavedElementSelector> elementSelectors)
     {
         ArgumentNullException.ThrowIfNull(reference);
-        ArgumentNullException.ThrowIfNull(bindings);
+        ArgumentNullException.ThrowIfNull(elementSelectors);
         Reference = reference;
-        Bindings = Array.AsReadOnly(bindings.ToArray());
+        ElementSelectors = Array.AsReadOnly(elementSelectors.ToArray());
     }
 
     /// <summary>対象の単一値を識別します。</summary>
     public FieldReference Reference { get; }
 
     /// <summary>各繰り返しの指定です。繰り返しがなければ空です。</summary>
-    public IReadOnlyList<SavedRepeatBinding> Bindings { get; }
+    public IReadOnlyList<SavedElementSelector> ElementSelectors { get; }
 }
 
 /// <summary>保存できる繰り返し指定の種別です。</summary>
@@ -76,7 +76,7 @@ public enum SavedRepeatKind
 /// <param name="Kind">保存された指定方法。</param>
 /// <param name="Index">ByIndex のときだけ指定する 0 始まりの位置。</param>
 /// <param name="Key">ByKey のときだけ指定する保存用キー。</param>
-public sealed record SavedRepeatBinding(FieldReference Scope, SavedRepeatKind Kind,
+public sealed record SavedElementSelector(FieldReference Scope, SavedRepeatKind Kind,
     int? Index = null, CatalogKeyToken? Key = null);
 
 /// <summary>復元できない選択の位置と理由です。設定全体の不備では位置と参照は null です。</summary>

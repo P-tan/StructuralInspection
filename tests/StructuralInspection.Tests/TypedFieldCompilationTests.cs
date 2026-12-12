@@ -14,12 +14,14 @@ public sealed class TypedFieldCompilationTests
             using System.Collections.Generic;
             using StructuralInspection;
             [GenerateFieldCatalog("model", TypedFields = true)]
-            public sealed partial record Model(string Name, IReadOnlyList<Reading> Rows,
+            public sealed partial record Model(string Name, Device Pump, Device Detector, IReadOnlyList<Reading> Rows,
                 IReadOnlyList<Reading> Previous, IReadOnlyList<Sample> Samples,
                 IReadOnlyList<Entry<string>> Required, IReadOnlyList<Entry<string?>> Optional);
             public sealed record Entry<T>(T Value);
-            public sealed record Reading([property: InspectionKey] int Id, decimal Area, string? Note);
-            public sealed record Sample(int Count);
+            public sealed record Device(string Name);
+            public sealed record Reading([property: InspectionKey] int Id, decimal Area, string? Note,
+                Device Info, IReadOnlyList<Sample> Parts, IReadOnlyList<Sample> Rows);
+            public sealed record Sample(int Count, string Binding);
             [GenerateFieldCatalog("renamed", TypedFields = true)]
             public sealed partial record Renamed([property: FieldId("auto:m:Name")] string NewName);
             [GenerateFieldCatalog("legacy")]
@@ -38,28 +40,31 @@ public sealed class TypedFieldCompilationTests
             using StructuralInspection;
             public static class Consumer
             {
-                public static void Select()
+                public static void Use()
                 {
                     var catalog = Model.CreateFieldCatalog();
                     var rows = Model.Fields.Rows;
                     var row = rows.ByKey(7);
                     var samples = Model.Fields.Samples;
-                    var area = rows.Area.Select(row);
-                    _ = catalog.Prepare(Model.Fields.Name.Select(), area, rows.Note.Select(rows.All()),
-                        samples.Count.Select(samples.ByIndex(0)));
+                    FieldSelection area = row.Area;
+                    _ = catalog.Prepare(Model.Fields.Name, area, rows.All().Note, samples.ByIndex(0).Count);
+                    _ = catalog.Prepare(Model.Fields.Pump.Name, Model.Fields.Detector.Name, row.Info.Name,
+                        row.Parts.ByIndex(0).Count, rows.All().Parts.All().Binding);
+                    _ = catalog.Prepare(rows.Where(rows.Info.Name, n => n == "Pump").Parts.All().Count);
+                    _ = catalog.Prepare(rows.ByKey(7).Rows.All().Count);
                     var filter = rows.Where(rows.Area, value => value > 0m);
                     var display = catalog.CreatePresentation(
                         rows.Area.Format((value, context) => value.ToString("F2", context.Culture)),
                         rows.Note.Format((text, _) => text?.Trim()));
                     var match = rows.WhereDisplayValue(rows.Area, PresentationContext.Current,
                         text => text.Contains("12"), display);
-                    _ = catalog.Prepare(rows.Note.Select(filter), rows.Area.Select(match));
+                    _ = catalog.Prepare(filter.Note, match.Area);
                     _ = rows.Area.WithComparer(catalog, EqualityComparer<decimal>.Default).Prepare(area);
-                    _ = catalog.Prepare(new FieldSelection(rows.Area.Reference, row.Binding));
-                    _ = RepeatBinding.All(rows.Reference);
+                    _ = catalog.Prepare(new FieldSelection(rows.Area.Reference, ElementSelector.ByKey(rows.Reference, 7)));
+                    _ = ElementSelector.All(rows.Reference);
                     _ = Model.Fields.Required.Value.Format((text, _) => text.Trim());
                     _ = Model.Fields.Optional.Value.Format((text, _) => text?.Trim());
-                    _ = Renamed.Fields.NewName.Select();
+                    _ = Renamed.CreateFieldCatalog().Prepare(Renamed.Fields.NewName);
                     _ = new Legacy(7).Fields;
                 }
             }
@@ -75,7 +80,7 @@ public sealed class TypedFieldCompilationTests
             using StructuralInspection;
             public static class Invalid
             {
-                public static void Select()
+                public static void Use()
                 {
                     var rows = Model.Fields.Rows;
                     var previous = Model.Fields.Previous;
@@ -85,12 +90,20 @@ public sealed class TypedFieldCompilationTests
                     _ = rows.ByKey("7"); // CS1503
                     _ = rows.ByIndex(0); // CS1061
                     _ = Model.Fields.Samples.ByKey(7); // CS1061
-                    _ = rows.Area.Select(); // CS7036
-                    _ = rows.Area.Select(previous.ByKey(7)); // CS1503
+                    var catalog = Model.CreateFieldCatalog();
+                    _ = catalog.Prepare(rows.Area); // CS1503
+                    _ = catalog.Prepare(rows.Info.Name); // CS1503
+                    _ = catalog.Prepare(rows.ByKey(7).Parts.Count); // CS1503
+                    _ = rows.ByKey(7).Parts.ByKey(0); // CS1061
+                    _ = rows.ByKey(7).Binding; // CS1061
+                    _ = rows.Area.Select(); // CS1061
+                    _ = rows.Area.Select(previous.ByKey(7)); // CS1061
+                    _ = rows.Where(previous.Info.Name, n => n == "Pump"); // CS1503
                     _ = rows.Where(previous.Area, value => value > 0m); // CS1503
                     _ = rows.WhereDisplayValue(previous.Area, PresentationContext.Current, text => true); // CS1503
-                    _ = rows.Area.Select(rows.All(), rows.All()); // CS1501
-                    _ = Model.Fields.Name.Select(rows.All()); // CS1501
+                    _ = rows.Area.Select(rows.All(), rows.All()); // CS1061
+                    _ = Model.Fields.Name.Select(rows.All()); // CS1061
+                    _ = Model.Fields.Name.Select(); // CS1061
                     _ = rows.Area.Format((value, _) => value.Length.ToString()); // CS1061
                     _ = rows.Area.WithComparer(Model.CreateFieldCatalog(), StringComparer.Ordinal); // CS1503
                     _ = rows.Where(rows.Area, value => value.Length > 0); // CS1061
@@ -141,6 +154,19 @@ public sealed class TypedFieldCompilationTests
         var error = Assert.Single(diagnostics);
         Assert.Equal("SI001", error.Id);
         Assert.Contains("Typed fields", error.GetMessage());
+    }
+
+    [Fact]
+    public void Repeated_branches_are_bounded_even_when_the_number_of_schema_types_is_small()
+    {
+        var levels = Enumerable.Range(0, 20).Select(i =>
+            $"public sealed record Level{i}(Level{i + 1} Left, Level{i + 1} Right);");
+        var source = "using StructuralInspection; [GenerateFieldCatalog(\"tree\", TypedFields = true)] " +
+            "public partial record Root(Level0 Node);" + string.Join("\n", levels) + "public sealed record Level20(int Value);";
+        var output = Generate(source, out var diagnostics);
+        Assert.Equal("SI001", Assert.Single(diagnostics).Id);
+        Assert.Contains("expansion limit", diagnostics[0].GetMessage());
+        Assert.DoesNotContain(output.SyntaxTrees, tree => tree.FilePath.Contains("FieldCatalog."));
     }
 
     private static CSharpCompilation Generate(string source, out Diagnostic[] diagnostics)

@@ -4,7 +4,8 @@
 
 ## 4.0.0-alpha.1
 
-- `[GenerateFieldCatalog("method", TypedFields = true)]` で [型付きの項目選択](docs/usage.md#コードで比較する列を指定する) を生成できるようにしました。省略時の生成内容と保存データの版 1 は変わりません。
+- `[GenerateFieldCatalog("method", TypedFields = true)]` で [親から葉までたどる項目選択](docs/usage.md#ツリーから比較する項目を選ぶ) を生成します。繰り返しでは `peaks.ByKey(7).Area` や `peaks.All().Area` のように対象を明示します。
+- 旧開発版の `Select`、`FieldRow`、`Binding` を廃止しました。実行時に組み立てる要素指定は `ElementSelector` を使います。[旧開発版からの移行](docs/v4-release-review.md#以前の-v4-開発版からの移行) で保存用プロパティの改名も確認してください。
 
 - 本体 DLL の AssemblyVersion を v4 系で 4.0.0.0 に固定。以前の開発版を使用している場合は[アプリと依存プロジェクトを再ビルド](docs/nuget.md#以前の-v4-開発版からの更新)してください。
 - キー照合に使用した元値と、繰り返しの選択経路を再利用し、比較時のメモリ割り当てを削減。

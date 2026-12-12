@@ -12,7 +12,11 @@ public sealed class ScalarField<TValue>
     public FieldReference Reference { get; }
 
     /// <summary>この値を選びます。期待型は保存データには含まれません。</summary>
-    public FieldSelection Select() => new(typeof(TValue), Reference);
+    public static implicit operator FieldSelection(ScalarField<TValue> field)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        return new(typeof(TValue), field.Reference);
+    }
 
     /// <summary>この値の表示書式を指定します。</summary>
     public FieldFormat Format(Func<TValue, PresentationContext, string?> formatter)
@@ -26,7 +30,7 @@ public sealed class ScalarField<TValue>
     }
 }
 
-/// <summary>特定の繰り返しに属する列です。同じ一覧の行指定と組み合わせます。</summary>
+/// <summary>繰り返しに属する項目の定義です。書式、比較規則、絞り込み条件に使います。</summary>
 /// <typeparam name="TScope">一覧ごとに生成されるスコープ型。</typeparam>
 /// <typeparam name="TValue">列の宣言型。</typeparam>
 public sealed class FieldColumn<TScope, TValue>
@@ -38,9 +42,6 @@ public sealed class FieldColumn<TScope, TValue>
     /// <summary>実行時に構成する View や表示設定でも使える完全修飾参照です。</summary>
     public FieldReference Reference { get; }
 
-    /// <summary>同じ一覧から対象の行を選びます。期待型は保存データには含まれません。</summary>
-    public FieldSelection Select(FieldRow<TScope> row) => new(typeof(TValue), Reference, row.Binding);
-
     /// <summary>この列の表示書式を指定します。</summary>
     public FieldFormat Format(Func<TValue, PresentationContext, string?> formatter)
         => FieldFormat.For(Reference, formatter);
@@ -51,18 +52,4 @@ public sealed class FieldColumn<TScope, TValue>
         ArgumentNullException.ThrowIfNull(catalog);
         return catalog.WithComparer(Reference, comparer);
     }
-}
-
-/// <summary>一つの一覧で選んだ行の範囲です。別の一覧の列とは組み合わせられません。</summary>
-/// <typeparam name="TScope">一覧ごとに生成されるスコープ型。</typeparam>
-public readonly struct FieldRow<TScope>
-{
-    private readonly RepeatBinding? binding;
-
-    /// <summary>行指定に一覧の型を付けます。実際の所属は Prepare で検証します。</summary>
-    public FieldRow(RepeatBinding binding)
-        => this.binding = binding ?? throw new ArgumentNullException(nameof(binding));
-
-    /// <summary>動的な列や追加 View の列にも適用できる行指定です。</summary>
-    public RepeatBinding Binding => binding ?? throw new InvalidOperationException("Uninitialized field row.");
 }

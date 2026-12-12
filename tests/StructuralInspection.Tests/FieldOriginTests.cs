@@ -8,7 +8,7 @@ public sealed class FieldOriginTests
     public void Changing_from_map_key_to_value_has_two_fields_but_no_single_origin()
     {
         var catalog = InventoryCatalog.CreateFieldCatalog();
-        var all = RepeatBinding.All(new(catalog.Id, new("auto:m:Prices")));
+        var all = ElementSelector.All(new(catalog.Id, new("auto:m:Prices")));
         var key = new FieldReference(catalog.Id, new("auto:m:Prices/k"));
         var value = new FieldReference(catalog.Id, new("auto:m:Prices/e"));
         var input = new InventoryCatalog(new Dictionary<string, int?> { ["A"] = 1 });
@@ -34,8 +34,8 @@ public sealed class FieldOriginTests
         var scope = Field("");
         var key = Field("/k");
         var price = Field("/e");
-        var keys = new FieldSelection(key, RepeatBinding.All(scope));
-        var values = new FieldSelection(price, RepeatBinding.All(scope));
+        var keys = new FieldSelection(key, ElementSelector.All(scope));
+        var values = new FieldSelection(price, ElementSelector.All(scope));
         var report = catalog.Prepare(keys, values);
         var before = new InventoryCatalog(new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase)
             { ["A"] = 1, ["B"] = 2 });
@@ -77,7 +77,7 @@ public sealed class FieldOriginTests
         FieldReference Field(string id) => new(catalog.Id, new("auto:m:Groups" + id));
         var area = Field("/e/e/m:Area");
         var selected = catalog.Prepare(new FieldSelection(area,
-            RepeatBinding.ByKey(Field(""), "x"), RepeatBinding.ByIndex(Field("/e"), 2)));
+            ElementSelector.ByKey(Field(""), "x"), ElementSelector.ByIndex(Field("/e"), 2)));
         var skipped = new SelectionRow(77);
         var accessed = new SelectionRow(123);
         var input = new SelectionInput(null, new Dictionary<string, IReadOnlyList<SelectionRow>>
@@ -131,7 +131,7 @@ public sealed class FieldOriginTests
         var tax = new FieldReference(new("tax"), new("amount"));
         var catalog = FilterReport.CreateFieldCatalog(builder.Build())
             .ExtendElement(rows, TaxReport.CreateFieldCatalog(), (FilterRow row) => new TaxReport(new(row.Cost)));
-        var report = catalog.Prepare(new FieldSelection(tax, RepeatBinding.All(rows)));
+        var report = catalog.Prepare(new FieldSelection(tax, ElementSelector.All(rows)));
         var comparison = report.CompareStructure(new([new("x", 10, "A"), new("y", 20, "B")]),
             new([new("y", 20, "B"), new("x", 30, "a")]));
         Assert.Equal(rows, Resolve(catalog, Assert.Single(comparison.Changes.OfType<Change.Reordered>())));
@@ -145,7 +145,7 @@ public sealed class FieldOriginTests
         var second = DynamicRun.CreateFieldCatalog();
         var scope = new FieldReference(first.Id, new("Rows"));
         var area = new FieldReference(first.Id, new("Area"));
-        var selection = new FieldSelection(area, RepeatBinding.All(scope));
+        var selection = new FieldSelection(area, ElementSelector.All(scope));
         var before = new DynamicRun([new(7, 1)]);
         var after = new DynamicRun([new(7, 2)]);
         var a = first.Prepare(selection);
