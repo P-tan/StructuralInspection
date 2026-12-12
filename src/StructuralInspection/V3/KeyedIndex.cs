@@ -40,7 +40,7 @@ internal sealed class KeyedIndex<TKey, TValue> where TKey : notnull
         return false;
     }
 
-    internal TKey KeyAt(int position)=>order[position];
+    internal IReadOnlyList<TKey> Keys=>order;
 
     internal readonly record struct Entry(TKey Key, TValue Value, int Position);
     internal readonly record struct Match(Entry? Before, Entry? After);
