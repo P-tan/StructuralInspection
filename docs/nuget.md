@@ -2,26 +2,28 @@
 
 ## 開発版 v4
 
-開発版 4.0.0-alpha.1 は未配布です。サンプルを試すだけなら、.NET 10 / 11 SDK を用意して[README の実行例](../README.md#目的別の実行例) を参照してください。
+[開発版 v4](../Directory.Build.props) は未配布です。サンプルを試すだけなら、.NET 10 / 11 SDK を用意して[README の実行例](../README.md#目的別の実行例) を参照してください。
 
-別のアプリで v4 を使用する場合は、まずリポジトリのルートでパッケージを作ります。
+別のアプリで v4 を使用する場合は、リポジトリのルートで次を実行します。パッケージ版と出力先を同じシェルで利用側に引き継ぎます。
 
 ```sh
+version=$(DOTNET_NOLOGO=1 dotnet msbuild src/StructuralInspection/StructuralInspection.csproj -getProperty:PackageVersion)
+feed="$PWD/artifacts"
 dotnet restore src/StructuralInspection/StructuralInspection.csproj --source https://api.nuget.org/v3/index.json -warnaserror
-dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-restore -o artifacts -warnaserror
+dotnet pack src/StructuralInspection/StructuralInspection.csproj -c Release --no-restore -o "$feed" -warnaserror
 ```
 
-次に利用側のプロジェクトで、作成したパッケージのあるフォルダーを指定します。以下は新しいコンソールアプリの例です。`/path/to/StructuralInspection/artifacts` を実際の絶対パスに置き換えてください。
+次は新しいコンソールアプリの例です。同じシェルでリポジトリ外の作業ディレクトリに移動してから実行します。
 
 ```sh
 dotnet new console -n InspectionDemo -f net10.0 --no-restore
 cd InspectionDemo
-dotnet package add StructuralInspection --version 4.0.0-alpha.1 --source /path/to/StructuralInspection/artifacts
+dotnet package add StructuralInspection --version "$version" --source "$feed"
 ```
 
 `Program.cs` に [QuickStart](../examples/QuickStart/Program.cs) の内容を入れ、`dotnet run -c Release --no-restore` を実行します。Source Generator と [Agent Skill](../skills/structuralinspection/SKILL.md) はパッケージに含まれます。本体は ValueCollections に依存しません。
 
-`--source` の指定はそのコマンドだけに適用されます。別の環境でも復元する場合や他のパッケージも参照する場合は、利用側の NuGet 設定にローカルのパッケージソースを追加してください。開発中に同じ版番号で再ビルドしたパッケージを検証する場合は、古いキャッシュを参照しないように新しい `NUGET_PACKAGES` ディレクトリを指定して復元します。
+`--source` の指定はそのコマンドだけに適用されます。別の環境でも復元する場合や他のパッケージも参照する場合は、利用側の NuGet 設定にローカルのパッケージソースを追加してください。Package Source Mapping が有効なら、そのソースに `StructuralInspection` も割り当ててください。開発中に同じ版番号で再ビルドしたパッケージを検証する場合は、古いキャッシュを参照しないように新しい `NUGET_PACKAGES` ディレクトリを指定して復元します。
 
 ### 以前の v4 開発版からの更新
 
