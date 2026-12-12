@@ -60,7 +60,8 @@
 - [製品コードの CI](https://github.com/P-tan/StructuralInspection/actions/runs/48906555613) と [保存設定・非対称投影の CI](https://github.com/P-tan/StructuralInspection/actions/runs/48906747383) が成功。生成経路の独立 consumer は Linux x64 で両 TFM の Native AOT 実行を含む。Reflection 全般の AOT 対応は保証しない。
 - [比較対象を変えるサンプル](../examples/ViewComparison/Program.cs) と [行ごとの計算値を復元して出力する consumer](../eng/spikes/V3PackageConsumer/PeakReading.cs) は [#257 の CI](https://github.com/P-tan/StructuralInspection/actions/runs/48907240317) に成功。標準の帳票値、キー付き行の変換と書式設定を Native AOT 対象の生成経路でも実行する。
 - [固定の保存設定](../tests/StructuralInspection.Tests/SavedReportTests.cs) で改名、明示移行、一括エラー、欠損と null、再帰型と Flags の境界を検証。[出力テスト](../tests/StructuralInspection.Tests/V4HtmlReportTests.cs) では片側だけ辞書を展開し、変更の重複、見出し、エスケープ、省略時の書式呼び出しを確認。スクリーンリーダーでの操作性までは測っていない。
-- 決定的なテストと [Dafny](../eng/formal) を継続。形式検証は順序とキー付き投影のモデルに限る。[Skill 評価 1](https://github.com/P-tan/StructuralInspection/actions/runs/48906591206) と [評価 2](https://github.com/P-tan/StructuralInspection/actions/runs/48906591336) は参照実装をビルド・採点し成功。今回、外部 AI を使う初見モデルの比較は実施していない。
+- 決定的なテストと [Dafny](../eng/formal) を継続。形式検証は順序とキー付き投影のモデルに限る。[Skill 評価 1](https://github.com/P-tan/StructuralInspection/actions/runs/48906591206) と [評価 2](https://github.com/P-tan/StructuralInspection/actions/runs/48906591336) は参照実装をビルド・採点し成功。外部 AI 間の比較は実施していない。
+- #272 の実パッケージと同梱 Skill だけを渡した初見エージェント 1 件では、Field の表示名を第 2 引数と推測し初回に CS0411 が発生。診断を基に直して .NET 10 / 11 で送液量 10 → 12 の差分、Markdown、逆引き、左右各 1 回の計算を確認し、JSON 復元も追加できた。引数順と表示名の関数、選択の保存と逆引きを [Skill の実行例](../skills/structuralinspection/references/results.md) に追記。単一試行のため成功率は推定しない。
 
 [重点変異テスト](https://github.com/P-tan/StructuralInspection/actions/runs/48904644426) も実行した。最初のローカル測定で実行可能な変異 82 件中 50 件を検出。未検出 32 件中 28 件が疎な行の照合に集中したため、[左右 256 組の独立走査と共有ノードの検査](../tests/StructuralInspection.Tests/MutationGapTests.cs) を追加した。集計対象は指定した範囲だけで、コンパイル不能な変異や対象外の変異は分母に含めない。再測定結果は [#96](https://github.com/P-tan/StructuralInspection/issues/96) に記録する。
 

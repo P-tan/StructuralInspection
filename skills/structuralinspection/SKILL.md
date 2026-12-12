@@ -38,6 +38,7 @@ NuGet の StructuralInspection を参照し、`using StructuralInspection;` を�
 | 目的 | API・機能 | 参照先 |
 | --- | --- | --- |
 | 数値と状態が混在する項目の比較と書式 | WithVariant / FieldFormat | [計測値の表示](references/presentation.md#計測値と代替状態) |
+| 実行時の計算列を保存・復元し、差分や表示行から列設定へ戻る | Define / Export / Restore / TryGetField | [計算列と逆引き](references/results.md#元の差分を種類別部分木別に数える) |
 | 項目選択画面と繰り返しのキー型 | Fields / TryGetField / Repetition | [生成](references/source-generator.md)・[Reflection](references/reflection.md) |
 | 選んだ行の値や差分だけを取得 | Prepare / Read / Compare | [選択例](references/source-generator.md) |
 | 翻訳された表示値の部分一致・元値の条件 | WhereDisplayValue / Where | [条件検索](references/source-generator.md#条件検索) |
