@@ -378,7 +378,7 @@ ID 1 の面積の変更 120 → 135 だけが残ります。`catalog.Prepare(pea
 - 要素を決める前の `peaks.Area` は `FieldColumn` です。`peaks.Area.Format((value, c) => value.ToString("F2", c.Culture))` で書式を作り、`catalog.CreatePresentation(...)` に渡せます。`peaks.Area.WithComparer(catalog, comparer)` は面積の比較規則を指定したカタログを返します。
 - `Document.Fields` はモデルの宣言に沿って生成されます。`catalog.Fields` は設定を適用した項目一覧です。`Prepare` は選択をこの定義と照合し、選択した項目・要素の指定・値の型を確認します。準備した選択は `Read`・`Inspect`・`CompareStructure` で再利用できます。
 - 型付きでたどれるのはオブジェクトと、オブジェクトを要素とする `IReadOnlyList<T>` などのリストです。辞書、実行時に追加した項目、Reflection 経路などでは識別子を使います。既存の `Fields` やリスト要素の `Reference` などと生成名が衝突するときは、メンバー名を変更するか `TypedFields` を省略します。
-- 大きなモデルでは、同じ型を多くの経路から参照すると生成量が増えます。生成するグループと一覧の型の展開が 4,096 回、またはモデルの深さが 128 を超える場合は、診断 `SI001` を返します。画面で選ぶ場合は `TypedFields` を省略し、`GetChildren` で取得した項目の `Reference` を使えます。型付きで選ぶ場合は、カタログを分けるか、必要な項目だけを持つ View を用意してください。
+- 同じ型が左右に現れる場合、一覧を含まない通常のグループは[型定義を共有](node-sharing.md)します。経路と ID は左右で区別できます。一覧を含む場合は条件の取り違えを防ぐため経路ごとに型を生成します。生成するグループと一覧の型の展開が 4,096 回、またはモデルの深さが 128 を超える場合は、診断 `SI001` を返します。画面で選ぶ場合は `TypedFields` を省略し、`GetChildren` で取得した項目の `Reference` を使えます。型付きで選ぶ場合は、カタログを分けるか、必要な項目だけを持つ View を用意してください。
 
 ### 同じ名前の項目が別の親にある場合
 
