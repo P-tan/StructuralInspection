@@ -30,6 +30,18 @@ public sealed record Peak([property: InspectionKey] int Id, double Area);
 
 Inspectはメモ化された遅延評価のInspectionNodeを返します。Compareは左右の検査結果と差分を共有し、変更有無はHasChanges、差分列挙はChanges（IEnumerable<Change>）で取得します。Projectによる出力構造の変更とPresentationによる再書式設定を独立して行えます。上の例ではID=2の削除、ID=1のArea変更、ID=3の追加を検出します。サンプルはCIで実際の配布パッケージに対してコンパイル・実行されます。
 
+## 何を比較するか
+
+[同じ試料を三つの観点で比較する例](examples/ViewComparison/Program.cs) では、面積を 100 から 50、係数を 1 から 2 に変えています。
+
+| 目的 | 使う機能 | 変更件数 |
+|---|---|---:|
+| 元の入力を監査する | 元モデルの `Inspect` / `Compare` | 2 |
+| 補正後面積だけを確認する | 計算結果を持つ View の `Inspect` / `Compare` | 0 |
+| 面積と補正後面積を利用者が選ぶ | `Extend` で両方の項目を用意し、`Prepare` で選んで比較 | 1 |
+
+固定の View は通常のモデルと同じように扱えます。項目の列挙・選択・再利用が必要なときは Field Catalog を使います。[比較と表示の使い分け](docs/public-api-use-cases.md#比較対象と表示の選び方) も参照してください。
+
 ## 主な機能
 
 [測定結果の帳票例](examples/MeasurementReport/Program.cs) は、標準の `ReportValue<T>` で数値や測定不能を保持し、数値書式と翻訳を適用します。画面の表示文字列で検索し、元の値で比較できます。
