@@ -1,0 +1,79 @@
+# v4 公開前レビュー
+
+対象は 4.0.0-alpha.1 の製品コード（[da95d7f](https://github.com/P-tan/StructuralInspection/commit/da95d7ff34916130c930e7ab685f13f7fcddccf5)）とその後のテスト・文書変更。安定版の承認、タグ作成、パッケージの公開は含まない。[マイルストーン](https://github.com/P-tan/StructuralInspection/milestone/2) と [#135](https://github.com/P-tan/StructuralInspection/issues/135) で最終コミットと CI の結果を管理する。
+
+## 責務の判定
+
+ライブラリが提供する基本操作は、型の構造を展開する Inspect と、同じ構造規則で変更を検出する Compare。比較するものを決めるのはアプリである。
+
+- 入力そのものと、アプリが定義した固定の View は、どちらも通常のモデルとして扱える。View を使うためにカタログや Renderer を用意する必要はない。
+- 実行時に利用者が項目を選ぶ場合、カタログから元の入力を View に変換する MapSource、元の項目を引き継ぐ Extend と ExtendElement が使える。選択した Compare は対象の構造を作り、元モデルと同じ Comparison に渡す。[実装](../src/StructuralInspection/CatalogPlan.cs) の PreparedBatch.Compare を参照。
+- 表示順・表示名・省略・数値書式は Project と表示設定、媒体への変換は Renderer が担う。WhereDisplayValue は画面に見える値による**選択**を明示する操作である。表示する言語を変えるだけで比較の等価性は変わらない。
+- ReportValue は標準の帳票値を使いたい場合の選択肢である。状態に応じた抽出はカタログで扱い、比較エンジンは一つの Scalar として扱う。業務固有の状態は独自型のまま利用できる。計算式・単位・翻訳辞書・帳票テンプレート・保存先は利用側に残す。
+
+[用途別の全公開型](public-api-use-cases.md) と [計測帳票](../examples/MeasurementReport/Program.cs) を参照。目的への対応は公開の必要条件であり、型の数の妥当性や全利用者の使いやすさを保証するものではない。
+
+### 公開面を広げずに残す制約
+
+- 選択の Read は列ごとの値、Compare は選択に対応する構造と差分を返す。単一の入力から選択済みツリーを直接取得する入口はない。単独のツリー表示には固定 View を Inspect できる。Read と Compare をそれぞれ呼び出すと別の評価が始まる。比較と表示で共有したい場合は一度作った Comparison を再利用する。
+- 元のパス上のメンバーは PathSegment.Member、カタログで選ぶ項目は FieldReference を使う。Member.Id は比較用文字列で、InspectionId 属性と DisplayKey の設定に対応する。さらに MemberId を設ける場合は既存のパス処理にも変更が及ぶ。今回は元のパスの同一性と文字列の契約を維持する。
+- 永続選択の契約は版付きデータとその変換・検証まで。未知の版、失効した参照、キーの型や符号化方式の不一致は検出する。意味や単位の世代間検査、任意の条件関数の保存には対応しない。[移行例](usage.md#保存した項目をモデル変更後も使う) を参照。
+
+## v3.0.0 からの移行
+
+| v3 の利用箇所 | v4 への移行 |
+|---|---|
+| Diff の先頭確認と列挙 | 一度 Compare し、HasChanges と Changes を使う。差分を表示するときも同じ比較を Project する |
+| Comparison.Changes のインデックス参照や Count プロパティ | IEnumerable&lt;Change&gt; として列挙する。位置で何度も使う場合だけ ToArray で固定する |
+| Inspect / Compare の呼び出し時点に全取得を期待 | 結果の利用中は入力と規則を不変に保つ。未評価部分の Getter や Comparer の例外は評価時に観測する。全差分が必要なら最後まで列挙する |
+| Inspection、Projection、Presentation の Options 系 | 集約設定は Configuration、構築は ConfigurationBuilder、局所設定は Scope。旧名の別名はない |
+| 静的クラス SnapshotComparison / ProjectionOperations | InspectionComparison / ProjectionTransform。拡張メソッドの通常の呼び出しは維持できる |
+| GeneratedShapes や生成済みソースへの依存 | GeneratedSchemaFactory と現行の生成署名に合わせ、ランタイムと同じ版の Generator で利用側を再ビルドする |
+
+### 実パッケージの照合
+
+[公開済み v3.0.0](https://github.com/P-tan/StructuralInspection/releases/tag/v3.0.0) の nupkg は添付 SHA-256 と一致した。
+
+```text
+8a3cdc9fded62585fc1dc0cb1a02230abe786c382fe6e8a00641aefddc01ba1b
+```
+
+同じ [API 抽出処理](../eng/spikes/V3ApiAudit) を使い、版ごとに独立したパッケージキャッシュで .NET 10 と 11 の両方を検査した。v3 の全 535 行はタグ上の一覧と一致した。v4 は [実パッケージの一覧](v3-public-api-candidate.txt) と一致した。ファイル名は監査の導入時から維持している。
+
+| 対象 | 公開型 | 署名・型などの記録行 |
+|---|---:|---:|
+| 3.0.0 | 67 | 535 |
+| 4.0.0-alpha.1 | 115 | 1,015 |
+| v3 のみにある記録 | 17 | 108 |
+| v4 のみにある記録 | 65 | 588 |
+
+集合差には改名の前後、record の自動生成メンバー、生成コードから使うランタイムヘルパーも含む。行数は破壊的変更の件数ではない。AnalyzerReleases の診断一覧は v3.0.0 と同一。生成された呼び出しは [独立 consumer](../eng/spikes/V3PackageConsumer) と実行例で検証する。安定版 v4 の基準パッケージはまだ存在しない。今回の ApiCompat の成功は、v3 とのバイナリ互換を意味しない。
+
+## 検証範囲
+
+- [製品コードの CI](https://github.com/P-tan/StructuralInspection/actions/runs/48906555613) と [保存設定・非対称投影の CI](https://github.com/P-tan/StructuralInspection/actions/runs/48906747383) が成功。生成経路の独立 consumer は Linux x64 で両 TFM の Native AOT 実行を含む。Reflection 全般の AOT 対応は保証しない。
+- [比較対象を変えるサンプル](../examples/ViewComparison/Program.cs) と [行ごとの計算値を復元して出力する consumer](../eng/spikes/V3PackageConsumer/PeakReading.cs) は [#257 の CI](https://github.com/P-tan/StructuralInspection/actions/runs/48907240317) に成功。標準の帳票値、キー付き行の変換と書式設定を Native AOT 対象の生成経路でも実行する。
+- [固定の保存設定](../tests/StructuralInspection.Tests/SavedReportTests.cs) で改名、明示移行、一括エラー、欠損と null、再帰型と Flags の境界を検証。[出力テスト](../tests/StructuralInspection.Tests/V4HtmlReportTests.cs) では片側だけ辞書を展開し、変更の重複、見出し、エスケープ、省略時の書式呼び出しを確認。スクリーンリーダーでの操作性までは測っていない。
+- 決定的なテストと [Dafny](../eng/formal) を継続。形式検証は順序とキー付き投影のモデルに限る。[Skill 評価 1](https://github.com/P-tan/StructuralInspection/actions/runs/48906591206) と [評価 2](https://github.com/P-tan/StructuralInspection/actions/runs/48906591336) は参照実装をビルド・採点し成功。今回、外部 AI を使う初見モデルの比較は実施していない。
+
+[重点変異テスト](https://github.com/P-tan/StructuralInspection/actions/runs/48904644426) も実行した。最初のローカル測定で実行可能な変異 82 件中 50 件を検出。未検出 32 件中 28 件が疎な行の照合に集中したため、[左右 256 組の独立走査と共有ノードの検査](../tests/StructuralInspection.Tests/MutationGapTests.cs) を追加した。集計対象は指定した範囲だけで、コンパイル不能な変異や対象外の変異は分母に含めない。再測定結果は [#96](https://github.com/P-tan/StructuralInspection/issues/96) に記録する。
+
+### 性能の判断材料
+
+[GitHub Actions での比較](https://github.com/P-tan/StructuralInspection/actions/runs/48906591337) は成功。以下はローカルでの別測定。両版を同じクラウド環境に置き、[v3 と v4 の比較](../benchmarks/V4PairedComparison) を実行した。v3 は固定タグのソース、v4 は bf390b3。SDK 11.0.101、.NET 10.0.16、x64。以下は 4,096 行の生成経路、キー付き照合、各版 2 回の中央値の範囲。他の検証も動いていたため時間は参考値に留める。
+
+| 最初の全列挙 | 変更なしの割当 | 全変更の割当 | 変更なしの時間 | 全変更の時間 |
+|---|---:|---:|---:|---:|
+| v3 Diff | 1.43 MB | 2.68 MB | 1.31–1.33 ms | 2.85–3.54 ms |
+| v3 Compare | 12.12 MB | 12.38 MB | 8.12–36.83 ms | 29.38–33.20 ms |
+| v4 Compare | 0.59 MB | 3.12 MB | 4.21–4.81 ms | 2.56–2.65 ms |
+
+v4 は比較結果を再利用でき、v3 Compare より割当が減った。v3 の直接 Diff と比べると無変更の所要時間と全変更の割当には課題がある。単一測定から一律の高速化は主張しない。
+
+[保持量と選択の測定](../benchmarks/DiffBenchmarks) は d67b407 で実行。8,192 要素の入力を共通に保持し、全差分列挙後の GC ベースの増分を 3 回の中央値で概算した。10 進 MB 表示で、両経路とも位置照合の単純値列は無変更約 0.013 MB、全変更約 3.09 MB。キー付きの行は無変更約 1.08 MB、全変更約 4.49 MB。測定対象に全投影の保持量は含めていない。
+
+4,096 行の選択比較で生成経路の割当は ByKey で 1 行を選ぶと約 0.42 MB、Where で同じ行を選ぶと約 9.39 MB、All で全行を選ぶと約 37.43 MB。既知のキーには ByKey を使う。全行選択時の割当と全投影の保持量は [#125](https://github.com/P-tan/StructuralInspection/issues/125) で追跡する。[競合比較の実行](https://github.com/P-tan/StructuralInspection/actions/runs/48906591065) は成功。取得できなかった詳細出力に基づく順位付けは行わない。
+
+## 承認後の作業
+
+安定版の承認時にバージョン、変更履歴、安定版 major の承認記録を揃え、対象コミットで品質ゲートを再実行する。タグと GitHub Release は明示承認後のみ作成する。nupkg の添付は別承認を要する。[リリース手順](release.md) に従い、既存のタグと資産は維持する。
