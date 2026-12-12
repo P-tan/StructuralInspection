@@ -8,6 +8,15 @@
 
 `[GenerateFieldCatalog("method")]` は partial 型に静的な `CreateFieldCatalog()` を生成する。入れ子の外側も partial にする。単独で指定した場合は Inspect / Compare を生成しない。入力インスタンスを用意せずに Fields を親から順に走査できる。参照は CatalogId と FieldId の組。比較用 ID を維持する改名には InspectionId、論理項目の旧 ID だけを固定する場合は FieldId 属性を使う。
 
+### 型付きの項目選択
+
+`[GenerateFieldCatalog("method", TypedFields = true)]` を指定すると、宣言上の項目に `Method.Fields` からアクセスできる。既定は false。実行時の項目一覧は `catalog.Fields`。生成される対象はルート直下の単一値と、直下の `IReadOnlyList<TRow>` などの行リストおよび各行直下の単一値。行に直接の単一値がない場合は生成されない。既存の `Fields` や生成する行の `Reference` などと名前が衝突したら、名前を変更するか `TypedFields` を省略する。
+
+- ルートの値は `Method.Fields.Name.Select()`。行の列は `var peaks = Method.Fields.Peaks;` として `peaks.Area.Select(peaks.ByKey(7))`。キーを宣言しないリストには `ByIndex(0)`、全行には `All()`。別のリストの行と列は組み合わせられない。
+- 通常の列は `area.Format((value, c) => value.ToString("F2", c.Culture))` を `catalog.CreatePresentation` に渡す。状態を持つ列は `FieldFormat.Variant<TStorage, TBasic>(area.Reference, ...)`。項目の比較規則を指定する場合は `area.WithComparer(catalog, comparer)` が返すカタログを使う。
+- `Select` が返す `FieldSelection` は `catalog.Prepare(...)` に渡す。実効カタログとの型の不一致は準備時に検出する。保存データに CLR 型は含まれない。
+- 列が実行時に決まる場合や深い入れ子では `FieldReference` と `RepeatBinding` を使う。生成済みの列参照は `area.Reference`、行指定は `peaks.ByKey(7).Binding` で取り出せる。
+
 ### 繰り返しから選ぶ
 
 `FieldDefinition.Repetition` が null なら通常項目。繰り返しの場合、位置で選ぶ列は ByIndex、キー付きの列・辞書・集合は ByKey を使う。キーが分かっている場合は ByKey で直接指定すると全行に条件関数を適用せずに済む。入れ子は外側から順に指定する。Prepare で参照や型を確認し、Read では値を取得できた Present、行がない Missing、途中が null の NullAncestor を区別する。値自体が null なら Present になる。
@@ -20,7 +29,7 @@ UI の翻訳済みの値や表示書式に合わせて検索する場合は Wher
 
 モデルに計算用メンバーを追加せずに済むよう、計算項目を持つ View に GenerateFieldCatalog を付ける。View 単独なら `view.MapSource<Order>(order => new Report(order))`、既存のオブジェクトのルートに追加するなら `orders.Extend(view, order => new Report(order))` を使う。追加する View には独自のカタログ ID を与える。各 FieldReference は元のカタログ ID を維持する。変換は遅延実行されるため、安定した読み取り専用の入力を使う。
 
-行ごとに補正後面積を計算する場合は `catalog.ExtendElement(peaks, calculated, (Peak p) => new PeakResult(p))` を使う。元の要素にある面積と補正係数から値を算出し、元の行のキーで選択する。既存の行を列挙し直す必要はない。対象はオブジェクト要素。変換の引数型は Repetition.ElementType と一致させる。
+行ごとに補正後面積を計算する場合は `catalog.ExtendElement(peaks.Reference, calculated, (Peak p) => new PeakResult(p))` を使う。追加した列を選ぶには `new FieldSelection(PeakResult.Fields.CorrectedArea.Reference, peaks.ByKey(7).Binding)` として追加側の項目と元の行を組み合わせる。元の要素にある面積と補正係数から値を算出し、元の行のキーで選択する。既存の行を列挙し直す必要はない。対象はオブジェクト要素。変換の引数型は Repetition.ElementType と一致させる。
 
 ### 選択を次回も使う
 
@@ -36,27 +45,32 @@ Prepare した選択の Export() で版付き FieldSelectionSnapshot を得る�
 using StructuralInspection;
 
 var catalog = Method.CreateFieldCatalog();
-var reference = new FieldReference(catalog.Id, new FieldId("auto:m:Peaks/e/m:Area"));
-if (!catalog.TryGetField(reference, out var area) || area.ValueType != typeof(double))
+var peaks = Method.Fields.Peaks;
+var area = peaks.Area;
+if (!catalog.TryGetField(area.Reference, out var field) || field.ValueType != typeof(double))
     throw new InvalidOperationException("Unexpected catalog.");
 
-var before = new Method([new Peak(7, 12.3), new Peak(8, 20)]);
-var after = new Method([new Peak(7, 13.5), new Peak(8, 20)]);
-var peaks = new FieldReference(catalog.Id, new FieldId("auto:m:Peaks"));
-if (!catalog.TryGetField(peaks, out var list) ||
+var before = new Method("A", [new Peak(7, 12.3), new Peak(8, 20)]);
+var after = new Method("A", [new Peak(7, 13.5), new Peak(8, 20)]);
+var name = Method.Fields.Name;
+var byName = name.WithComparer(catalog, StringComparer.OrdinalIgnoreCase).Prepare(name.Select());
+if (byName.Compare(before, after with { Name = "a" }).HasChanges)
+    throw new InvalidOperationException("Unexpected name comparison.");
+
+if (!catalog.TryGetField(peaks.Reference, out var list) ||
     list.Repetition is not { Kind: GroupKind.KeyedSequence } repeat ||
     repeat.ElementType != typeof(Peak) || repeat.KeyType != typeof(int))
     throw new InvalidOperationException("Unexpected repeat metadata.");
-var selected = catalog.Prepare(new FieldSelection(reference, RepeatBinding.ByKey(peaks, 7)));
+var selected = catalog.Prepare(area.Select(peaks.ByKey(7)));
 if (selected.Read(after).Single() is not FieldValue.Present { Scalar.Value: 13.5d } ||
     selected.Compare(before, after).Changes.Single() is not Change.Modified)
     throw new InvalidOperationException("Unexpected field selection.");
 
-var formatted = catalog.Prepare(new FieldSelection(reference, RepeatBinding.WhereDisplayValue(
-    peaks, reference, PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture),
-    value => value.Contains("13.5", StringComparison.Ordinal))));
-var raw = catalog.Prepare(new FieldSelection(reference,
-    RepeatBinding.Where<double>(peaks, reference, area => area > 13)));
+var context = PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture);
+var display = catalog.CreatePresentation(area.Format((value, c) => value.ToString("F2", c.Culture)));
+var filter = peaks.WhereDisplayValue(area, context, text => text == "13.50", display);
+var formatted = catalog.Prepare(area.Select(filter));
+var raw = catalog.Prepare(area.Select(peaks.Where(area, value => value > 13)));
 if (formatted.Read(before).Any() || formatted.Compare(before, after).Changes.Single() is not Change.Modified ||
     raw.Read(after).Count() != 2)
     throw new InvalidOperationException("Unexpected predicate selection.");
@@ -74,8 +88,8 @@ if (changes.Single() is not Change.Modified
     !changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Unexpected comparison.");
 
-[GenerateInspection, GenerateFieldCatalog("method")]
-public sealed partial record Method(IReadOnlyList<Peak> Peaks);
+[GenerateInspection, GenerateFieldCatalog("method", TypedFields = true)]
+public sealed partial record Method(string Name, IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property: InspectionKey] int Id, double Area);
 ```
 

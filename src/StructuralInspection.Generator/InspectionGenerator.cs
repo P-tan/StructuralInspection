@@ -14,7 +14,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace StructuralInspection.Generator;
 
 [Generator(LanguageNames.CSharp)]
-public sealed class InspectionGenerator : IIncrementalGenerator
+public sealed partial class InspectionGenerator : IIncrementalGenerator
 {
     private const string Prefix = "StructuralInspection.";
     private static readonly DiagnosticDescriptor Unsupported = new(
@@ -100,11 +100,19 @@ public sealed class InspectionGenerator : IIncrementalGenerator
         public string Name => Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         public string S => "Schema_" + Id;
         public string? SchemaExpression;
+
+        // Preserve the actual declared shape for typed selectors, including nullable
+        // wrappers and the key chosen by the same sequence plan.
+        public bool IsScalar;
+        public Node? Underlying, Element;
+        public ISymbol? Key;
+        public List<(ISymbol Member, Node Shape)>? Fields;
     }
 
-    private sealed class Emitter
+    private sealed partial class Emitter
     {
         private readonly SourceProductionContext context;
+        private bool typedSelectors;
         private readonly List<Node> nodes = new();
         private readonly List<Node> roots = new();
         private readonly StringBuilder body = new();
@@ -455,6 +463,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     Error(symbol, "GenerateFieldCatalog requires a non-static model with no CreateFieldCatalog member. Fix: rename the conflicting member or use ReflectionInspection.");
                     return;
                 }
+                typedSelectors |= WantsTypedFields(catalog);
                 if (!ValidId(catalog.ConstructorArguments.FirstOrDefault().Value as string))
                 {
                     Error(symbol, "Invalid catalog ID. Fix: provide a nonblank, well-formed Unicode string.");
@@ -504,6 +513,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             source.AppendLine("/// <param name=\"options\">実効スキーマに適用する比較設定。null は既定設定。</param>");
             source.AppendLine($"public static global::StructuralInspection.FieldCatalog<{node.Name}> CreateFieldCatalog(global::StructuralInspection.InspectionConfiguration? options = null)");
             source.AppendLine($"    => global::StructuralInspection.GeneratedInspectionExtensions.ConfiguredSchemas.{node.S}.CreateFieldCatalog(new global::StructuralInspection.CatalogId({Q(id)}), options);");
+            if (WantsTypedFields(attribute)) EmitTypedFields(source, node, id);
             source.Append('}', hierarchy.Count);
             context.AddSource($"StructuralInspection.FieldCatalog.{node.S}.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
         }
@@ -904,6 +914,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             if (t is INamedTypeSymbol nullable && nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
             {
                 var inner = Get(nullable.TypeArguments[0]);
+                n.Underlying = inner;
                 n.SchemaExpression=$"GeneratedSchemaFactory.Nullable<{inner.Name}>(static () => {inner.S})";
                 return;
             }
@@ -938,6 +949,8 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             {
                 var item = Get(collection.TypeArguments[0], valueFormat: n.ElementFormat);
                 var keys = item.Type is INamedTypeSymbol named ? Members(named).Where(p => Attr(p, "InspectionKey") != null).ToArray() : Array.Empty<ISymbol>();
+                n.Element = item;
+                n.Key = keys.FirstOrDefault();
                 if (keys.Length > 1) Error(item.Type, $"Multiple InspectionKey members: {string.Join(", ", keys.Select(DiagnosticName))}. Fix: keep one attribute or configure a composite key with InspectionConfiguration.");
                 if(keys.Length==1&&!IsRepresentable(MemberType(keys[0])))
                 { Error(keys[0],$"Inspection key type {DiagnosticName(MemberType(keys[0]))} must be boxable and accessible. Fix: select an accessible, boxable key member."); return; }
@@ -959,6 +972,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
             if (t is INamedTypeSymbol record && record.TypeKind is TypeKind.Class or TypeKind.Struct or TypeKind.Interface)
             {
                 var candidates=Members(record);
+                if (typedSelectors) n.Fields = new();
                 if(candidates.Count==0)
                     Error(record,"No eligible inspection members. Fix: expose a public readable instance property or field, or use InspectionAtomic when scalar comparison is appropriate.");
                 var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -991,6 +1005,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
                     }
                     var expression=MemberExpression(p,id!);
                     var node=PropertyNode(p);
+                    n.Fields?.Add((p, node));
                     descriptors.Add($"GeneratedMember<{n.Name}>.Create<{node.Name}>({expression}, {GetterExpression(n.Type,p)}, static () => {node.S}, field:{isField}, keyFormatter:{EnumFormatter(Unwrap(MemberType(p)))}{FieldIdArgument(p)})");
                 }
                 n.SchemaExpression=$"GeneratedSchema<{n.Name}>.Object({string.Join(",",descriptors)})";
@@ -1010,6 +1025,7 @@ public sealed class InspectionGenerator : IIncrementalGenerator
 
         private void Scalar(Node n)
         {
+            n.IsScalar = true;
             // Generate an optional ordinary structural alternative only after
             // the mandatory graph has been emitted. Its failure never breaks
             // default atomic inspection.

@@ -1,8 +1,10 @@
 # v4 の公開範囲と後続の検討事項
 
-[責務の監査](logical-structure.md) と [全公開型の用途](public-api-use-cases.md) を前提に、[#269](https://github.com/P-tan/StructuralInspection/pull/269) と [#272](https://github.com/P-tan/StructuralInspection/pull/272) の合意範囲を示す。
-基点は #265 までを含む main。実パッケージの [署名一覧](v3-public-api-candidate.txt) は 115 型から 116 型へ。
-差分は #269 の新規 1 型・6 メソッドと、#272 の TryGetField 2 メソッド（オーバーロードを含む）。安定版のリリースには別途承認が必要。
+[責務の監査](logical-structure.md) と [全公開型の用途](public-api-use-cases.md) を前提に、v4 の対象範囲を示す。安定版のリリースには別途承認が必要。
+
+実パッケージの [署名一覧](v3-public-api-candidate.txt) は 119 型。型付き選択で追加した 3 型は、行指定を取らない `ScalarField<TValue>`、指定が必要な `FieldColumn<TScope, TValue>`、一覧を区別する `FieldRow<TScope>`。別の DLL で生成した列も既存の `FieldSelection` として同じ `Prepare` に渡せる。
+
+`TypedFields = true` を指定したオブジェクト型のモデルにだけ `Fields` と、対象の一覧ごとにスコープ型を生成する。列数に比例して増えるのはプロパティで、列ごとの型は生成しない。単一値やコレクション自体をルートにする場合は指定を省略する。[選択と保存の契約](field-catalog-contract.md#コードから指定する項目と保存する参照) を参照。
 
 ## まず入力と出力を選ぶ
 

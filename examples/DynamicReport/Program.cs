@@ -16,12 +16,13 @@ var calibration = FieldCatalog<Peak>.Define(new("calibration"), fields =>
         fields.Field(new FieldId(column.Id), peak => peak.Area * column.Factor);
 });
 var runs = Run.CreateFieldCatalog();
-var peaks = new FieldReference(runs.Id, new("peaks"));
-var catalog = runs.ExtendElement(peaks, calibration, (Peak peak) => peak);
+var peaks = Run.Fields.Peaks;
+var catalog = runs.ExtendElement(peaks.Reference, calibration, (Peak peak) => peak);
 
 // 3. 利用者が選んだ列と行を保存。次回も元のピーク ID で行を探す。
 var corrected = new FieldReference(calibration.Id, new("corrected"));
-var saved = catalog.Prepare(new FieldSelection(corrected, RepeatBinding.ByKey(peaks, 7))).Export();
+var row = peaks.ByKey(7);
+var saved = catalog.Prepare(new FieldSelection(corrected, row.Binding)).Export();
 var view = catalog.Restore(saved);
 if (view.Read(new Run([])).Single() is not FieldValue.Missing)
     throw new InvalidOperationException("行がないときは欠損を表示します。");
@@ -44,7 +45,7 @@ if (!report.Contains("12.00") || !changes.Contains("10.00") ||
     throw new InvalidOperationException("単一帳票と差分の表示書式が一致しません。");
 Console.WriteLine(changes);
 
-[GenerateInspection, GenerateFieldCatalog("run")]
+[GenerateInspection, GenerateFieldCatalog("run", TypedFields = true)]
 public sealed partial record Run([property: FieldId("peaks")] IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property: InspectionKey] int Id, decimal Area);
 public sealed record Calibration(string Id, decimal Factor);

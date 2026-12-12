@@ -10,5 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="StructuralInspection" Version="[$(Version)]" />
+    <ProjectReference Include="../V3PackageReport/Report.csproj" />
   </ItemGroup>
 </Project>
