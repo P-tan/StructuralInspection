@@ -55,23 +55,25 @@ internal static class TableRenderer
         {
             var b = row.Before is { } bn ? left[bn] : null;
             var a = row.After is { } an ? right[an] : null;
-            string? transition = null;
+            string? pathOverride = null;
             if (b is not null && a is not null)
             {
                 var bp = left.Path(b);
                 var ap = right.Path(a);
                 if (!b.SamePlacement(a) || bp != ap)
-                    transition = string.Format(context.Culture, labels.PathTransitionFormat,
+                    pathOverride = string.Format(context.Culture, labels.PathTransitionFormat,
                         labels.Before, bp, labels.After, ap);
+                else if (output.Layout is RenderLayout.Flat { UseFullPath: true })
+                    pathOverride = ap;
             }
             bool useLeft = a is null || (order == ComparisonRowOrder.Before && b is not null);
             var paths = useLeft ? left : right;
             var entry = (useLeft ? b : a)!;
             bool secondaryOnly = useLeft != (order == ComparisonRowOrder.Before);
             if (secondaryOnly && output.Layout is RenderLayout.Tree or RenderLayout.Grouped)
-                transition = string.Format(context.Culture, labels.OtherPathFormat,
+                pathOverride = string.Format(context.Culture, labels.OtherPathFormat,
                     useLeft ? labels.Before : labels.After, paths.Path(entry));
-            string name = output.Name(paths, entry, transition);
+            string name = output.Name(paths, entry, pathOverride);
             var pair = RenderCellPair.From(row, context, before, after);
             var direct = row.After?.DirectChange ?? row.Before?.DirectChange;
             var source = (row.After ?? row.Before)!;
@@ -140,7 +142,7 @@ internal static class TableRenderer
             ArgumentNullException.ThrowIfNull(PathFormat.SegmentSuffix);
         }
 
-        internal string Name(RenderPaths paths, RenderPathIndex.Entry entry, string? transition = null)
+        internal string Name(RenderPaths paths, RenderPathIndex.Entry entry, string? pathOverride = null)
         {
             int skip = 0;
             if (Layout is RenderLayout.Grouped grouped)
@@ -157,8 +159,8 @@ internal static class TableRenderer
             }
             else if (!started && (comparison || Layout is not RenderLayout.Tree)) Header();
             if (Layout is RenderLayout.Tree or RenderLayout.Flat { UseFullPath: false }) skip = entry.Depth;
-            string name = writer.Escape(transition ?? paths.Path(entry, skip));
-            if (Layout is RenderLayout.Tree && comparison && entry.Depth > 1 && transition is null)
+            string name = writer.Escape(pathOverride ?? paths.Path(entry, skip));
+            if (Layout is RenderLayout.Tree && comparison && entry.Depth > 1 && pathOverride is null)
                 return string.Concat(Enumerable.Repeat("&#160;&#160;", entry.Depth - 1)) + name;
             return name;
         }

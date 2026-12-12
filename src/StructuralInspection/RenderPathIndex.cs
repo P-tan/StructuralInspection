@@ -5,14 +5,23 @@ namespace StructuralInspection;
 // callbacks are invoked until a renderer requests a visible label.
 internal sealed class RenderPathIndex
 {
-    internal sealed record Entry(ProjectedNode Row,Entry? Parent,int Depth)
+    internal sealed class Entry(ProjectedNode row, Entry? parent, int depth)
     {
-        internal IEnumerable<ProjectedNode> Segments()
+        internal ProjectedNode Row { get; } = row;
+        internal Entry? Parent { get; } = parent;
+        internal int Depth { get; } = depth;
+        internal string? DisplaySegment { get; set; }
+
+        // Fill a suffix from the leaf backwards. The renderer resolves its names
+        // from the outermost visible ancestor down, without visiting the root.
+        internal void CopySegments(Span<Entry> destination)
         {
-            var stack=new Stack<ProjectedNode>();
-            for(Entry? current=this;current is not null;current=current.Parent)
-                if(current.Depth!=0)stack.Push(current.Row);
-            return stack;
+            var current = this;
+            for (int i = destination.Length - 1; i >= 0; i--)
+            {
+                destination[i] = current;
+                current = current.Parent!;
+            }
         }
 
         // Structural placement only. A renderer must additionally compare

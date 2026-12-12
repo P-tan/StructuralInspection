@@ -28,6 +28,60 @@ public sealed class V4MarkdownComparisonTableTests
         return writer.ToString();
     }
 
+    private sealed class ExternalWriter : StringWriter
+    {
+        public List<string?> Lines { get; } = [];
+
+        public override void WriteLine(string? value)
+        {
+            Lines.Add(value);
+            base.WriteLine(value);
+        }
+    }
+
+    [Fact]
+    public void External_writers_keep_complete_markdown_rows_and_the_same_escaped_output()
+    {
+        var view = Root(Value("A", "x|y")).CompareStructure(Root(Value("A", "<z>"))).Project();
+        using var markdown = new ExternalWriter { NewLine = "\n" };
+        view.WriteMarkdown(markdown, Context);
+        Assert.Contains("| A | x&#124;y | &#60;z&#62; | Modified |", markdown.Lines);
+        Assert.Equal(view.RenderMarkdown(Context), markdown.ToString());
+        using var html = new ExternalWriter { NewLine = "\n" };
+        view.WriteHtml(html, Context);
+        Assert.Equal(view.RenderHtml(Context), html.ToString());
+    }
+
+    [Fact]
+    public void Deep_then_short_paths_use_only_current_segments_and_current_output_format()
+    {
+        static Node.Group Input(int value)
+        {
+            Node child = Value("Leaf", value);
+            foreach (var name in new[] { "E", "D", "C", "B", "A" })
+                child = new Node.Group(new Segment.Member(name), GroupKind.Object, [child]);
+            return Root(child, new Node.Group(new Segment.Member("Next"), GroupKind.Object,
+                [Value("End", value)]));
+        }
+
+        var view = Input(1).CompareStructure(Input(2)).Project();
+        var markdown = view.RenderMarkdown(Context, new()
+        {
+            PathFormat = _ => new() { SegmentPrefix = "(", SegmentSuffix = ")", Separator = "|" }
+        });
+        Assert.Contains("| (A)&#124;(B)&#124;(C)&#124;(D)&#124;(E)&#124;(Leaf) | 1 | 2 |", markdown);
+        Assert.Contains("| (Next)&#124;(End) | 1 | 2 |", markdown);
+
+        var html = view.RenderHtml(Context);
+        Assert.Contains(">A / B / C / D / E / Leaf</th>", html);
+        Assert.Contains(">Next / End</th>", html);
+        var shortNames = view.RenderMarkdown(Context, new() { Layout = new RenderLayout.Flat { UseFullPath = false } });
+        Assert.Contains("| Leaf | 1 | 2 |", shortNames);
+        Assert.Contains("| End | 1 | 2 |", shortNames);
+        var grouped = view.RenderMarkdown(Context, new() { Layout = new RenderLayout.Grouped { Depth = 2 } });
+        Assert.Contains("| C / D / E / Leaf | 1 | 2 |", grouped);
+    }
+
     [Fact]
     public void Flat_table_preserves_data_and_semantic_state()
     {
