@@ -65,19 +65,26 @@ public sealed class FieldDefinition
     private readonly bool mapKey;
 
     internal FieldDefinition(FieldReference reference, FieldReference? parent, FieldKind kind,
-        Type? valueType, PathSegment.Member? member, bool mapKey, FieldRepetition? repetition)
+        Type? valueType, PathSegment.Member? member, bool mapKey, FieldRepetition? repetition,
+        CatalogVariantDescriptor? variant = null)
     {
         Reference = reference;
         Parent = parent;
         Kind = kind;
         ValueType = valueType;
+        Variant = variant;
         Repetition = repetition;
         this.member = member;
         this.mapKey = mapKey;
     }
 
     internal FieldDefinition Under(FieldReference parent)
-        => Parent is null ? new(Reference, parent, Kind, ValueType, member, mapKey, Repetition) : this;
+        => Parent is null ? new(Reference, parent, Kind, ValueType, member, mapKey, Repetition, Variant) : this;
+
+    internal CatalogVariantDescriptor? Variant { get; }
+
+    internal FieldDefinition WithVariant(CatalogVariantDescriptor variant)
+        => new(Reference, Parent, Kind, ValueType, member, mapKey, Repetition, variant);
 
     /// <summary>この定義の完全修飾参照です。</summary>
     public FieldReference Reference { get; }
@@ -90,6 +97,12 @@ public sealed class FieldDefinition
 
     /// <summary>単一値の宣言型です。グループと繰り返しでは null です。</summary>
     public Type? ValueType { get; }
+
+    /// <summary>書式設定に使う基本型です。通常は ValueType と同じで、単一値以外では null です。</summary>
+    public Type? BasicType => Variant?.BasicType ?? ValueType;
+
+    /// <summary>基本型が組み込みの数値型またはその Nullable 型かを示します。列挙型は含みません。</summary>
+    public bool IsNumeric => BasicType is { } type && CatalogNumericType.IsNumeric(type);
 
     /// <summary>繰り返しの要素型とキーの定義です。単一値や通常のグループでは null です。</summary>
     public FieldRepetition? Repetition { get; }
@@ -110,7 +123,7 @@ public sealed class FieldDefinition
 
 /// <summary>宣言型の実効スキーマから入力値を読まずに構築した論理項目の一覧です。</summary>
 /// <typeparam name="TSource">入力ルートの宣言型。</typeparam>
-public sealed class FieldCatalog<TSource>
+public sealed partial class FieldCatalog<TSource>
 {
     private readonly Dictionary<FieldReference, FieldDefinition> index;
     private readonly Dictionary<CatalogId, string> prefixes;
@@ -221,10 +234,11 @@ internal sealed class CatalogMetadata(CatalogId id)
     internal List<FieldDefinition> Fields { get; } = [];
 
     internal FieldReference Add(string localId, FieldReference? parent, FieldKind kind,
-        Type? valueType, PathSegment.Member? member, bool mapKey = false, FieldRepetition? repetition = null)
+        Type? valueType, PathSegment.Member? member, bool mapKey = false, FieldRepetition? repetition = null,
+        CatalogVariantDescriptor? variant = null)
     {
         var reference = new FieldReference(id, new FieldId(localId));
-        Fields.Add(new(reference, parent, kind, valueType, member, mapKey, repetition));
+        Fields.Add(new(reference, parent, kind, valueType, member, mapKey, repetition, variant));
         return reference;
     }
 }

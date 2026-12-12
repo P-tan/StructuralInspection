@@ -134,3 +134,11 @@ public sealed record Report(IReadOnlyDictionary<string,int> Values);
 `comparison.RenderMarkdown(context)` は変更部分だけを左右の列に出力する。全件は `comparison.Project(changesOnly: false).RenderHtml(context)`。単一の構造は `snapshot.RenderMarkdown(context)` で階層リストになる。HTML は断片として返す。既存の ProjectedNode / ProjectedComparison は再利用でき、`view.WriteMarkdown(writer, context)` と `view.WriteHtml(writer, context)` は呼び出し元の TextWriter に書き込む。
 
 最後の引数に RenderConfiguration を渡す。Layout は RenderLayout.Flat / Tree / Grouped、ValueLayout は ComparisonValueLayout.SideBySide / Inline、ChangedSubtrees は SubtreeExpansion.Collapsed / Expanded / DepthLimited。Presentation と左右別の BeforePresentation / AfterPresentation で表示を指定する。Labels は見出しや状態、PathFormat は表示パス書式を UI カルチャから解決する。元の差分件数は Comparison.Changes から取る。
+
+## 計測値と代替状態
+
+通常の列には `catalog.CreatePresentation(FieldFormat.For<decimal>(area, (n, c) => n.ToString("F2", c.Culture)))` を使う。列の等価性を変えるときだけ `WithComparer` を指定する。
+
+数値と測定不能などを保持する新しいモデルでは、列の宣言型を `ReportValue<decimal?>` とする。Value、Text、Unavailable、Error の各状態をそのまま区別できる。基本型は入力なしで取得でき、WithVariant は不要。エラーの詳細は比較し、表示は既定でコードだけを使う。
+
+既存の独自型を使う場合はアプリの型を `[InspectionAtomic]` で一つの値として扱い、`WithVariant<TStorage, TBasic>` で基本値を取り出す。数値なら `(true, 数値)`、状態なら `(false, default)`。格納値自体の null は状態側に届く。画面の書式選択には `BasicType` と `IsNumeric` を使う。`WithVariantComparer` で基本値と状態の等価性を分け、`FieldFormat.Variant<TStorage, TBasic>` に両方の表示関数を渡せる。合成後のカタログで作った表示設定を同じカタログの `FieldValue.Present.GetDisplayValue`、表示検索、出力に渡す。表示結果の一致を値の一致とみなさない。

@@ -842,8 +842,9 @@ internal sealed class CatalogPlan<TSource>
         }
         if (shape.Kind == CatalogKind.Scalar)
         {
-            Add(id, shape.Type, steps);
-            metadata?.Add(id, parent, FieldKind.Scalar, shape.Type, origin?.Identity);
+            var variant = CatalogVariantDescriptor.Standard(shape.Type);
+            Add(id, shape.Type, steps, variant);
+            metadata?.Add(id, parent, FieldKind.Scalar, shape.Type, origin?.Identity, variant: variant);
             return;
         }
         if (!active.Add(shape.Type)) throw new NotSupportedException("Recursive catalog path: " + path);
@@ -877,9 +878,9 @@ internal sealed class CatalogPlan<TSource>
         }
         finally { active.Remove(shape.Type); }
     }
-    private void Add(string id, Type type, ImmutableArray<Step> steps)
+    private void Add(string id, Type type, ImmutableArray<Step> steps, CatalogVariantDescriptor? variant = null)
     {
-        if (groups.ContainsKey(id) || !fields.TryAdd(id, new(id, type, steps)))
+        if (groups.ContainsKey(id) || !fields.TryAdd(id, new(id, type, steps, variant)))
             throw new ArgumentException("Duplicate field or group identity: " + id);
     }
     // Persistent references are decoded once, while preparing a plan.

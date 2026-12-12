@@ -150,6 +150,13 @@ public abstract class FieldValue
 
         /// <summary>同じパスを持つ辞書のキーと値を区別します。キーの場合は true です。</summary>
         public bool IsMapKey { get; }
+
+        /// <summary>到達したパスと表示設定を使い、比較結果と同じ規則で値を表示します。</summary>
+        public string GetDisplayValue(PresentationContext context, PresentationConfiguration? options = null)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+            return ProjectionPresentation.ValueAt(Scalar, new(Scalar, Path, null), context, options?.Rules);
+        }
     }
 
     /// <summary>指定した位置またはキーに対応する要素がありません。</summary>
