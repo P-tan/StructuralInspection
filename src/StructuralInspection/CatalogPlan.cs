@@ -552,12 +552,19 @@ internal sealed class CatalogPlan<TSource>
             }
         }
 
+        private InspectionNode Select(Session current, Session? other)
+            => Restrict(current.LogicalRoot, cursors, hasFilter ? new(current, other, InspectionPath.Root) : null);
+
+        internal InspectionNode Inspect(Session input)
+        {
+            owner.RequireOwner(input);
+            return Select(input, null);
+        }
+
         internal Comparison Compare(Session before, Session after)
         {
             owner.RequireOwner(before);
             owner.RequireOwner(after);
-            InspectionNode Select(Session current, Session other)
-                => Restrict(current.LogicalRoot, cursors, hasFilter ? new(current, other, InspectionPath.Root) : null);
             return new(() => Select(before, after), () => Select(after, before), ReferenceEquals(before, after));
         }
     }
@@ -575,7 +582,7 @@ internal sealed class CatalogPlan<TSource>
 
     // Test against the original groups on both sides. Never evaluate the opposite
     // restricted tree here: its selection depends on this side in exactly the same way.
-    private sealed record FilterContext(Session Current, Session Other, InspectionPath Path)
+    private sealed record FilterContext(Session Current, Session? Other, InspectionPath Path)
     {
         internal FilterContext? Descend(PathSegment segment, Cursor[] next)
         {
@@ -589,19 +596,24 @@ internal sealed class CatalogPlan<TSource>
         internal IEnumerable<int> MatchingSlots(InspectionNode.Group group, Binding.Filter filter)
         {
             var current = Current.Matches(group, filter, Path);
-            Other.LogicalRoot.TryGetNode(Path, out var node);
-            var peer = node as InspectionNode.Group;
-            if (peer is not null && group.GetPolicyChanges(peer) != CollectionPolicyChange.None)
-                peer = null;
-            var other = peer is null ? null : Other.Matches(peer, filter, Path);
+            // A single inspection has no peer. Only a comparison includes rows
+            // whose counterpart matched on the other side.
+            if (Other is null || !Other.LogicalRoot.TryGetNode(Path, out var node) ||
+                node is not InspectionNode.Group peer || group.GetPolicyChanges(peer) != CollectionPolicyChange.None)
+            {
+                for (int i = 0; i < current.Count; i++)
+                    if (current[i]) yield return i;
+                yield break;
+            }
+
+            var other = Other.Matches(peer, filter, Path);
             for (int i = 0; i < current.Count; i++)
             {
                 if (current[i]) { yield return i; continue; }
-                if (peer is null) continue;
                 int matched = group.Kind == GroupKind.Sequence
                     ? peer.FindPosition(group.OriginalPosition(i))
                     : peer.TryFindKey(group.KeyIdentity(i), out var slot) ? slot : -1;
-                if (matched >= 0 && other![matched]) yield return i;
+                if (matched >= 0 && other[matched]) yield return i;
             }
         }
     }
