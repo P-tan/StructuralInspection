@@ -48,7 +48,7 @@ public sealed class PreparedFieldSelection<TSource>
             {
                 if (saved is null || !catalog.TryGetField(saved.Reference, out var field) || field.Kind != FieldKind.Scalar)
                     throw new ArgumentException("Expected a known scalar field.");
-                bound.Add(catalog.Plan.PrepareTokens(catalog.Resolve(saved.Reference),
+                bound.Add(catalog.Plan.PrepareTokens(catalog.Resolve(FieldSelectionSnapshot.RequireReference(saved.Reference)),
                     saved.Bindings.Select(Resolve).ToArray()));
                 indices.Add(index);
             }
@@ -79,7 +79,7 @@ public sealed class PreparedFieldSelection<TSource>
         {
             if (binding?.Scope is null || !catalog.TryGetField(binding.Scope, out var field) || field.Repetition is null)
                 throw new ArgumentException("Expected a known repeat scope.");
-            var scope = catalog.Resolve(binding.Scope);
+            var scope = catalog.Resolve(FieldSelectionSnapshot.RequireReference(binding.Scope));
             return binding switch
             {
                 { Kind: SavedRepeatKind.All, Index: null, Key: null } => new CatalogPlan<TSource>.PersistedBinding.All(scope),
@@ -93,10 +93,11 @@ public sealed class PreparedFieldSelection<TSource>
     }
 
     /// <summary>現在の選択を入力値や実行時の関数を含まない保存用データに変換します。</summary>
-    /// <exception cref="NotSupportedException">条件関数、null キー、または標準方式のないキーを含みます。</exception>
+    /// <exception cref="NotSupportedException">条件関数、null キー、標準方式のないキー、または不正な UTF-16 を含む識別子や文字列キーがあります。</exception>
     public FieldSelectionSnapshot Export()
         => new(FieldSelectionSnapshot.CurrentVersion, selections.Select(selection =>
-            new SavedFieldSelection(selection.Reference, selection.Bindings.Select(b => b.Export()).ToArray())).ToArray());
+            new SavedFieldSelection(FieldSelectionSnapshot.RequireReference(selection.Reference),
+                selection.Bindings.Select(b => b.Export()).ToArray())).ToArray());
 
     /// <summary>選択順に値を遅延取得します。同じ戻り値を再列挙すると入力の評価を共有します。</summary>
     public IEnumerable<FieldValue> Read(TSource source)

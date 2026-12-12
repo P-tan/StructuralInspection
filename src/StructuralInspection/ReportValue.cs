@@ -12,7 +12,10 @@ public abstract record ReportValue<T> : IFormattable
 
     /// <summary>基本値です。Data が null でもこの状態を維持します。</summary>
     /// <param name="Data">取得した基本値。</param>
-    public sealed record Value(T Data) : ReportValue<T>;
+    public sealed record Value(T Data) : ReportValue<T>
+    {
+        internal override string Display(CultureInfo culture) => DisplayFormatting.Format(Data, culture);
+    }
 
     /// <summary>そのまま表示する代替文字列です。</summary>
     public sealed record Text : ReportValue<T>
@@ -22,6 +25,8 @@ public abstract record ReportValue<T> : IFormattable
 
         /// <summary>翻訳しない文字列です。</summary>
         public string Data { get; }
+
+        internal override string Display(CultureInfo culture) => Data;
     }
 
     /// <summary>測定不能や対象外を表します。</summary>
@@ -36,6 +41,8 @@ public abstract record ReportValue<T> : IFormattable
 
         /// <summary>表示言語に依存しない理由コードです。</summary>
         public string Code { get; }
+
+        internal override string Display(CultureInfo culture) => Code;
     }
 
     /// <summary>入力に明示されたエラーです。Getter の例外を自動変換しません。</summary>
@@ -54,6 +61,8 @@ public abstract record ReportValue<T> : IFormattable
 
         /// <summary>比較対象の詳細です。既定の表示ではコードだけを出力します。</summary>
         public string? Detail { get; }
+
+        internal override string Display(CultureInfo culture) => Code;
     }
 
     /// <summary>現在のカルチャで基本値、代替文字列、または状態コードを表示します。</summary>
@@ -64,12 +73,7 @@ public abstract record ReportValue<T> : IFormattable
             ? data.ToString(format, provider)
             : Display(provider as CultureInfo ?? CultureInfo.CurrentCulture);
 
-    private string Display(CultureInfo culture) => this switch
-    {
-        Value value => DisplayFormatting.Format(value.Data, culture),
-        Text text => text.Data,
-        Unavailable unavailable => unavailable.Code,
-        Error error => error.Code,
-        _ => throw new NotSupportedException()
-    };
+    // A record's protected copy constructor remains accessible to derived records.
+    // Only this assembly can implement the display contract for a concrete state.
+    internal abstract string Display(CultureInfo culture);
 }

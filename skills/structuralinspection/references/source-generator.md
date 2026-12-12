@@ -35,7 +35,7 @@ UI の翻訳済みの値や表示書式に合わせて検索する場合は Wher
 
 Prepare した選択の Export() で版付き FieldSelectionSnapshot を得る。保存先はアプリが決める。Restore(snapshot) で入力を読む前に復元する。FieldSelectionRestoreException.Errors の SelectionIndex と Reference を使い、設定画面で不正な項目をまとめて示す。復元できない設定は上書きしない。取得対象が実際の入力にない場合は Read の Missing になる。
 
-保存できる指定は All、ByIndex、標準キーの ByKey。文字列、Guid、8〜64 ビットの符号付き・符号なし整数を扱う。null キーと Where の条件関数は保存できない。検索を再現する場合は、アプリで検索語や言語設定を保存して条件を組み直す。
+保存できる指定は All、ByIndex、標準キーの ByKey。正しい UTF-16 の文字列、Guid、8〜64 ビットの符号付き・符号なし整数を扱う。null キーと Where の条件関数は保存できない。検索を再現する場合は、アプリで検索語や言語設定を保存して条件を組み直す。
 
 ## 生成経路の実行例
 
