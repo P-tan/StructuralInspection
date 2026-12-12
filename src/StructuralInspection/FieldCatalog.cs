@@ -142,7 +142,7 @@ public sealed partial class FieldCatalog<TSource>
         var plan = build(metadata);
         if (metadata.Graph is { } graph)
         {
-            var shared = new CatalogIndex(graph.IsRecursive, graph.Find, graph.Children);
+            var shared = new CatalogIndex(graph.ReachesCycle, graph.Find, graph.Children);
             sparse = new(shared, plan.PathSelector(id, graph));
             return;
         }
@@ -243,25 +243,60 @@ public sealed partial class FieldCatalog<TSource>
     private IReadOnlyList<FieldDefinition> Fields { get; } = [];
 
     /// <summary>項目定義をたどると再帰する経路があるかを返します。実データは読みません。</summary>
-    public bool IsRecursive => sparse?.Index.IsRecursive ?? false;
+    public bool IsRecursive => ReachesCycle(null);
 
-    /// <summary>親を先に、各親の直下を GetChildren の順で深さ優先に遅延列挙します。</summary>
-    /// <param name="maxDepth">最上位を 1 とする最大の深さ。0 なら空。省略時は全件。</param>
-    /// <exception cref="InvalidOperationException">再帰する定義で深さを省略しました。</exception>
-    /// <exception cref="ArgumentOutOfRangeException">深さが負です。</exception>
-    public IEnumerable<FieldDefinition> EnumerateFields(int? maxDepth = null)
+    private bool ReachesCycle(FieldReference? item) => sparse?.Index.ReachesCycle(item) == true;
+
+    private FieldDefinition RequireField(FieldReference item)
     {
-        if (maxDepth is null && IsRecursive)
-            throw new InvalidOperationException("Specify maxDepth to enumerate a recursive catalog.");
+        ArgumentNullException.ThrowIfNull(item);
+        return TryGetField(item, out var field) ? field : throw new ArgumentException("Unknown field.", nameof(item));
+    }
+
+    /// <summary>直上の定義を返します。最上位では null を返します。</summary>
+    /// <exception cref="ArgumentException">指定した項目はこのカタログにありません。</exception>
+    public FieldDefinition? GetParent(FieldReference item)
+        => RequireField(item).Parent is { } parent ? RequireField(parent) : null;
+
+    /// <summary>指定した項目を含めず、直上の親から最上位まで順に遅延列挙します。</summary>
+    /// <exception cref="ArgumentException">指定した項目はこのカタログにありません。</exception>
+    public IEnumerable<FieldDefinition> GetAncestors(FieldReference item)
+        => Ancestors(RequireField(item));
+
+    private IEnumerable<FieldDefinition> Ancestors(FieldDefinition current)
+    {
+        while (current.Parent is { } parent)
+        {
+            current = RequireField(parent);
+            yield return current;
+        }
+    }
+
+    /// <summary>開始点を含めず、その子孫を親先行の深さ優先順で遅延列挙します。</summary>
+    /// <param name="parent">開始点の参照。省略または null なら最上位の定義からたどります。</param>
+    /// <param name="maxDepth">開始点の直下を 1 とする最大の深さ。0 なら空。省略時は配下の全件。</param>
+    /// <exception cref="ArgumentException">指定した開始点はこのカタログにありません。</exception>
+    /// <exception cref="InvalidOperationException">再帰する経路を含む枝で深さを省略しました。</exception>
+    /// <exception cref="ArgumentOutOfRangeException">深さが負です。</exception>
+    public IEnumerable<FieldDefinition> GetDescendants(FieldReference? parent = null, int? maxDepth = null)
+    {
+        ValidateParent(parent);
         if (maxDepth < 0) throw new ArgumentOutOfRangeException(nameof(maxDepth));
-        return maxDepth == 0 ? [] : Traverse(maxDepth ?? int.MaxValue);
+        if (maxDepth is null && ReachesCycle(parent))
+            throw new InvalidOperationException("Specify maxDepth for a recursive subtree.");
+        return maxDepth switch
+        {
+            0 => [],
+            1 => Children(parent),
+            _ => Traverse(parent, maxDepth ?? int.MaxValue)
+        };
     }
 
     // Iterative traversal keeps the call stack bounded even for a deep schema.
-    private IEnumerable<FieldDefinition> Traverse(int limit)
+    private IEnumerable<FieldDefinition> Traverse(FieldReference? parent, int limit)
     {
         var stack = new Stack<IEnumerator<FieldDefinition>>();
-        stack.Push(Children(null).GetEnumerator());
+        stack.Push(Children(parent).GetEnumerator());
         try
         {
             while (stack.TryPeek(out var siblings))
@@ -288,9 +323,14 @@ public sealed partial class FieldCatalog<TSource>
     /// <exception cref="ArgumentException">このカタログに親の定義がありません。</exception>
     public IEnumerable<FieldDefinition> GetChildren(FieldReference? parent = null)
     {
+        ValidateParent(parent);
+        return Children(parent);
+    }
+
+    private void ValidateParent(FieldReference? parent)
+    {
         if (parent is not null && !TryGetField(parent, out _))
             throw new ArgumentException("Unknown parent field.", nameof(parent));
-        return Children(parent);
     }
 
     private IEnumerable<FieldDefinition> Children(FieldReference? parent)

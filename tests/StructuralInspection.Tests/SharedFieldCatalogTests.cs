@@ -53,7 +53,7 @@ public sealed class SharedFieldCatalogTests
     {
         var catalog = Catalog(reflection);
         Assert.False(catalog.IsRecursive);
-        using var fields = catalog.EnumerateFields().GetEnumerator();
+        using var fields = catalog.GetDescendants().GetEnumerator();
         void Check(string path, FieldReference? parent, FieldKind kind)
         {
             Assert.True(fields.MoveNext());
@@ -83,7 +83,7 @@ public sealed class SharedFieldCatalogTests
 
         Branch("auto:m:Root", null, 8);
         Assert.False(fields.MoveNext());
-        Assert.Equal(1535, catalog.EnumerateFields().Count());
+        Assert.Equal(1535, catalog.GetDescendants().Count());
     }
 
     [Theory]
@@ -139,7 +139,7 @@ public sealed class SharedFieldCatalogTests
             catalog.GetChildren(definition.Parent).Select(f => f.Reference));
         Assert.Empty(catalog.GetChildren(extra));
         Assert.Equal(new[] { Value, extra, new FieldReference(summary.Id, new("value")) },
-            catalog.EnumerateFields().TakeLast(3).Select(f => f.Reference));
+            catalog.GetDescendants().TakeLast(3).Select(f => f.Reference));
         var display = catalog.CreatePresentation(FieldFormat.For<int>(Value, (x, _) => $"v{x}"));
         var match = ElementSelector.WhereDisplayValue(Rows, Value, PresentationContext.Current, s => s == "v10", display);
         var selected = catalog.Prepare(new FieldSelection(new(summary.Id, new("value"))), new FieldSelection(extra, match));
@@ -238,11 +238,11 @@ public sealed class SharedFieldCatalogTests
             f => f.Group(new("root"), t => t.Root,
                 group => group.Field(new("value"), _ => 0)));
         Assert.False(catalog.IsRecursive);
-        Assert.Empty(catalog.EnumerateFields(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = catalog.EnumerateFields(-1); });
+        Assert.Empty(catalog.GetDescendants(maxDepth: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = catalog.GetDescendants(maxDepth: -1); });
         Assert.Equal(catalog.GetChildren().Select(f => f.Reference),
-            catalog.EnumerateFields(1).Select(f => f.Reference));
-        var fields = catalog.EnumerateFields().ToArray();
+            catalog.GetDescendants(maxDepth: 1).Select(f => f.Reference));
+        var fields = catalog.GetDescendants().ToArray();
         var all = fields.ToLookup(f => f.Parent);
         foreach (var siblings in all)
             Assert.Equal(siblings.Select(f => f.Reference), catalog.GetChildren(siblings.Key).Select(f => f.Reference));
@@ -263,7 +263,7 @@ public sealed class SharedFieldCatalogTests
                 fields.Field(new($"f{i:D2}"), input => { reads++; return input + offset; });
             }
         });
-        var definitions = catalog.EnumerateFields().ToArray();
+        var definitions = catalog.GetDescendants().ToArray();
         Assert.Equal(64, definitions.Length);
         for (int i = 0; i < 64; i++)
             Assert.Equal($"f{i:D2}", definitions[i].Reference.FieldId.Value);

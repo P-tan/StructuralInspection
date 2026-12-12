@@ -207,8 +207,8 @@ public sealed class TypedNullableTests
     {
         var catalogs = new FieldCatalog<ScopeOwner>[64];
         Parallel.For(0, catalogs.Length, i => catalogs[i] = ScopeOwner.CreateFieldCatalog());
-        var first = catalogs[0].EnumerateFields().First();
-        Assert.All(catalogs, catalog => Assert.Same(first, catalog.EnumerateFields().First()));
+        var first = catalogs[0].GetDescendants().First();
+        Assert.All(catalogs, catalog => Assert.Same(first, catalog.GetDescendants().First()));
         Assert.NotSame(catalogs[0], catalogs[1]);
         var options = InspectionConfiguration.CreateBuilder();
         options.For<ScopePair>().Member(x => x.Left).Ignore();

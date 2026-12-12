@@ -59,8 +59,21 @@ Meter.Check("Shared.Last", definitions, () =>
     definitionTree.TryGetField(rightmost, out var last) && last.ValueType == typeof(int) ? 1 : 0,
     1, 16384, 49152);
 
-Meter.Check("Shared.Enumerate", definitions, () => definitionTree.EnumerateFields(maxDepth: 2).Count(),
+// Resolve one edge or the nine ancestors on this path, never its 757 siblings/cousins.
+Meter.Check("Shared.GetParent", definitions, () => definitionTree.GetParent(rightmost) is null ? 0 : 1,
+    1, 24576, 73728);
+Meter.Check("Shared.GetAncestors", definitions, () => definitionTree.GetAncestors(rightmost).Count(),
+    9, 98304, 294912);
+Meter.Check("Shared.GetDescendants", definitions, () => definitionTree.GetDescendants(maxDepth: 2).Count(),
     3, 16384, 49152);
+
+// Each parent ID carries its full prefix. Bound temporary storage as well as the IDs.
+var chain = RecursiveNode.CreateFieldCatalog();
+const int levels = 128;
+var deep = new FieldReference(chain.Id,
+    new("auto:" + string.Concat(Enumerable.Repeat("m:Next/", levels)) + "m:Value"));
+Meter.Check("Shared.DeepAncestors", levels, () => chain.GetAncestors(deep).Count(),
+    levels, 524288, 4194304);
 
 foreach (int n in new[] { 32, 512 })
 {
@@ -198,3 +211,6 @@ public sealed record Branch<T>(T Left, T Right);
 public sealed record Leaf(int Value);
 [GenerateFieldCatalog("binary")]
 public sealed partial record BinaryTree(Branch<Branch<Branch<Branch<Branch<Branch<Branch<Branch<Leaf>>>>>>>> Node);
+
+[GenerateFieldCatalog("recursive")]
+public sealed partial record RecursiveNode(int Value, RecursiveNode? Next);

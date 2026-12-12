@@ -1,5 +1,25 @@
 # 品質検証マトリクス
 
+## 再発防止と水平展開
+
+修正時は最小の失敗例を残し、原因を別の入力でも判定できる規則に言い換える。たとえば「この部品表が開ける」を「開始点から再帰へ到達できる場合だけ、子孫列挙に深さを要求する」にする。検査を追加するときは、同じ規則が働く別の経路を次の順で探す。
+
+| 判定できること | 検査を置く場所と具体例 |
+|---|---|
+| 呼べてはいけない組み合わせ | 型・制約で防ぎ、必要な場合は生成診断を出す。[正常例とコンパイル失敗例](../tests/StructuralInspection.Tests/TypedFieldCompilationTests.cs)で該当する誤用だけを拒否することを確かめる。 |
+| 公開名・型・null 許容性のずれ | 実パッケージの API 一覧と利用側ビルドを確認する。README と利用ガイドは[実際の生成器で警告をエラーにしてコンパイル](../tests/StructuralInspection.Tests/GuideCompilationTests.cs)。ガイドの独立した C# ブロックの直前に `<!-- Program.cs -->` を置く。出力の意味は実行例で検査する。 |
+| 入力に依存する順序・関係 | [探索の共通検査](../tests/StructuralInspection.Tests/CatalogTraversalLawTests.cs)では入力から独立に期待列を組み立て、生成・Reflection・動的定義、共有する型の別の枝、合成先とその兄弟、辞書のキーと値を調べる。実装が返した順序や ID の分解を正解に使わない。 |
+| 評価の共有・未評価 | [遅延ページ](../tests/StructuralInspection.Tests/V4DeferredPageTests.cs)と[列の共有](../tests/StructuralInspection.Tests/V4AllColumnsTests.cs)で取得回数・例外・再列挙を確認する。時間と割当量は[性能検査](../benchmarks/V4ApiCosts)で別に測る。 |
+| 数学的な比較規則 | 既存の[順序と投影の証明](../eng/formal)と製品の小規模全列挙を対に保つ。Dafny のモデルと C# の実装をつなぐ照合も更新する。 |
+
+小さい入力は全列挙し、大きい入力は境界と固定 seed を使う。誤りを一つ戻して対象の検査が理由どおり失敗するか確かめる。変異がコンパイルできない場合は実行時の検出に数えない。未検出なら等価性の根拠か不足したケースを Issue に残す。手順の発見しやすさは同梱 Skill だけを渡した初見評価で補う。
+
+ツリー探索と説明例の変更時は、以下を実行してから通常の CI で全体を確認する。
+
+```sh
+dotnet test tests/StructuralInspection.Tests -c Release -warnaserror --filter 'FullyQualifiedName~CatalogTraversalLawTests|FullyQualifiedName~RecursiveFieldCatalogTests|FullyQualifiedName~GuideCompilationTests'
+```
+
 ## v4 の重点監査
 
 対象は構造の比較、キーの相対順序、差分列挙、投影での順序の可視性。[GitHub Actions](https://github.com/P-tan/StructuralInspection/actions/runs/48904644426) と同じ Stryker.NET 5.2.0、.NET 10、[テスト選択設定](../eng/quality_cost_audit.py) を使ったローカル測定。製品コードは 855899f に固定した。

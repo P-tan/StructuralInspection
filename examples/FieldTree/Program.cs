@@ -15,6 +15,14 @@ var area = members.Single(f => f.Reference == Document.Fields.Peaks.Area.Referen
 if (peaks.Kind != FieldKind.Repeated || element.Kind != FieldKind.Group ||
     area.Kind != FieldKind.Scalar || area.Parent != element.Reference || catalog.GetChildren(area.Reference).Any())
     throw new InvalidOperationException("面積の親子関係が想定と異なります。");
+// 親に戻る操作と、最上位から選択項目までのパンくずを作る操作。
+var parent = catalog.GetParent(area.Reference);
+var trail = catalog.GetAncestors(area.Reference).Reverse().Append(area).ToArray();
+if (parent?.Reference != element.Reference || catalog.GetParent(peaks.Reference) is not null ||
+    !trail.Select(f => f.Reference).SequenceEqual([peaks.Reference, element.Reference, area.Reference]))
+    throw new InvalidOperationException("選択した面積までの経路が一致しません。");
+Console.WriteLine(string.Join(" / ", trail.Select(f => f.GetDisplayName(PresentationContext.Current))));
+
 var target = new FieldSelection(area.Reference, ElementSelector.All(peaks.Reference));
 var allAreas = catalog.Prepare(target);
 
@@ -65,7 +73,7 @@ if (secondMeasurement.Read(new Series([before, after])).Single()
 var parts = Part.CreateFieldCatalog();
 if (!parts.IsRecursive)
     throw new InvalidOperationException("部品は子部品を持ちます。");
-var preview = parts.EnumerateFields(maxDepth: 3).ToArray();
+var preview = parts.GetDescendants(maxDepth: 3).ToArray();
 var children = parts.GetChildren().Single(f => f.Kind == FieldKind.Repeated);
 var child = parts.GetChildren(children.Reference).Single();
 var weight = parts.GetChildren(child.Reference).Single(f => f.Kind == FieldKind.Scalar);
@@ -74,6 +82,17 @@ var assembly = new Part(10, [new Part(7, [new Part(4, [])])]);
 if (!preview.Any(f => f.Reference == weight.Reference) ||
     weights.Read(assembly).Single() is not FieldValue.Present { Scalar.Value: 7 })
     throw new InvalidOperationException("子部品の重さだけを取得できません。");
+
+// 7. 同じカタログ内でも、再帰に到達しない枝だけなら全件を取得できる。
+var report = AssemblyReport.CreateFieldCatalog();
+var measurements = new FieldReference(report.Id, new("measurements"));
+var columns = report.GetDescendants(measurements).Where(f => f.Kind == FieldKind.Scalar).ToArray();
+if (!report.IsRecursive || columns.Length != 2 || columns[0].Reference.FieldId.Value != "area" ||
+    columns[1].ValueType != typeof(int))
+    throw new InvalidOperationException("測定の枝には面積と ID が必要です。");
+
+[GenerateFieldCatalog("assembly")]
+public sealed partial record AssemblyReport([property: FieldId("measurements")] Document Measurements, Part Assembly);
 
 [GenerateFieldCatalog("parts")]
 public sealed partial record Part(int Weight, IReadOnlyList<Part> Children);

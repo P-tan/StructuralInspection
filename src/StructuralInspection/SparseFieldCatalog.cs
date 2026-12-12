@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 namespace StructuralInspection;
 
 // Shared declaration metadata. Selection owners and evaluation state stay private.
-internal sealed record CatalogIndex(bool IsRecursive, Func<FieldReference, FieldDefinition?> Find,
+internal sealed record CatalogIndex(Func<FieldReference?, bool> ReachesCycle, Func<FieldReference, FieldDefinition?> Find,
     Func<FieldReference?, IEnumerable<FieldDefinition>> Children);
 
 public sealed partial class FieldCatalog<TSource>
@@ -78,7 +78,7 @@ public sealed partial class FieldCatalog<TSource>
         var configured = apply(Reduce([field]));
         var replacement = configured.RequireScalar(field);
         FieldDefinition Replace(FieldDefinition f) => f.Reference == field ? replacement : f;
-        var configuredIndex = new CatalogIndex(IsRecursive,
+        var configuredIndex = new CatalogIndex(sparse!.Index.ReachesCycle,
             r => r == field ? replacement : sparse!.Index.Find(r),
             parent => Children(parent).Select(Replace));
         return new(Id, new Sparse(configuredIndex, paths => paths.Contains(field) ? apply(Reduce(paths)) : Reduce(paths)));
@@ -109,7 +109,18 @@ public sealed partial class FieldCatalog<TSource>
             if (group == parent) return current.Concat(extension.Children(null).Select(Under));
             return group is null ? current : current.Concat(extension.Children(group));
         }
-        var combined = new CatalogIndex(IsRecursive || extension.IsRecursive, Find, MountedChildren);
+        // Only the mounting path acquires the recursive extension. A sibling
+        // of the same CLR type is still finite. Never parse a pinned ID.
+        var recursive = IsRecursive || extension.IsRecursive;
+        HashSet<FieldReference>? ancestors = null;
+        if (extension.IsRecursive && parent is not null)
+        {
+            ancestors = [parent];
+            foreach (var ancestor in GetAncestors(parent)) ancestors.Add(ancestor.Reference);
+        }
+        bool MountedRecursion(FieldReference? start) => recursive && (start is null ||
+            ancestors?.Contains(start) == true || ReachesCycle(start) || extension.ReachesCycle(start));
+        var combined = new CatalogIndex(MountedRecursion, Find, MountedChildren);
         return new(Id, new Sparse(combined, Combine));
     }
 }

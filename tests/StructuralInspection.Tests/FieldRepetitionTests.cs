@@ -47,7 +47,7 @@ public sealed class FieldRepetitionTests
         Check("Positions", GroupKind.Sequence, typeof(int), null);
         Check("Names", GroupKind.Set, typeof(string), typeof(string));
         Check("Items", GroupKind.KeyedSequence, typeof(InventoryItem), typeof(Guid));
-        Assert.All(catalog.EnumerateFields().Where(f => f.Kind != FieldKind.Repeated), f => Assert.Null(f.Repetition));
+        Assert.All(catalog.GetDescendants().Where(f => f.Kind != FieldKind.Repeated), f => Assert.Null(f.Repetition));
         var view = CatalogOrder.CreateFieldCatalog().Extend(catalog, _ => throw new InvalidOperationException());
         Assert.True(view.TryGetField(Field("Prices"), out var mounted));
         Assert.Equal(typeof(string), mounted.Repetition!.KeyType);

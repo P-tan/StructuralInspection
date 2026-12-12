@@ -6,7 +6,7 @@
 
 - 開発版で各要素に計算項目を追加する `ExtendElement(scope, view, map)` を `Extend(scope, view, map)` に統一しました。[以前の開発版からの移行](docs/v4-release-review.md#以前の-v4-開発版からの移行)を参照して利用側を再ビルドしてください。
 - `FieldCatalog<TSource>.GetChildren()` で最上位、`GetChildren(parent.Reference)` で直下の定義を取得できます。同じ型を多数の経路で使う大規模なカタログでは実効定義を共有し、必要な経路を展開します。定義数の `int.MaxValue` 制限を廃止しました。
-- 開発版の `catalog.Fields` を `EnumerateFields(maxDepth)` に置き換えました。生成・Reflection で再帰型の定義を扱えます。`IsRecursive` が true のときは列挙の深さを指定してください。生成された `Model.Fields` は引き続き利用できます。
+- 開発版の `catalog.Fields` と `catalog.EnumerateFields()` を `catalog.GetDescendants()` に統一しました。親は `GetParent`、祖先は `GetAncestors` で取得できます。生成・Reflection ともに再帰する定義を扱えます。指定した枝から再帰に到達する場合は `maxDepth` を指定してください。生成された `Model.Fields` は引き続き利用できます。
 - 属性から生成した既定カタログの定義と索引を共有します。逆引きには引き続き、選択に使ったカタログを使用します。
 - `TypedFields` の生成コードで、親にアクセスしたときに未使用の子グループまで初期化する処理を省きました。
 
