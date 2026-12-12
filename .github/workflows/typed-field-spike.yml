@@ -23,3 +23,50 @@ jobs:
             11.0.x
       - run: dotnet restore eng/spikes/TypedFields/Trial.csproj --source https://api.nuget.org/v3/index.json -warnaserror
       - run: python3 eng/spikes/TypedFields/verify.py
+  costs:
+    if: github.head_ref == 'spike/typed-field-access'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Check generation, unrelated edits and compilation
+        working-directory: eng/spikes/TypedFields/Cost
+        run: |
+          dotnet build Cost.csproj -c Release -warnaserror --artifacts-path "$PWD/artifacts" --source https://api.nuget.org/v3/index.json
+          DOTNET_TieredCompilation=0 dotnet artifacts/bin/Cost/release/Cost.dll
+      - name: Compare first access and prepared operations
+        working-directory: eng/spikes/TypedFields/Runtime
+        run: |
+          python3 measure.py
+  native:
+    if: github.head_ref == 'spike/typed-field-access'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Compare the original and scoped measurement reports under Native AOT
+        working-directory: eng/spikes/TypedFields
+        run: |
+          for mode in Original Scoped; do
+            dest="$RUNNER_TEMP/$mode"
+            dotnet publish Trial.csproj -r linux-x64 -c Release -p:PublishAot=true -warnaserror \
+              -p:Sample=MeasurementReport -p:Mode="$mode" --artifacts-path "$RUNNER_TEMP/build-$mode" \
+              --source https://api.nuget.org/v3/index.json -o "$dest"
+            "$dest/Trial" > "$dest/result.txt"
+            stat -c '%n %s bytes' "$dest/Trial" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          diff -u "$RUNNER_TEMP/Original/result.txt" "$RUNNER_TEMP/Scoped/result.txt"

@@ -13,6 +13,14 @@ internal static class Negative
         _ = rows.Area.WithComparer(Experiment.CreateFieldCatalog(), StringComparer.Ordinal); // CS1503
         _ = rows.Where(rows.Area, value => value.Contains("x")); // CS1929
         _ = rows.Note.Format((value, context) => value.Trim()); // CS8602
+#if SI_SCOPED_ROWS
+        _ = Renamed.Fields.Name; // CS0117
+        _ = rows.Area.Select(); // CS7036
+        _ = rows.Area.Select(Sibling.Fields.Rows.ByKey(7)); // CS1503
+        _ = rows.Where(Sibling.Fields.Rows.Area, value => value > 0m); // CS1503
+        _ = rows.Area.Select(rows.All(), rows.All()); // CS1501
+        _ = Experiment.Fields.Name.Select(rows.All()); // CS1501
+#endif
 #if SI_BOUND_ROWS
         _ = rows.ByKey(7).Aera; // CS1061
 #endif

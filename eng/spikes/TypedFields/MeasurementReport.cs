@@ -54,6 +54,9 @@ if (changes.Changes.Count() != 1 || !markdown.Contains("測定不能") || !markd
     !html.Contains("4.57") || html.Contains("1.23"))
     throw new InvalidOperationException("測定不能から数値に変わった行を期待しています。");
 
+#if SI_SCOPED_ROWS
+[TypedSpike.GenerateTypedFields]
+#endif
 [GenerateFieldCatalog("run")]
 public sealed partial record Run([property: FieldId("rows")] IReadOnlyList<Row> Rows);
 public sealed record Row([property: InspectionKey] int Id, [property: FieldId("area")] Reading? Area);
