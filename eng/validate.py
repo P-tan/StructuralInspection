@@ -324,13 +324,15 @@ def package():
                 for tfm in frameworks:
                     run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
 
-            # Separate task-based, non-blind Skill review; not a shipped example.
-            review = ROOT/"eng/skill-evaluation/review/ReflectionScenario.cs"
-            print("Compile/run task-based Skill review: ReflectionScenario", flush=True)
-            (work/"Program.cs").write_text(review.read_text(encoding="utf-8"), encoding="utf-8")
-            run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
-            for tfm in frameworks:
-                run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
+            for name, source in (
+                ("PeakReport", ROOT/"examples/PeakReport/Program.cs"),
+                ("ReflectionScenario", ROOT/"eng/skill-evaluation/review/ReflectionScenario.cs"),
+            ):
+                print(f"Compile/run package scenario: {name}", flush=True)
+                (work/"Program.cs").write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+                run("dotnet","build",str(project),"-c","Release","--no-restore","-warnaserror")
+                for tfm in frameworks:
+                    run("dotnet","run","--project",str(project),"-f",tfm,"-c","Release","--no-build")
 
 if __name__ == "__main__":
     require(sys.argv[1:] in ([], ["--package"]), "Unknown arguments")

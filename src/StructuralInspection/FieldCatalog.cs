@@ -76,6 +76,9 @@ public sealed class FieldDefinition
         this.mapKey = mapKey;
     }
 
+    internal FieldDefinition Under(FieldReference parent)
+        => Parent is null ? new(Reference, parent, Kind, ValueType, member, mapKey, Repetition) : this;
+
     /// <summary>この定義の完全修飾参照です。</summary>
     public FieldReference Reference { get; }
 
@@ -147,8 +150,33 @@ public sealed class FieldCatalog<TSource>
     /// <remarks>既存項目のパスは変わりません。追加項目には拡張の名前空間を示す親が付きます。</remarks>
     public FieldCatalog<TSource> Extend<TView>(FieldCatalog<TView> extension, Func<TSource, TView> map)
     {
+        var (original, combined) = Qualify(extension);
+        var mounted = original.MountGroup("auto:", extension.Id.Value, extension.Plan.MapSource(map));
+        return new(Id, Array.AsReadOnly(Fields.Concat(extension.Fields).ToArray()), combined, mounted);
+    }
+
+    /// <summary>繰り返しの各オブジェクト要素に、元の照合方法を保ったまま計算項目を追加します。</summary>
+    /// <typeparam name="TElement">繰り返しの要素の宣言型。辞書では値の型。</typeparam>
+    /// <typeparam name="TView">追加する項目を持つ型。</typeparam>
+    /// <remarks>要素の変換は追加項目が必要になったときに行い、同じ入力の評価内で共有します。</remarks>
+    public FieldCatalog<TSource> ExtendElement<TElement, TView>(FieldReference scope,
+        FieldCatalog<TView> extension, Func<TElement, TView> map)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        if (!TryGetField(scope, out var field) || field.Repetition?.ElementType != typeof(TElement))
+            throw new ArgumentException("Incompatible element scope.", nameof(scope));
+        var parent = Fields.SingleOrDefault(f => f.Parent == scope && f.Kind == FieldKind.Group)
+            ?? throw new ArgumentException("Element must be an object.", nameof(scope));
+        var (original, combined) = Qualify(extension);
+        var mounted = original.MountElement(combined[scope.CatalogId] + scope.FieldId.Value,
+            extension.Id.Value, extension.Plan.MapSource(map));
+        var extra = extension.Fields.Select(f => f.Under(parent.Reference));
+        return new(Id, Array.AsReadOnly(Fields.Concat(extra).ToArray()), combined, mounted);
+    }
+
+    private (CatalogPlan<TSource>, Dictionary<CatalogId, string>) Qualify<TView>(FieldCatalog<TView> extension)
+    {
         ArgumentNullException.ThrowIfNull(extension);
-        ArgumentNullException.ThrowIfNull(map);
         var combined = new Dictionary<CatalogId, string>(prefixes);
         var prefix = CatalogPlan<TSource>.NamespacePrefix(extension.Id);
         foreach (var (id, suffix) in extension.prefixes)
@@ -164,8 +192,7 @@ public sealed class FieldCatalog<TSource>
             original = original.BindIds(Fields.ToDictionary(f => f.Reference.FieldId.Value,
                 f => CatalogPlan<TSource>.Qualify(f.Reference), StringComparer.Ordinal));
         }
-        var mounted = original.MountGroup("auto:", extension.Id.Value, extension.Plan.MapSource(map));
-        return new(Id, Array.AsReadOnly(Fields.Concat(extension.Fields).ToArray()), combined, mounted);
+        return (original, combined);
     }
 
     /// <summary>カタログの名前空間です。</summary>
@@ -178,6 +205,11 @@ public sealed class FieldCatalog<TSource>
     /// <remarks>入力のキー比較規則に依存する重複は実際の値の取得時に判定します。</remarks>
     public PreparedFieldSelection<TSource> Prepare(params FieldSelection[] selections)
         => new(this, selections);
+
+    /// <summary>保存順を維持し、入力を読まずに全項目を検証して選択を復元します。</summary>
+    /// <exception cref="FieldSelectionRestoreException">設定全体または一つ以上の項目を復元できません。</exception>
+    public PreparedFieldSelection<TSource> Restore(FieldSelectionSnapshot snapshot)
+        => PreparedFieldSelection<TSource>.Restore(this, snapshot);
 
     /// <summary>完全修飾参照に一致する定義を探します。未知の参照では false を返します。</summary>
     public bool TryGetField(FieldReference reference, [NotNullWhen(true)] out FieldDefinition? field)

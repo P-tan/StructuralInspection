@@ -142,38 +142,21 @@ R10 (#193) 検証結果: #195（48776489587）でアプリ所有atomic直和と�
 - 実行時の選択は FieldSelection と RepeatBinding、検証済みの PreparedFieldSelection<TSource> に決定。FieldValue.Present / Missing / NullAncestor を区別し、Compare の戻り値には既存の Comparison を使う。
 - Field Catalog 生成入口は独立した GenerateFieldCatalog と partial 型の CreateFieldCatalog() に決定。生成専用 GeneratedSchema の取得メソッドと GeneratedMember.Create の fieldId 引数を追加。共有スキーマにより両属性指定時の重複を避ける。定義取得の範囲は [契約](field-catalog-contract.md) を参照。
 
-### 行ごとに税額を比較する案
+### 一連の利用例で検討する公開候補
 
-[製品 PR #249](https://github.com/P-tan/StructuralInspection/pull/249) の内部実装を利用する公開候補。注文の明細 Rows は Row.Id で照合し、TaxView の Tax に明示 ID `tax` を指定する。
+[実行できる分析レポート](../examples/PeakReport/Program.cs) を先に読む。装置データとは独立した計算列を追加し、利用者の選択を保存する。別の入力で復元して比較し、同じ差分から Markdown と HTML を作る。個別の署名と保存する型は [#249](https://github.com/P-tan/StructuralInspection/pull/249) でレビュー中。
 
-```csharp
-var orders = Order.CreateFieldCatalog();
-var rows = new FieldReference(orders.Id, new("auto:m:Rows"));
-var taxes = TaxView.CreateFieldCatalog();
-var report = orders.ExtendElement(rows, taxes, (Row row) => new TaxView(row));
-var tax = new FieldReference(taxes.Id, new("tax"));
-var selected = report.Prepare(new FieldSelection(tax, RepeatBinding.ByKey(rows, 7)));
-var changes = selected.Compare(before, after).Changes;
-```
+| 誰が何をするか | 組み合わせる候補 | 別の利用場面・省ける処理 |
+|---|---|---|
+| 画面でピークを選び、補正後面積も扱う | ExtendElement と既存の FieldDefinition / RepeatBinding | 注文行に税額を加えるときも同じ。計算が不要なら元のカタログを使う |
+| 選択した列を次回も使う | Export → FieldSelectionSnapshot → Restore | JSON と DB の入出力はアプリ側。今回だけの選択なら Prepare だけでよい |
+| DB の項目別設定を読み書きする | SavedFieldSelection と SavedRepeatBinding、SavedRepeatKind、CatalogKeyToken | 完全修飾された項目、範囲と順序、キーの版を保存する。データ全体をそのまま保存する利用側は個別の型を構築しない |
+| 無効な選択行をまとめて修正する | FieldSelectionRestoreException.Errors の FieldSelectionError | 行番号と参照を取り出す。復元した設定で行が見つからない場合は既存の FieldValue.Missing |
+| 設定を毎回作り直さず複数の試料を確認する | Read / Compare → Project → RenderMarkdown / RenderHtml | 画面では投影で止め、監査では Changes を直接数えられる |
 
-ID 7 の金額が 100 から 120 に変わり税率が 10% なら、行が移動していても税額 10 から 12 への変更が 1 件になる。位置や辞書の照合を作り直さず、選択外の行では変換を呼ばない。対象はオブジェクト要素。繰り返しの宣言型と変換の引数型の不一致や、カタログ ID の重複は合成時に拒否する。
+決定済みの範囲は、版付きデータの変換と一括検証、無効な選択がある場合の全件実行拒否。ファイル形式を指定しない。ライブラリに分析や税額固有の計算式、保存先、画面部品を取り込まない。意味や単位の世代間検査は [選択の復元](field-catalog-contract.md#保存用データと検証) と分けてレビューする。
 
-### 選択を保存し、別の入力で復元する案
-
-[永続互換性の設計](field-catalog-contract.md#7-永続互換性) と分けて、まず利用側が扱う選択の境界を決める。以下の Export と Restore は公開候補。アプリの保存先を store とする。
-
-```csharp
-var prepared = catalog.Prepare(new FieldSelection(area, RepeatBinding.ByKey(peaks, 7)));
-var snapshot = prepared.Export();
-store.Save(snapshot);
-var restored = catalog.Restore(store.Load());
-var values = restored.Read(nextMethod);
-```
-
-- 推奨案は選択の版、順序、FieldReference、外側からの繰り返し参照と指定方法、キーの識別子・版・値を保存用データ型で渡す。例は int32、版 1、文字列「7」。既存の設定ファイルや DB に組み込める。読み書きと未知のデータの保持はアプリが担う。
-- JSON 入出力までライブラリが提供する案ではファイル保存が容易になる。プロパティ名や未知項目を含むファイル形式も互換性保証の対象となる。
-- どちらも任意の条件関数を含む選択の保存を拒否する。未知の版や項目、キーの型違いは復元時に検出し、部分的に実行しない。復元後の入力に ID 7 がない場合は Read が Missing を返す。書式・表示言語はこの選択に含めない。
-- 選択の復元だけでは、単位や比較規則などの意味の変更は検出できない。契約の世代間検査と明示移行は別にレビューする。
+レビュー時には、型付きで設定を編集する用途が保存用の各型を公開するコストに見合うか、計算列を加えた場合に物理パスや内部の名前空間を意識せず選択できるか、モデルの変更や追加の保存機能がなくても同じ比較・表示処理を使えるかを確認する。
 
 ### 追加のレビュー対象
 

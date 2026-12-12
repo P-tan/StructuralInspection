@@ -59,6 +59,26 @@ public sealed class RepeatBinding
         return new(scope, condition: new(field, null, text => predicate((string)text!), context, presentation));
     }
 
+    internal SavedRepeatBinding Export()
+    {
+        if (condition is not null)
+            throw new NotSupportedException("Predicate bindings cannot be saved.");
+        if (index is int position) return new(Scope, SavedRepeatKind.ByIndex, Index: position);
+        if (keyType is null) return new(Scope, SavedRepeatKind.All);
+        if (key is null || CatalogKeyCodec.Standard(keyType) is not { } codec)
+            throw new NotSupportedException("No standard codec for this key.");
+        return new(Scope, SavedRepeatKind.ByKey, Key: codec.Encode(key));
+    }
+
+    internal static RepeatBinding FromBinding<T>(FieldReference scope, CatalogPlan<T>.Binding binding)
+        => binding switch
+        {
+            CatalogPlan<T>.Binding.All => All(scope),
+            CatalogPlan<T>.Binding.ByIndex position => ByIndex(scope, position.Index),
+            CatalogPlan<T>.Binding.ByKey value => new(scope, keyType: value.KeyType, key: value.Key),
+            _ => throw new InvalidOperationException("Unexpected restored binding.")
+        };
+
     internal CatalogPlan<TSource>.Binding Bind<TSource>(FieldCatalog<TSource> catalog)
     {
         if (!catalog.TryGetField(Scope, out var definition) || definition.Kind != FieldKind.Repeated)

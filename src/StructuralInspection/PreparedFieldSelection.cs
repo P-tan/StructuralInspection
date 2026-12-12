@@ -23,6 +23,81 @@ public sealed class PreparedFieldSelection<TSource>
         batch = new(plan, bound);
     }
 
+    private PreparedFieldSelection(CatalogPlan<TSource> plan, FieldSelection[] selections,
+        CatalogPlan<TSource>.PreparedBatch batch)
+    {
+        this.plan = plan;
+        this.selections = selections;
+        this.batch = batch;
+    }
+
+    internal static PreparedFieldSelection<TSource> Restore(FieldCatalog<TSource> catalog, FieldSelectionSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.Version != FieldSelectionSnapshot.CurrentVersion)
+            throw new FieldSelectionRestoreException([new(null, null, "Unsupported selection version.")]);
+        if (snapshot.Selections.Count == 0)
+            throw new FieldSelectionRestoreException([new(null, null, "No selected fields.")]);
+
+        var errors = new List<FieldSelectionError>();
+        var bound = new List<CatalogPlan<TSource>.PreparedSelection>();
+        var indices = new List<int>();
+        foreach (var (index, saved) in snapshot.Selections.Index())
+        {
+            try
+            {
+                if (saved is null || !catalog.TryGetField(saved.Reference, out var field) || field.Kind != FieldKind.Scalar)
+                    throw new ArgumentException("Expected a known scalar field.");
+                bound.Add(catalog.Plan.PrepareTokens(catalog.Resolve(saved.Reference),
+                    saved.Bindings.Select(Resolve).ToArray()));
+                indices.Add(index);
+            }
+            catch (Exception error) when (error is ArgumentException or NotSupportedException or FormatException or OverflowException)
+            {
+                errors.Add(new(index, saved?.Reference, error.Message));
+            }
+        }
+        if (bound.Count == 0) throw new FieldSelectionRestoreException(errors);
+        var batch = new CatalogPlan<TSource>.PreparedBatch(catalog.Plan, bound, i =>
+        {
+            int index = indices[i];
+            errors.Add(new(index, snapshot.Selections[index].Reference, "Overlapping field selection."));
+        });
+        if (errors.Count != 0) throw new FieldSelectionRestoreException(errors);
+
+        var selections = new FieldSelection[bound.Count];
+        for (int i = 0; i < selections.Length; i++)
+        {
+            var saved = snapshot.Selections[i];
+            var bindings = bound[i].CreateCursor(catalog.Plan).Bindings;
+            selections[i] = new(saved.Reference, saved.Bindings.Select((b, j) =>
+                RepeatBinding.FromBinding<TSource>(b.Scope, bindings[j])).ToArray());
+        }
+        return new(catalog.Plan, selections, batch);
+
+        CatalogPlan<TSource>.PersistedBinding Resolve(SavedRepeatBinding binding)
+        {
+            if (binding?.Scope is null || !catalog.TryGetField(binding.Scope, out var field) || field.Repetition is null)
+                throw new ArgumentException("Expected a known repeat scope.");
+            var scope = catalog.Resolve(binding.Scope);
+            return binding switch
+            {
+                { Kind: SavedRepeatKind.All, Index: null, Key: null } => new CatalogPlan<TSource>.PersistedBinding.All(scope),
+                { Kind: SavedRepeatKind.ByIndex, Index: int index, Key: null } =>
+                    new CatalogPlan<TSource>.PersistedBinding.ByIndex(scope, index),
+                { Kind: SavedRepeatKind.ByKey, Index: null, Key: { } token } =>
+                    new CatalogPlan<TSource>.PersistedBinding.ByToken(scope, token),
+                _ => throw new ArgumentException("Invalid saved repeat binding.")
+            };
+        }
+    }
+
+    /// <summary>現在の選択を入力値や実行時の関数を含まない保存用データに変換します。</summary>
+    /// <exception cref="NotSupportedException">条件関数、null キー、または標準方式のないキーを含みます。</exception>
+    public FieldSelectionSnapshot Export()
+        => new(FieldSelectionSnapshot.CurrentVersion, selections.Select(selection =>
+            new SavedFieldSelection(selection.Reference, selection.Bindings.Select(b => b.Export()).ToArray())).ToArray());
+
     /// <summary>選択順に値を遅延取得します。同じ戻り値を再列挙すると入力の評価を共有します。</summary>
     public IEnumerable<FieldValue> Read(TSource source)
         => batch.Read(plan.Open(source)).Select(entry =>
