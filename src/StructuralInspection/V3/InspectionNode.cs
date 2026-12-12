@@ -394,6 +394,13 @@ public abstract record InspectionNode
             => typedKeys is {} before && after.typedKeys is {} current && before.TryAlign(current) is {} aligned
                 ?aligned:KeyIndex().AlignSlots(after.KeyIndex());
 
+        internal int FindPeerSlot(int slot, Group peer)
+        {
+            if (Kind == GroupKind.Sequence) return peer.FindPosition(OriginalPosition(slot));
+            if (typedKeys is { } keys && peer.typedKeys is { } other) return keys.FindIn(slot, other);
+            return peer.TryFindKey(KeyIdentity(slot), out int position) ? position : -1;
+        }
+
         internal bool TryFindKey(PathSegment.Key key,out int index)
         {
             if(typedKeys is {} typed)

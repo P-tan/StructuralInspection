@@ -16,6 +16,7 @@ internal sealed record TypedRowPlan<TSource>(
 internal interface ITypedColumn
 {
     bool? TryEqual(int index,ITypedColumn other,int otherIndex);
+    object? Value(int index);
     InspectionNode Node(int index);
 }
 
@@ -38,6 +39,7 @@ internal sealed class TypedColumn<TSource,TValue> : ITypedColumn
     public bool? TryEqual(int index,ITypedColumn other,int otherIndex)
         => other is TypedColumn<TSource,TValue> typed && ReferenceEquals(plan,typed.plan)
             ? ScalarBinding<TValue>.PolicyEquals(values[index],typed.values[otherIndex],plan.Comparer) : null;
+    public object? Value(int index)=>values[index];
     public InspectionNode Node(int index)=>nodes[index];
 
     // Only called during construction, before this column is published. The
@@ -55,13 +57,14 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
     private readonly TypedRowMember<T>[] members;
     private readonly ITypedColumn[] columns;
     private IKeySlots? keys;
-    private static readonly bool TrackReference=!typeof(T).IsValueType;
+    private readonly bool checkReferences;
 
     private TypedRows(IReadOnlyList<T> rows,TypedRowPlan<T> plan,TraversalState ancestry)
     {
         this.rows=rows;
         this.plan=plan;
         this.ancestry=ancestry;
+        checkReferences=!typeof(T).IsValueType && (typeof(T).IsInterface || ancestry.HasAncestor<T>());
         members=plan.Members;
         columns=members.Select(m=>m.CreateColumn(rows)).ToArray();
     }
@@ -119,7 +122,17 @@ internal sealed class TypedRows<T> : ITypedRows,IElementSlots<T>
     public T GetElement(int slot)=>rows[slot];
 
     private PathSegment RowSegment(int index)=>keys is null ? new PathSegment.Index(index) : keys.KeyAt(index);
-    private bool Valid(T row)=>row is not null && ancestry.CanEnter(row,TrackReference);
+    private bool Valid(T row)=>row is not null && ancestry.CanEnter(row,checkReferences);
+
+    public Func<int,bool?>? BindPredicate(string member, Func<object?,bool> test)
+    {
+        // Rechecking validity must not invoke a user indexer outside the cached row.
+        if(rows is not T[] && rows.GetType()!=typeof(List<T>)) return null;
+        int slot=plan.Layout.Find(member);
+        if(slot<0) return null;
+        var column=columns[slot];
+        return index=>Valid(rows[index]) ? test(column.Value(index)) : null;
+    }
 
     private InspectionNode Row(int index)
     {
