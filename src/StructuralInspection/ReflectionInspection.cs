@@ -194,7 +194,8 @@ internal sealed class ReflectionNullablePlan(Type declaredType,ReflectionPlan un
 {
     internal override CatalogShape DescribeCatalog()=>underlying.DescribeCatalog() with { Type=declaredType };
     internal override InspectionNode InspectNode(object? value, TraversalState state, PathSegment segment)
-        => value is null ? nullNode(segment) : underlying.InspectNode(value, state, segment);
+        => value is null ? nullNode(segment)
+            : InspectionIdentity.LiftNullable(underlying.InspectNode(value, state, segment), declaredType);
 
 
 }

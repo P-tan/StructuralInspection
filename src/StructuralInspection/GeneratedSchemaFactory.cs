@@ -71,7 +71,9 @@ public static class GeneratedSchemaFactory
         {
             var plan=schema().Bind(context,default);
             InspectionNode InspectNode(T? v, TraversalState state, PathSegment segment)
-                => v.HasValue ? plan.InspectNode(v.Value, state, segment) : InspectionNode.Scalar.Create(segment, v);
+                => v.HasValue
+                    ? InspectionIdentity.LiftNullable(plan.InspectNode(v.Value, state, segment), typeof(T?))
+                    : InspectionNode.Scalar.Create(segment, v);
             return new(InspectNode,Catalog:()=>plan.DescribeCatalog() with { Type=typeof(T?) });
         });
 

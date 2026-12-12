@@ -21,6 +21,9 @@
 
 入力は不変・非循環。Getter、Comparer、キーセレクターは安定し副作用がないこと。宣言型の public 読み取り可能なインスタンスプロパティ・フィールドが対象。対応する class / struct / interface、既知 Scalar、Nullable、enum / Flags、1次元配列と対応する読み取り専用シーケンス・辞書・集合を構造化する。多次元配列、未知の Map/Set 比較ポリシー、任意の実行時派生型への自動展開、循環参照は対象外。非対応のモデルは明示的に失敗する。入力オブジェクトの深いコピーや変更監視は行わない。
 
+- 単一値の構造体 `T` を `T?` で宣言した項目は、非 null でも `T?` のまま書式と比較器を指定する。`Scalar.Value.GetType()` で型を推定せず、`DeclaredType` を使う。
+- `OrderedDictionary<TKey,TValue>` は実行時に `KeyedSequence` として順序を比較する。キーだけを選択しても `Reordered` が生じ得る。投影は既定か `AsList` を使い、`AsEntries` は `Map` に限る。
+
 ## API
 
 生成経路はルートに `[GenerateInspection]` を付け、`using StructuralInspection;`。到達する子型へ一律に属性を付ける必要はない。共通インターフェースや partial 宣言は不要。Generator は NuGet に同梱される。
