@@ -88,7 +88,16 @@ internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
         internal System.Runtime.ExceptionServices.ExceptionDispatchInfo?[]? Errors;
     }
 
-    private readonly Page?[] pages;
+    // A single child is common in a restricted tree. Avoid the page table,
+    // page and values array for that case. The factory is cleared only after
+    // publishing either the value (including null) or the captured exception.
+    private sealed class Single
+    {
+        internal T Value = default!;
+        internal System.Runtime.ExceptionServices.ExceptionDispatchInfo? Error;
+    }
+
+    private readonly object storage; // Single for count == 1, otherwise Page?[]
     private readonly int count;
     private Func<int,T>? factory;
     private int remaining;
@@ -98,7 +107,7 @@ internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         ArgumentNullException.ThrowIfNull(factory);
         this.count = count;
-        pages = new Page?[count / PageSize + (count % PageSize == 0 ? 0 : 1)];
+        storage = count == 1 ? new Single() : new Page?[count / PageSize + (count % PageSize == 0 ? 0 : 1)];
         remaining = count;
         this.factory = count == 0 ? null : factory;
     }
@@ -111,6 +120,8 @@ internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
         get
         {
             if ((uint)index >= (uint)count) throw new IndexOutOfRangeException();
+            if (count == 1) return ReadSingle((Single)storage);
+            var pages = (Page?[])storage;
             int pageIndex = index / PageSize;
             int offset = index % PageSize;
             var page = Volatile.Read(ref pages[pageIndex]);
@@ -151,6 +162,37 @@ internal sealed class DeferredInspectionList<T> : IReadOnlyList<T>
                 }
             }
         }
+    }
+
+    private T ReadSingle(Single slot)
+    {
+        if (Volatile.Read(ref factory) is not null)
+        {
+            lock (slot)
+            {
+                if (factory is { } read)
+                {
+                    if (remaining == 0)
+                        throw new InvalidOperationException("Reentrant deferred slot evaluation.");
+                    remaining = 0;
+                    try
+                    {
+                        slot.Value = read(0);
+                    }
+                    catch (Exception error)
+                    {
+                        slot.Error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error);
+                        throw;
+                    }
+                    finally
+                    {
+                        Volatile.Write(ref factory, null);
+                    }
+                }
+            }
+        }
+        slot.Error?.Throw();
+        return slot.Value;
     }
 
     public IEnumerator<T> GetEnumerator()
