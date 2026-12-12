@@ -46,6 +46,8 @@ Inspectはメモ化された遅延評価のInspectionNodeを返します。Compa
 
 [測定結果の帳票例](examples/MeasurementReport/Program.cs) は、標準の `ReportValue<T>` で数値や測定不能を保持し、数値書式と翻訳を適用します。画面の表示文字列で検索し、元の値で比較できます。
 
+[集計条件を変更する例](docs/aggregate-report.md) では、平均・標準偏差・CV・件数をアプリ側で計算し、同じ比較結果から複数の帳票を作ります。[論理構造と表示の責務](docs/logical-structure.md) も参照してください。
+
 [ピーク面積レポートの実行例](examples/PeakReport/Program.cs) は、行ごとの計算項目、画面での選択、設定の保存・復元、比較、Markdown / HTML 出力を一つの流れで示します。リポジトリのルートで `dotnet run --project examples/PeakReport -c Release` を実行できます。
 
 - v4 開発版では、`[GenerateFieldCatalog("method")]` を付けた partial 型から `Method.CreateFieldCatalog()` で[項目一覧・親子関係・繰り返しの型情報](docs/usage.md#カタログ識別子)を取得できます。入力インスタンスは不要です。特定の項目だけを読み取る場合や比較する場合は [Prepare と Read / Compare](docs/usage.md#項目の選択と値取得) を使います。
