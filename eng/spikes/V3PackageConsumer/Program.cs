@@ -1,5 +1,9 @@
 using StructuralInspection;
 
+var runtimeVersion = typeof(InspectionNode).Assembly.GetName().Version;
+if (runtimeVersion != new Version(4, 0, 0, 0))
+    throw new InvalidOperationException($"Expected the v4 runtime assembly, loaded {runtimeVersion}.");
+
 SelectedReport.Verify(Orders.CreateFieldCatalog());
 PeakReading.Verify(Model.CreateFieldCatalog(), PeakReading.CreateFieldCatalog());
 #if !NATIVE_AOT_PROBE

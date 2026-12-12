@@ -2,7 +2,7 @@
 
 StructuralInspection は .NET 10 / .NET 11 向けのライブラリです。不変の入力を型付きのツリーに展開し、追加・削除・変更・並べ替えを検出します。元のモデル、計算項目を宣言した View、実行時に定義した列のどれからでも、同じ形式のツリーと差分を取得できます。
 
-**この README は開発版 v4（4.0.0-alpha.1）向けです。** v4 は未配布です。公開済みの [安定版 v3.0.0](https://github.com/P-tan/StructuralInspection/releases/tag/v3.0.0) には [v3 の README](https://github.com/P-tan/StructuralInspection/blob/v3.0.0/README.md) を使用してください。移行時は [v4 の変更点](docs/v4-release-review.md#v300-からの移行) を確認してください。
+**この README は開発版 v4（4.0.0-alpha.1）向けです。** v4 は未配布です。公開済みの [安定版 v3.0.0](https://github.com/P-tan/StructuralInspection/releases/tag/v3.0.0) には [v3 の README](https://github.com/P-tan/StructuralInspection/blob/v3.0.0/README.md) を使用してください。移行時は [v4 の変更点](docs/v4-release-review.md#v300-からの移行) を確認してください。以前の v4 開発版を使っている場合は、[DLL の版変更に伴う再ビルド](docs/nuget.md#以前の-v4-開発版からの更新)が必要です。
 
 ## クイックスタート
 
@@ -89,6 +89,7 @@ dotnet run --project examples/PeakReport -c Release --no-restore
 - [論理構造と表示の責務](docs/logical-structure.md)、[v4 の公開範囲と制約](docs/v4-surface.md)
 - [パッケージ同梱の Agent Skill](skills/structuralinspection/SKILL.md)、[NuGet の設定](docs/nuget.md)
 - [v4 公開前レビュー・移行・性能](docs/v4-release-review.md)、[ベンチマーク](benchmarks/DiffBenchmarks)、[検証項目](docs/test-quality.md)
+- [競合 4 製品との機能・性能比較](docs/v4-competitors.md)、[性能回帰の調べ方](benchmarks/V4PairedComparison/README.md#公開前の回帰検出)
 - [開発規約](AGENTS.md)、[品質ゲート](docs/build-quality.md)、[リリース手順](docs/release.md)
 - [変更履歴](CHANGELOG.md)、[リリース](https://github.com/P-tan/StructuralInspection/releases)
 
