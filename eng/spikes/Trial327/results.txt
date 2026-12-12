@@ -1,0 +1,28 @@
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.65
+first327 net10.0
+送液量 40 → 42（変更 1 件）。Noise のみの変更は 0 件。
+first327 net11.0
+送液量 40 → 42（変更 1 件）。Noise のみの変更は 0 件。
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.28
+tree327 net10.0
+FieldReference { CatalogId = CatalogId { Value = parts }, FieldId = FieldId { Value = auto:m:Children } } ()
+FieldReference { CatalogId = CatalogId { Value = parts }, FieldId = FieldId { Value = auto:m:Children/e } } ()
+FieldReference { CatalogId = CatalogId { Value = parts }, FieldId = FieldId { Value = auto:m:Children/e/m:Children } } ()
+FieldReference { CatalogId = CatalogId { Value = parts }, FieldId = FieldId { Value = auto:m:Children/e/m:Quantity } } (System.Int32)
+FieldReference { CatalogId = CatalogId { Value = parts }, FieldId = FieldId { Value = auto:m:Quantity } } (System.Int32)
+tree327 net11.0
+FieldReference { CatalogId = CatalogId { Value = parts }, FieldId = FieldId { Value = auto:m:Children } } ()
+FieldReference { CatalogId = CatalogId { Value = parts }, FieldId = FieldId { Value = auto:m:Children/e } } ()
+FieldReference { CatalogId = CatalogId { Value = parts }, FieldId = FieldId { Value = auto:m:Children/e/m:Children } } ()
+FieldReference { CatalogId = CatalogId { Value = parts }, FieldId = FieldId { Value = auto:m:Children/e/m:Quantity } } (System.Int32)
+FieldReference { CatalogId = CatalogId { Value = parts }, FieldId = FieldId { Value = auto:m:Quantity } } (System.Int32)
