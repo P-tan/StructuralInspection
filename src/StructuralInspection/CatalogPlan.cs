@@ -953,7 +953,7 @@ internal sealed class CatalogPlan<TSource>
     {
         // Use a compact direct index for small schemas. Bound the speculative
         // work even for an exponentially expanding tree of reused shapes.
-        if (metadata is { AllowSharing: true, Fields.Count: >= 32 })
+        if (metadata is { AllowSharing: true, Fields.Count: >= 0 })
         {
             metadata.Exceeded = true;
             return;
