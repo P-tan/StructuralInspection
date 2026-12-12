@@ -15,7 +15,8 @@ internal static class Surface
             const BindingFlags flags = BindingFlags.Public | BindingFlags.DeclaredOnly |
                 BindingFlags.Instance | BindingFlags.Static;
             foreach (var member in type.GetMembers(flags))
-                if (member is PropertyInfo or MethodInfo { IsSpecialName: false })
+                if (member is PropertyInfo or MethodInfo { IsSpecialName: false } ||
+                    member is MethodInfo && member.Name.StartsWith("op_", StringComparison.Ordinal))
                     lines.Add("member " + type.FullName + "." + member.Name);
         }
         File.WriteAllLines(file, lines.Order(StringComparer.Ordinal));

@@ -21,7 +21,7 @@ var catalog = runs.ExtendElement(peaks.Reference, calibration, (Peak peak) => pe
 
 // 3. 利用者が選んだ列と行を保存。次回も元のピーク ID で行を探す。
 var corrected = new FieldReference(calibration.Id, new("corrected"));
-#if SI_BOUND_ROWS
+#if SI_BOUND_ROWS || SI_SCOPED_ROWS
 var saved = catalog.Prepare(new FieldSelection(corrected, peaks.ByKey(7).Binding)).Export();
 #else
 var saved = catalog.Prepare(new FieldSelection(corrected, peaks.ByKey(7))).Export();
@@ -48,6 +48,9 @@ if (!report.Contains("12.00") || !changes.Contains("10.00") ||
     throw new InvalidOperationException("単一帳票と差分の表示書式が一致しません。");
 Console.WriteLine(changes);
 
+#if SI_SCOPED_ROWS
+[TypedSpike.GenerateTypedFields]
+#endif
 [GenerateInspection, GenerateFieldCatalog("run")]
 public sealed partial record Run([property: FieldId("peaks")] IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property: InspectionKey] int Id, decimal Area);

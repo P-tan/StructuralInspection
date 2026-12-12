@@ -9,6 +9,7 @@
     <Mode Condition="'$(Mode)' == ''">Compact</Mode>
     <DefineConstants Condition="'$(Mode)' != 'Original'">$(DefineConstants);SI_TYPED_FIELDS</DefineConstants>
     <DefineConstants Condition="'$(Mode)' == 'Bound'">$(DefineConstants);SI_BOUND_ROWS</DefineConstants>
+    <DefineConstants Condition="'$(Mode)' == 'Scoped'">$(DefineConstants);SI_SCOPED_ROWS</DefineConstants>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <CompilerGeneratedFilesOutputPath>obj/generated/$(Sample)/$(Mode)</CompilerGeneratedFilesOutputPath>
   </PropertyGroup>
@@ -19,6 +20,6 @@
     <Compile Include="../../../examples/$(Sample)/Program.cs" Condition="'$(Mode)' == 'Original'" />
     <Compile Include="TypedField.cs;$(Sample).cs" Condition="'$(Mode)' != 'Original'" />
     <Compile Include="Negative.cs" Condition="'$(Negative)' == 'true'" />
-    <Compile Include="Surface.cs" />
+    <Compile Include="Surface.cs" Condition="'$(PublishAot)' != 'true'" />
   </ItemGroup>
 </Project>

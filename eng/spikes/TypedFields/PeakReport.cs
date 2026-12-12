@@ -1,3 +1,6 @@
+#if SI_SCOPED_ROWS
+using TypedSpike;
+#endif
 using System.Globalization;
 using System.Text.Json;
 using StructuralInspection;
@@ -14,7 +17,9 @@ foreach (var field in catalog.Fields.Where(f => f.Kind == FieldKind.Scalar))
 // 2. 画面で選んだピーク ID と列。実際の画面では各列の FieldDefinition.Reference を使う。
 var row = peaks.ByKey(7);
 var corrected = PeakResult.Fields.CorrectedArea;
-#if SI_BOUND_ROWS
+#if SI_SCOPED_ROWS
+var selected = catalog.Prepare(peaks.Area.Select(row), new FieldSelection(corrected.Reference, row.Binding));
+#elif SI_BOUND_ROWS
 var selected = catalog.Prepare(row.Area, corrected.Select(row.Binding));
 #else
 var selected = catalog.Prepare(peaks.Area.Select(row), corrected.Select(row));
@@ -60,10 +65,16 @@ if (comparison.Changes.Single() is not Change.Modified
     throw new InvalidOperationException("補正後面積の変更 1 件を期待しています。");
 return 0;
 
+#if SI_SCOPED_ROWS
+[TypedSpike.GenerateTypedFields]
+#endif
 [GenerateFieldCatalog("method")]
 public sealed partial record Method([property: FieldId("peaks")] IReadOnlyList<Peak>? Peaks);
 public sealed record Peak([property: InspectionKey] int Id, [property: FieldId("area")] decimal Area, decimal Factor);
 
+#if SI_SCOPED_ROWS
+[TypedSpike.GenerateTypedFields]
+#endif
 [GenerateFieldCatalog("analysis")]
 public sealed partial class PeakResult(Peak peak)
 {
