@@ -20,6 +20,14 @@ UI の翻訳済みの値や表示書式に合わせて検索する場合は Wher
 
 モデルに計算用メンバーを追加せずに済むよう、計算項目を持つ View に GenerateFieldCatalog を付ける。View 単独なら `view.MapSource<Order>(order => new Report(order))`、既存のオブジェクトのルートに追加するなら `orders.Extend(view, order => new Report(order))` を使う。追加する View には独自のカタログ ID を与える。各 FieldReference は元のカタログ ID を維持する。変換は遅延実行されるため、安定した読み取り専用の入力を使う。
 
+行ごとに補正後面積を計算する場合は `catalog.ExtendElement(peaks, calculated, (Peak p) => new PeakResult(p))` を使う。元の要素にある面積と補正係数から値を算出し、元の行のキーで選択する。既存の行を列挙し直す必要はない。対象はオブジェクト要素。変換の引数型は Repetition.ElementType と一致させる。
+
+### 選択を次回も使う
+
+Prepare した選択の Export() で版付き FieldSelectionSnapshot を得る。保存先はアプリが決める。Restore(snapshot) で入力を読む前に復元する。FieldSelectionRestoreException.Errors の SelectionIndex と Reference を使い、設定画面で不正な項目をまとめて示す。復元できない設定は上書きしない。取得対象が実際の入力にない場合は Read の Missing になる。
+
+保存できる指定は All、ByIndex、標準キーの ByKey。文字列、Guid、8〜64 ビットの符号付き・符号なし整数を扱う。null キーと Where の条件関数は保存できない。検索を再現する場合は、アプリで検索語や言語設定を保存して条件を組み直す。
+
 ## 生成経路の実行例
 
 独立 Program.cs（implicit usings 有効）。ピークを ID で照合し、型付きの変更前後の値を得る。表示設定が不要なら Projection / Presentation を使う必要はない。

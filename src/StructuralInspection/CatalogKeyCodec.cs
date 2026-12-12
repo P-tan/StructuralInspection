@@ -3,9 +3,11 @@ using System.Numerics;
 
 namespace StructuralInspection;
 
-// Internal candidate format. No JSON schema or public identifier contract
-// is committed yet. Tokens are data, not a comparer or an executable type name.
-internal sealed record CatalogKeyToken(string CodecId,int Version,string Payload);
+/// <summary>キーを保存するためのデータです。照合には入力のキー比較規則を使います。</summary>
+/// <param name="CodecId">キーの符号化方式の識別子。</param>
+/// <param name="Version">この方式の版。</param>
+/// <param name="Payload">表示言語に依存しない値の表現。</param>
+public sealed record CatalogKeyToken(string CodecId, int Version, string Payload);
 
 internal abstract class CatalogKeyCodec
 {

@@ -32,6 +32,8 @@ Inspectはメモ化された遅延評価のInspectionNodeを返します。Compa
 
 ## 主な機能
 
+[ピーク面積レポートの実行例](examples/PeakReport/Program.cs) は、行ごとの計算項目、画面での選択、設定の保存・復元、比較、Markdown / HTML 出力を一つの流れで示します。リポジトリのルートで `dotnet run --project examples/PeakReport -c Release` を実行できます。
+
 - v4 開発版では、`[GenerateFieldCatalog("method")]` を付けた partial 型から `Method.CreateFieldCatalog()` で[項目一覧・親子関係・繰り返しの型情報](docs/usage.md#カタログ識別子)を取得できます。入力インスタンスは不要です。特定の項目だけを読み取る場合や比較する場合は [Prepare と Read / Compare](docs/usage.md#項目の選択と値取得) を使います。
 - [表示文字列や元の値で要素を絞り込む](docs/usage.md#表示文字列や元の値で要素を絞り込む) ことができます。比較では前後どちらかが一致する行を対象にします。
 - [計算項目の View](docs/usage.md#計算項目の-view) を元の入力から生成し、単独で使うか既存のカタログに追加できます。
