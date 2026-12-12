@@ -1,12 +1,9 @@
 {
-  "title": "v1.1.0",
-  "description": "Attribute-free reflection inspection, immutable per-call options, cached metadata, backend conformance and stable release audit. Preserve v1.0.0 compatibility. No release date assigned.",
+  "title": "v4.0.0",
+  "description": "v4 製品実装・利用例・パッケージ検証と公開前レビュー。安定版公開は別途承認後。",
   "issues": [
-    29,
-    30,
-    31,
-    32,
-    33,
-    34
+    125,
+    135,
+    145
   ]
 }
