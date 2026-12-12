@@ -1,8 +1,8 @@
 # v4 公開前レビュー
 
-本書は動的定義と選択ツリーの追加前の記録。追加候補と現在の判断は [公開範囲のレビュー](v4-surface.md) を参照。
+[公開範囲と保留事項](v4-surface.md) を参照。
 
-対象は 4.0.0-alpha.1 の製品コード（[da95d7f](https://github.com/P-tan/StructuralInspection/commit/da95d7ff34916130c930e7ab685f13f7fcddccf5)）とその後のテスト・文書変更。安定版の承認、タグ作成、パッケージの公開は含まない。[マイルストーン](https://github.com/P-tan/StructuralInspection/milestone/2) と [#135](https://github.com/P-tan/StructuralInspection/issues/135) で最終コミットと CI の結果を管理する。
+対象は 4.0.0-alpha.1 の製品コード（[#269 統合時点](https://github.com/P-tan/StructuralInspection/commit/e6f632d9a4d411fc8c1e3de5af80f84c33315e2e)）。安定版の承認、タグ作成、パッケージの公開は含まない。[マイルストーン](https://github.com/P-tan/StructuralInspection/milestone/2) と [#135](https://github.com/P-tan/StructuralInspection/issues/135) で最終コミットと CI の結果を管理する。
 
 ## 責務の判定
 
@@ -17,7 +17,7 @@
 
 ### 公開面を広げずに残す制約
 
-- 選択の Read は列ごとの値、Compare は選択に対応する構造と差分を返す。単一の入力から選択済みツリーを直接取得する入口はない。単独のツリー表示には固定 View を Inspect できる。Read と Compare をそれぞれ呼び出すと別の評価が始まる。比較と表示で共有したい場合は一度作った Comparison を再利用する。
+- 選択の Read は欠損を含む列ごとの値、Inspect は単一の入力のツリー、Compare は選択に対応する構造と差分を返す。呼び出しごとに別の評価が始まる。比較と表示で共有したい場合は一度作った Comparison を再利用する。
 - 元のパス上のメンバーは PathSegment.Member、カタログで選ぶ項目は FieldReference を使う。Member.Id は比較用文字列で、InspectionId 属性と DisplayKey の設定に対応する。さらに MemberId を設ける場合は既存のパス処理にも変更が及ぶ。今回は元のパスの同一性と文字列の契約を維持する。
 - 永続選択の契約は版付きデータとその変換・検証まで。未知の版、失効した参照、キーの型や符号化方式の不一致は検出する。意味や単位の世代間検査、任意の条件関数の保存には対応しない。[移行例](usage.md#保存した項目をモデル変更後も使う) を参照。
 
@@ -45,13 +45,15 @@
 | 対象 | 公開型 | 署名・型などの記録行 |
 |---|---:|---:|
 | 3.0.0 | 67 | 535 |
-| 4.0.0-alpha.1 | 115 | 1,015 |
+| 4.0.0-alpha.1 | 116 | 1,022 |
 | v3 のみにある記録 | 17 | 108 |
-| v4 のみにある記録 | 65 | 588 |
+| v4 のみにある記録 | 66 | 595 |
 
 集合差には改名の前後、record の自動生成メンバー、生成コードから使うランタイムヘルパーも含む。行数は破壊的変更の件数ではない。AnalyzerReleases の診断一覧は v3.0.0 と同一。生成された呼び出しは [独立 consumer](../eng/spikes/V3PackageConsumer) と実行例で検証する。安定版 v4 の基準パッケージはまだ存在しない。今回の ApiCompat の成功は、v3 とのバイナリ互換を意味しない。
 
 ## 検証範囲
+
+- [#269 の CI](https://github.com/P-tan/StructuralInspection/actions/runs/48917472284) で動的定義と単一ツリーの取得を含む実パッケージを確認。[3 経路の照合](../tests/StructuralInspection.Tests/FieldSelectionParityTests.cs) では同じ選択を生成、Reflection、動的定義に復元する。2 キーの有無と順序、列の null、値の null と 2 種類の整数を組み合わせた 26 入力で、単一ツリーの表示を照合。左右の全入力対と 3 種類の選択条件（全件、キー 1、キー 2）を組み合わせた 2,028 通りで、変更の種類・元パス・Markdown を照合する。
 
 - [製品コードの CI](https://github.com/P-tan/StructuralInspection/actions/runs/48906555613) と [保存設定・非対称投影の CI](https://github.com/P-tan/StructuralInspection/actions/runs/48906747383) が成功。生成経路の独立 consumer は Linux x64 で両 TFM の Native AOT 実行を含む。Reflection 全般の AOT 対応は保証しない。
 - [比較対象を変えるサンプル](../examples/ViewComparison/Program.cs) と [行ごとの計算値を復元して出力する consumer](../eng/spikes/V3PackageConsumer/PeakReading.cs) は [#257 の CI](https://github.com/P-tan/StructuralInspection/actions/runs/48907240317) に成功。標準の帳票値、キー付き行の変換と書式設定を Native AOT 対象の生成経路でも実行する。
