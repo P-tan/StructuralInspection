@@ -48,9 +48,7 @@ public static class GeneratedSchemaFactory
         InspectionNode InspectNode(C value, TraversalState state, PathSegment segment)
         {
             if (value is null) return InspectionNode.Scalar.Create(segment, value);
-            state.Enter(value, track);
-            try { return inspectV3!(value, state.ForkForChild(), segment); }
-            finally { state.Exit(value, track); }
+            return inspectV3(value, state.Enter(value, track), segment);
         }
         return new(InspectNode,Catalog:catalog);
     }
@@ -88,7 +86,7 @@ public static class GeneratedSchemaFactory
                 if (s.Deferred && TypedRows<T>.TryCreate(item.RowPlan?.Invoke(),values,s,segment,typeof(C)) is {} optimized)
                     return optimized;
                 return InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),
-                    (x,p)=>item.InspectNode(x,s.ForkForChild(),p),item.Scalar,s.Deferred);
+                    (x,p)=>item.InspectNode(x,s,p),item.Scalar,s.Deferred);
             },()=>new(typeof(C),CatalogKind.Sequence,Element:item.DescribeCatalog));
         public GeneratedPlan<C> Keyed<K>(Func<T,K> key,IEqualityComparer<K> comparer,string? policyId,
             Func<object?,CultureInfo,string?>? standardFormatter,MemberInfo? directMember=null) where K:notnull
@@ -107,7 +105,7 @@ public static class GeneratedSchemaFactory
                     if(s.Deferred && TypedRows<T>.TryCreateKeyed(item.RowPlan?.Invoke(),values,s,segment,typeof(C),key,
                         comparer,policyId,keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy,directMember,declaredGetter) is {} optimized) return optimized;
                     return InspectionRuntime.InspectConfiguredKeyedSequenceV3(BclCollectionPolicies.Instance,values,segment,typeof(C),key,comparer,policyId,
-                        (x,q)=>item.InspectNode(x,s.ForkForChild(),q),keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy,s.Deferred);
+                        (x,q)=>item.InspectNode(x,s,q),keyFormatter,customKeyFormatter,item.ExplicitScalarPolicy,s.Deferred);
                 },()=>new(typeof(C),CatalogKind.KeyedSequence,KeyType:typeof(K),Element:item.DescribeCatalog));
     }
 
@@ -174,7 +172,7 @@ public static class GeneratedSchemaFactory
         {
             var item=schema().Bind(context,default);
             return Collection<C>(
-                (v,s,segment)=>InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
+                (v,s,segment)=>InspectionRuntime.InspectMapV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s,q),
                     item.UsesNativeScalarEquality,item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred),
                 ()=>new(typeof(C),CatalogKind.Map,KeyType:typeof(K),Element:item.DescribeCatalog));
         });
@@ -193,7 +191,7 @@ public static class GeneratedSchemaFactory
         {
             var item=schema().Bind(context,default);
             return Collection<C>(
-                (v,s,segment)=>InspectionRuntime.InspectSetV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s.ForkForChild(),q),
+                (v,s,segment)=>InspectionRuntime.InspectSetV3(BclCollectionPolicies.Instance,convert(v),segment,typeof(C),(x,q)=>item.InspectNode(x,s,q),
                     item.ExplicitScalarPolicy,formatter,customFormatter,s.Deferred),
                 ()=>new(typeof(C),CatalogKind.Set,KeyType:typeof(T),Element:item.DescribeCatalog));
         });

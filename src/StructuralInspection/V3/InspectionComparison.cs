@@ -91,6 +91,18 @@ public static class InspectionComparison
 
         if (b.Kind == GroupKind.Object)
         {
+            // The same bound layout gives both operands identical slots.
+            // Use the ordinal comparison order, not the declaration order.
+            if (b.Layout is { } layout && ReferenceEquals(layout, a.Layout))
+            {
+                var order = layout.Order;
+                return new(false,null,new DeferredInspectionList<AlignmentNode>(order.Length,
+                    i => Child(b.Children[order[i]], a.Children[order[i]])));
+            }
+            if (b.Children.Count == 1 && a.Children.Count == 1 && b.MemberIdentity(0).Equals(a.MemberIdentity(0)))
+                return new(false,null,new DeferredInspectionList<AlignmentNode>(1,
+                    _ => Child(b.Children[0], a.Children[0])));
+
             var bi = Enumerable.Range(0,b.Children.Count).ToDictionary(i=>b.MemberIdentity(i).Id,StringComparer.Ordinal);
             var ai = Enumerable.Range(0,a.Children.Count).ToDictionary(i=>a.MemberIdentity(i).Id,StringComparer.Ordinal);
             var ids = bi.Keys.Union(ai.Keys,StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
