@@ -20,7 +20,7 @@
 ## 公開候補の性能と機能を確認する
 
 1. [同一ランナーでの性能監査](../.github/workflows/v4-paired-performance.yml) を候補のブランチで実行する。比較用の v4 コミットを指定すれば直近の基準との差を確認できる。未指定時の基準は[測定手順](../benchmarks/V4PairedComparison/README.md#公開前の回帰検出)を参照。
-2. 生成・Reflection の比較、選択・計算列・表示に関するレポートを読む。警告の有無と測定の成否を区別し、時間と割当量の回帰候補を調べ、対象 SHA・条件・結果を [#125](https://github.com/P-tan/StructuralInspection/issues/125) に残す。
+2. [API ごとの時間比と割当量の検査](../benchmarks/V4ApiCosts/README.md) を両 TFM で実行する。固定した上限に対する結果と、直前の版からの変化を併せて確認する。生成・Reflection の比較、選択・計算列・表示に関するレポートを読む。警告の有無と測定の成否を区別し、時間と割当量の回帰候補を調べ、対象 SHA・条件・結果を [#125](https://github.com/P-tan/StructuralInspection/issues/125) に残す。
 3. [競合比較](../.github/workflows/competitor-comparison.yml) の機能観察と正順・逆順の測定を見直す。スキップ、例外、意味の異なる差分を区別する。変更があれば[比較表](v4-competitors.md) と [#145](https://github.com/P-tan/StructuralInspection/issues/145) を更新する。
 4. README から導入手順を辿り、例を実行して説明どおりの差分になることを確かめる。対象版と変更履歴を照合する。両 TFM の実パッケージ利用テストで本体 DLL の版を検証する。
 
