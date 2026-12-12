@@ -142,8 +142,8 @@ R10 (#193) 検証結果: #195（48776489587）でアプリ所有atomic直和と�
 
 - 独立 View は MapSource、ルートへの追加は Extend を使う。元の Path を維持し、追加した View にだけ識別用の親を付ける。
 - FieldDefinition.Repetition は繰り返しに限り FieldRepetition を返す。既存の GroupKind と宣言型 ElementType / KeyType で選択 UI が ByIndex / ByKey を判別できる。実データのキー一覧や内部索引は公開しない。
-- RepeatBinding の Where<TValue> は宣言型の値、WhereDisplayValue は指定したカルチャと表示設定で解決した文字列に条件を適用する。前後のどちらかでも一致すれば比較し、辞書のキーと値の両方を選んでも同じ追加や削除は 1 件とする。
-- 実行時の選択は FieldSelection と RepeatBinding、検証済みの PreparedFieldSelection<TSource> に決定。FieldValue.Present / Missing / NullAncestor を区別し、CompareStructure の戻り値には既存の Comparison を使う。
+- ElementSelector の Where<TValue> は宣言型の値、WhereDisplayValue は指定したカルチャと表示設定で解決した文字列に条件を適用する。前後のどちらかでも一致すれば比較し、辞書のキーと値の両方を選んでも同じ追加や削除は 1 件とする。
+- 実行時の選択は FieldSelection と ElementSelector、検証済みの PreparedFieldSelection<TSource> に決定。FieldValue.Present / Missing / NullAncestor を区別し、CompareStructure の戻り値には既存の Comparison を使う。
 - Field Catalog 生成入口は独立した GenerateFieldCatalog と partial 型の CreateFieldCatalog() に決定。生成専用 GeneratedSchema の取得メソッドと GeneratedMember.Create の fieldId 引数を追加。共有スキーマにより両属性指定時の重複を避ける。定義取得の範囲は [契約](field-catalog-contract.md) を参照。
 
 ### 分析レポートから決めた公開 API
@@ -152,9 +152,9 @@ R10 (#193) 検証結果: #195（48776489587）でアプリ所有atomic直和と�
 
 | 誰が何をするか | 組み合わせる API | 別の利用場面・省ける処理 |
 |---|---|---|
-| 画面でピークを選び、補正後面積も扱う | ExtendElement と既存の FieldDefinition / RepeatBinding | 注文行に税額を加えるときも同じ。計算が不要なら元のカタログを使う |
+| 画面でピークを選び、補正後面積も扱う | ExtendElement と既存の FieldDefinition / ElementSelector | 注文行に税額を加えるときも同じ。計算が不要なら元のカタログを使う |
 | 選択した列を次回も使う | Export → FieldSelectionSnapshot → Restore | JSON と DB の入出力はアプリ側。今回だけの選択なら Prepare だけでよい |
-| DB の項目別設定を読み書きする | SavedFieldSelection と SavedRepeatBinding、SavedRepeatKind、CatalogKeyToken | 完全修飾された項目、範囲と順序、キーの版を保存する。データ全体をそのまま保存する利用側は個別の型を構築しない |
+| DB の項目別設定を読み書きする | SavedFieldSelection と SavedElementSelector、SavedRepeatKind、CatalogKeyToken | 完全修飾された項目、範囲と順序、キーの版を保存する。データ全体をそのまま保存する利用側は個別の型を構築しない |
 | 無効な選択行をまとめて修正する | FieldSelectionRestoreException.Errors の FieldSelectionError | 行番号と参照を取り出す。復元した設定で行が見つからない場合は既存の FieldValue.Missing |
 | 設定を毎回作り直さず複数の試料を確認する | Read / CompareStructure → Project → RenderMarkdown / RenderHtml | 画面では投影で止め、監査では Changes を直接数えられる |
 

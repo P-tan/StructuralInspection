@@ -17,13 +17,13 @@ public sealed class FieldSelectionSnapshotTests
     {
         var catalog = SelectionInput.CreateFieldCatalog();
         var selected = catalog.Prepare(
-            new FieldSelection(Area, RepeatBinding.ByKey(Groups, "a"), RepeatBinding.ByIndex(Inner, 1)),
-            new FieldSelection(Study("auto:m:Rows/e/m:Area"), RepeatBinding.All(Study("auto:m:Rows"))));
+            new FieldSelection(Area, ElementSelector.ByKey(Groups, "a"), ElementSelector.ByIndex(Inner, 1)),
+            new FieldSelection(Study("auto:m:Rows/e/m:Area"), ElementSelector.All(Study("auto:m:Rows"))));
         var snapshot = selected.Export();
         Assert.Equal(1, snapshot.Version);
-        var key = snapshot.Selections[0].Bindings[0];
-        Assert.Equal(new SavedRepeatBinding(Groups, SavedRepeatKind.ByKey, Key: new("string", 1, "a")), key);
-        Assert.Equal(new SavedRepeatBinding(Inner, SavedRepeatKind.ByIndex, 1), snapshot.Selections[0].Bindings[1]);
+        var key = snapshot.Selections[0].ElementSelectors[0];
+        Assert.Equal(new SavedElementSelector(Groups, SavedRepeatKind.ByKey, Key: new("string", 1, "a")), key);
+        Assert.Equal(new SavedElementSelector(Inner, SavedRepeatKind.ByIndex, 1), snapshot.Selections[0].ElementSelectors[1]);
         var json = JsonSerializer.Serialize(snapshot);
         var reader = reflection ? ReflectionInspection.CreateFieldCatalog<SelectionInput>(catalog.Id) : catalog;
         var restored = reader.Restore(JsonSerializer.Deserialize<FieldSelectionSnapshot>(json)!);
@@ -60,9 +60,9 @@ public sealed class FieldSelectionSnapshotTests
     public void Incompatible_entries_and_overlaps_are_reported_together_in_saved_order()
     {
         var catalog = SelectionInput.CreateFieldCatalog();
-        var outer = new SavedRepeatBinding(Groups, SavedRepeatKind.ByKey, Key: new("string", 1, "x"));
-        var inner = new SavedRepeatBinding(Inner, SavedRepeatKind.ByIndex, 0);
-        SavedFieldSelection Row(SavedRepeatBinding first, SavedRepeatBinding second) => new(Area, [first, second]);
+        var outer = new SavedElementSelector(Groups, SavedRepeatKind.ByKey, Key: new("string", 1, "x"));
+        var inner = new SavedElementSelector(Inner, SavedRepeatKind.ByIndex, 0);
+        SavedFieldSelection Row(SavedElementSelector first, SavedElementSelector second) => new(Area, [first, second]);
         var invalid = new FieldSelectionSnapshot(1, [
             new(Study("gone"), []), Row(outer, inner), Row(inner, outer),
             Row(outer, inner with { Index = -1 }), Row(outer, inner),
@@ -87,8 +87,8 @@ public sealed class FieldSelectionSnapshotTests
         var rows = Study("auto:m:Rows");
         var area = Study("auto:m:Rows/e/m:Area");
         var catalog = SelectionInput.CreateFieldCatalog();
-        foreach (var filter in new[] { RepeatBinding.Where<double?>(rows, area, _ => true),
-            RepeatBinding.WhereDisplayValue(rows, area, PresentationContext.Current, _ => true) })
+        foreach (var filter in new[] { ElementSelector.Where<double?>(rows, area, _ => true),
+            ElementSelector.WhereDisplayValue(rows, area, PresentationContext.Current, _ => true) })
         {
             var prepared = catalog.Prepare(new FieldSelection(area, filter));
             Assert.Throws<NotSupportedException>(() => prepared.Export());
@@ -104,17 +104,17 @@ public sealed class FieldSelectionSnapshotTests
         var amount = new FieldReference(tax.Id, new("amount"));
         var key = Guid.Parse("28055c49-a45e-47e5-8b17-7181709d031e");
         var saved = generated.ExtendElement(items, tax, (InventoryItem _) => throw new InvalidOperationException())
-            .Prepare(new FieldSelection(amount, RepeatBinding.ByKey(items, key))).Export();
+            .Prepare(new FieldSelection(amount, ElementSelector.ByKey(items, key))).Export();
         var selection = Assert.Single(saved.Selections);
         Assert.Equal(amount, selection.Reference);
-        var binding = Assert.Single(selection.Bindings);
+        var binding = Assert.Single(selection.ElementSelectors);
         Assert.Equal(items, binding.Scope);
         Assert.Equal(new CatalogKeyToken("guid", 1, key.ToString("D")), binding.Key);
 
         var target = ReflectionInspection.CreateFieldCatalog<InventoryCatalog>(generated.Id)
             .ExtendElement(items, tax, (InventoryItem _) => throw new InvalidOperationException());
         var restored = target.Restore(saved);
-        Assert.Equal(binding, restored.Export().Selections.Single().Bindings.Single());
+        Assert.Equal(binding, restored.Export().Selections.Single().ElementSelectors.Single());
         var malformed = new SavedFieldSelection(amount,
             [binding with { Key = binding.Key! with { Payload = "not-a-guid" } }]);
         var problem = Assert.Single(Assert.Throws<FieldSelectionRestoreException>(() =>
@@ -127,14 +127,14 @@ public sealed class FieldSelectionSnapshotTests
     public void Snapshot_copies_lists_and_never_treats_missing_key_data_as_all()
     {
         var catalog = SelectionInput.CreateFieldCatalog();
-        SavedRepeatBinding[] bindings = [new(Groups, SavedRepeatKind.ByKey, Key: new("string", 1, "x")),
+        SavedElementSelector[] bindings = [new(Groups, SavedRepeatKind.ByKey, Key: new("string", 1, "x")),
             new(Inner, SavedRepeatKind.All)];
         SavedFieldSelection[] entries = [new(Area, bindings)];
         var snapshot = new FieldSelectionSnapshot(1, entries);
         bindings[0] = new(Groups, SavedRepeatKind.ByKey);
         entries[0] = new(Area, bindings);
         var restored = catalog.Restore(snapshot).Export();
-        Assert.Equal("x", restored.Selections.Single().Bindings[0].Key!.Payload);
+        Assert.Equal("x", restored.Selections.Single().ElementSelectors[0].Key!.Payload);
         Assert.Throws<FieldSelectionRestoreException>(() => catalog.Restore(new(1, entries)));
     }
 
@@ -144,9 +144,9 @@ public sealed class FieldSelectionSnapshotTests
         var catalog = InventoryCatalog.CreateFieldCatalog();
         var names = new FieldReference(catalog.Id, new("auto:m:Names"));
         var name = new FieldReference(catalog.Id, new("auto:m:Names/e"));
-        var selected = catalog.Prepare(new FieldSelection(name, RepeatBinding.ByKey<string?>(names, null)));
+        var selected = catalog.Prepare(new FieldSelection(name, ElementSelector.ByKey<string?>(names, null)));
         Assert.Throws<NotSupportedException>(() => selected.Export());
-        var empty = catalog.Prepare(new FieldSelection(name, RepeatBinding.ByKey(names, "")));
-        Assert.Equal("", empty.Export().Selections.Single().Bindings.Single().Key!.Payload);
+        var empty = catalog.Prepare(new FieldSelection(name, ElementSelector.ByKey(names, "")));
+        Assert.Equal("", empty.Export().Selections.Single().ElementSelectors.Single().Key!.Payload);
     }
 }

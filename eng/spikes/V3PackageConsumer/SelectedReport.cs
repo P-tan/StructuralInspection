@@ -24,7 +24,7 @@ internal static class SelectedReport
         var presentation = display.Build();
         FieldReference Field(string id) => new(catalog.Id, new(id));
         int tests = 0;
-        var filter = RepeatBinding.WhereDisplayValue(Field("auto:m:Lines"), Field("auto:m:Lines/e/m:Code"),
+        var filter = ElementSelector.WhereDisplayValue(Field("auto:m:Lines"), Field("auto:m:Lines/e/m:Code"),
             context, text =>
             {
                 Interlocked.Increment(ref tests);

@@ -44,10 +44,10 @@ public sealed class FieldFilterTests
     public void Filtered_costs_keep_original_positions_and_skip_unmatched_values(bool reflection, bool allNames)
     {
         var catalog = Create(reflection);
-        var match = RepeatBinding.Where<string>(Field(Rows), Field(Name), name => name == "Pump");
+        var match = ElementSelector.Where<string>(Field(Rows), Field(Name), name => name == "Pump");
         var costs = new FieldSelection(Field(Cost), match);
         var view = allNames
-            ? catalog.Prepare(costs, new FieldSelection(Field(Name), RepeatBinding.All(Field(Rows))))
+            ? catalog.Prepare(costs, new FieldSelection(Field(Name), ElementSelector.All(Field(Rows))))
             : catalog.Prepare(costs);
         var before = new FilterReport([new("Pump", 1), new("Other", 2), new("X", 3)]);
         var after = new FilterReport([new("Pump", 4), new("Other", 5), new("Pump", 6)]);
@@ -80,7 +80,7 @@ public sealed class FieldFilterTests
         var before = new FilterReport([enabled]);
         var after = new FilterReport([disabled]);
         PreparedFieldSelection<FilterReport> Search(PresentationContext context)
-            => catalog.Prepare(new FieldSelection(Field(Cost), RepeatBinding.WhereDisplayValue(
+            => catalog.Prepare(new FieldSelection(Field(Cost), ElementSelector.WhereDisplayValue(
                 Field(Rows), mode, context, text => text.Contains("有効", StringComparison.Ordinal))));
         var selected = Search(ja);
         Assert.Empty(Search(en).Read(before));
@@ -90,10 +90,10 @@ public sealed class FieldFilterTests
         var change = Assert.IsType<Change.Modified>(Assert.Single(selected.CompareStructure(before, after).Changes));
         Assert.Equal(100, Assert.IsType<InspectionNode.Scalar>(change.Before).Value);
         Assert.Equal(120, Assert.IsType<InspectionNode.Scalar>(change.After).Value);
-        var raw = RepeatBinding.Where<LocalizedMode>(Field(Rows), mode, value => value == LocalizedMode.Enabled);
+        var raw = ElementSelector.Where<LocalizedMode>(Field(Rows), mode, value => value == LocalizedMode.Enabled);
         Assert.Single(catalog.Prepare(new FieldSelection(Field(Cost), raw)).Read(before));
         Assert.Throws<ArgumentException>(() => catalog.Prepare(new FieldSelection(Field(Cost),
-            RepeatBinding.Where<string>(Field(Rows), mode, _ => true))));
+            ElementSelector.Where<string>(Field(Rows), mode, _ => true))));
     }
 
     [Theory]
@@ -111,7 +111,7 @@ public sealed class FieldFilterTests
             return v.ToString("F1", c);
         });
         var number = Field(Rows + "/e/m:Measurement");
-        var match = RepeatBinding.WhereDisplayValue(Field(Rows), number, context, text => text == "1,2", builder.Build());
+        var match = ElementSelector.WhereDisplayValue(Field(Rows), number, context, text => text == "1,2", builder.Build());
         var selected = catalog.Prepare(new FieldSelection(number, match), new FieldSelection(Field(Cost), match));
         var before = new FilterReport([new("Pump", 7) { Measurement = 1.21 }]);
         var after = new FilterReport([new("Pump", 7) { Measurement = 1.23 }]);

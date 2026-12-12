@@ -27,7 +27,7 @@ public sealed class V4TypedFilterTests
     {
         var rows = new FieldReference(new(catalog), new("auto:m:Rows"));
         var field = new FieldReference(new(catalog), new("auto:m:Rows/e/m:" + name));
-        return new(field, RepeatBinding.Where<T>(rows, field, test));
+        return new(field, ElementSelector.Where<T>(rows, field, test));
     }
 
     [Theory]
@@ -110,7 +110,7 @@ public sealed class V4TypedFilterTests
             ? ReflectionInspection.CreateFieldCatalog<KeyedFilterInput>(new("keyed-filter"), options)
             : KeyedFilterInput.CreateFieldCatalog(options);
         FieldReference Field(string suffix) => new(catalog.Id, new("auto:m:Rows" + suffix));
-        var active = RepeatBinding.Where<bool>(Field(""), Field("/e/m:Active"), value => value);
+        var active = ElementSelector.Where<bool>(Field(""), Field("/e/m:Active"), value => value);
         var selected = catalog.Prepare(new FieldSelection(Field("/e/m:Value"), active));
         KeyedFilterRow[] before = [new("A", true, 1), new("B", false, 2), new("C", false, 3)];
         KeyedFilterRow[] after = [new("b", true, 4), new("D", false, 5), new("a", false, 6)];

@@ -514,6 +514,7 @@ public sealed partial class InspectionGenerator : IIncrementalGenerator
             source.AppendLine($"public static global::StructuralInspection.FieldCatalog<{node.Name}> CreateFieldCatalog(global::StructuralInspection.InspectionConfiguration? options = null)");
             source.AppendLine($"    => global::StructuralInspection.GeneratedInspectionExtensions.ConfiguredSchemas.{node.S}.CreateFieldCatalog(new global::StructuralInspection.CatalogId({Q(id)}), options);");
             if (WantsTypedFields(attribute)) EmitTypedFields(source, node, id);
+            if (hasUnsupported) return;
             source.Append('}', hierarchy.Count);
             context.AddSource($"StructuralInspection.FieldCatalog.{node.S}.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
         }

@@ -20,7 +20,7 @@ public sealed class SelectedInspectionTests
     {
         var catalog = Create(reflection);
         int predicates = 0;
-        var filter = RepeatBinding.Where<string>(Rows, Name, name =>
+        var filter = ElementSelector.Where<string>(Rows, Name, name =>
         {
             Interlocked.Increment(ref predicates);
             return name.Contains("Pump", StringComparison.Ordinal);
@@ -61,7 +61,7 @@ public sealed class SelectedInspectionTests
         var catalog = Create(reflection);
         var presentation = catalog.CreatePresentation(FieldFormat.For<int>(Cost,
             (cost, _) => cost > 10 ? "採用" : "対象外"));
-        var filter = RepeatBinding.WhereDisplayValue(Rows, Cost, PresentationContext.Current,
+        var filter = ElementSelector.WhereDisplayValue(Rows, Cost, PresentationContext.Current,
             text => text == "採用", presentation);
         var selected = catalog.Prepare(new FieldSelection(Cost, filter));
         var input = new FilterReport([new("a", 10), new("b", 20)]);
@@ -84,7 +84,7 @@ public sealed class SelectedInspectionTests
             : SelectionInput.CreateFieldCatalog();
         FieldReference Field(string path) => new(catalog.Id, new("auto:m:Groups" + path));
         FieldSelection Choose(int index) => new(Field("/e/e/m:Area"),
-            RepeatBinding.ByKey(Field(""), "a"), RepeatBinding.ByIndex(Field("/e"), index));
+            ElementSelector.ByKey(Field(""), "a"), ElementSelector.ByIndex(Field("/e"), index));
         var input = new SelectionInput(null, new Dictionary<string, IReadOnlyList<SelectionRow>>(StringComparer.OrdinalIgnoreCase)
         {
             ["A"] = [new(0), new(null), new(2), new(3)],
@@ -112,7 +112,7 @@ public sealed class SelectedInspectionTests
         Assert.False(tree.CompareStructure(selected.CompareStructure(input, input).Before).HasChanges);
 
         var missingParent = catalog.Prepare(new FieldSelection(new(catalog.Id, new("auto:m:Rows/e/m:Area")),
-            RepeatBinding.ByIndex(new(catalog.Id, new("auto:m:Rows")), 0)));
+            ElementSelector.ByIndex(new(catalog.Id, new("auto:m:Rows")), 0)));
         var ancestor = Assert.IsType<FieldValue.NullAncestor>(Assert.Single(missingParent.Read(input)));
         var parent = Assert.Single(missingParent.Inspect(input).EnumerateScalars());
         Assert.Null(parent.Scalar.Value);
@@ -127,7 +127,7 @@ public sealed class SelectedInspectionTests
         var catalog = reflection ? ReflectionInspection.CreateFieldCatalog<InventoryCatalog>(new("inventory"))
             : InventoryCatalog.CreateFieldCatalog();
         FieldReference Price(string suffix) => new(catalog.Id, new("auto:m:Prices" + suffix));
-        var byKey = RepeatBinding.ByKey(Price(""), "a");
+        var byKey = ElementSelector.ByKey(Price(""), "a");
         var key = new FieldSelection(Price("/k"), byKey);
         var value = new FieldSelection(Price("/e"), byKey);
         var input = new InventoryCatalog(new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase)
@@ -164,7 +164,7 @@ public sealed class SelectedInspectionTests
             if (row.Id == "invalid") throw new InvalidOperationException("row");
             return new TaxReport(new(row.Cost));
         });
-        var index = RepeatBinding.ByIndex(Rows, 1);
+        var index = ElementSelector.ByIndex(Rows, 1);
         var selected = catalog.Prepare(new FieldSelection(new(tax.Id, new("amount")), index),
             new FieldSelection(new(tax.Id, new("auto:m:Total")), index));
         var skipped = new FilterRow("skip", 0);
@@ -190,7 +190,7 @@ public sealed class SelectedInspectionTests
     public void Independently_inspected_roots_retain_field_equality(bool reflection)
     {
         var catalog = Create(reflection).WithComparer(Name, StringComparer.OrdinalIgnoreCase);
-        var selected = catalog.Prepare(new FieldSelection(Name, RepeatBinding.All(Rows)));
+        var selected = catalog.Prepare(new FieldSelection(Name, ElementSelector.All(Rows)));
         var before = new FilterReport([new("Motor", 10)]);
         var after = new FilterReport([new("motor", 12)]);
         Assert.False(selected.Inspect(before).CompareStructure(selected.Inspect(after)).HasChanges);

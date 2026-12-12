@@ -11,7 +11,7 @@
 
 ## v4内部最適化の前後比較
 
-PRではbase commitをV4 API基準として同一ランナーの前後比較を実施する。手動実行ではbaseline_commit未指定時に固定v3.0.0、指定時にそのv4コミットを基準とする。ローカルではBASELINE_COMMIT=<SHA> BASELINE_GENERATION=V4 を指定可能。出力のv4-baselineは旧v4でありv3ではない。元のv3/v4測定記録を上書きしない。改名前の基準コミットでは比較の呼び出しのみ、一時的な利用側コードで `CompareStructure` から `Compare` に置き換える。
+PRではbase commitをV4 API基準として同一ランナーの前後比較を実施する。手動実行ではbaseline_commit未指定時に固定v3.0.0、指定時にそのv4コミットを基準とする。ローカルではBASELINE_COMMIT=<SHA> BASELINE_GENERATION=V4 を指定可能。出力のv4-baselineは旧v4でありv3ではない。元のv3/v4測定記録を上書きしない。基準コミットの API に応じ、基準側の一時的な利用コードで `CompareStructure` を `Compare` に、`ElementSelector` を `RepeatBinding` にそれぞれ置き換える。
 
 ## 公開前の回帰検出
 

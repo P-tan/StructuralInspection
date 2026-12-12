@@ -2,9 +2,9 @@
 
 [責務の監査](logical-structure.md) と [全公開型の用途](public-api-use-cases.md) を前提に、v4 の対象範囲を示す。安定版のリリースには別途承認が必要。
 
-実パッケージの [署名一覧](v3-public-api-candidate.txt) は 119 型。型付き選択で追加した 3 型は、行指定を取らない `ScalarField<TValue>`、指定が必要な `FieldColumn<TScope, TValue>`、一覧を区別する `FieldRow<TScope>`。別の DLL で生成した列も既存の `FieldSelection` として同じ `Prepare` に渡せる。
+[署名一覧](v3-public-api-candidate.txt) の 118 型のうち、生成された葉の定義を表すのは `ScalarField<TValue>` と `FieldColumn<TScope, TValue>`。前者はそのまま `Prepare` に渡せる。後者は一覧内の項目を表し、取得するには `peaks.All().Area` のように対象の要素を明示する。別 DLL の生成モデルでも同じ `FieldSelection` を使える。
 
-`TypedFields = true` を指定したオブジェクト型のモデルにだけ `Fields` と、対象の一覧ごとにスコープ型を生成する。列数に比例して増えるのはプロパティで、列ごとの型は生成しない。単一値やコレクション自体をルートにする場合は指定を省略する。[選択と保存の契約](field-catalog-contract.md#コードから指定する項目と保存する参照) を参照。
+`TypedFields = true` を指定したオブジェクト型に `Fields` を生成する。グループやリストの構造に応じて型を生成し、個別の葉はプロパティで表す。単一値やコレクション自体をルートにする場合は指定を省略する。[選択と保存の契約](field-catalog-contract.md#コードから指定する項目と保存する参照) を参照。
 
 ## まず入力と出力を選ぶ
 
@@ -30,8 +30,7 @@ var runs = Run.CreateFieldCatalog();
 var peaks = Run.Fields.Peaks;
 var catalog = runs.ExtendElement(peaks.Reference, calibration, (Peak peak) => peak);
 var corrected = new FieldReference(calibration.Id, new("corrected"));
-var row = peaks.ByKey(7);
-var saved = catalog.Prepare(new FieldSelection(corrected, row.Binding)).Export();
+var saved = catalog.Prepare(new FieldSelection(corrected, ElementSelector.ByKey(peaks.Reference, 7))).Export();
 
 var view = catalog.Restore(saved);
 var values = view.Read(after);           // 欠損を説明する

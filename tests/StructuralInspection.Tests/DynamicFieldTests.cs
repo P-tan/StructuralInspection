@@ -24,7 +24,7 @@ public sealed class DynamicFieldTests
                 row.Field(new("Id"), x => x.Id);
                 row.Field(new("Area"), x => x.Area);
             }));
-        var selection = a.Prepare(new FieldSelection(Ref("Area"), RepeatBinding.ByKey(Ref("Rows"), 7))).Export();
+        var selection = a.Prepare(new FieldSelection(Ref("Area"), ElementSelector.ByKey(Ref("Rows"), 7))).Export();
         var before = new DynamicRun([new(8, 5), new(7, 3)]);
         var after = new DynamicRun([new(7, 8), new(8, 6)]);
         var expected = a.Restore(selection).CompareStructure(before, after).Changes.Single().Path;
@@ -53,8 +53,8 @@ public sealed class DynamicFieldTests
                     row.Group(new("calculated"), x => { groups++; return new ReportValue<double>.Value(x.Area * 2); },
                         calc => calc.Field(new("corrected"), x => x.Data));
                 })));
-        var outer = RepeatBinding.ByIndex(Ref("runs"), 1);
-        var inner = RepeatBinding.ByKey(Ref("peaks"), 7);
+        var outer = ElementSelector.ByIndex(Ref("runs"), 1);
+        var inner = ElementSelector.ByKey(Ref("peaks"), 7);
         var report = catalog.Prepare(new FieldSelection(Ref("area"), outer, inner),
             new FieldSelection(Ref("corrected"), outer, inner));
         var before = new DynamicBatch([new(null), new([new(7, 1), new(8, 9)])]);
@@ -83,7 +83,7 @@ public sealed class DynamicFieldTests
         });
         var catalog = DynamicRun.CreateFieldCatalog().ExtendElement(Ref("Rows"), extension, (DynamicRow row) => row);
         var doubled = new FieldReference(metrics, new("area-2"));
-        var saved = catalog.Prepare(new FieldSelection(doubled, RepeatBinding.ByKey(Ref("Rows"), 7))).Export();
+        var saved = catalog.Prepare(new FieldSelection(doubled, ElementSelector.ByKey(Ref("Rows"), 7))).Export();
         var report = catalog.Restore(saved);
         Assert.Equal(0, reads);
         var after = new DynamicRun([new(8, 10), new(7, 3)]);
@@ -159,7 +159,7 @@ public sealed class DynamicFieldTests
             root.Repeat(new("rows"), x => x.Children, key, child =>
                 child.Field(new("name"), key, c => c.Name == "ja" ? "名前" : "Name"),
                 StringComparer.OrdinalIgnoreCase, "folded-v1"));
-        var view = catalog.Prepare(new FieldSelection(Ref("name"), RepeatBinding.ByKey(Ref("rows"), "A")));
+        var view = catalog.Prepare(new FieldSelection(Ref("name"), ElementSelector.ByKey(Ref("rows"), "A")));
         Assert.True(catalog.TryGetField(Ref("name"), out var definition));
         Assert.Equal("名前", definition.GetDisplayName(PresentationContext.ForCulture(CultureInfo.GetCultureInfo("ja"))));
         Assert.Equal(0, reads);

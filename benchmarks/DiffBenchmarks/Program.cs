@@ -134,13 +134,13 @@ void MeasureFields(string engine, New.FieldCatalog<NewRoot> catalog)
     var scope = new New.FieldReference(catalog.Id, new("auto:m:Items"));
     var id = new New.FieldReference(catalog.Id, new("auto:m:Items/e/m:Id"));
     var field = new New.FieldReference(catalog.Id, new("auto:m:Items/e/m:Value"));
-    Run("ByKey", New.RepeatBinding.ByKey(scope, size - 1), 1);
-    Run("Where", New.RepeatBinding.Where<int>(scope, id, key => key == size - 1), 1);
-    Run("All", New.RepeatBinding.All(scope), size);
+    Run("ByKey", New.ElementSelector.ByKey(scope, size - 1), 1);
+    Run("Where", New.ElementSelector.Where<int>(scope, id, key => key == size - 1), 1);
+    Run("All", New.ElementSelector.All(scope), size);
 
-    void Run(string name, New.RepeatBinding binding, int expected)
+    void Run(string name, New.ElementSelector selector, int expected)
     {
-        var selected = catalog.Prepare(new New.FieldSelection(field, binding));
+        var selected = catalog.Prepare(new New.FieldSelection(field, selector));
         Sample("Read", () =>
         {
             int count = 0;
