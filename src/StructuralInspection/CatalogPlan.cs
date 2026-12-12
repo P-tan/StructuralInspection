@@ -450,7 +450,12 @@ internal sealed class CatalogPlan<TSource>
                 var steps = Owner.fields[filter.Field].Steps;
                 int start = steps.Length - 1;
                 while (steps[start].Scope is null) start--;
-                matches = new(group.Children.Count, i => TestElement(group, i, steps, start, filter, path));
+                // Raw predicates on direct scalar members need neither a row nor a display path.
+                var predicate = filter.Context is null && steps.Length == start + 2 &&
+                    !steps[start].MapKey && steps[start + 1].Member is { } member
+                    ? group.TypedRows?.BindPredicate(member, filter.Test) : null;
+                matches = new(group.Children.Count, i =>
+                    predicate?.Invoke(i) ?? TestElement(group, i, steps, start, filter, path));
                 tests.Add(filter, matches);
                 return matches;
             }
@@ -622,9 +627,7 @@ internal sealed class CatalogPlan<TSource>
             for (int i = 0; i < current.Count; i++)
             {
                 if (current[i]) { yield return i; continue; }
-                int matched = group.Kind == GroupKind.Sequence
-                    ? peer.FindPosition(group.OriginalPosition(i))
-                    : peer.TryFindKey(group.KeyIdentity(i), out var slot) ? slot : -1;
+                int matched = group.FindPeerSlot(i, peer);
                 if (matched >= 0 && other[matched]) yield return i;
             }
         }

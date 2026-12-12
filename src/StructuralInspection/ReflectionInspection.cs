@@ -73,6 +73,14 @@ internal sealed class TraversalState
         Deferred = parent.Deferred;
     }
 
+    // A row can only reference an ancestor assignable to its declared type.
+    internal bool HasAncestor<T>()
+    {
+        for (var frame = this; frame is not null; frame = frame.parent)
+            if (frame.tracked is T) return true;
+        return false;
+    }
+
     internal bool CanEnter(object value, bool trackReference)
     {
         if (depth >= MaxDepth) return false;
