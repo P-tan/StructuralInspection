@@ -154,7 +154,7 @@ SI は[取得済みのツリーの翻訳](../tests/StructuralInspection.Tests/Lo
 
 - Debian 13、Intel Xeon Platinum 8573C、x64、実行環境から見える CPU は 4、SDK 11.0.101、.NET 10.0.16、Release。共有環境でのローカル実測。信頼区間や製品の性能保証を示すものではない。
 - 同じ順序・同じキーを持つ別々の入力を作成。各行は int 型の Id、Area、Channel で構成し、Id で照合した。ID は 10,000 からの連番で元位置とは異なる。Area の符号を変更し、変更なし、先頭のみ、末尾のみ、10 行ごと、全件の 5 条件で測定。計測前に変更件数、Area とキー、旧値と新値、重複、存在判定を照合した。CompareNETObjects ではアダプターが Modified のラベルを補う。aqua は Breadcrumb の元オブジェクトからキーを取得した。
-- Full は SI で `Compare(...).Changes.ToArray()`、競合で各比較結果の取得。Any は SI で HasChanges、CompareNETObjects は MaxDifferences を 1 に設定、他は結果の等価フラグを参照した。Any の割当には共通計測コードでの bool のボックス化を含む。結果の具体的な型や情報量、内部での打ち切りの有無は異なる。
+- Full は SI で `CompareStructure(...).Changes.ToArray()`、競合で各比較結果の取得。Any は SI で HasChanges、CompareNETObjects は MaxDifferences を 1 に設定、他は結果の等価フラグを参照した。Any の割当には共通計測コードでの bool のボックス化を含む。結果の具体的な型や情報量、内部での打ち切りの有無は異なる。
 - 取得設定を再利用し、入力・設定の作成、出力の正規化・検証は計測外。順方向とライブラリの実行順を反転した別プロセスで各 5 バッチの中央値を採用した。割当は現スレッドのマネージド割当量。コールド起動、GC 後の保持量、投影・レンダリングを含む総時間は対象外。CSV の Forward と Reverse がこの 2 回に対応し、MedianUs・MinUs・MaxUs はバッチの代表値と範囲、AllocatedBytes は 1 操作あたりの割当量の中央値を示す。
 - aqua は[過去の 1,024 行での割当](../benchmarks/CompetitorComparison/aqua-initial-results.md)が 1 操作あたり約 3.55 GB であり、今回の反復は 128 行に制限した。
 
