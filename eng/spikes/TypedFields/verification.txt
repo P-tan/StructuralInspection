@@ -1,0 +1,20 @@
+sample mode lines chars exported-types properties+methods+operators
+PeakReport Original 56 2475 0 0
+PeakReport Compact 55 2345 5 15
+PeakReport Bound 55 2339 6 19
+PeakReport Scoped 58 2457 10 19
+MeasurementReport Original 41 2315 0 0
+MeasurementReport Compact 42 2194 4 13
+MeasurementReport Bound 42 2178 5 16
+MeasurementReport Scoped 43 2226 9 17
+DynamicReport Original 39 2151 0 0
+DynamicReport Compact 39 2121 4 13
+DynamicReport Bound 39 2129 5 16
+DynamicReport Scoped 40 2161 9 17
+IDs, snapshots, filters, comparer, null, index, runtime limits: OK
+Compact: 8 invalid uses rejected as expected
+IDs, snapshots, filters, comparer, null, index, runtime limits: OK
+Bound: 9 invalid uses rejected as expected
+IDs, snapshots, filters, comparer, null, index, runtime limits: OK
+Scoped: 14 invalid uses rejected as expected
+Two name collisions rejected on the model declarations
