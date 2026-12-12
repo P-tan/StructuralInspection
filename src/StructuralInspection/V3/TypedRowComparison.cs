@@ -4,6 +4,8 @@ namespace StructuralInspection;
 // contract, never on the generated or reflection execution plans.
 internal interface ITypedRows
 {
+    // A null result for an individual row requests normal traversal (null, cycle or depth limit).
+    Func<int,bool?>? BindPredicate(string member, Func<object?,bool> test) => null;
     ITypedRowComparison? BindComparison(ITypedRows other,InspectionPath path,int count,Func<int,(int Before,int After)>? match=null);
 }
 

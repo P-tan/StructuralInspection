@@ -10,6 +10,7 @@ internal interface IKeySlots
     IInspectionEquality Policy { get; }
     PathSegment.Key KeyAt(int index);
     bool TryFind(object? key,out int index);
+    int FindIn(int slot, IKeySlots peer);
     KeySlotAlignment? TryAlign(IKeySlots after);
 }
 
@@ -36,6 +37,10 @@ internal sealed class TypedKeySlots<K>:IKeySlots where K:notnull
         slot=-1;
         return false;
     }
+    public int FindIn(int slot, IKeySlots peer)
+        => peer is TypedKeySlots<K> other && InspectionIdentity.SamePolicy(Policy,other.Policy) &&
+            other.index.TryGetValue(index.Keys[slot], out int position) ? position : -1;
+
     public KeySlotAlignment? TryAlign(IKeySlots after)
         =>after is TypedKeySlots<K> typed && InspectionIdentity.SamePolicy(Policy,typed.Policy)
             ?index.AlignSlots(typed.index):null;
