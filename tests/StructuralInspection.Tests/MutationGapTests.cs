@@ -47,6 +47,25 @@ public sealed class MutationGapTests
     }
 
     [Fact]
+    public void Shared_subtree_is_skipped_during_comparison_but_can_still_be_inspected()
+    {
+        int reads = 0;
+        var leaf = new Member("leaf");
+        var shared = Group.DeferredObject(new Member("shared"), [leaf], _ =>
+        {
+            reads++;
+            return Scalar.Create(leaf, 42);
+        }, typeof(object));
+        Group Root(int n) => new(PathSegment.Root.Instance, GroupKind.Object,
+            [shared, Scalar.Create(new Member("other"), n)]);
+        var comparison = Root(1).Compare(Root(2));
+        Assert.IsType<Modified>(Assert.Single(comparison.Changes));
+        Assert.Equal(0, reads);
+        Assert.Equal(42, Assert.IsType<Scalar>(shared.Children[0]).Value);
+        Assert.Equal(1, reads);
+    }
+
+    [Fact]
     public void Shared_child_alignment_does_not_invoke_a_user_comparer()
     {
         var child = Scalar.Create(new Member("shared"), 1, new ThrowingComparer());
