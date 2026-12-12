@@ -12,8 +12,8 @@ public sealed record Peak([property: InspectionKey, ProjectionIgnore] int Id,
     [property: Display(Name="Area"), DisplayFormat(DataFormatString="{0:F3} mg/L")] double Area);
 public static class Solution
 {
-    public static bool HasChanges(Method before,Method after) => before.Compare(after).HasChanges;
-    public static Comparison Compare(Method before,Method after) => before.Compare(after);
+    public static bool HasChanges(Method before,Method after) => before.CompareStructure(after).HasChanges;
+    public static Comparison Compare(Method before,Method after) => before.CompareStructure(after);
     public static ProjectedComparison Project(Comparison comparison,bool changesOnly) => comparison.Project(changesOnly:changesOnly);
     public static string Name(ProjectedNode row,PresentationContext context) => row.GetDisplayName(context);
     public static string? Value(ProjectedNode row,PresentationContext context) => row.GetDisplayValue(context);

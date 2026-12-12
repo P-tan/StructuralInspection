@@ -8,7 +8,7 @@ public sealed class V3ProjectionOperationsTests
     [Fact]
     public void Same_comparison_supports_asymmetric_projection_and_independent_formatting()
     {
-        var comparison=new V3PresentationSample(1.01).Compare(new V3PresentationSample(1.02));
+        var comparison=new V3PresentationSample(1.01).CompareStructure(new V3PresentationSample(1.02));
         var change=Assert.Single(comparison.Changes);
         var pb=ProjectionConfiguration.CreateBuilder();
         pb.For<V3PresentationSample>().Member(x=>x.Signal).Ignore();
@@ -47,7 +47,7 @@ public sealed class V3ProjectionOperationsTests
     {
         var before=new V3PresentationCollections(new Dictionary<string,int>{{"A",7},{"B",8},{"C",9}},[],[]);
         var after=new V3PresentationCollections(new Dictionary<string,int>{{"A",70},{"B",8},{"C",90}},[],[]);
-        var comparison=before.Compare(after);
+        var comparison=before.CompareStructure(after);
         var projection=comparison.Project(changesOnly:false);
         var left=projection.Before!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Map"});
         var right=projection.After!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Map"});
@@ -73,7 +73,7 @@ public sealed class V3ProjectionOperationsTests
     {
         var before=new V3PresentationCollections(new Dictionary<string,int>{{"A",7}},[],[]);
         var after=new V3PresentationCollections(new Dictionary<string,int>{{"A",8}},[],[]);
-        var comparison=before.Compare(after);
+        var comparison=before.CompareStructure(after);
         var builder=ProjectionConfiguration.CreateBuilder();
         builder.For<V3PresentationCollections>().Member(x=>x.Map).AsEntries();
         var view=comparison.Project(builder.Build(),changesOnly:true);

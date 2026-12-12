@@ -31,7 +31,7 @@ public sealed class LazyDiffTests
     {
         var a = new Tracked(1, 2, 3);
         var b = new Tracked(9, 2, 3);
-        var comparison = new LazySample(a).Compare(new LazySample(b));
+        var comparison = new LazySample(a).CompareStructure(new LazySample(b));
         Assert.Equal(0, a.Reads);
         Assert.True(comparison.HasChanges);
         Assert.Equal(3, a.Reads);
@@ -51,11 +51,11 @@ public sealed class LazyDiffTests
     {
         var a = new LazySample(new[] { 1, 2, 3 });
         var b = new LazySample(new[] { 1, 9 });
-        var changes = a.Compare(b).Changes.ToArray();
+        var changes = a.CompareStructure(b).Changes.ToArray();
         Assert.Collection(changes,
             x => { var change=Assert.IsType<Modified>(x); Assert.Equal(new StructuralInspection.PathSegment.Index(1), x.Path.LastSegment!); Assert.Equal(2, Assert.IsType<Scalar>(change.Before).Value); },
             x => { Assert.Equal(2,Assert.IsType<Removed>(x).BeforeIndex); });
-        Assert.IsType<Added>(b.Compare(a).Changes.Last());
+        Assert.IsType<Added>(b.CompareStructure(a).Changes.Last());
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class LazyDiffTests
     {
         var a = new Tracked(1, 2, 3);
         var b = new Tracked(1, 2, 3);
-        Assert.False(new LazySample(a).Compare(new LazySample(b)).HasChanges);
+        Assert.False(new LazySample(a).CompareStructure(new LazySample(b)).HasChanges);
         Assert.Equal(3, a.Reads);
         Assert.Equal(1, b.Disposals);
     }

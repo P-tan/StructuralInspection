@@ -24,7 +24,7 @@ var oldMethod = new Method(1, [new Peak(1, 120), new Peak(2, 200)]);
 var newMethod = new Method(2, [new Peak(1, 135), new Peak(3, 300)]);
 
 InspectionNode snapshot = newMethod.Inspect();
-Comparison comparison = oldMethod.Compare(newMethod);
+Comparison comparison = oldMethod.CompareStructure(newMethod);
 bool hasChanges = comparison.HasChanges;
 IEnumerable<Change> changes = comparison.Changes;
 Console.WriteLine(changes.Count());
@@ -49,15 +49,15 @@ public sealed record Peak(
 
 ### 結果を再利用する
 
-`Inspect()` は必要な値を順に読み取り、取得済みの値を保持します。`Compare()` が返す `Comparison` には左右のツリー（`Before` と `After`）と差分が含まれます。`HasChanges` は最初の差分まで調べます。その後、同じ結果の `Changes` を列挙すると、確認済みの差分を再利用できます。取得済みのツリー同士で `before.Compare(after)` を呼ぶ場合は両方のルートを渡します。
+`Inspect()` は必要な値を順に読み取り、取得済みの値を保持します。`CompareStructure()` が返す `Comparison` には左右のツリー（`Before` と `After`）と差分が含まれます。`HasChanges` は最初の差分まで調べます。その後、同じ結果の `Changes` を列挙すると、確認済みの差分を再利用できます。取得済みのツリー同士で `before.CompareStructure(after)` を呼ぶ場合は両方のルートを渡します。
 
-この例の生成経路では、共通インターフェースや partial 宣言は不要です。型は宣言型に従って検査されます。Getter・Comparer・キーセレクターは安定して動作し、副作用のないものを使ってください。生成できない型には自動で切り替わらないため、必要なら明示的に `ReflectionInspection.Inspect` / `Compare` を使います。Reflection 経路は Native AOT とトリミングの保証対象外です。
+この例の生成経路では、共通インターフェースや partial 宣言は不要です。型は宣言型に従って検査されます。Getter・Comparer・キーセレクターは安定して動作し、副作用のないものを使ってください。生成できない型には自動で切り替わらないため、必要なら明示的に `ReflectionInspection.Inspect` / `CompareStructure` を使います。Reflection 経路は Native AOT とトリミングの保証対象外です。
 
 ### 順序比較と構造比較の使い分け
 
-`Comparison result = before.Compare(after);` は構造の差分を返します。標準の `IComparable<T>.CompareTo(other)` や `IComparer<T>.Compare(x, y)` は順序を表す整数を返し、同じモデルで併用できます。
+`before.CompareStructure(after)` は左右の構造と差分を保持する `Comparison` を返します。モデルに独自の `Compare(other)` があっても併用できます。標準の `IComparable<T>.CompareTo(other)` や `IComparer<T>.Compare(x, y)` は順序を表す整数を返します。
 
-モデルに呼び出し可能なインスタンスメソッド `Compare(other)` があると、C# は拡張メソッドよりそちらを優先します。別の拡張メソッドと曖昧になる場合も含め、`InspectionComparison.Compare(before.Inspect(), after.Inspect())` と明示できます。戻り値を `Comparison` と書くと、意図せず整数を受け取るミスをコンパイル時に検出できます。
+モデル自身にも `CompareStructure(other)` がある場合、C# は呼び出し可能なインスタンスメソッドを優先します。同名の拡張メソッドと競合する場合も含め、`InspectionComparison.CompareStructure(before.Inspect(), after.Inspect())` と明示できます。
 
 ### 元モデルの読み取り
 
@@ -95,7 +95,7 @@ Change.Reordered は残存キーの相対順序の変化であり、挿入・削
 
 | 設定型 | 対象 | 再利用 |
 | --- | --- | --- |
-| InspectionConfiguration | 比較対象、展開、等価性、Identity | Inspect / Compare |
+| InspectionConfiguration | 比較対象、展開、等価性、Identity | Inspect / CompareStructure |
 | ProjectionConfiguration | 除外、Flatten、順序、表示形状、表示キー取得元 | Project |
 | PresentationConfiguration | 表示名、Formatter、属性由来書式の上書き | GetDisplayName / Value / Key / ChangeDisplay |
 
@@ -117,7 +117,7 @@ sb.For<double>().Formatter((v, c) => v.ToString("F3", c));
 sb.For<Peak>().Member(x => x.Area).DisplayName("面積");
 var presentation = sb.Build();
 
-var comparison = oldMethod.Compare(newMethod, inspection);
+var comparison = oldMethod.CompareStructure(newMethod, inspection);
 var view = comparison.Project(projection);
 var context = PresentationContext.ForCulture(
     System.Globalization.CultureInfo.GetCultureInfo("ja-JP"));
@@ -181,7 +181,7 @@ foreach (var row in full.After!.Children)
 
 PresentationFormatter / IPresentationFormatter<T>、PresentationResource / PresentationResourceKey、Display / DisplayFormat の宣言的設定を使用できます。PresentationFormatTarget は Value / Element / Key。既定数値表示は精度を保持します。動的設定の Formatter が null を返した場合は既定の書式へフォールバックします。UseDefaults(false) と軸別 UseDefaultLabel / UseDefaultFormatter / UseDefaultKeyFormatter で宣言的設定を無効化できます。
 
-型・メンバースコープの Formatter は宣言型に固定され、型スコープの Formatter は同じ宣言型の値とキーに適用されます。元Pathの At(path) だけは Formatter<T> / KeyFormatter<T> と UseDefaultKeyFormatter を提供します。コレクションメンバーの Elements<T>() / Keys<T>() は元のコレクション直下のみ。型は実際の宣言型で一致させ、誤りは該当ノードの評価時に検出します（空・未使用の設定は検証されません）。At(path) は元パスの指定です。左右別設定・実パスが必要な場合は Compare / Project を利用します。Change.GetChangeDisplay(context) 単体は既定書式のみを使用します。
+型・メンバースコープの Formatter は宣言型に固定され、型スコープの Formatter は同じ宣言型の値とキーに適用されます。元Pathの At(path) だけは Formatter<T> / KeyFormatter<T> と UseDefaultKeyFormatter を提供します。コレクションメンバーの Elements<T>() / Keys<T>() は元のコレクション直下のみ。型は実際の宣言型で一致させ、誤りは該当ノードの評価時に検出します（空・未使用の設定は検証されません）。At(path) は元パスの指定です。左右別設定・実パスが必要な場合は CompareStructure / Project を利用します。Change.GetChangeDisplay(context) 単体は既定書式のみを使用します。
 
 ### Flattenの区切りの多言語化
 
@@ -287,7 +287,7 @@ Document
 | `peaks.Area` | どの葉を読むか。全ピークに共通の面積の定義を参照する |
 | `peaks.ByKey(1)` | どの要素を通るか。`peaks.All()` なら全要素を通る |
 | `Select(...)` | 両者を組み合わせて `FieldSelection` を作る。入力値はまだ読まない |
-| `catalog.Prepare(...)` | 選択を実効定義と照合し、`Read`・`Inspect`・`Compare` で再利用できるようにする |
+| `catalog.Prepare(...)` | 選択を実効定義と照合し、`Read`・`Inspect`・`CompareStructure` で再利用できるようにする |
 
 次のコードは独立した `Program.cs` です。ルートを `partial` にし、`TypedFields = true` を指定すると、C# のメンバー名で選べます。
 
@@ -300,7 +300,7 @@ var after = new Document([new Peak(1, 135), new Peak(3, 300)]);
 var catalog = Document.CreateFieldCatalog();
 var peaks = Document.Fields.Peaks;
 var selected = catalog.Prepare(peaks.Area.Select(peaks.ByKey(1)));
-var comparison = selected.Compare(before, after);
+var comparison = selected.CompareStructure(before, after);
 Console.WriteLine(comparison.Changes.Single().GetType().Name); // Modified
 Console.WriteLine(comparison.RenderMarkdown());
 
@@ -318,7 +318,7 @@ public sealed record Peak([property: InspectionKey] int Id, double Area);
 - `Document.Fields` はコードから参照するための宣言です。`catalog.Fields` は設定適用後の項目一覧です。型付きの選択も `Prepare` に渡し、実際に使える項目、要素の指定、値の型を確認します。保存データの版 1 に CLR 型は含まれません。
 - 既存の `Fields` や、行の `Reference` などと生成名が衝突するときは、メンバー名を変更するか `TypedFields` を省略し、次節の識別子で指定します。
 
-同じ対象を、画面で選んだ識別子から指定することもできます。`FieldSelection` が選ぶ対象は単一値の定義です。親グループは `Inspect` や `Compare` でその葉に至る経路として残ります。
+同じ対象を、画面で選んだ識別子から指定することもできます。`FieldSelection` が選ぶ対象は単一値の定義です。親グループは `Inspect` や `CompareStructure` でその葉に至る経路として残ります。
 
 ```csharp
 var byId = new FieldSelection(
@@ -383,7 +383,7 @@ var after = new Method([new Peak(20)]);
 var values = selection.Read(after);
 if (values.Single() is FieldValue.Present present)
     Console.WriteLine(present.Scalar.Value);
-var changed = selection.Compare(before, after);
+var changed = selection.CompareStructure(before, after);
 Console.WriteLine(changed.RenderMarkdown());
 ```
 
@@ -408,7 +408,7 @@ Console.WriteLine(changed.RenderMarkdown());
 |---|---|
 | `selection.Read(after)` | 個別の値や欠損理由を取り出す |
 | `selection.Inspect(after)` | 選んだ項目を単一のツリーに展開し、投影・出力する |
-| `selection.Compare(before, after)` | 変更を検出し、同じ結果の `Before` / `After` と差分を再利用する |
+| `selection.CompareStructure(before, after)` | 変更を検出し、同じ結果の `Before` / `After` と差分を再利用する |
 
 | 例 | Read の結果 |
 |---|---|
@@ -416,7 +416,7 @@ Console.WriteLine(changed.RenderMarkdown());
 | 指定した位置やキーが存在しない | `FieldValue.Missing`。Path はコレクションまでです |
 | コレクションや途中のオブジェクトが null | `FieldValue.NullAncestor`。Path は null の箇所までです |
 
-どの結果も元の `Selection` と到達した `Path` を持ちます。未知の項目は `Prepare` 時のエラーです。`Read` の戻り値を再列挙すると、入力の Getter とキー索引を共有します。`Read`、`Inspect`、`Compare` を別々に呼ぶと、それぞれ新しく評価します。論理比較は指定した値だけを比較し、照合に必要なキーを読み取ります。表示の絞り込みには比較後の `Project` を使います。
+どの結果も元の `Selection` と到達した `Path` を持ちます。未知の項目は `Prepare` 時のエラーです。`Read` の戻り値を再列挙すると、入力の Getter とキー索引を共有します。`Read`、`Inspect`、`CompareStructure` を別々に呼ぶと、それぞれ新しく評価します。論理比較は指定した値だけを比較し、照合に必要なキーを読み取ります。表示の絞り込みには比較後の `Project` を使います。
 
 ID が分かっている場合は `ByKey` を使います。[Reflection の実行例](../skills/structuralinspection/references/reflection.md#ピークの-id-を指定して面積を比較する)では、並び替えの前後で同じ ID のピークを選びます。面積だけの比較では変更 1 件、モデル全体の比較では並び替えを含めて 2 件です。
 
@@ -439,7 +439,7 @@ var filter = rows.WhereDisplayValue(rows.Name, context,
 var selected = catalog.Prepare(rows.Amount.Select(filter));
 var before = new Report([new Row(1, "P", 100m)]);
 var after = new Report([new Row(1, "V", 120m)]);
-var change = selected.Compare(before, after).Changes.Single(); // Modified
+var change = selected.CompareStructure(before, after).Changes.Single(); // Modified
 var codeFilter = rows.Where(rows.Name, code => code == "P");
 
 [GenerateFieldCatalog("report", TypedFields = true)]
@@ -456,7 +456,7 @@ public sealed record Row([property: InspectionKey] int Id, string Name, decimal 
 上の例で `var change = ...` の行を次の処理に置き換えます。行の照合には元の ID を使います。変更後の名前は「バルブ」ですが、変更前に「ポンプ」と一致するため、金額の変更 100 → 120 を 1 件として数えます。
 
 ```csharp
-var comparison = selected.Compare(before, after);
+var comparison = selected.CompareStructure(before, after);
 int modified = comparison.Changes.OfType<Change.Modified>().Count();
 var view = comparison.Project();
 int hidden = view.Changes.Count(c => c.Visibility == ProjectionVisibility.Hidden);
@@ -522,7 +522,7 @@ public sealed partial class TaxView(Order order)
 2. `var row = peaks.ByKey(7);` で行を指定します。元の面積は `peaks.Area.Select(row)` で選びます。追加した View の補正後面積は `new FieldSelection(corrected.Reference, row.Binding)` として同じ行に結び付けます。計算項目は追加側のカタログ ID、繰り返しは元のカタログ ID を使います。
 3. `prepared.Export()` の戻り値をアプリ側で保存します。サンプルでは JSON を使用します。保存先やファイル形式はアプリが決めます。
 4. `catalog.Restore(snapshot)` はデータを開く前に全件を確認します。失敗時は `FieldSelectionRestoreException.Errors` に各選択の最初の不備を保存順で返します。位置は 0 始まりです。未知版など設定全体の問題では位置が null になります。旧設定を保持して修正し、有効な項目だけの帳票を黙って出力しないでください。
-5. 復元した選択で Read / Compare を実行します。ピーク ID 7 の面積は 100 のまま、補正係数が 1.0 から 1.2 になり、補正後面積 100 → 120 の変更 1 件が出ます。別の試料に ID 7 がなければ Read は Missing を返します。
+5. 復元した選択で Read / CompareStructure を実行します。ピーク ID 7 の面積は 100 のまま、補正係数が 1.0 から 1.2 になり、補正後面積 100 → 120 の変更 1 件が出ます。別の試料に ID 7 がなければ Read は Missing を返します。
 
 文字列キーの保存には正しい UTF-16 が必要です。対にならないサロゲートがあると、JSON 変換で置き換えられて別の行を選ぶおそれがあるため、`Export` は拒否します。既に置換された文字から元のキーは復元できません。標準キー、保存対象と制約は [保存用データ](field-catalog-contract.md#保存用データと検証) を参照してください。
 
@@ -573,7 +573,7 @@ var peaks = new FieldReference(catalog.Id, new("peaks"));
 var area = new FieldReference(catalog.Id, new("area"));
 var view = catalog.Prepare(new FieldSelection(area, RepeatBinding.ByKey(peaks, 7)));
 var tree = view.Inspect(after);
-var comparison = view.Compare(before, after);
+var comparison = view.CompareStructure(before, after);
 Console.WriteLine(tree.RenderMarkdown());
 Console.WriteLine(comparison.RenderMarkdown());
 
@@ -584,7 +584,7 @@ public sealed record Peak(int Id, decimal Area);
 - Define の登録は一度で終わる。構築後は登録を追加できない。Getter、条件、表示関数は使うときまで実行されない。可変な設定を閉じ込めず、変化する条件は入力に含める。
 - Field は取得した値全体を一つの Scalar として扱う。子項目に分ける場合は Group、配列を行ごとに比較する場合は Repeat を使う。複数の計算列を同じ入力の下でまとめるには、Group の取得関数に `x => x` を渡す。キーなしの Repeat は位置を使う。キーは一意で null を許さない。同じキーを列にも使うときは同じ関数を渡す。
 - ID はカタログ全体で一意にする。動的なメンバーにはその ID をパスのセグメントにも使う。生成型のメンバー名が異なると、保存済みの FieldReference が同じでもパスは異なる。表示名やパスを保存用 ID に変換しない。
-- Read は選択順にデータの欠損を確認する用途、Inspect は存在する行を単一の構造として扱う用途。条件付きの行が左右どちらかで一致したら両方を比較するには Compare を直接使う。左右の Inspect を別々に作ると各入力だけで絞り込まれる。
+- Read は選択順にデータの欠損を確認する用途、Inspect は存在する行を単一の構造として扱う用途。条件付きの行が左右どちらかで一致したら両方を比較するには CompareStructure を直接使う。左右の Inspect を別々に作ると各入力だけで絞り込まれる。
 
 ### 帳票の変更行から項目設定を開く
 

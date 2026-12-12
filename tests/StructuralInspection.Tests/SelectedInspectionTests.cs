@@ -47,7 +47,7 @@ public sealed class SelectedInspectionTests
         var after = new FilterReport([new("Valve", 11), new("Fan", 25), new("Motor", 31)]);
         Assert.Empty(Assert.Single(selected.Inspect(after).GetChildren()).GetChildren());
         Assert.All(after.Rows, item => Assert.Equal(0, item.CostReads));
-        var comparison = selected.Compare(before, after);
+        var comparison = selected.CompareStructure(before, after);
         Assert.Equal(2, comparison.Changes.Count());
         Assert.All(comparison.Changes, change => Assert.IsType<Change.Modified>(change));
         Assert.Contains(comparison.After.EnumerateScalars(), x => x.Scalar.Value is 25);
@@ -109,7 +109,7 @@ public sealed class SelectedInspectionTests
             Assert.True(tree.TryGetNode(path, out var node));
             Assert.Same(scalar, node);
         }
-        Assert.False(tree.Compare(selected.Compare(input, input).Before).HasChanges);
+        Assert.False(tree.CompareStructure(selected.CompareStructure(input, input).Before).HasChanges);
 
         var missingParent = catalog.Prepare(new FieldSelection(new(catalog.Id, new("auto:m:Rows/e/m:Area")),
             RepeatBinding.ByIndex(new(catalog.Id, new("auto:m:Rows")), 0)));
@@ -193,8 +193,8 @@ public sealed class SelectedInspectionTests
         var selected = catalog.Prepare(new FieldSelection(Name, RepeatBinding.All(Rows)));
         var before = new FilterReport([new("Motor", 10)]);
         var after = new FilterReport([new("motor", 12)]);
-        Assert.False(selected.Inspect(before).Compare(selected.Inspect(after)).HasChanges);
-        Assert.False(selected.Compare(before, after).HasChanges);
+        Assert.False(selected.Inspect(before).CompareStructure(selected.Inspect(after)).HasChanges);
+        Assert.False(selected.CompareStructure(before, after).HasChanges);
         Assert.Equal(0, before.Rows[0].CostReads + after.Rows[0].CostReads);
     }
 }

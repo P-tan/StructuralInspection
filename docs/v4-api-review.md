@@ -2,7 +2,7 @@
 
 3 方式の定義、選択、表示の境界は [論理構造と公開 API の責務](logical-structure.md) を参照。
 
-現行の責務、v3 からの移行、実パッケージの照合結果は [v4 公開前レビュー](v4-release-review.md) を参照。以下は設計時の候補と検証の履歴を含む。
+現行の責務、v3 からの移行、実パッケージの照合結果は [v4 公開前レビュー](v4-release-review.md) を参照。[#299](https://github.com/P-tan/StructuralInspection/issues/299) で構造比較の公開名を `CompareStructure` に統一した。以下の設計履歴にある `Compare` は当時の名称。
 
 2026-12-11 / #135 #153 #150 #96 #137。設計レビュー。承認済みのCompare契約と未確定の命名・型候補を区別する。既存リリースは変更しない。AGENTS.mdを設計原則の正本とする。
 
@@ -77,14 +77,14 @@ v3.0.0タグの docs/v3-public-api-candidate.txt（535行）と調査当時の m
 var configuration = InspectionConfiguration.CreateBuilder()
     .Build();
 var inspection = model.Inspect(configuration); // memoized Lazy
-var comparison = before.Compare(after, configuration);
+var comparison = before.CompareStructure(after, configuration);
 bool hasChanges = comparison.HasChanges; // 最初の差分で短絡
 var changes = comparison.Changes; // IEnumerable<Change>、遅延・再利用
 var projected = comparison.Project(projectionConfiguration);
 var text = projected.RenderMarkdown(context, renderConfiguration);
 ```
 
-Inspect/Compareを単一の基本入口とする。2026-12-11の[#96承認記録](https://github.com/P-tan/StructuralInspection/issues/96#issuecomment-7612269829) に従い、生成・Reflection・取得済みルートの公開Diffを廃止し、HasChangesとChangesへ統合する。開発版4.0.0-alpha.1へ切替える。短絡、順序、共有キャッシュ、例外、並行性、性能を回帰検証し、内部高速経路は必要なものに限る。Lazy単一契約で別InspectEager/InspectViewを追加しない。比較前後の異なるProjection/Presentationは維持。Changesの型はIEnumerable<Change>に変更する。ProjectionVisibilityの完全判定とCollapsed表示の枝刈りを混同しない。
+構造展開には Inspect、構造比較には CompareStructure を使う。2026-12-11の[#96承認記録](https://github.com/P-tan/StructuralInspection/issues/96#issuecomment-7612269829) に従い、生成・Reflection・取得済みルートの公開Diffを廃止し、HasChangesとChangesへ統合する。開発版4.0.0-alpha.1へ切替える。短絡、順序、共有キャッシュ、例外、並行性、性能を回帰検証し、内部高速経路は必要なものに限る。Lazy単一契約で別InspectEager/InspectViewを追加しない。比較前後の異なるProjection/Presentationは維持。Changesの型はIEnumerable<Change>に変更する。ProjectionVisibilityの完全判定とCollapsed表示の枝刈りを混同しない。
 
 Field Catalog の [定義と選択](field-catalog-contract.md) は Prepare で対象を確認し、Read で値を取得する。比較には既存の Comparison を使う。[Markdown と HTML](usage.md#markdown-と-html-への出力) の設定は RenderConfiguration を共有する。実装済みの入口と今後の公開候補は [利用場面別のレビュー](#7-利用場面ごとの公開-api-レビュー) を参照。
 
@@ -94,7 +94,7 @@ Field Catalog の [定義と選択](field-catalog-contract.md) は Prepare で�
 - #149で追加候補のFlattenWithName、SeparatorResourceKey/Type、GeneratedShapes.MemberWithSeparatorは名称変更後のスコープ/Factoryへ反映。固定文字列とculture resolverの契約を保持。生成専用APIを必要以上に増やさない。
 - 実装着手前に、メモ化Lazyの計測（全評価/反復/部分/並列/参照保持）、カタログ生成・汎用合成、永続化準備、左右の投影可視性の契約を確認する。
 - 重要な公開契約のレビュー: (a) Group.Childrenの型/評価契約、Change/Comparisonの値等価性・例外、(b) FieldCatalogの選択と比較の接続、(c) Formatterのcontext対応、(d) 永続参照/manifestの最小公開面。型名変更だけでなく利用コード例と破壊範囲を明示してレビュー。
-- 最終的にv3.0.0実nupkgのAPI抽出とv4候補の差分、生成される全Inspect/Compare/Field Catalog署名（Diff統合の判定を含む）、全public/protectedメンバー/新規型の二次監査。ドキュメント・Skill・実行例・ApiCompat・品質ゲートを更新する。
+- 最終的にv3.0.0実nupkgのAPI抽出とv4候補の差分、生成される全Inspect/CompareStructure/Field Catalog署名（Diff統合の判定を含む）、全public/protectedメンバー/新規型の二次監査。ドキュメント・Skill・実行例・ApiCompat・品質ゲートを更新する。
 
 ## 5. API簡素化の二次候補（2026-12-11）
 
@@ -133,7 +133,7 @@ Field Catalog の [定義と選択](field-catalog-contract.md) は Prepare で�
 | 目的 | 利用する API | 確認する挙動 |
 |---|---|---|
 | 選択画面を初期化する | [CreateFieldCatalog / Fields / Repetition](usage.md#項目の選択と値取得) | 入力なしで、列の位置指定と辞書などのキー指定を区別できる |
-| 並び替え後も同じピークの面積を比較する | [Prepare / ByKey / Read / Compare](../skills/structuralinspection/references/reflection.md#ピークの-id-を指定して面積を比較する) | 選択した行の面積変更が 1 件。全体比較では並び替えも検出する |
+| 並び替え後も同じピークの面積を比較する | [Prepare / ByKey / Read / CompareStructure](../skills/structuralinspection/references/reflection.md#ピークの-id-を指定して面積を比較する) | 選択した行の面積変更が 1 件。全体比較では並び替えも検出する |
 | 翻訳後の値を部分一致で検索する | [WhereDisplayValue / Where](usage.md#表示文字列や元の値で要素を絞り込む) | 前後のどちらかが一致すれば両側を比較する。元の値の等価性を保つ |
 | 元の注文に税額を追加する | [MapSource / Extend](usage.md#計算項目の-view) | 元のパスを保ち、同じ読み取り内で計算結果と例外を共有する |
 | 比較を表示する | [Project / RenderMarkdown / RenderHtml](usage.md#markdown-と-html-への出力) | 元の差分と投影後の表示行を分ける。表示書式は元の差分を変えない |
@@ -143,7 +143,7 @@ R10 (#193) 検証結果: #195（48776489587）でアプリ所有atomic直和と�
 - 独立 View は MapSource、ルートへの追加は Extend を使う。元の Path を維持し、追加した View にだけ識別用の親を付ける。
 - FieldDefinition.Repetition は繰り返しに限り FieldRepetition を返す。既存の GroupKind と宣言型 ElementType / KeyType で選択 UI が ByIndex / ByKey を判別できる。実データのキー一覧や内部索引は公開しない。
 - RepeatBinding の Where<TValue> は宣言型の値、WhereDisplayValue は指定したカルチャと表示設定で解決した文字列に条件を適用する。前後のどちらかでも一致すれば比較し、辞書のキーと値の両方を選んでも同じ追加や削除は 1 件とする。
-- 実行時の選択は FieldSelection と RepeatBinding、検証済みの PreparedFieldSelection<TSource> に決定。FieldValue.Present / Missing / NullAncestor を区別し、Compare の戻り値には既存の Comparison を使う。
+- 実行時の選択は FieldSelection と RepeatBinding、検証済みの PreparedFieldSelection<TSource> に決定。FieldValue.Present / Missing / NullAncestor を区別し、CompareStructure の戻り値には既存の Comparison を使う。
 - Field Catalog 生成入口は独立した GenerateFieldCatalog と partial 型の CreateFieldCatalog() に決定。生成専用 GeneratedSchema の取得メソッドと GeneratedMember.Create の fieldId 引数を追加。共有スキーマにより両属性指定時の重複を避ける。定義取得の範囲は [契約](field-catalog-contract.md) を参照。
 
 ### 分析レポートから決めた公開 API
@@ -156,7 +156,7 @@ R10 (#193) 検証結果: #195（48776489587）でアプリ所有atomic直和と�
 | 選択した列を次回も使う | Export → FieldSelectionSnapshot → Restore | JSON と DB の入出力はアプリ側。今回だけの選択なら Prepare だけでよい |
 | DB の項目別設定を読み書きする | SavedFieldSelection と SavedRepeatBinding、SavedRepeatKind、CatalogKeyToken | 完全修飾された項目、範囲と順序、キーの版を保存する。データ全体をそのまま保存する利用側は個別の型を構築しない |
 | 無効な選択行をまとめて修正する | FieldSelectionRestoreException.Errors の FieldSelectionError | 行番号と参照を取り出す。復元した設定で行が見つからない場合は既存の FieldValue.Missing |
-| 設定を毎回作り直さず複数の試料を確認する | Read / Compare → Project → RenderMarkdown / RenderHtml | 画面では投影で止め、監査では Changes を直接数えられる |
+| 設定を毎回作り直さず複数の試料を確認する | Read / CompareStructure → Project → RenderMarkdown / RenderHtml | 画面では投影で止め、監査では Changes を直接数えられる |
 
 決定済みの範囲は、版付きデータの変換と一括検証、無効な選択がある場合の全件実行拒否。ファイル形式を指定しない。ライブラリに分析や税額固有の計算式、保存先、画面部品を取り込まない。意味や単位の世代間検査は [選択の復元](field-catalog-contract.md#保存用データと検証) と分けてレビューする。
 

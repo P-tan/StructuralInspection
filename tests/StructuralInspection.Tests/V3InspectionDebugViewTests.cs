@@ -54,7 +54,7 @@ public sealed class V3InspectionDebugViewTests
     {
         Node.Group Snapshot(int value) => new(Segment.Root.Instance, GroupKind.Object,
             [Node.Scalar.Create(new Segment.Member("Value"), value)]);
-        var comparison = Snapshot(1).Compare(Snapshot(2));
+        var comparison = Snapshot(1).CompareStructure(Snapshot(2));
         Assert.Equal("Modified $.Value: 1 -> 2", InspectionDebugView.Change(Assert.Single(comparison.Changes)));
         var projected = comparison.Project();
         var row = Assert.Single(projected.EnumerateRows(), x => x.AfterDepth == 1);

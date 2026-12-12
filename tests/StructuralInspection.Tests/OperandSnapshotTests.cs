@@ -27,9 +27,9 @@ public sealed class OperandSnapshotTests
         var cyclic=new Node();
         cyclic.Children=[cyclic];
         var empty=new Node();
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(empty,cyclic).Changes.ToArray());
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.CompareStructure(empty,cyclic).Changes.ToArray());
         Assert.Equal(1,cyclic.Reads);
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(cyclic,empty).Changes.ToArray());
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.CompareStructure(cyclic,empty).Changes.ToArray());
         Assert.Equal(2,cyclic.Reads);
     }
 
@@ -38,11 +38,11 @@ public sealed class OperandSnapshotTests
     {
         var a=new Node();
         var b=new Node{Children=[a]};
-        var forward=Assert.IsType<Added>(Assert.Single(ReflectionInspection.Compare(a,b).Changes));
-        var reverse=Assert.IsType<Removed>(Assert.Single(ReflectionInspection.Compare(b,a).Changes));
+        var forward=Assert.IsType<Added>(Assert.Single(ReflectionInspection.CompareStructure(a,b).Changes));
+        var reverse=Assert.IsType<Removed>(Assert.Single(ReflectionInspection.CompareStructure(b,a).Changes));
         Assert.Equal(forward.After,reverse.Before);
         Assert.Equal(forward.Path,reverse.Path);
-        Assert.Equal(forward,Assert.Single(ReflectionInspection.Inspect(a).Compare(ReflectionInspection.Inspect(b)).Changes));
+        Assert.Equal(forward,Assert.Single(ReflectionInspection.Inspect(a).CompareStructure(ReflectionInspection.Inspect(b)).Changes));
     }
 
     private sealed class MapNode
@@ -62,17 +62,17 @@ public sealed class OperandSnapshotTests
         var cyclic=new MapNode();
         cyclic.Children=new Dictionary<int,MapNode>{{1,cyclic}};
         var empty=new MapNode();
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(empty,cyclic).Changes.ToArray());
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.CompareStructure(empty,cyclic).Changes.ToArray());
         Assert.Equal(1,cyclic.Reads);
-        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.Compare(cyclic,empty).Changes.ToArray());
+        Assert.Throws<InvalidOperationException>(()=>ReflectionInspection.CompareStructure(cyclic,empty).Changes.ToArray());
         Assert.Equal(2,cyclic.Reads);
         var ordered=new MapNode{Children=new OrderedDictionary<int,MapNode>()};
-        var boundary=Assert.IsType<Modified>(Assert.Single(ReflectionInspection.Compare(ordered,cyclic).Changes));
+        var boundary=Assert.IsType<Modified>(Assert.Single(ReflectionInspection.CompareStructure(ordered,cyclic).Changes));
         Assert.Throws<InvalidOperationException>(()=>boundary.After.EnumerateNodes().ToArray());
         Assert.Equal(3,cyclic.Reads);
         var valid=new MapNode{Children=new Dictionary<int,MapNode>{{1,empty}}};
-        var added=Assert.IsType<Added>(Assert.Single(ReflectionInspection.Compare(empty,valid).Changes));
-        Assert.Equal(added,Assert.Single(ReflectionInspection.Inspect(empty).Compare(ReflectionInspection.Inspect(valid)).Changes));
+        var added=Assert.IsType<Added>(Assert.Single(ReflectionInspection.CompareStructure(empty,valid).Changes));
+        Assert.Equal(added,Assert.Single(ReflectionInspection.Inspect(empty).CompareStructure(ReflectionInspection.Inspect(valid)).Changes));
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class OperandSnapshotTests
         Scalar After(int x,PathSegment s)=>Scalar.Create(s,$"after:{x}");
         IEnumerable<Change> Diff(int[] a,int[] b)=>
             InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,a,PathSegment.Root.Instance,
-                typeof(int[]),Before,null,true).Compare(
+                typeof(int[]),Before,null,true).CompareStructure(
             InspectionRuntime.InspectSequenceV3(BclCollectionPolicies.Instance,b,PathSegment.Root.Instance,
                 typeof(int[]),After,null,true)).Changes;
         var changes=Diff([1,2],[3]).ToArray();

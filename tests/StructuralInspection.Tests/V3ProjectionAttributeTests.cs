@@ -25,9 +25,9 @@ public sealed class V3ProjectionAttributeTests
         Node Inspect(V3AttributeMethod value)=>reflection?ReflectionInspection.Inspect(value):value.Inspect();
         var before=Inspect(left);
         var after=Inspect(right);
-        var comparison=before.Compare(after);
+        var comparison=before.CompareStructure(after);
         Assert.Equal(3,comparison.Changes.Count());
-        Assert.Equal(left.Compare(right).Changes.ToArray(),comparison.Changes.ToArray());
+        Assert.Equal(left.CompareStructure(right).Changes.ToArray(),comparison.Changes.ToArray());
         Assert.Equal(right.Inspect(),after);
         Assert.Equal(right.Inspect().GetHashCode(),after.GetHashCode());
         var view=ProjectionEngine.Project(after)!;

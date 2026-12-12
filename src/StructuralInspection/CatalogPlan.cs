@@ -490,7 +490,7 @@ internal sealed class CatalogPlan<TSource>
 
     internal Session Open(TSource input)=>new(this,new(()=>inspect(input)));
 
-    internal Comparison Compare(Session before,Session after)
+    internal Comparison CompareStructure(Session before,Session after)
     {
         RequireOwner(before);
         RequireOwner(after);
@@ -501,7 +501,7 @@ internal sealed class CatalogPlan<TSource>
     // original inspection nodes, not a second evaluation engine.
     internal Comparison CompareSelected(Session before,Session after,IReadOnlyList<PreparedSelection> selections)
     {
-        return new PreparedBatch(this, selections).Compare(before, after);
+        return new PreparedBatch(this, selections).CompareStructure(before, after);
     }
 
     // Validate once for the selection. Lazy values and key indexes belong to the input session.
@@ -590,7 +590,7 @@ internal sealed class CatalogPlan<TSource>
             return Select(input, null);
         }
 
-        internal Comparison Compare(Session before, Session after)
+        internal Comparison CompareStructure(Session before, Session after)
         {
             owner.RequireOwner(before);
             owner.RequireOwner(after);

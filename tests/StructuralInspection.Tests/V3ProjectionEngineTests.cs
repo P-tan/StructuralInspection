@@ -39,7 +39,7 @@ public sealed class V3ProjectionEngineTests
     {
         var b=Root(Value("A",1),Value("B",2),Value("Stable",0));
         var a=Root(Value("A",3),Value("B",4),Value("Stable",0));
-        var comparison=b.Compare(a);
+        var comparison=b.CompareStructure(a);
         ProjectionRule HideB(ProjectionOrigin origin)=>origin.Node.Segment is Segment.Member {Id:"B"}?new(Ignore:true):new();
         ProjectionRule HideBoth(ProjectionOrigin origin)=>origin.Node.Segment is Segment.Member?new(Ignore:true):new();
         var projected=ProjectionEngine.Project(comparison,true,HideB);
@@ -58,7 +58,7 @@ public sealed class V3ProjectionEngineTests
     {
         var b=Root();
         var a=Root(Group("New",Value("Keep",1),Value("Hide",2),Group("Empty")));
-        var comparison=b.Compare(a);
+        var comparison=b.CompareStructure(a);
         var projected=ProjectionEngine.Project(comparison,true,afterRules:origin=>origin.Node.Segment is Segment.Member m?m.Id switch
         {
             "New"=>new(Flatten:true),
@@ -82,7 +82,7 @@ public sealed class V3ProjectionEngineTests
     {
         var before=Root(Group("Outer",Group("Inner",Value("Leaf",1))));
         var after=Root(Group("Outer",Group("Inner",Value("Leaf",2))));
-        var comparison=before.Compare(after);
+        var comparison=before.CompareStructure(after);
         ProjectionRule HideOuter(ProjectionOrigin origin) =>
             origin.Node.Segment is Segment.Member {Id:"Outer"} ? new(Ignore:true) : new();
         var view=ProjectionEngine.Project(comparison,changesOnly,HideOuter);
@@ -102,7 +102,7 @@ public sealed class V3ProjectionEngineTests
     {
         var empty=Root(Group("Outer"));
         var populated=Root(Group("Outer",Value("Leaf",1)));
-        var comparison=added ? empty.Compare(populated) : populated.Compare(empty);
+        var comparison=added ? empty.CompareStructure(populated) : populated.CompareStructure(empty);
         ProjectionRule HideOuter(ProjectionOrigin origin) =>
             origin.Node.Segment is Segment.Member {Id:"Outer"} ? new(Ignore:true) : new();
         var view=added
@@ -139,7 +139,7 @@ public sealed class V3ProjectionEngineTests
         var presentSide=Root(Group("Detector",Value("Wavelength",254),Value("Bandwidth",4)),Value("Stable",0));
         var before=reverse?presentSide:emptySide;
         var after=reverse?emptySide:presentSide;
-        var comparison=before.Compare(after);
+        var comparison=before.CompareStructure(after);
         var change=Assert.IsType<Delta.Modified>(Assert.Single(comparison.Changes));
         Assert.Equal(new Segment.Member("Detector"),change.Path.LastSegment);
         Assert.Same(missingValue,reverse?change.After:change.Before);
@@ -172,7 +172,7 @@ public sealed class V3ProjectionEngineTests
         var empty=Assert.Single(ProjectionEngine.Project(Root(Group("Detector")),FlattenDetector)!.ChildArray);
         Assert.IsType<Node.Group>(empty.Origin.Node);
         Assert.Empty(empty.ChildArray);
-        var comparison=Root().Compare(nullSnapshot);
+        var comparison=Root().CompareStructure(nullSnapshot);
         var view=ProjectionEngine.Project(comparison,true,FlattenDetector,FlattenDetector);
         Assert.Empty(view.Before!.ChildArray);
         Assert.Empty(view.After!.ChildArray);
@@ -199,7 +199,7 @@ public sealed class V3ProjectionEngineTests
         ProjectionRule ConvertShape(ProjectionOrigin origin) =>
             origin.Node.Segment is Segment.Member {Id:"Items"}
                 ? new(Shape:entries?ProjectionShape.AsEntries:ProjectionShape.AsList) : new();
-        var comparison=nullSnapshot.Compare(present);
+        var comparison=nullSnapshot.CompareStructure(present);
         var view=ProjectionEngine.Project(comparison,true,ConvertShape,ConvertShape);
         var left=Assert.Single(view.Before!.ChildArray);
         var right=Assert.Single(view.After!.ChildArray);

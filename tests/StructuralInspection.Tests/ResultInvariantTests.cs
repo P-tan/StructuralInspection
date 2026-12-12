@@ -87,12 +87,12 @@ public sealed class ResultInvariantTests
         var empty=Make(GroupKind.Map);
         Assert.Equal(typeof(int),empty.KeyType);
         var other=new Group(Root,GroupKind.Map,[],InspectionEquality<long>.Default);
-        Assert.Equal(CollectionPolicyChange.KeyEquality,Assert.IsType<Modified>(Assert.Single(empty.Compare(other).Changes)).PolicyChanges);
+        Assert.Equal(CollectionPolicyChange.KeyEquality,Assert.IsType<Modified>(Assert.Single(empty.CompareStructure(other).Changes)).PolicyChanges);
         var manual=Make(GroupKind.Map,a);
         var generated=ReflectionInspection.Inspect(new Dictionary<int,int>{{1,1}});
         Assert.Equal(manual,generated);
         Assert.Equal(manual.GetHashCode(),generated.GetHashCode());
-        Assert.Empty(manual.Compare(generated).Changes);
+        Assert.Empty(manual.CompareStructure(generated).Changes);
     }
 
     [Fact]

@@ -51,7 +51,7 @@ public sealed class FieldFilterTests
             : catalog.Prepare(costs);
         var before = new FilterReport([new("Pump", 1), new("Other", 2), new("X", 3)]);
         var after = new FilterReport([new("Pump", 4), new("Other", 5), new("Pump", 6)]);
-        var comparison = view.Compare(before, after);
+        var comparison = view.CompareStructure(before, after);
         var changes = comparison.Changes.OfType<Change.Modified>().ToArray();
         Assert.Equal(allNames ? 3 : 2, changes.Length);
         var costChanges = changes.Where(c => catalog.TryGetField(c, out var field) && field.Reference == Field(Cost));
@@ -87,7 +87,7 @@ public sealed class FieldFilterTests
         Assert.Equal(0, enabled.CostReads);
         Assert.Single(selected.Read(before));
         Assert.Empty(selected.Read(after));
-        var change = Assert.IsType<Change.Modified>(Assert.Single(selected.Compare(before, after).Changes));
+        var change = Assert.IsType<Change.Modified>(Assert.Single(selected.CompareStructure(before, after).Changes));
         Assert.Equal(100, Assert.IsType<InspectionNode.Scalar>(change.Before).Value);
         Assert.Equal(120, Assert.IsType<InspectionNode.Scalar>(change.After).Value);
         var raw = RepeatBinding.Where<LocalizedMode>(Field(Rows), mode, value => value == LocalizedMode.Enabled);
@@ -120,7 +120,7 @@ public sealed class FieldFilterTests
         Assert.Equal(2, values.Count());
         Assert.Equal(2, values.Count());
         Assert.Equal(1, calls);
-        Assert.IsType<Change.Modified>(Assert.Single(selected.Compare(before, after).Changes));
+        Assert.IsType<Change.Modified>(Assert.Single(selected.CompareStructure(before, after).Changes));
         Assert.Equal(3, calls);
     }
 

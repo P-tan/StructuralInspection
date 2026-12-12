@@ -22,7 +22,13 @@ for version in v3 v4; do
     if [[ "$version" == v3 ]]; then src="$work/v3"; define="$baseline_generation"; else src="$root"; define="V4"; fi
     dir="$work/consumer-$version"
     mkdir -p "$dir"
-    cp "$root/benchmarks/V4PairedComparison/$program" "$dir/"
+    consumer="$root/benchmarks/V4PairedComparison/$program"
+    # Only the baseline can predate the CompareStructure rename (v3 and early v4).
+    if [[ "$version" == v3 ]] && grep -Fq 'public static Comparison Compare<' "$src/src/StructuralInspection/ReflectionInspection.cs"; then
+        sed 's/\.CompareStructure(/.Compare(/g' "$consumer" > "$dir/$program"
+    else
+        cp "$consumer" "$dir/"
+    fi
     cat > "$dir/Consumer.csproj" <<XML
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>

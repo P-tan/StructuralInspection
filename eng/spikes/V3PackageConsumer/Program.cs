@@ -37,7 +37,7 @@ var computed = FieldCatalog<Model>.Define(new("computed"), fields =>
     fields.Field(new("double"), model => { calls++; return model.Id * 2; }, _ => "Double"));
 var column = new FieldReference(computed.Id, new("double"));
 var prepared = computed.Prepare(new FieldSelection(column));
-var computedDiff = computed.Restore(prepared.Export()).Compare(left, right);
+var computedDiff = computed.Restore(prepared.Export()).CompareStructure(left, right);
 if (calls != 0 || computedDiff.Changes.Single() is not Change.Modified
     { Before: InspectionNode.Scalar { Value: 2 }, After: InspectionNode.Scalar { Value: 4 } } modified ||
     !computed.TryGetField(modified, out var logged) || logged.Reference != column)
@@ -55,7 +55,7 @@ if (!catalog.TryGetField(peaks, out var peakList) ||
 var selected = catalog.Prepare(new FieldSelection(peakValue.Reference, RepeatBinding.ByKey(peaks, 2)));
 if (selected.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } ||
     selected.Read(right).Single() is not FieldValue.Present { Scalar.Value: 3 } ||
-    selected.Compare(left, right).Changes.Single() is not Change.Modified)
+    selected.CompareStructure(left, right).Changes.Single() is not Change.Modified)
     throw new InvalidOperationException("Selected field read or comparison failed.");
 var matching = catalog.Prepare(new FieldSelection(peakValue.Reference,
     RepeatBinding.Where<int>(peaks, peakValue.Reference, value => value >= 3)));
@@ -64,9 +64,9 @@ var formatted = catalog.Prepare(new FieldSelection(peakValue.Reference,
         PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture), text => text == "2")));
 var mapKeys = catalog.Prepare(new FieldSelection(new(catalog.Id, new("auto:m:Map/k")),
     RepeatBinding.All(new(catalog.Id, new("auto:m:Map")))));
-if (matching.Read(left).Any() || matching.Compare(left, right).Changes.Single() is not Change.Modified ||
+if (matching.Read(left).Any() || matching.CompareStructure(left, right).Changes.Single() is not Change.Modified ||
     formatted.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } ||
-    mapKeys.Compare(left, right).HasChanges)
+    mapKeys.CompareStructure(left, right).HasChanges)
     throw new InvalidOperationException("Predicate selection or key membership comparison failed.");
 
 var view = ModelReport.CreateFieldCatalog();
@@ -76,22 +76,22 @@ var merged = catalog.Extend(view, model => new ModelReport(model.Id));
 var extended = merged.Prepare(Model.Fields.Id.Select(), reportField);
 var typedRows = Model.Fields.Peaks;
 var saved = merged.Prepare(typedRows.Value.Select(typedRows.ByKey(2)), reportField).Export();
-if (merged.Restore(saved).Compare(left, right).Changes.Count() != 2)
+if (merged.Restore(saved).CompareStructure(left, right).Changes.Count() != 2)
     throw new InvalidOperationException("Typed selections from independent assemblies failed to round-trip.");
 if (independent.Read(left).Single() is not FieldValue.Present { Scalar.Value: 2 } ||
     extended.Read(right).Last() is not FieldValue.Present { Scalar.Value: 4 } ||
-    extended.Compare(left, right).Changes.Count() != 2)
+    extended.CompareStructure(left, right).Changes.Count() != 2)
     throw new InvalidOperationException("View mapping or extension failed.");
 var before = left.Inspect();
 var after = right.Inspect();
-var changes = left.Compare(right).Changes.ToArray();
+var changes = left.CompareStructure(right).Changes.ToArray();
 if (changes.Length != 4 || changes.OfType<Change.Reordered>().Count() != 1 ||
-    !changes.SequenceEqual(before.Compare(after).Changes) ||
+    !changes.SequenceEqual(before.CompareStructure(after).Changes) ||
     !after.TryGetNode(changes[0].Path, out _) ||
     !before.EnumerateScalars().Any())
     throw new InvalidOperationException("Generated, snapshot or traversal contract failed.");
-var comparison = left.Compare(right);
-var snapshotComparison = before.Compare(after);
+var comparison = left.CompareStructure(right);
+var snapshotComparison = before.CompareStructure(after);
 if (comparison.Before != before || comparison.After != after ||
     comparison.Changes.Count() != changes.Length || !changes.SequenceEqual(comparison.Changes) ||
     !ReferenceEquals(before,snapshotComparison.Before) || !ReferenceEquals(after,snapshotComparison.After) ||
@@ -146,7 +146,7 @@ if (markdown.ToString() != projection.RenderMarkdown(context, reportConfiguratio
 var mapEntry=projection.After!.Children.Single(x=>x.Origin.Node.Segment is PathSegment.Member {Id:"Map"}).Children.Single();
 if(mapEntry.Children.First().GetDisplayValue(context,presentation)!="key:aa")
     throw new InvalidOperationException("Public key presentation failed.");
-var configured = left.Compare(right,InspectionConfiguration.Empty);
+var configured = left.CompareStructure(right,InspectionConfiguration.Empty);
 if (!configured.Changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Configured comparison parity failed.");
 // Comparison owns the shared event stream; repeated enumeration must retain identity.
@@ -170,14 +170,14 @@ if(typeof(ProjectedNode).GetProperty("Value") is not null ||
     typeof(ScalarChangeDisplay).GetProperty("Before")!.SetMethod is not null ||
     typeof(ScalarChangeDisplay).GetProperty("After")!.SetMethod is not null)
     throw new InvalidOperationException("Unexpected public result implementation detail.");
-if (!ReflectionInspection.Compare(left,right).Changes.SequenceEqual(comparison.Changes))
+if (!ReflectionInspection.CompareStructure(left,right).Changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Reflection comparison parity failed.");
 if (before != ReflectionInspection.Inspect(left) || after != ReflectionInspection.Inspect(right) ||
-    !changes.SequenceEqual(ReflectionInspection.Compare(left,right).Changes))
+    !changes.SequenceEqual(ReflectionInspection.CompareStructure(left,right).Changes))
     throw new InvalidOperationException("Reflection parity failed.");
 #endif
 var late = new Probe(2);
-var first = new Probe(1).Compare(late).Changes;
+var first = new Probe(1).CompareStructure(late).Changes;
 if (late.Reads() != 0 || !first.Any() || late.Reads() != 1)
     throw new InvalidOperationException("Direct Diff evaluated more than the first changed member.");
 var localized = new LocalizedMethod(new(5)).Inspect().Project()!.Children.Single();

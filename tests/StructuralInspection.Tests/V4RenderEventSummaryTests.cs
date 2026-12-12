@@ -10,7 +10,7 @@ public sealed class V4RenderEventSummaryTests
     [Fact]
     public void Event_summary_partitions_hidden_partial_and_unrepresented_visible_without_double_counting()
     {
-        var comparison=new RenderSummaryModel(1,2,3,4).Compare(new RenderSummaryModel(2,3,4,5));
+        var comparison=new RenderSummaryModel(1,2,3,4).CompareStructure(new RenderSummaryModel(2,3,4,5));
         var left=ProjectionConfiguration.CreateBuilder();
         left.For<RenderSummaryModel>().Member(x=>x.A).Ignore();
         left.For<RenderSummaryModel>().Member(x=>x.B).Ignore();
@@ -30,11 +30,11 @@ public sealed class V4RenderEventSummaryTests
     public void No_visible_rows_does_not_mean_no_original_changes()
     {
         var before=new RenderSummaryModel(1,2,3,4);
-        var unchanged=before.Compare(before).Project();
+        var unchanged=before.CompareStructure(before).Project();
         Assert.Equal(default,RenderEventSummary.Create(unchanged,unchanged.EnumerateRows()));
         var builder=ProjectionConfiguration.CreateBuilder();
         builder.For<RenderSummaryModel>().Member(x=>x.A).Ignore();
-        var hidden=before.Compare(before with {A=10}).Project(builder.Build());
+        var hidden=before.CompareStructure(before with {A=10}).Project(builder.Build());
         Assert.Equal(new RenderEventSummary(1,1,0,0),RenderEventSummary.Create(hidden,hidden.EnumerateRows()));
     }
 }

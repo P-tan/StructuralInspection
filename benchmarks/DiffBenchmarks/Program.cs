@@ -7,7 +7,7 @@ using Old = StructuralInspectionBaseline;
 
 const int size = 4096;
 const int rounds = 7;
-Console.WriteLine("# v4 Compare / legacy eager Diff benchmark");
+Console.WriteLine("# v4 CompareStructure / legacy eager Diff benchmark");
 Console.WriteLine();
 Console.WriteLine($"Runtime: {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}; {System.Runtime.InteropServices.RuntimeInformation.OSDescription}; {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}; N={size}; median of {rounds} rounds.");
 Console.WriteLine();
@@ -23,13 +23,13 @@ foreach (var scenario in new[] { "none", "first", "last", "all" })
     var newA = new NewRoot(keyed ? Array.Empty<int>() : a, keyed ? a.Select((v,i) => new NewItem(i,v)).ToArray() : Array.Empty<NewItem>());
     var newB = new NewRoot(keyed ? Array.Empty<int>() : b, keyed ? b.Select((v,i) => new NewItem(i,v)).ToArray() : Array.Empty<NewItem>());
     var oldCount = oldA.Diff(oldB).Length;
-    var newCount = newA.Compare(newB).Changes.Count();
+    var newCount = newA.CompareStructure(newB).Changes.Count();
     if (oldCount != newCount) throw new Exception("Mismatched baseline");
     var expected = scenario == "all" ? size : scenario == "none" ? 0 : 1;
     if (newCount != expected) throw new Exception("Unexpected difference count");
-    Compare(keyed, scenario, "Any", () => oldA.Diff(oldB).Any() ? 1 : 0, () => newA.Compare(newB).HasChanges ? 1 : 0);
-    Compare(keyed, scenario, "Enumerate", () => CountEager(oldA.Diff(oldB)), () => CountLazy(newA.Compare(newB).Changes));
-    Compare(keyed, scenario, "Full", () => oldA.Diff(oldB).Length, () => newA.Compare(newB).Changes.ToImmutableArray().Length);
+    Compare(keyed, scenario, "Any", () => oldA.Diff(oldB).Any() ? 1 : 0, () => newA.CompareStructure(newB).HasChanges ? 1 : 0);
+    Compare(keyed, scenario, "Enumerate", () => CountEager(oldA.Diff(oldB)), () => CountLazy(newA.CompareStructure(newB).Changes));
+    Compare(keyed, scenario, "Full", () => oldA.Diff(oldB).Length, () => newA.CompareStructure(newB).Changes.ToImmutableArray().Length);
 }
 
 Console.WriteLine();
@@ -46,10 +46,10 @@ var formattedB=new FormattedMetadataRoot(changed);
 var builder=InspectionConfiguration.CreateBuilder();
 builder.For<int>().Equality(policy);
 var options=builder.Build();
-MeasureMetadata("default",()=>plainA.Inspect(),()=>plainA.Compare(plainB).Changes);
-MeasureMetadata("format",()=>formattedA.Inspect(),()=>formattedA.Compare(formattedB).Changes);
-MeasureMetadata("comparer",()=>plainA.Inspect(options),()=>plainA.Compare(plainB,options).Changes);
-MeasureMetadata("both",()=>formattedA.Inspect(options),()=>formattedA.Compare(formattedB,options).Changes);
+MeasureMetadata("default",()=>plainA.Inspect(),()=>plainA.CompareStructure(plainB).Changes);
+MeasureMetadata("format",()=>formattedA.Inspect(),()=>formattedA.CompareStructure(formattedB).Changes);
+MeasureMetadata("comparer",()=>plainA.Inspect(options),()=>plainA.CompareStructure(plainB,options).Changes);
+MeasureMetadata("both",()=>formattedA.Inspect(options),()=>formattedA.CompareStructure(formattedB,options).Changes);
 
 // Actual public v4 comparison on flat positional rows. The wrapped
 // collection incurs one-time capture before using the same typed value plane.
@@ -69,7 +69,7 @@ foreach(var scenario in new[]{"none","first","last","all"})
     {
         var before=new RowRoot(indexable?left:new RowCollection<RowValue>(left));
         var after=new RowRoot(indexable?right:new RowCollection<RowValue>(right));
-        New.Comparison Create()=>reflection?New.ReflectionInspection.Compare(before,after):before.Compare(after);
+        New.Comparison Create()=>reflection?New.ReflectionInspection.CompareStructure(before,after):before.CompareStructure(after);
         var cached=Create();
         if(CountLazy(cached.Changes)!=expected || cached.HasChanges!=(expected!=0))
             throw new InvalidOperationException("Positional row comparison mismatch.");
@@ -99,7 +99,7 @@ foreach(bool all in new[]{false,true})
     var right=Enumerable.Range(0,rowCount).Select(i=>new NewItem(i,all?-i-1:i)).ToArray();
     var b=new NewRoot(keyed?[]:left.Select(x=>x.Value).ToArray(),keyed?left:[]);
     var a=new NewRoot(keyed?[]:right.Select(x=>x.Value).ToArray(),keyed?right:[]);
-    New.Comparison Create()=>reflection?New.ReflectionInspection.Compare(b,a):b.Compare(a);
+    New.Comparison Create()=>reflection?New.ReflectionInspection.CompareStructure(b,a):b.CompareStructure(a);
     for(int i=0;i<3;i++)_=CountLazy(Create().Changes);
     long retained=Enumerable.Range(0,3).Select(_=>RetainedComparison(Create,all?rowCount:0)).Order().ElementAt(1);
     Console.WriteLine(FormattableString.Invariant($"| {(reflection?"reflection":"generated")} | {(keyed?"keyed row":"scalar sequence")} | {(all?"all":"none")} | {retained} |"));
@@ -151,8 +151,8 @@ void MeasureFields(string engine, New.FieldCatalog<NewRoot> catalog)
             }
             return count;
         });
-        Sample("Compare", () => CountLazy(selected.Compare(source, target).Changes));
-        var changes = selected.Compare(source, target).Changes.ToArray();
+        Sample("CompareStructure", () => CountLazy(selected.CompareStructure(source, target).Changes));
+        var changes = selected.CompareStructure(source, target).Changes.ToArray();
         Sample("TryGetField (cached changes, warm index)", () =>
         {
             int resolved = 0;

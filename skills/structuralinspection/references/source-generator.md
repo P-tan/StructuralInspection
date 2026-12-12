@@ -1,12 +1,12 @@
 # Source Generator による宣言的実装
 
-モデルまたは外側ルートに属性を付けられる場合の第一選択。対象ルートに `[GenerateInspection]` を付け、`using StructuralInspection;` で Inspect / Compare の拡張を利用する。Generator は NuGet に同梱される。到達する子型への属性の一律指定、共通インターフェース、partial 宣言は不要。Native AOT / trimming 対象では生成経路を使い、実際に publish/run で検証する。
+モデルまたは外側ルートに属性を付けられる場合の第一選択。対象ルートに `[GenerateInspection]` を付け、`using StructuralInspection;` で Inspect / CompareStructure の拡張を利用する。Generator は NuGet に同梱される。到達する子型への属性の一律指定、共通インターフェース、partial 宣言は不要。Native AOT / trimming 対象では生成経路を使い、実際に publish/run で検証する。
 
 固定の比較・投影・表示設定はモデルの属性で宣言し、属性で表現できない条件や用途別の上書きには対応する Options を使う。positional record は `[property: ...]`。生成対象型・メンバーが対応していない場合は診断に従う。SI001 を無視して暗黙に Reflection へ切り替えない。
 
 ## 項目定義だけを取得する場合
 
-`[GenerateFieldCatalog("method")]` は partial 型に静的な `CreateFieldCatalog()` を生成する。入れ子の外側も partial にする。単独で指定した場合は Inspect / Compare を生成しない。入力インスタンスを用意せずに Fields を親から順に走査できる。参照は CatalogId と FieldId の組。比較用 ID を維持する改名には InspectionId、論理項目の旧 ID だけを固定する場合は FieldId 属性を使う。
+`[GenerateFieldCatalog("method")]` は partial 型に静的な `CreateFieldCatalog()` を生成する。入れ子の外側も partial にする。単独で指定した場合は Inspect / CompareStructure を生成しない。入力インスタンスを用意せずに Fields を親から順に走査できる。参照は CatalogId と FieldId の組。比較用 ID を維持する改名には InspectionId、論理項目の旧 ID だけを固定する場合は FieldId 属性を使う。
 
 ### 型付きの項目選択
 
@@ -25,7 +25,7 @@
 
 ### 条件検索
 
-UI の翻訳済みの値や表示書式に合わせて検索する場合は WhereDisplayValue に同じ PresentationContext と PresentationConfiguration を渡す。元の数値や状態を判定する場合は Where<TValue> を使う。どちらも対象範囲と判定用の項目を指定し、取得する項目は別に指定できる。Read は対象の入力だけを絞り込む。Compare は前後の一方でも一致すれば同じ行の両側を比較する。辞書のキーだけならキーの増減、キーと値の両方なら各エントリの追加や削除を一度だけ数える。
+UI の翻訳済みの値や表示書式に合わせて検索する場合は WhereDisplayValue に同じ PresentationContext と PresentationConfiguration を渡す。元の数値や状態を判定する場合は Where<TValue> を使う。どちらも対象範囲と判定用の項目を指定し、取得する項目は別に指定できる。Read は対象の入力だけを絞り込む。CompareStructure は前後の一方でも一致すれば同じ行の両側を比較する。辞書のキーだけならキーの増減、キーと値の両方なら各エントリの追加や削除を一度だけ数える。
 
 ### 計算項目
 
@@ -56,7 +56,7 @@ var before = new Method("A", [new Peak(7, 12.3), new Peak(8, 20)]);
 var after = new Method("A", [new Peak(7, 13.5), new Peak(8, 20)]);
 var name = Method.Fields.Name;
 var byName = name.WithComparer(catalog, StringComparer.OrdinalIgnoreCase).Prepare(name.Select());
-if (byName.Compare(before, after with { Name = "a" }).HasChanges)
+if (byName.CompareStructure(before, after with { Name = "a" }).HasChanges)
     throw new InvalidOperationException("Unexpected name comparison.");
 
 if (!catalog.TryGetField(peaks.Reference, out var list) ||
@@ -65,7 +65,7 @@ if (!catalog.TryGetField(peaks.Reference, out var list) ||
     throw new InvalidOperationException("Unexpected repeat metadata.");
 var selected = catalog.Prepare(area.Select(peaks.ByKey(7)));
 if (selected.Read(after).Single() is not FieldValue.Present { Scalar.Value: 13.5d } ||
-    selected.Compare(before, after).Changes.Single() is not Change.Modified)
+    selected.CompareStructure(before, after).Changes.Single() is not Change.Modified)
     throw new InvalidOperationException("Unexpected field selection.");
 
 var context = PresentationContext.ForCulture(System.Globalization.CultureInfo.InvariantCulture);
@@ -73,13 +73,13 @@ var display = catalog.CreatePresentation(area.Format((value, c) => value.ToStrin
 var filter = peaks.WhereDisplayValue(area, context, text => text == "13.50", display);
 var formatted = catalog.Prepare(area.Select(filter));
 var raw = catalog.Prepare(area.Select(peaks.Where(area, value => value > 13)));
-if (formatted.Read(before).Any() || formatted.Compare(before, after).Changes.Single() is not Change.Modified ||
+if (formatted.Read(before).Any() || formatted.CompareStructure(before, after).Changes.Single() is not Change.Modified ||
     raw.Read(after).Count() != 2)
     throw new InvalidOperationException("Unexpected predicate selection.");
 
 var snapshot = after.Inspect();
-var changes = before.Compare(after).Changes.ToArray();
-var comparison = before.Compare(after);
+var changes = before.CompareStructure(after).Changes.ToArray();
+var comparison = before.CompareStructure(after);
 
 if (changes.Single() is not Change.Modified
     {

@@ -36,11 +36,11 @@ public sealed class V4MemberLayoutTests
     [InlineData(true)]
     public void Lookup_and_alignment_share_a_failure_only_within_one_snapshot(bool reflection)
     {
-        Comparison Compare(MemberLayoutSample left, MemberLayoutSample right) =>
-            reflection ? ReflectionInspection.Compare(left, right) : left.Compare(right);
+        Comparison CompareStructure(MemberLayoutSample left, MemberLayoutSample right) =>
+            reflection ? ReflectionInspection.CompareStructure(left, right) : left.CompareStructure(right);
 
         var failing = new MemberLayoutSample(1, 2, fail: true);
-        var comparison = Compare(failing, new(3, 4));
+        var comparison = CompareStructure(failing, new(3, 4));
         Assert.False(comparison.Before.TryGetNode(Path("Renamed"), out _));
         Assert.False(comparison.Before.TryGetNode(Path("a"), out _));
         Assert.True(comparison.Before.TryGetNode(Path("A"), out var first));
@@ -50,7 +50,7 @@ public sealed class V4MemberLayoutTests
         Assert.Same(error, Assert.Throws<InvalidOperationException>(() => comparison.Changes.ToArray()));
         Assert.Equal(1, failing.GuardReads());
 
-        var next = Compare(new(5, 6), new(5, 7));
+        var next = CompareStructure(new(5, 6), new(5, 7));
         var change = Assert.IsType<Change.Modified>(Assert.Single(next.Changes));
         Assert.Equal(Path("Z"), change.Path);
         Assert.Equal(6, Assert.IsType<Scalar>(change.Before).Value);
@@ -63,7 +63,7 @@ public sealed class V4MemberLayoutTests
     public void Different_member_orders_and_omissions_align_by_ordinal_id()
     {
         var original = new MemberLayoutSample(10, 20);
-        Assert.Empty(original.Inspect().Compare(ReflectionInspection.Inspect(original)).Changes);
+        Assert.Empty(original.Inspect().CompareStructure(ReflectionInspection.Inspect(original)).Changes);
 
         var left = InspectionConfiguration.CreateBuilder();
         left.For<MemberLayoutSample>().Member(x => x.B).Ignore();
@@ -72,7 +72,7 @@ public sealed class V4MemberLayoutTests
         var before = original.Inspect(left.Build());
         var after = ReflectionInspection.Inspect(new MemberLayoutSample(11, 21), right.Build());
 
-        var changes = before.Compare(after).Changes.ToArray();
+        var changes = before.CompareStructure(after).Changes.ToArray();
         Assert.Equal(new[] { Path("A"), Path("B"), Path("C"), Path("Z") }, changes.Select(c => c.Path));
         Assert.Equal(11, Assert.IsType<Scalar>(Assert.IsType<Change.Modified>(changes[0]).After).Value);
         Assert.Equal(2, Assert.IsType<Scalar>(Assert.IsType<Change.Added>(changes[1]).After).Value);
@@ -99,7 +99,7 @@ public sealed class V4MemberLayoutTests
             Assert.Equal(ids.Select(Path), read.Select(value => value.Path));
             Assert.Equal(new object?[] { 8, seed + 1, 4, seed, 6, 2, 7, 5, 3 },
                 read.Select(value => Assert.IsType<FieldValue.Present>(value).Scalar.Value));
-            var comparison = selected.Compare(before, after);
+            var comparison = selected.CompareStructure(before, after);
             Assert.False(comparison.Before.TryGetNode(Path("Guard"), out _));
             Assert.Equal(new[] { Path("A"), Path("Z") }, comparison.Changes.Select(c => c.Path));
             Assert.True(comparison.After.TryGetNode(Path("Z"), out var last));

@@ -12,9 +12,9 @@ var catalog = Run.CreateFieldCatalog();
 var rows = new FieldReference(catalog.Id, new("rows"));
 var value = new FieldReference(catalog.Id, new("value"));
 var id = new FieldReference(catalog.Id, new("id"));
-Sample("keyed-none", () => Count(before.Compare(same)), 0);
-Sample("keyed-all", () => Count(before.Compare(after)), n);
-var cached = before.Compare(after);
+Sample("keyed-none", () => Count(before.CompareStructure(same)), 0);
+Sample("keyed-all", () => Count(before.CompareStructure(after)), n);
+var cached = before.CompareStructure(after);
 Sample("cached-all", () => Count(cached), n);
 foreach (var (name, binding, expected) in new[]
 {
@@ -24,7 +24,7 @@ foreach (var (name, binding, expected) in new[]
 })
 {
     var view = catalog.Prepare(new FieldSelection(value, binding));
-    Sample(name, () => Count(view.Compare(before, after)), expected);
+    Sample(name, () => Count(view.CompareStructure(before, after)), expected);
 }
 
 // A 128-row report with a runtime-defined calculated column and two destinations.
@@ -35,11 +35,11 @@ var report = extended.Prepare(new FieldSelection(new(calculation.Id, new("correc
 var left = new Run(before.Rows.Take(128).ToArray());
 var right = new Run(after.Rows.Take(128).ToArray());
 var context = PresentationContext.ForCulture(CultureInfo.InvariantCulture);
-if (Count(report.Compare(left, right)) != 128)
+if (Count(report.CompareStructure(left, right)) != 128)
     throw new InvalidOperationException("Incorrect number of calculated changes.");
 Sample("report-128", () =>
 {
-    var projection = report.Compare(left, right).Project();
+    var projection = report.CompareStructure(left, right).Project();
     var markdown = projection.RenderMarkdown(context);
     var html = projection.RenderHtml(context);
     if (!markdown.Contains("-256") || !html.Contains("-256"))

@@ -21,7 +21,7 @@ var data = new Chromatogram([new(1, 10, 2), new(2, 30), new(3, 80), new(4, 10), 
 ReportInput Select(params int[] ids) => new(data, new ReportCondition([.. ids]));
 var before = Select(1, 2);
 var after = Select(3);
-var comparison = metrics.Compare(before, after);
+var comparison = metrics.CompareStructure(before, after);
 Check(mappings == 0, "比較の作成時に入力を評価しました。");
 Check(comparison.Changes.Count() == 4, "件数・平均・標準偏差・CV が変化するはずです。");
 var context = PresentationContext.ForCulture(CultureInfo.GetCultureInfo("ja-JP"));
@@ -39,7 +39,7 @@ Check(firstRead.SequenceEqual(values), "再列挙で結果が変わりました�
 Check(mappings == 3 && calculations == 3, "読み取りの中で集計を共有できませんでした。");
 Check(firstRead is
     [2, Measurement.Value(20), Measurement.Value(10), Measurement.Value(50)], "集計結果が不正です。");
-Check(!metrics.Compare(Select(1), Select(4)).HasChanges, "対象の違いだけでは集計値は変わりません。");
+Check(!metrics.CompareStructure(Select(1), Select(4)).HasChanges, "対象の違いだけでは集計値は変わりません。");
 
 // 4. 行の指定と集計条件は独立。面積や件数だけなら統計計算は実行しない。
 var completed = calculations;

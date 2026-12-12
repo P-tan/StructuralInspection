@@ -35,14 +35,14 @@ public sealed class FieldKeyOverlapTests
             Assert.True(tree.TryGetNode(item.Path, out var node));
             Assert.Equal(Assert.IsType<FieldValue.Present>(item).Scalar, node);
         }
-        var change = Assert.IsType<Change.Modified>(Assert.Single(selected.Compare(before, Input(3)).Changes));
+        var change = Assert.IsType<Change.Modified>(Assert.Single(selected.CompareStructure(before, Input(3)).Changes));
         Assert.Equal(values[0].Path, change.Path);
         Assert.Equal(3, Assert.IsType<InspectionNode.Scalar>(change.After).Value);
 
         var merged = new OffsetReadings(new Dictionary<DateTimeOffset, int> { [utc] = 1 });
         Assert.Throws<ArgumentException>(() => selected.Read(merged).ToArray());
         Assert.Throws<ArgumentException>(() => selected.Inspect(merged).EnumerateScalars().ToArray());
-        Assert.Throws<ArgumentException>(() => selected.Compare(merged, merged).Changes.ToArray());
+        Assert.Throws<ArgumentException>(() => selected.CompareStructure(merged, merged).Changes.ToArray());
     }
 
     [Fact]

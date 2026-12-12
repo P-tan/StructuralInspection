@@ -26,7 +26,7 @@ public sealed class GeneratedGuardTests
         var a=new V2RecursiveNode{AValue=1};
         var b=new V2RecursiveNode{AValue=2};
         a.Children=[a];b.Children=[b];
-        var changes=a.Compare(b).Changes;
+        var changes=a.CompareStructure(b).Changes;
         Assert.Equal(0,a.Reads);
         Assert.True(changes.Any());
         Assert.Equal(1,a.Reads);
@@ -34,11 +34,11 @@ public sealed class GeneratedGuardTests
         Assert.Same(failure,Assert.Throws<InvalidOperationException>(()=>changes.ToArray()));
         Assert.Equal(1,a.Reads);
         Assert.Throws<InvalidOperationException>(()=>a.Inspect().EnumerateNodes().ToArray());
-        var identical=a.Compare(a);
+        var identical=a.CompareStructure(a);
         Assert.Same(identical.Before,identical.After);
         Assert.False(identical.HasChanges);
         Assert.Empty(identical.Changes);
-        Assert.Throws<InvalidOperationException>(()=>new V2RecursiveNode().Compare(b).Changes.ToArray());
+        Assert.Throws<InvalidOperationException>(()=>new V2RecursiveNode().CompareStructure(b).Changes.ToArray());
     }
 
     [Fact]
@@ -48,8 +48,8 @@ public sealed class GeneratedGuardTests
         var a=new V2RecursiveNode{Children=[leaf,leaf]};
         var b=new V2RecursiveNode{Children=[new V2RecursiveNode{AValue=4},leaf]};
         Assert.Equal(ReflectionInspection.Inspect(a),a.Inspect());
-        Assert.Equal(a.Inspect().Compare(b.Inspect()).Changes.ToArray(),a.Compare(b).Changes.ToArray());
-        Assert.Equal(ReflectionInspection.Compare(a,b).Changes.ToArray(),a.Compare(b).Changes.ToArray());
+        Assert.Equal(a.Inspect().CompareStructure(b.Inspect()).Changes.ToArray(),a.CompareStructure(b).Changes.ToArray());
+        Assert.Equal(ReflectionInspection.CompareStructure(a,b).Changes.ToArray(),a.CompareStructure(b).Changes.ToArray());
         var deep=new V2RecursiveNode();
         for(int i=0;i<300;i++)deep=new V2RecursiveNode{Children=[deep]};
         Assert.Contains("depth",Assert.Throws<InvalidOperationException>(()=>deep.Inspect().EnumerateNodes().ToArray()).Message,StringComparison.OrdinalIgnoreCase);
@@ -71,7 +71,7 @@ public sealed class GeneratedGuardTests
         {
             var a=new V2RecursiveNode{Children=[new V2RecursiveNode{AValue=i}]};
             var b=new V2RecursiveNode{Children=[new V2RecursiveNode{AValue=i+1}]};
-            return a.Compare(b,options).Changes.ToArray();
+            return a.CompareStructure(b,options).Changes.ToArray();
         })));
         Assert.All(results,r=>Assert.IsType<Modified>(Assert.Single(r)));
     }

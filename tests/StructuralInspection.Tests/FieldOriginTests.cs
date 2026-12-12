@@ -14,10 +14,10 @@ public sealed class FieldOriginTests
         var input = new InventoryCatalog(new Dictionary<string, int?> { ["A"] = 1 });
         var keys = catalog.Prepare(new FieldSelection(key, all)).Inspect(input);
         var values = catalog.Prepare(new FieldSelection(value, all)).Inspect(input);
-        var comparison = keys.Compare(values);
+        var comparison = keys.CompareStructure(values);
         var change = Assert.IsType<Change.Modified>(Assert.Single(comparison.Changes));
         Assert.Null(Resolve(catalog, change));
-        Assert.Null(Resolve(catalog, Assert.Single(values.Compare(keys).Changes)));
+        Assert.Null(Resolve(catalog, Assert.Single(values.CompareStructure(keys).Changes)));
         var projection = comparison.Project();
         Assert.Equal(key, Resolve(catalog, projection.Before!.EnumerateRows().Last().Node));
         Assert.Equal(value, Resolve(catalog, projection.After!.EnumerateRows().Last().Node));
@@ -41,10 +41,10 @@ public sealed class FieldOriginTests
             { ["A"] = 1, ["B"] = 2 });
         var after = new InventoryCatalog(new Dictionary<string, int?>(StringComparer.OrdinalIgnoreCase)
             { ["a"] = 3, ["C"] = 4 });
-        var membership = catalog.Prepare(keys).Compare(before, after);
+        var membership = catalog.Prepare(keys).CompareStructure(before, after);
         Assert.Equal(2, membership.Changes.Count());
         Assert.All(membership.Changes, change => Assert.Equal(key, Resolve(catalog, change)));
-        var comparison = report.Compare(before, after);
+        var comparison = report.CompareStructure(before, after);
         Assert.Equal(3, comparison.Changes.Count());
         Assert.All(comparison.Changes, change => Assert.Equal(price, Resolve(catalog, change)));
         Assert.Equal("B", Assert.IsType<PathSegment.Key>(comparison.Changes.OfType<Change.Removed>().Single().Path.LastSegment).Value);
@@ -102,7 +102,7 @@ public sealed class FieldOriginTests
         var amount = new FieldReference(orders.Id, new("amount"));
         var tax = new FieldReference(taxes.Id, new("amount"));
         var report = combined.Prepare(new FieldSelection(amount), new FieldSelection(tax));
-        var result = report.Compare(new(10), new(20));
+        var result = report.CompareStructure(new(10), new(20));
         var changes = result.Changes.ToArray();
         Assert.Equal(2, changes.Length);
         var taxChange = Assert.Single(changes, change => change.Path.Count == 2);
@@ -132,7 +132,7 @@ public sealed class FieldOriginTests
         var catalog = FilterReport.CreateFieldCatalog(builder.Build())
             .ExtendElement(rows, TaxReport.CreateFieldCatalog(), (FilterRow row) => new TaxReport(new(row.Cost)));
         var report = catalog.Prepare(new FieldSelection(tax, RepeatBinding.All(rows)));
-        var comparison = report.Compare(new([new("x", 10, "A"), new("y", 20, "B")]),
+        var comparison = report.CompareStructure(new([new("x", 10, "A"), new("y", 20, "B")]),
             new([new("y", 20, "B"), new("x", 30, "a")]));
         Assert.Equal(rows, Resolve(catalog, Assert.Single(comparison.Changes.OfType<Change.Reordered>())));
         Assert.Equal(tax, Resolve(catalog, Assert.Single(comparison.Changes.OfType<Change.Modified>())));
@@ -154,9 +154,9 @@ public sealed class FieldOriginTests
         var other = b.Inspect(before);
         Assert.Equal(tree, other);
         Assert.Equal(tree.GetHashCode(), other.GetHashCode());
-        var comparison = a.Compare(before, after);
+        var comparison = a.CompareStructure(before, after);
         var change = Assert.Single(comparison.Changes);
-        var foreign = Assert.Single(b.Compare(before, after).Changes);
+        var foreign = Assert.Single(b.CompareStructure(before, after).Changes);
         Assert.Equal(change.Path, foreign.Path);
         Assert.Equal(change.Path.GetHashCode(), foreign.Path.GetHashCode());
         Assert.Equal(area, Resolve(first, change));
@@ -165,11 +165,11 @@ public sealed class FieldOriginTests
         Assert.Equal(area, Resolve(first, row));
         Assert.Null(Resolve(second, row));
 
-        var mixed = tree.Compare(b.Inspect(after));
+        var mixed = tree.CompareStructure(b.Inspect(after));
         var mixedChange = Assert.Single(mixed.Changes);
         Assert.Null(Resolve(first, mixedChange));
         Assert.Null(Resolve(second, mixedChange));
-        var ordinary = ReflectionInspection.Compare(before, after);
+        var ordinary = ReflectionInspection.CompareStructure(before, after);
         var domainChange = Assert.Single(ordinary.Changes);
         Assert.Equal(change.Path, domainChange.Path);
         Assert.Null(Resolve(first, domainChange));
@@ -187,7 +187,7 @@ public sealed class FieldOriginTests
             }));
         var volume = new FieldReference(catalog.Id, new("volume"));
         var selected = catalog.Prepare(new FieldSelection(volume));
-        var comparison = selected.Compare(new(7, 5), new(7, 6));
+        var comparison = selected.CompareStructure(new(7, 5), new(7, 6));
         var change = Assert.Single(comparison.Changes);
         var row = Assert.Single(comparison.Project().EnumerateRows(), r => r.After?.DirectChange is Change.Modified);
         Assert.Equal(volume, Resolve(catalog, row.After!));

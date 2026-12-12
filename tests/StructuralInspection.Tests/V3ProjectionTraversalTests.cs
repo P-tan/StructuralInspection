@@ -49,7 +49,7 @@ public sealed class V3ProjectionTraversalTests
         {
             var b = Object(before.Select(x => Value(x)).ToArray());
             var a = Object(after.Select(x => Value(x, 2)).ToArray());
-            var view = b.Compare(a).Project(changesOnly: false);
+            var view = b.CompareStructure(a).Project(changesOnly: false);
             foreach (var order in new[] { ComparisonRowOrder.After, ComparisonRowOrder.Before })
             {
                 var rows = view.EnumerateRows(order).ToArray();
@@ -94,7 +94,7 @@ public sealed class V3ProjectionTraversalTests
     [Fact]
     public void Hidden_side_is_not_a_missing_original()
     {
-        var comparison = new V3PresentationSample(1.01).Compare(new V3PresentationSample(1.02));
+        var comparison = new V3PresentationSample(1.01).CompareStructure(new V3PresentationSample(1.02));
         var builder = ProjectionConfiguration.CreateBuilder();
         builder.For<V3PresentationSample>().Member(x => x.Signal).Ignore();
         var view = comparison.Project(builder.Build(), null);
@@ -110,7 +110,7 @@ public sealed class V3ProjectionTraversalTests
     {
         var b = new V3PresentationCollections(new Dictionary<string, int> { ["A"] = 1 }, [], []);
         var a = new V3PresentationCollections(new Dictionary<string, int> { ["A"] = 2 }, [], []);
-        var comparison = b.Compare(a);
+        var comparison = b.CompareStructure(a);
         var builder = ProjectionConfiguration.CreateBuilder();
         builder.For<V3PresentationCollections>().Member(x => x.Map).AsEntries();
         var view = comparison.Project(null, builder.Build());
@@ -130,7 +130,7 @@ public sealed class V3ProjectionTraversalTests
     {
         Assert.Throws<ArgumentNullException>(() => ((ProjectedNode)null!).EnumerateRows());
         Assert.Throws<ArgumentNullException>(() => ((ProjectedComparison)null!).EnumerateRows());
-        var comparison = Object().Compare(Object()).Project();
+        var comparison = Object().CompareStructure(Object()).Project();
         Assert.Throws<ArgumentOutOfRangeException>(() => comparison.EnumerateRows((ComparisonRowOrder)123));
     }
 }

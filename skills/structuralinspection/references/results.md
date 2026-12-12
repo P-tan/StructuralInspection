@@ -10,7 +10,7 @@
 
 ## 結果を選ぶ
 
-Inspect はメモ化された遅延 InspectionNode、Compare は Before / After / HasChanges / Changes を保持する Comparison を返す。HasChanges は最初の差分まで短絡する。Changes は IEnumerable<Change> であり、取得済みノードと差分イベントを再利用する。Equals / GetHashCode は必要な値を評価するため、全評価を伴う場合がある。InspectionArray<T> は IReadOnlyList<T>、順序付き値等価、Count・インデクサ・foreach を提供する。
+Inspect はメモ化された遅延 InspectionNode、CompareStructure は Before / After / HasChanges / Changes を保持する Comparison を返す。HasChanges は最初の差分まで短絡する。Changes は IEnumerable<Change> であり、取得済みノードと差分イベントを再利用する。Equals / GetHashCode は必要な値を評価するため、全評価を伴う場合がある。InspectionArray<T> は IReadOnlyList<T>、順序付き値等価、Count・インデクサ・foreach を提供する。
 
 CollectionPolicyChange は Flags: None / Domain / KeyEquality / ValueEquality / Ordering。形状やポリシーの境界では Modified の左右ノード全体を参照する。Added / Removed は部分木全体を保持することがある。PathSegment は元の結果から取得し、表示名や文字列をパスの代用にしない。Path.Parent と LastSegment は root で null、RelativeTo は祖先以外を拒否する。
 
@@ -24,7 +24,7 @@ GetChildren は Scalar では空。EnumerateNodes / EnumerateScalars は起点�
 
 1. `FieldCatalog<T>.Define` で列を定義する。単一値は `Field(id, getter, culture => 表示名)`。第 2 引数は型付きの取得関数。第 3 引数は省略可能。子項目には Group、位置またはキーで照合する行には Repeat を使う。
 2. `FieldReference` は CatalogId と FieldId の組。表示名・列番号・パスから ID を作らない。保存するのは [選択](source-generator.md#選択を次回も使う) で、計算式はアプリが再構築する。
-3. 復元した選択から Compare を一度呼ぶ。差分には Change、表示行には該当側の ProjectedNode を使い、比較に使った同じカタログの TryGetField に渡す。個別値では Selection.Reference を参照する。
+3. 復元した選択から CompareStructure を一度呼ぶ。差分には Change、表示行には該当側の ProjectedNode を使い、比較に使った同じカタログの TryGetField に渡す。個別値では Selection.Reference を参照する。
 
 次の実行例の `var computed` 以降が定義から逆引きまでの一連の処理。実行には末尾の Row 型も使う。
 
@@ -38,7 +38,7 @@ using System.Text.Json;
 
 var before = new Report([new(1, 10), new(2, 20), new(3, 30)], 1);
 var after = new Report([new(2, 21), new(1, 10), new(4, 40)], 2);
-var comparison = before.Compare(after);
+var comparison = before.CompareStructure(after);
 var rows = comparison.Before.EnumerateNodes()
     .Single(x => x.Path.LastSegment is PathSegment.Member { Id: "Rows" }).Path;
 
@@ -63,7 +63,7 @@ static (int Added, int Removed, int Modified, int Reordered) CountChanges(
 
 if (CountChanges(comparison, rows) != (1, 1, 1, 1) ||
     CountChanges(comparison, InspectionPath.Root) != (1, 1, 2, 1) ||
-    CountChanges(before.Compare(before), InspectionPath.Root) != (0, 0, 0, 0))
+    CountChanges(before.CompareStructure(before), InspectionPath.Root) != (0, 0, 0, 0))
     throw new InvalidOperationException("Unexpected change counts.");
 
 var builder = ProjectionConfiguration.CreateBuilder();
@@ -81,7 +81,7 @@ var selected = catalog.Prepare(new FieldSelection(value, RepeatBinding.ByKey(sco
     new FieldSelection(revision));
 var saved = selected.Export();
 var restored = catalog.Restore(saved);
-var result = restored.Compare(before, after);
+var result = restored.CompareStructure(before, after);
 var report = result.Project(builder.Build());
 if (CountChanges(result, InspectionPath.Root) != (0, 0, 2, 0) ||
     report.Changes.Count(x => x.Visibility == ProjectionVisibility.Hidden) != 1)
@@ -98,7 +98,7 @@ var column = new FieldReference(computed.Id, new("double"));
 var json = JsonSerializer.Serialize(computed.Prepare(new FieldSelection(column)).Export());
 var snapshot = JsonSerializer.Deserialize<FieldSelectionSnapshot>(json)
     ?? throw new InvalidOperationException("Empty selection.");
-var diff = computed.Restore(snapshot).Compare(new Row(2, 20), new Row(2, 21));
+var diff = computed.Restore(snapshot).CompareStructure(new Row(2, 20), new Row(2, 21));
 var changeLog = diff.Changes.Single();
 var clicked = diff.Project().EnumerateRows().Single(r => r.After?.DirectChange is Change.Modified).After!;
 if (!computed.TryGetField(changeLog, out var logged) || logged.Reference != column ||

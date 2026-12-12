@@ -21,8 +21,8 @@ public sealed class V4ComparisonFixture(int first, int last, bool failLast = fal
 
 public sealed class V4UnifiedComparisonTests
 {
-    private static Comparison Compare(V4ComparisonFixture before, V4ComparisonFixture after, bool reflection)
-        => reflection ? ReflectionInspection.Compare(before, after) : before.Compare(after);
+    private static Comparison CompareStructure(V4ComparisonFixture before, V4ComparisonFixture after, bool reflection)
+        => reflection ? ReflectionInspection.CompareStructure(before, after) : before.CompareStructure(after);
 
     [Theory]
     [InlineData(false)]
@@ -31,7 +31,7 @@ public sealed class V4UnifiedComparisonTests
     {
         var before = new V4ComparisonFixture(1, 3);
         var after = new V4ComparisonFixture(2, 4, failLast:true);
-        var comparison = Compare(before, after, reflection);
+        var comparison = CompareStructure(before, after, reflection);
         Assert.Equal(0, before.FirstReads() + before.LastReads() + after.FirstReads() + after.LastReads());
         Assert.True(comparison.HasChanges);
         Assert.Equal(1, before.FirstReads());
@@ -61,7 +61,7 @@ public sealed class V4UnifiedComparisonTests
     {
         var before = new V4ComparisonFixture(1, 3);
         var after = new V4ComparisonFixture(2, 4);
-        var comparison = Compare(before, after, reflection);
+        var comparison = CompareStructure(before, after, reflection);
         var expected = comparison.Changes.First();
         Parallel.For(0, 32, _ =>
         {
