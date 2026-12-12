@@ -26,7 +26,7 @@ def scope():
     # Keep the bounded optional audit affordable; ordinary CI remains separate.
     spans=[
         ("V3/InspectionComparison.cs","public static Comparison Compare(","internal static AlignmentNode.Expansion Expand("),
-        ("V3/KeyedIndex.cs","internal bool HasRelativeReorder(","internal IEnumerable<TKey> SurvivingKeys("),
+        ("V3/KeyedIndex.cs","internal KeySlotAlignment AlignSlots(","internal IEnumerable<Match> MatchWith("),
         ("V3/Comparison.cs","internal IEnumerable<Change> EnumerateChanges()","\n}\n"),
         ("V3/ProjectionEngine.cs","private static void Mark(","private static readonly DisplayKeyRule ListKey")
     ]
