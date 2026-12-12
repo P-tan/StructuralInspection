@@ -59,7 +59,12 @@ Meter.Check("Shared.Last", definitions, () =>
     definitionTree.TryGetField(rightmost, out var last) && last.ValueType == typeof(int) ? 1 : 0,
     1, 16384, 49152);
 
-Meter.Check("Shared.Enumerate", definitions, () => definitionTree.EnumerateFields(maxDepth: 2).Count(),
+// Resolve one edge or the nine ancestors on this path, never its 757 siblings/cousins.
+Meter.Check("Shared.GetParent", definitions, () => definitionTree.GetParent(rightmost) is null ? 0 : 1,
+    1, 24576, 73728);
+Meter.Check("Shared.GetAncestors", definitions, () => definitionTree.GetAncestors(rightmost).Count(),
+    9, 98304, 294912);
+Meter.Check("Shared.GetDescendants", definitions, () => definitionTree.GetDescendants(maxDepth: 2).Count(),
     3, 16384, 49152);
 
 foreach (int n in new[] { 32, 512 })

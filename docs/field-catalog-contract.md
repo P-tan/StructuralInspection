@@ -106,8 +106,10 @@ public sealed class FieldCatalog<TSource>
 {
     public CatalogId Id { get; }
     public bool IsRecursive { get; }
+    public FieldDefinition? GetParent(FieldReference item);
+    public IEnumerable<FieldDefinition> GetAncestors(FieldReference item);
     public IEnumerable<FieldDefinition> GetChildren(FieldReference? parent = null);
-    public IEnumerable<FieldDefinition> EnumerateFields(int? maxDepth = null);
+    public IEnumerable<FieldDefinition> GetDescendants(FieldReference? parent = null, int? maxDepth = null);
     public bool TryGetField(FieldReference reference, out FieldDefinition? field);
     public FieldCatalog<TInput> MapSource<TInput>(Func<TInput, TSource> map);
     public FieldCatalog<TSource> Extend<TView>(
@@ -125,12 +127,14 @@ public sealed class FieldDefinition
     public string GetDisplayName(PresentationContext context);
 }
 ```
-概念シグネチャ（ctor本体省略）。CatalogId/FieldIdは独立した不変ドメイン値型（sealed record classとし、値等価性・Ordinal・null/空白拒否・get-onlyでwithによる不正状態導入を防止）。FieldReferenceも両IDの非null検証・値等価性を保証。stringとの暗黙変換は設けない。属性引数にはC#の制約上stringを使い、生成/Reflection時に検証して型付きIDへ変換する。永続表現は型のCLR名ではなく既存の文字列値と参照構造。TryGetFieldにはNotNullWhenを付与。前回のstring Id/ParentIdでは拡張先を一意に指せないため修正。FieldKindは後続variant追加の扱いを文書化。ValueTypeはScalarの宣言型。Repeatedの型情報はRepetitionから取得する。ルートの仮想Groupは一覧に含めない。EnumerateFields は不変定義を親先行の深さ優先順で遅延列挙する。親参照でツリーと一覧を組み立てられる。可変builder、Getter、内部索引、重複UI DTOは公開しない。フルパス表示は既存Presentation/PathFormatの再利用を優先し、カタログ固有の別書式を作らない。具体GetDisplayPathはRendererと共通化できる形を後で確定。
+概念シグネチャ（ctor本体省略）。CatalogId/FieldIdは独立した不変ドメイン値型（sealed record classとし、値等価性・Ordinal・null/空白拒否・get-onlyでwithによる不正状態導入を防止）。FieldReferenceも両IDの非null検証・値等価性を保証。stringとの暗黙変換は設けない。属性引数にはC#の制約上stringを使い、生成/Reflection時に検証して型付きIDへ変換する。永続表現は型のCLR名ではなく既存の文字列値と参照構造。TryGetFieldにはNotNullWhenを付与。前回のstring Id/ParentIdでは拡張先を一意に指せないため修正。FieldKindは後続variant追加の扱いを文書化。ValueTypeはScalarの宣言型。Repeatedの型情報はRepetitionから取得する。ルートの仮想Groupは一覧に含めない。GetDescendants は不変定義を親先行の深さ優先順で遅延列挙する。親参照でツリーと一覧を組み立てられる。可変builder、Getter、内部索引、重複UI DTOは公開しない。フルパス表示は既存Presentation/PathFormatの再利用を優先し、カタログ固有の別書式を作らない。具体GetDisplayPathはRendererと共通化できる形を後で確定。
 取得には `[GenerateFieldCatalog("method")]` を付けた partial 型の `Method.CreateFieldCatalog(options)`、または `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"), options)` を使う。options はいずれも省略可能。型引数のないアクセス可能な型を対象にし、外側の型も partial が必要。GenerateInspection は独立して指定でき、単独なら partial は不要。両属性を指定しても同じ生成スキーマを使う。定義の全件数は構築条件にしない。
 
 - `IsRecursive` は実効定義に再帰があり、際限なく深い経路が存在するかを示す。同じ型が左右に現れるだけなら再帰に当たらない。入力や Getter を評価しない。
-- `GetChildren()` で最上位、`GetChildren(parent)` で直下を取得する。単一値の直下は空。未知の親は呼び出し時に `ArgumentException`。
-- `EnumerateFields(maxDepth)` は最上位を深さ 1 とし、指定した深さを含む。0 は空。負数は `ArgumentOutOfRangeException`。省略または null は全件を意味し、再帰時は呼び出し時に `InvalidOperationException`。
+- `GetParent(item)` は親の定義、最上位なら null。`GetAncestors(item)` は直近の親から最上位までを返し、自身を含まない。最上位の祖先は空。
+- `GetChildren(parent)` は直下、`GetDescendants(parent, maxDepth)` は直下から指定深さまでを親先行の深さ優先順で返す。いずれも親自身を含まない。親の省略または null は仮想ルートを表す。単一値の直下と子孫は空。
+- `maxDepth` は開始位置の直下を 1 とし、指定した深さを含む。0 は空。負数は `ArgumentOutOfRangeException`。省略または null は子孫すべてを意味し、開始位置から再帰に到達できるときだけ呼び出し時に `InvalidOperationException`。カタログ全体の `IsRecursive` が true でも、有限の枝では省略できる。
+- 4 操作とも未知の参照は呼び出し時に `ArgumentException`。不明な参照を許容する場合は先に `TryGetField` を使う。
 - 再帰型でも有限の経路ごとに自動 ID を解決する。同じ明示 ID が再帰によって複数の経路を指す場合は構築を拒否する。経路の探索には入力の 256 構造階層の上限を適用しない。実行できない深さの選択は Prepare と Restore で拒否する。実入力では引き続き循環と深さを検査する。
 
 兄弟メンバーは比較用 ID の序数順。繰り返しは要素の定義を一度だけ含み、Map はキー、要素の順。明示 ID は指定した定義のみに作用し、親子関係を ID の文字列から復元しない。宣言型、実効設定、衝突の有無は入力を読む前に確定する。[使用例](usage.md#カタログ識別子)を参照。

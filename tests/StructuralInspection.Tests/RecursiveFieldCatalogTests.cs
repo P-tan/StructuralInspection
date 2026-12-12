@@ -184,13 +184,13 @@ public sealed class RecursiveFieldCatalogTests
     public void Enumeration_is_lazy_has_no_schema_depth_limit_and_propagates_through_composition(bool reflection)
     {
         var catalog = Tree(reflection);
-        Assert.Throws<InvalidOperationException>(() => catalog.EnumerateFields());
-        Assert.Throws<ArgumentOutOfRangeException>(() => catalog.EnumerateFields(-1));
-        Assert.Empty(catalog.EnumerateFields(0));
+        Assert.Throws<InvalidOperationException>(() => catalog.GetDescendants());
+        Assert.Throws<ArgumentOutOfRangeException>(() => catalog.GetDescendants(maxDepth: -1));
+        Assert.Empty(catalog.GetDescendants(maxDepth: 0));
         Assert.Equal(catalog.GetChildren().Select(f => f.Reference),
-            catalog.EnumerateFields(1).Select(f => f.Reference));
-        Assert.Equal(4, catalog.EnumerateFields(2).Count());
-        var stream = catalog.EnumerateFields(int.MaxValue);
+            catalog.GetDescendants(maxDepth: 1).Select(f => f.Reference));
+        Assert.Equal(4, catalog.GetDescendants(maxDepth: 2).Count());
+        var stream = catalog.GetDescendants(maxDepth: int.MaxValue);
         Assert.Equal(3, stream.Take(3).Count());
         var deep = Item("auto:" + string.Concat(Enumerable.Repeat("m:Children/e/", 300)) + "m:Value");
         Assert.True(catalog.TryGetField(deep, out _));
@@ -203,8 +203,8 @@ public sealed class RecursiveFieldCatalogTests
         Assert.True(mapped.IsRecursive);
         var joined = CatalogOrder.CreateFieldCatalog().Extend(catalog, order => new RecursiveTreeItem(0, order.Amount, []));
         Assert.True(joined.IsRecursive);
-        Assert.Throws<InvalidOperationException>(() => joined.EnumerateFields());
-        Assert.Equal(7, joined.EnumerateFields(2).Count());
+        Assert.Throws<InvalidOperationException>(() => joined.GetDescendants());
+        Assert.Equal(7, joined.GetDescendants(maxDepth: 2).Count());
     }
 
     [Theory]

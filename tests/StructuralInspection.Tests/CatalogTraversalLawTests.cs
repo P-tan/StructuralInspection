@@ -33,18 +33,32 @@ public sealed class CatalogTraversalLawTests
 
         for (int limit = 0; limit <= depth; limit++)
             Assert.Equal(expected.Where(e => e.Depth <= limit).Select(Wanted),
-                catalog.EnumerateFields(limit).Select(Actual));
-        if (!recursive) Assert.Equal(expected.Select(Wanted), catalog.EnumerateFields().Select(Actual));
+                catalog.GetDescendants(maxDepth: limit).Select(Actual));
+        if (!recursive) Assert.Equal(expected.Select(Wanted), catalog.GetDescendants().Select(Actual));
 
         var seen = new HashSet<FieldReference>();
-        foreach (var item in catalog.EnumerateFields(depth))
+        foreach (var item in catalog.GetDescendants(maxDepth: depth))
             Assert.True(seen.Add(item.Reference), item.Reference.FieldId.Value);
         AssertChildren(null);
-        foreach (var entry in expected)
+        var parents = expected.ToDictionary(e => e.Reference, e => e.Parent);
+        for (int i = 0; i < expected.Count; i++)
         {
+            var entry = expected[i];
             Assert.True(catalog.TryGetField(entry.Reference, out var field));
             Assert.Equal(Wanted(entry), Actual(field));
+            Assert.Equal(entry.Parent, catalog.GetParent(entry.Reference)?.Reference);
+            var ancestors = new List<FieldReference>();
+            for (var parent = entry.Parent; parent is not null; parent = parents[parent])
+                ancestors.Add(parent);
+            Assert.Equal(ancestors, catalog.GetAncestors(entry.Reference).Select(f => f.Reference));
             if (entry.Depth < depth) AssertChildren(entry.Reference);
+
+            var subtree = expected.Skip(i + 1).TakeWhile(e => e.Depth > entry.Depth).ToArray();
+            for (int relative = 0; relative <= depth - entry.Depth; relative++)
+                Assert.Equal(subtree.Where(e => e.Depth <= entry.Depth + relative).Select(Wanted),
+                    catalog.GetDescendants(entry.Reference, relative).Select(Actual));
+            if (!recursive || entry.Kind == FieldKind.Scalar)
+                Assert.Equal(subtree.Select(Wanted), catalog.GetDescendants(entry.Reference).Select(Actual));
         }
 
         void AssertChildren(FieldReference? parent)
@@ -99,6 +113,54 @@ public sealed class CatalogTraversalLawTests
             static void AddAmount(FieldBuilder<NavigationBranch> branch, string group)
                 => branch.Field(new("auto:m:" + group + amount), row => row.Amount, _ => throw new InvalidOperationException());
         }
+    }
+
+    [Fact]
+    public void Unknown_references_fail_at_the_call_site_even_when_the_depth_is_zero()
+    {
+        var catalog = NavigationSource.CreateFieldCatalog();
+        foreach (var item in new[] { new FieldReference(catalog.Id, new("missing")),
+                                      new FieldReference(new("other"), new("Rows")) })
+        {
+            Assert.Throws<ArgumentException>(() => catalog.GetParent(item));
+            Assert.Throws<ArgumentException>(() => catalog.GetAncestors(item));
+            Assert.Throws<ArgumentException>(() => catalog.GetChildren(item));
+            Assert.Throws<ArgumentException>(() => catalog.GetDescendants(item, 0));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Depth_is_required_only_if_the_start_can_reach_recursion_including_through_a_view(bool reflection)
+    {
+        var shipment = reflection
+            ? ReflectionInspection.CreateFieldCatalog<RecursiveShipment>(new("shipment"))
+            : RecursiveShipment.CreateFieldCatalog();
+        var details = new FieldReference(shipment.Id, new("auto:m:Details"));
+        var root = new FieldReference(shipment.Id, new("auto:m:Root"));
+        Assert.True(shipment.IsRecursive);
+        Assert.Single(shipment.GetDescendants(details));
+        Assert.Throws<InvalidOperationException>(() => shipment.GetDescendants(root));
+        Assert.Empty(shipment.GetDescendants(root, 0));
+
+        var source = NavigationSource.CreateFieldCatalog();
+        var scope = new FieldReference(source.Id, new("Rows"));
+        var element = Assert.Single(source.GetChildren(scope)).Reference;
+        var sibling = new FieldReference(source.Id, new("Left"));
+        var joined = source.Extend(scope, shipment, (NavigationBranch _) => throw new InvalidOperationException());
+        Assert.True(joined.IsRecursive);
+        Assert.Single(joined.GetDescendants(sibling));
+        Assert.Single(joined.GetDescendants(details));
+        Assert.Throws<InvalidOperationException>(() => joined.GetDescendants());
+        Assert.Throws<InvalidOperationException>(() => joined.GetDescendants(scope));
+        Assert.Throws<InvalidOperationException>(() => joined.GetDescendants(element));
+        Assert.Throws<InvalidOperationException>(() => joined.GetDescendants(root));
+        var city = Assert.Single(joined.GetDescendants(details));
+        Assert.Equal(new[] { details, element, scope }, joined.GetAncestors(city.Reference).Select(f => f.Reference));
+        Assert.Equal(element, joined.GetParent(details)!.Reference);
+        Assert.Null(joined.GetParent(scope));
+        Assert.Empty(joined.GetAncestors(scope));
     }
 
     [Fact]

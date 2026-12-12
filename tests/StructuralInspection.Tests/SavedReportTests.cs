@@ -86,8 +86,8 @@ public sealed class SavedReportTests
             ReflectionInspection.CreateFieldCatalog<RecursiveReport>(new("tree")) })
         {
             Assert.True(catalog.IsRecursive);
-            Assert.Equal(12, catalog.EnumerateFields(12).Count());
-            Assert.Throws<InvalidOperationException>(() => catalog.EnumerateFields());
+            Assert.Equal(12, catalog.GetDescendants(maxDepth: 12).Count());
+            Assert.Throws<InvalidOperationException>(() => catalog.GetDescendants());
         }
         Assert.Throws<NotSupportedException>(() => ExpandedReport.CreateFieldCatalog());
         Assert.Throws<NotSupportedException>(() => ReflectionInspection.CreateFieldCatalog<ExpandedReport>(new("expanded")));

@@ -82,7 +82,7 @@ dotnet run --project examples/PeakReport -c Release --no-restore
 
 ## 主な機能
 
-- `[GenerateFieldCatalog("method")]` を付けた partial 型から `Method.CreateFieldCatalog()` で[項目一覧・親子関係・繰り返しの型情報](docs/usage.md#カタログ識別子)を取得できます。入力インスタンスは不要です。選択画面では `catalog.GetChildren()` で最上位を表示し、親を開いたときだけ `catalog.GetChildren(parent.Reference)` で直下の定義を取得できます。[再帰する型](docs/usage.md#再帰する型のどこまでを比較するか)でも、`catalog.EnumerateFields(maxDepth: 3)` で定義を上から 3 段まで列挙できます。項目を選んで値・ツリー・差分を取得するには [Prepare と Read / Inspect / CompareStructure](docs/usage.md#項目の選択と値取得) を使います。
+- `[GenerateFieldCatalog("method")]` を付けた partial 型から `Method.CreateFieldCatalog()` で[項目一覧・親子関係・繰り返しの型情報](docs/usage.md#カタログ識別子)を取得できます。入力インスタンスは不要です。選択画面では `catalog.GetChildren()` で最上位を表示し、親を開いたときだけ `catalog.GetChildren(parent.Reference)` で直下の定義を取得できます。[選択画面の例](examples/FieldTree/Program.cs)では `GetParent` で親へ戻り、`GetAncestors` で選んだ項目の位置を表示します。[再帰する型](docs/usage.md#再帰する型のどこまでを比較するか)でも、`catalog.GetDescendants(maxDepth: 3)` で定義を上から 3 段まで列挙できます。項目を選んで値・ツリー・差分を取得するには [Prepare と Read / Inspect / CompareStructure](docs/usage.md#項目の選択と値取得) を使います。
 - [表示文字列や元の値で要素を絞り込む](docs/usage.md#表示文字列や元の値で要素を絞り込む) ことができます。比較では前後どちらかが一致する行を対象にします。
 - [計算項目の View](docs/usage.md#計算項目の-view) を元の入力から生成し、単独で使うか既存のカタログに追加できます。
 - 宣言型に基づくclass、struct、interface、Scalar、Nullable、辞書、集合、順序付きコレクションの構造展開。

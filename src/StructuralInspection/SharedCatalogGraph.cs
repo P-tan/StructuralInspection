@@ -11,7 +11,8 @@ internal sealed class SharedCatalogGraph
     {
         internal CatalogShape Shape => shape;
         internal Edge[] Children { get; private set; } = [];
-        internal bool Complete { get; private set; }
+        // Before linking, an incoming edge points back to an active ancestor.
+        internal bool ReachesCycle { get; private set; } = true;
         internal bool HasPinnedId { get; private set; }
         private Dictionary<string, Edge>? byName;
 
@@ -21,7 +22,7 @@ internal sealed class SharedCatalogGraph
             HasPinnedId = children.Any(e => e.Member?.FieldId != null || e.Child.HasPinnedId);
             if (children.Length > 8)
                 byName = children.ToDictionary(e => e.Segment, StringComparer.Ordinal);
-            Complete = true;
+            ReachesCycle = children.Any(e => e.Child.ReachesCycle);
         }
 
         internal Edge? Find(string part)
@@ -36,7 +37,11 @@ internal sealed class SharedCatalogGraph
     private readonly Node root;
     private readonly CatalogId id;
     private readonly Dictionary<string, string> pinned = new(StringComparer.Ordinal);
-    internal bool IsRecursive { get; private set; }
+    internal bool IsRecursive => root.ReachesCycle;
+
+    internal bool ReachesCycle(FieldReference? parent) => parent is null
+        ? IsRecursive
+        : PathOf(parent) is { } path && Locate(path)!.Child.ReachesCycle;
 
     internal SharedCatalogGraph(CatalogId id, CatalogShape shape)
     {
@@ -56,7 +61,6 @@ internal sealed class SharedCatalogGraph
         {
             if (nodes.TryGetValue(describe, out var existing))
             {
-                if (!existing.Complete) IsRecursive = true;
                 reused.Add(existing);
                 return existing;
             }

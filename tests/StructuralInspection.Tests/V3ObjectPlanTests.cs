@@ -28,9 +28,9 @@ public sealed class V3ObjectPlanTests
         var first = schema.CreateFieldCatalog(new("one"));
         var second = schema.CreateFieldCatalog(new("two"));
         var again = schema.CreateFieldCatalog(new("one"));
-        Assert.Same(Assert.Single(first.EnumerateFields()), Assert.Single(again.EnumerateFields()));
-        Assert.Equal(new CatalogId("two"), Assert.Single(second.EnumerateFields()).Reference.CatalogId);
-        Assert.False(second.TryGetField(Assert.Single(first.EnumerateFields()).Reference, out _));
+        Assert.Same(Assert.Single(first.GetDescendants()), Assert.Single(again.GetDescendants()));
+        Assert.Equal(new CatalogId("two"), Assert.Single(second.GetDescendants()).Reference.CatalogId);
+        Assert.False(second.TryGetField(Assert.Single(first.GetDescendants()).Reference, out _));
     }
 
     [Fact]

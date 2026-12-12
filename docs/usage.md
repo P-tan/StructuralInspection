@@ -17,6 +17,7 @@
 
 次のコードをコンソールアプリの `Program.cs` に置きます。入力は不変で、循環参照を含まないものを使います。結果を使い終えるまで入力を変更しないでください。
 
+<!-- Program.cs -->
 ```csharp
 using StructuralInspection;
 
@@ -230,7 +231,7 @@ view.WriteMarkdown(Console.Out, context, report);
 
 ```csharp
 var parts = Part.CreateFieldCatalog();
-var preview = parts.EnumerateFields(maxDepth: 3);
+var preview = parts.GetDescendants(maxDepth: 3);
 var children = parts.GetChildren().Single(f => f.Kind == FieldKind.Repeated);
 var child = parts.GetChildren(children.Reference).Single();
 var weight = parts.GetChildren(child.Reference).Single(f => f.Kind == FieldKind.Scalar);
@@ -276,9 +277,18 @@ var element = catalog.GetChildren(peaks.Reference).Single(); // 要素の Group
 var members = catalog.GetChildren(element.Reference);       // Area と Id
 ```
 
-`catalog.EnumerateFields()` は親を先に、各枝を深さ優先で遅延列挙します。`Document` 自体は含まず、最上位の `Parent` は `null` です。`GetChildren(parent)` はその親の直下だけを同じ順で返します。単一値の直下は空です。カタログにない親を渡すと、呼び出した時点で `ArgumentException` が発生します。
+選択画面で `Area` を開くと、親はピーク 1 件の定義です。親の定義は `GetParent`、そこから最上位までの経路は `GetAncestors` で取得します。選んだ項目自身を含まないため、パンくずを表示するには祖先を逆順に並べ、その末尾に選んだ項目を足します。
 
-数値のリストでは要素自体が `Scalar`、辞書ではキーと値が繰り返しの直下に並びます。明示 ID は親の名前を含まないこともあるので、親に戻るには `Parent` を使います。
+```csharp
+var selected = members.Single(f => f.Reference == Document.Fields.Peaks.Area.Reference);
+var parent = catalog.GetParent(selected.Reference); // ピーク 1 件の定義
+var trail = catalog.GetAncestors(selected.Reference).Reverse().Append(selected);
+Console.WriteLine(string.Join(" / ", trail.Select(f => f.GetDisplayName(PresentationContext.Current))));
+```
+
+`catalog.GetDescendants(peaks.Reference)` は `Peaks` の下だけを、要素のグループ、面積、ID の順に返します。`Peaks` 自身は含みません。開始位置を省いた `catalog.GetDescendants()` は最上位から親先行の深さ優先順で遅延列挙します。仮想ルートの `Document` 自体は含まず、最上位の親は `null`、祖先は空です。単一値の子と子孫は空です。4 操作ともカタログにない参照を渡すと呼び出し時に `ArgumentException` が発生します。
+
+数値のリストでは要素自体が `Scalar`、辞書ではキーと値が繰り返しの直下に並びます。明示 ID は親の名前を含まないこともあるので、親の参照だけが必要なら `field.Parent` を使います。
 
 **2. 読みたい項目を指定してから、入力を展開します。**
 
@@ -334,8 +344,8 @@ ID 1 の面積の変更、ID 2 の削除、ID 3 の追加が各 1 件です。`d
 |---|---|---|
 | 開発時に面積を指定して、値型やキーの型をコンパイラーに確認させる | `Document.Fields.Peaks.ByKey(7).Area` | `TypedFields = true` を指定してビルドしたときに、モデルに沿ったプロパティを生成 |
 | 実行時の選択画面に利用可能な項目を表示する | `catalog.GetChildren()` と `catalog.GetChildren(parent.Reference)` | 除外設定や追加 View を適用したカタログを構築したときに確定 |
-| 有限の定義をすべて書き出す | `catalog.EnumerateFields()` | 列挙したときに全経路をたどる |
-| 再帰する定義を含め、指定した深さまで書き出す | `catalog.EnumerateFields(maxDepth: 3)` | 列挙したときに最上位から 3 段だけたどる |
+| 有限の定義をすべて書き出す | `catalog.GetDescendants()` | 列挙したときに全経路をたどる |
+| 再帰する定義を含め、指定した深さまで書き出す | `catalog.GetDescendants(maxDepth: 3)` | 列挙したときに最上位から 3 段だけたどる |
 
 `Document.CreateFieldCatalog()` は `FieldCatalog<Document>` を返します。生成した `Document.Fields` は型付きの指定を作る入口で、実行時のカタログ設定には依存しません。グループにアクセスするだけで配下のグループをすべて初期化することはありません。生成した指定でも、実効設定で除外した項目を `Prepare` に渡すと拒否されます。
 
@@ -355,7 +365,9 @@ private static readonly PreparedFieldSelection<Document> Areas =
 
 同じ型の項目が左と右にある場合、定義の内部表現を共有しても左右の `FieldReference` は別です。項目の同一性は `Reference` で判定してください。大きなカタログでは定義を必要なときに作るため、同じ項目でも毎回同じオブジェクトを返す保証はありません。
 
-最上位は深さ 1 です。`maxDepth: 0` は空、負数は `ArgumentOutOfRangeException` です。`IsRecursive` が true のときに深さを省略するか `null` を渡すと、列挙を開始する前の呼び出し時に `InvalidOperationException` が発生します。
+`catalog.GetDescendants(peaks.Reference, maxDepth: 1)` は直下だけを返し、`catalog.GetChildren(peaks.Reference)` と同じ範囲になります。開始位置を省くと最上位が深さ 1 です。`maxDepth: 0` は空、負数は `ArgumentOutOfRangeException` です。
+
+`IsRecursive` はカタログ全体の判定です。開始位置から再帰に到達する場合、深さを省略するか `null` を渡すと呼び出し時に `InvalidOperationException` が発生します。[部品表と測定が並ぶ例](../examples/FieldTree/Program.cs)では、部品表が再帰していても測定の項目だけなら `report.GetDescendants(measurements)` で全件を取得できます。
 
 定義数が `int.MaxValue` を超えても構築できます。全件のカウントや配列化は大規模な定義に向きません。既知の ID は `TryGetField` で検索し、保存済みの選択は `Restore` で直接復元します。定義は入力の深さの上限を超えてもたどれますが、実行できない深さの選択は `Prepare` と `Restore` で拒否されます。
 
@@ -374,6 +386,7 @@ private static readonly PreparedFieldSelection<Document> Areas =
 
 次のコードは独立した `Program.cs` です。ルートを `partial` にし、`TypedFields = true` を指定すると、C# のメンバー名で選べます。
 
+<!-- Program.cs -->
 ```csharp
 using StructuralInspection;
 
@@ -457,6 +470,7 @@ var secondMeasurement = series.Prepare(new FieldSelection(
 
 以下はこの節で使う独立した例です。`[GenerateFieldCatalog]` を指定する型は `partial` にします。入力を作る前に項目の定義を取得できます。
 
+<!-- Program.cs -->
 ```csharp
 using StructuralInspection;
 
@@ -470,11 +484,11 @@ public sealed partial record Method(IReadOnlyList<Peak> Peaks);
 public sealed record Peak([property: FieldId("area")] double Area);
 ```
 
-`EnumerateFields()` で親から順にたどれます。この例では繰り返し `auto:m:Peaks`、要素グループ `auto:m:Peaks/e`、単一値 `area` の順になります。親は `Parent` で取得します。存在しない ID や別カタログの参照には `TryGetField` が false を返します。
+`catalog.GetDescendants()` で親から順にたどれます。この例では繰り返し `auto:m:Peaks`、要素グループ `auto:m:Peaks/e`、単一値 `area` の順になります。親の参照は `Parent`、親の定義は `GetParent` で取得します。存在しない ID や別カタログの参照には `TryGetField` が false を返します。
 
 `FieldId` を省略した場合は `auto:m:Peaks/e/m:Area` になります。改名時に比較用 ID も保つには `InspectionId` を指定します。親の移動時は旧 ID を `FieldId` に明記して個別に固定できます。子の自動 ID は元の比較用 ID 列から生成されるため、移動する子も個別に確認してください。同じ明示 ID を含む型を複数箇所で再利用すると重複エラーになります。
 
-明示的な Reflection では `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"))` を使います。どちらの入口も任意の `InspectionConfiguration` を受け取り、実効設定の対象だけを列挙します。[再帰する定義](#再帰する型のどこまでを比較するか)では、列挙時に深さを指定します。値によって構造が変わる Flags の展開も静的なカタログでは扱えません。フラグ全体を一つの値として比較する場合はメンバーに `[InspectionAtomic]` を指定します。
+明示的な Reflection では `ReflectionInspection.CreateFieldCatalog<Method>(new CatalogId("method"))` を使います。どちらの入口も任意の `InspectionConfiguration` を受け取り、実効設定の対象だけを列挙します。[再帰する定義](#再帰する型のどこまでを比較するか)に到達する範囲を列挙するときは、深さを指定します。値によって構造が変わる Flags の展開も静的なカタログでは扱えません。フラグ全体を一つの値として比較する場合はメンバーに `[InspectionAtomic]` を指定します。
 
 ### 項目の選択と値取得
 
@@ -531,6 +545,7 @@ ID が分かっている場合は `ByKey` を使います。[Reflection の実�
 
 画面に表示した値を検索するときは `WhereDisplayValue` に画面と同じ `PresentationContext` を渡します。表示を上書きしている場合は同じ `PresentationConfiguration` も渡します。判定する項目と、結果として取り出す項目は別々に指定できます。
 
+<!-- Program.cs -->
 ```csharp
 using System.Globalization;
 using StructuralInspection;
@@ -583,6 +598,7 @@ string html = view.RenderHtml(context);
 
 独立した計算項目だけを使うときは `MapSource` で元の入力から View への変換を指定します。既存の項目と一緒に使うときは `Extend` で追加します。次の例では注文と税額の両方がローカル ID に `amount` を使います。
 
+<!-- Program.cs -->
 ```csharp
 using StructuralInspection;
 
@@ -667,6 +683,7 @@ public abstract record Reading
 [動的な分析帳票](../examples/DynamicReport/Program.cs) は生成済みのカタログに装置ごとの計算列を追加する。
 元の列を必要としない場合は、以下のようにすべての列を定義できる。
 
+<!-- Program.cs -->
 ```csharp
 using StructuralInspection;
 

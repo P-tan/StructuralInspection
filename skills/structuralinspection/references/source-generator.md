@@ -6,7 +6,7 @@
 
 ## 項目定義だけを取得する場合
 
-`[GenerateFieldCatalog("method")]` は partial 型に静的な `CreateFieldCatalog()` を生成する。入れ子の外側も partial にする。単独で指定した場合は Inspect / CompareStructure を生成しない。入力インスタンスを用意せずに EnumerateFields で親から順に走査できる。参照は CatalogId と FieldId の組。比較用 ID を維持する改名には InspectionId、論理項目の旧 ID だけを固定する場合は FieldId 属性を使う。
+`[GenerateFieldCatalog("method")]` は partial 型に静的な `CreateFieldCatalog()` を生成する。入れ子の外側も partial にする。単独で指定した場合は Inspect / CompareStructure を生成しない。入力インスタンスを用意せずに GetChildren で定義をたどれる。参照は CatalogId と FieldId の組。比較用 ID を維持する改名には InspectionId、論理項目の旧 ID だけを固定する場合は FieldId 属性を使う。
 
 ### 型付きの項目選択
 
@@ -14,7 +14,7 @@
 
 生成したグループの変数は `var` で受ける。複数の経路で型が共有されるため、補助型名を固定したり、型から経路を推論したりしない。永続化と照合には各項目の `Reference` を使う。
 
-- 設定適用後の定義は `catalog.GetChildren()` から `catalog.GetChildren(field.Reference)` で直下をたどる。有限の定義の全件取得は `catalog.EnumerateFields()`。再帰する経路は静的な `Method.Fields` に頼らず GetChildren と FieldReference でたどる。`catalog.IsRecursive` が true なら列挙時は `catalog.EnumerateFields(maxDepth: 3)` のように深さを明示する。ID の文字列を分割しない。値を含むツリーは `prepared.Inspect(input)`。
+- 設定適用後の定義は `catalog.GetChildren()` から `catalog.GetChildren(field.Reference)` で直下をたどる。親は GetParent、祖先は GetAncestors（直近の親が先頭）。静的な `Method.Fields` にない再帰経路も FieldReference でたどれる。全体は `catalog.GetDescendants()`、特定の枝は `catalog.GetDescendants(field.Reference)`。開始位置から再帰に到達する場合は `catalog.GetDescendants(field.Reference, maxDepth: 3)` のように深さを指定する。ID の文字列を分割しない。値を含むツリーは `prepared.Inspect(input)`。
 - 繰り返しのない葉は `catalog.Prepare(Method.Fields.Pump.Name)`。`Prepare` への引数で `ScalarField<TValue>` が `FieldSelection` に暗黙変換される。
 - `var peaks = Method.Fields.Peaks;` とする。`peaks.Area` は定義（`FieldColumn`）。`Prepare(peaks.Area)` はコンパイル不可。全件は `peaks.All().Area`、キー付きは `peaks.ByKey(7).Area`、位置照合なら `peaks.ByIndex(0).Area`。各繰り返しで明示する。例は `Method.Fields.Runs.ByKey(3).Peaks.ByIndex(0).Area`。
 - `var area = peaks.Area;` として `area.Format((value, c) => value.ToString("F2", c.Culture))` を `catalog.CreatePresentation` に渡す。状態を持つ項目は `FieldFormat.Variant<TStorage, TBasic>(area.Reference, ...)`。項目の比較規則は `area.WithComparer(catalog, comparer)` が返すカタログに適用される。
@@ -23,6 +23,8 @@
 ### 繰り返しから選ぶ
 
 `FieldDefinition.Repetition` が null なら通常項目。繰り返しの場合、位置で選ぶ列は ByIndex、キー付きの列・辞書・集合は ByKey を使う。キーが分かっている場合は ByKey で直接指定すると全行に条件関数を適用せずに済む。`FieldSelection` は `Scalar` の参照を選ぶ。識別子で選ぶ場合、経路上の `Repeated` ごとに外側から順に `ElementSelector` を一つずつ渡す。`Group` には渡さない。Prepare で参照や型を確認し、Read では値を取得できた Present、行がない Missing、途中が null の NullAncestor を区別する。値自体が null なら Present になる。
+
+`ElementSelector.ByIndex(methods.Reference, 1)` は位置で照合する測定一覧の 2 件目を選ぶ。第 1 引数は繰り返しの参照、第 2 引数は 0 始まりの元の位置。ByKey に渡す値はキーの宣言型と一致させる。[実行例](#生成経路の実行例) では、測定を位置で選び、その中のピークをキーで選ぶ。
 
 ### 条件検索
 
@@ -78,6 +80,16 @@ if (formatted.Read(before).Any() || formatted.CompareStructure(before, after).Ch
     raw.Read(after).Count() != 2)
     throw new InvalidOperationException("Unexpected predicate selection.");
 
+// 測定は 2 件目、その中のピークは ID 7。繰り返しの指定は外側から渡す。
+var series = Series.CreateFieldCatalog();
+var methods = Series.Fields.Methods;
+var nested = methods.All().Peaks;
+var second = series.Prepare(new FieldSelection(nested.Area.Reference,
+    ElementSelector.ByIndex(methods.Reference, 1),
+    ElementSelector.ByKey(nested.Reference, 7)));
+if (second.Read(new Series([before, after])).Single() is not FieldValue.Present { Scalar.Value: 13.5d })
+    throw new InvalidOperationException("Unexpected nested selection.");
+
 var snapshot = after.Inspect();
 var changes = before.CompareStructure(after).Changes.ToArray();
 var comparison = before.CompareStructure(after);
@@ -90,6 +102,9 @@ if (changes.Single() is not Change.Modified
     !snapshot.Equals(comparison.After) ||
     !changes.SequenceEqual(comparison.Changes))
     throw new InvalidOperationException("Unexpected comparison.");
+
+[GenerateFieldCatalog("series", TypedFields = true)]
+public sealed partial record Series(IReadOnlyList<Method> Methods);
 
 [GenerateInspection, GenerateFieldCatalog("method", TypedFields = true)]
 public sealed partial record Method(string Name, IReadOnlyList<Peak> Peaks);

@@ -43,7 +43,7 @@ public sealed class FieldCatalogTests
             : CatalogSample.CreateFieldCatalog();
         Assert.Equal(new CatalogId("analysis"), catalog.Id);
         Assert.False(catalog.IsRecursive);
-        var fields = catalog.EnumerateFields().ToArray();
+        var fields = catalog.GetDescendants().ToArray();
         Assert.Equal(new[] { "auto:m:Map", "auto:m:Map/k", "auto:m:Map/e", "auto:m:Previous",
             "auto:m:a%2F%C2%B5/e", "auto:m:a%2F%C2%B5/e/m:Area", "fixed" },
             fields.Select(f => f.Reference.FieldId.Value));
@@ -70,18 +70,18 @@ public sealed class FieldCatalogTests
         Assert.False(catalog.TryGetField(new(new("other"), new("fixed")), out var missing));
         Assert.Null(missing);
         Assert.False(catalog.TryGetField(new(catalog.Id, new("unknown")), out _));
-        if (catalog.EnumerateFields() is IList<FieldDefinition> list)
+        if (catalog.GetDescendants() is IList<FieldDefinition> list)
         {
             Assert.Throws<NotSupportedException>(() => list.Clear());
             Assert.Throws<NotSupportedException>(() => list[0] = element);
         }
-        Assert.Empty(catalog.EnumerateFields(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = catalog.EnumerateFields(-1); });
+        Assert.Empty(catalog.GetDescendants(maxDepth: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = catalog.GetDescendants(maxDepth: -1); });
         Assert.Equal(new[] { map.Reference, rows.Reference },
-            catalog.EnumerateFields(1).Select(f => f.Reference));
+            catalog.GetDescendants(maxDepth: 1).Select(f => f.Reference));
         Assert.Equal(fields.Take(5).Select(f => f.Reference),
-            catalog.EnumerateFields(2).Select(f => f.Reference));
-        Assert.Equal(fields.Select(f => f.Reference), catalog.EnumerateFields(3).Select(f => f.Reference));
+            catalog.GetDescendants(maxDepth: 2).Select(f => f.Reference));
+        Assert.Equal(fields.Select(f => f.Reference), catalog.GetDescendants(maxDepth: 3).Select(f => f.Reference));
         Assert.Equal(rows.Reference.FieldId.Value,
             Assert.Single(catalog.Plan.Fields, f => f.Id == "fixed").Steps.Single(s => s.Scope != null).Scope);
     }
@@ -93,16 +93,16 @@ public sealed class FieldCatalogTests
         builder.For<CatalogSample>().Member(x => x.Map).Ignore();
         var options = builder.Build();
         var configured = CatalogSample.CreateFieldCatalog(options);
-        Assert.Equal(4, configured.EnumerateFields().Count());
-        Assert.Equal(configured.EnumerateFields().Select(f => f.Reference),
-            ReflectionInspection.CreateFieldCatalog<CatalogSample>(configured.Id, options).EnumerateFields().Select(f => f.Reference));
-        Assert.Equal(7, CatalogSample.CreateFieldCatalog().EnumerateFields().Count());
+        Assert.Equal(4, configured.GetDescendants().Count());
+        Assert.Equal(configured.GetDescendants().Select(f => f.Reference),
+            ReflectionInspection.CreateFieldCatalog<CatalogSample>(configured.Id, options).GetDescendants().Select(f => f.Reference));
+        Assert.Equal(7, CatalogSample.CreateFieldCatalog().GetDescendants().Count());
     }
 
     [Fact]
     public void Generated_nested_record_without_inspection_extensions()
     {
-        var field = Assert.Single(CatalogContainer.@event.CreateFieldCatalog().EnumerateFields());
+        var field = Assert.Single(CatalogContainer.@event.CreateFieldCatalog().GetDescendants());
         Assert.Equal(new FieldReference(new("only"), new("auto:m:Value")), field.Reference);
         Assert.DoesNotContain(typeof(GeneratedInspectionExtensions).GetMethods(),
             m => m.GetParameters().FirstOrDefault()?.ParameterType == typeof(CatalogContainer.@event));
