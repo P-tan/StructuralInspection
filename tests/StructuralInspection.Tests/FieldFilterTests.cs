@@ -37,6 +37,36 @@ public sealed class FieldFilterTests
     private static FieldReference Field(string id) => new(new("report"), new(id));
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Filtered_costs_keep_original_positions_and_skip_unmatched_values(bool reflection, bool allNames)
+    {
+        var catalog = Create(reflection);
+        var match = RepeatBinding.Where<string>(Field(Rows), Field(Name), name => name == "Pump");
+        var costs = new FieldSelection(Field(Cost), match);
+        var view = allNames
+            ? catalog.Prepare(costs, new FieldSelection(Field(Name), RepeatBinding.All(Field(Rows))))
+            : catalog.Prepare(costs);
+        var before = new FilterReport([new("Pump", 1), new("Other", 2), new("X", 3)]);
+        var after = new FilterReport([new("Pump", 4), new("Other", 5), new("Pump", 6)]);
+        var comparison = view.Compare(before, after);
+        var changes = comparison.Changes.OfType<Change.Modified>().ToArray();
+        Assert.Equal(allNames ? 3 : 2, changes.Length);
+        var costChanges = changes.Where(c => catalog.TryGetField(c, out var field) && field.Reference == Field(Cost));
+        Assert.Equal([(0, 1, 4), (2, 3, 6)], costChanges.Select(c => (
+            Assert.IsType<PathSegment.Index>(c.Path.Parent!.LastSegment).Position,
+            Assert.IsType<int>(Assert.IsType<InspectionNode.Scalar>(c.Before).Value),
+            Assert.IsType<int>(Assert.IsType<InspectionNode.Scalar>(c.After).Value))));
+        foreach (var input in new[] { before, after })
+        {
+            Assert.All(input.Rows, row => Assert.Equal(1, row.NameReads));
+            Assert.Equal([1, 0, 1], input.Rows.Select(row => row.CostReads));
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Display_predicate_uses_translated_values_and_does_not_change_comparison(bool reflection)

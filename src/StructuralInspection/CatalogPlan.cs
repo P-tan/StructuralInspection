@@ -506,6 +506,7 @@ internal sealed class CatalogPlan<TSource>
         private readonly CatalogPlan<TSource> owner;
         private readonly PreparedSelection[] selections;
         private readonly Cursor[] cursors;
+        private readonly Restriction restriction;
         private readonly bool hasFilter;
         private readonly HashSet<string>? runtimeOverlapFields;
 
@@ -517,6 +518,7 @@ internal sealed class CatalogPlan<TSource>
             this.owner = owner;
             this.selections = selections.ToArray();
             cursors = this.selections.Select(s => s.CreateCursor(owner)).ToArray();
+            restriction = new(cursors);
             hasFilter = cursors.Any(c => c.Bindings.Any(b => b is Binding.Filter));
             foreach (var group in cursors.Index().GroupBy(c => c.Item.Definition.Id, StringComparer.Ordinal))
             {
@@ -561,7 +563,7 @@ internal sealed class CatalogPlan<TSource>
         }
 
         private InspectionNode Select(Session current, Session? other)
-            => Restrict(current.LogicalRoot, cursors, hasFilter ? new(current, other, InspectionPath.Root) : null)
+            => restriction.Apply(current.LogicalRoot, hasFilter ? new(current, other, InspectionPath.Root) : null)
                 .WithEquivalentSegment(owner.SelectionRoot);
 
         internal InspectionNode Inspect(Session input)
@@ -627,31 +629,69 @@ internal sealed class CatalogPlan<TSource>
         }
     }
 
-    private static InspectionNode Restrict(InspectionNode node, Cursor[] cursors, FilterContext? context)
+    // The member paths are shared by every row of an All selection. Only bind
+    // slots against the current object; never cache values or per-row filter state.
+    private sealed class Restriction
     {
-        if(cursors.Any(c=>c.Complete))
+        private readonly Cursor[] cursors;
+        private readonly Dictionary<string, Restriction>? members;
+        private readonly bool complete;
+
+        internal Restriction(Cursor[] cursors)
         {
-            if(cursors.Length!=1||!cursors[0].Complete)throw new ArgumentException("Duplicate or conflicting runtime selection.");
-            return node;
+            this.cursors = cursors;
+            complete = cursors.Any(c => c.Complete);
+            if (!complete && cursors[0].Step.Member is not null)
+                members = cursors.GroupBy(c => c.Step.Member!, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => new Restriction(g.Select(c => c.Next(false)).ToArray()), StringComparer.Ordinal);
         }
-        if(node is not InspectionNode.Group group)
+
+        internal InspectionNode Apply(InspectionNode node, FilterContext? context)
         {
-            if(node is InspectionNode.Scalar {Value:null})return node;
-            throw new InvalidOperationException("Catalog shape mismatch.");
+            if (complete)
+            {
+                if (cursors.Length != 1) throw new ArgumentException("Duplicate or conflicting runtime selection.");
+                return node;
+            }
+            if (node is not InspectionNode.Group group)
+            {
+                if (node is InspectionNode.Scalar { Value: null }) return node;
+                throw new InvalidOperationException("Catalog shape mismatch.");
+            }
+            if (members is null) return RestrictElements(group, cursors, context);
+            if (group.Kind != GroupKind.Object) throw new InvalidOperationException("Expected a catalog object.");
+
+            var slots = new int[members.Count];
+            int count = 0;
+            for (int i = 0; i < group.Children.Count; i++)
+                if (members.ContainsKey(group.MemberIdentity(i).Id)) slots[count++] = i;
+            if (count != slots.Length) throw new InvalidOperationException("Catalog member missing from bound inspection.");
+            return group.SelectMembers(slots, i =>
+            {
+                var identity = group.MemberIdentity(i);
+                var next = members[identity.Id];
+                return next.Apply(group.Children[i], context?.Descend(identity, next.cursors));
+            });
         }
-        if(group.Kind==GroupKind.Object)
+
+        internal InspectionNode Element(InspectionNode.Group group, int index, FilterContext? context)
         {
-            var byMember=cursors.GroupBy(c=>c.Step.Member??throw new InvalidOperationException("Expected member."),StringComparer.Ordinal)
-                .ToDictionary(g=>g.Key,g=>g.Select(c=>c.Next(false)).ToArray(),StringComparer.Ordinal);
-            var bySlot=new Dictionary<int,Cursor[]>();
-            for(int i=0;i<group.Children.Count;i++)
-                if(byMember.TryGetValue(group.MemberIdentity(i).Id,out var members))bySlot.Add(i,members);
-            if(bySlot.Count!=byMember.Count)throw new InvalidOperationException("Catalog member missing from bound inspection.");
-            return group.SelectMembers(bySlot.Keys.Order().ToArray(), i =>
-                Restrict(group.Children[i], bySlot[i], context?.Descend(group.MemberIdentity(i), bySlot[i])));
+            var child = group.Children[index];
+            return Apply(child, context?.Descend(child.Segment, cursors));
         }
-        foreach(var cursor in cursors)PreparedSelection.ValidateCollection(group,cursor.Step);
-        var all=cursors.Where(c=>c.Binding is Binding.All).ToArray();
+    }
+
+    private static InspectionNode RestrictElements(InspectionNode.Group group, Cursor[] cursors, FilterContext? context)
+    {
+        foreach (var cursor in cursors) PreparedSelection.ValidateCollection(group, cursor.Step);
+        if (cursors.Length == 1 && cursors[0].Binding is Binding.Filter singleFilter)
+        {
+            // MatchingSlots is already in source order. Every match shares the same selection.
+            var matches = context!.MatchingSlots(group, singleFilter).ToArray();
+            var selected = PrepareElement(cursors);
+            return group.SelectElements(matches, i => Select(i, selected));
+        }
+        var all = cursors.Where(c => c.Binding is Binding.All).ToArray();
         var specific=new Dictionary<int,List<Cursor>>();
         void Include(int index, Cursor cursor)
         {
@@ -674,22 +714,30 @@ internal sealed class CatalogPlan<TSource>
             };
             Include(index, cursor);
         }
+        // All-only rows have the same member paths, including in a mixed selection.
+        // Keep runtime map-key overlap checks deferred until a matching row exists.
+        var common = new Lazy<Restriction?>(() => PrepareElement(all));
         int[]? slots=all.Length!=0?null:specific.Keys.Order().ToArray();
         return group.SelectElements(slots,i=>
         {
-            var selected=specific.TryGetValue(i,out var additional)?all.Concat(additional).ToArray():all;
-            if (selected.Any(c => c.Step.MapKey))
-            {
-                // The key already identifies the value. Keep one child per entry, even if both are selected.
-                if (selected.Count(c => c.Step.MapKey) != 1)
-                    throw new ArgumentException("Overlapping map-key selection.");
-                if (selected.Length == 1) return InspectionNode.Scalar.FromMapKey(group.KeyIdentity(i));
-                selected = selected.Where(c => !c.Step.MapKey).ToArray();
-            }
-            var next = selected.Select(c => c.Next(true)).ToArray();
-            var child = group.Children[i];
-            return Restrict(child, next, context?.Descend(child.Segment, next));
+            var selection = specific.TryGetValue(i, out var additional)
+                ? PrepareElement(all.Concat(additional).ToArray()) : common.Value;
+            return Select(i, selection);
         });
+
+        InspectionNode Select(int index, Restriction? selection)
+            => selection is null
+                ? InspectionNode.Scalar.FromMapKey(group.KeyIdentity(index))
+                : selection.Element(group, index, context);
+
+        static Restriction? PrepareElement(Cursor[] selected)
+        {
+            // A map key identifies the value. Keep one child even when both are selected.
+            int keys = selected.Count(c => c.Step.MapKey);
+            if (keys > 1) throw new ArgumentException("Overlapping map-key selection.");
+            if (keys == selected.Length) return null;
+            return new(selected.Where(c => !c.Step.MapKey).Select(c => c.Next(true)).ToArray());
+        }
     }
 
     private void RequireOwner(Session session)

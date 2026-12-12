@@ -315,8 +315,18 @@ public abstract record InspectionNode
         private Group(PathSegment segment,ImmutableArray<PathSegment.Member> members,
             Func<int,InspectionNode> getChild,Type declaredType) : base(segment)
         {
-            if(members.Select(m=>m.Id).Distinct(StringComparer.Ordinal).Count()!=members.Length)
-                throw new ArgumentException("Duplicate member identities.");
+            // Follow the eager group's small-set check without allocating a hash set for every row.
+            HashSet<string>? seen = members.Length > 8 ? new(members.Length, StringComparer.Ordinal) : null;
+            for (int i = 0; i < members.Length; i++)
+            {
+                if (seen is not null)
+                {
+                    if (!seen.Add(members[i].Id)) throw new ArgumentException("Duplicate member identities.");
+                    continue;
+                }
+                for (int j = 0; j < i; j++)
+                    if (members[i].Id == members[j].Id) throw new ArgumentException("Duplicate member identities.");
+            }
             Kind=GroupKind.Object;
             DeclaredType=declaredType;
             deferredMembers=members;
@@ -382,7 +392,9 @@ public abstract record InspectionNode
         {
             if(Kind!=GroupKind.Object)throw new InvalidOperationException("Expected object.");
             ValidateSlots(slots);
-            return DeferredObject(Segment,slots.Select(MemberIdentity).ToImmutableArray(),
+            var members = ImmutableArray.CreateBuilder<PathSegment.Member>(slots.Length);
+            foreach (int slot in slots) members.Add(MemberIdentity(slot));
+            return DeferredObject(Segment,members.MoveToImmutable(),
                 i=>select(slots[i]),DeclaredType!);
         }
 
@@ -428,20 +440,21 @@ public abstract record InspectionNode
 
         internal Group SelectElements(int[]? slots,Func<int,InspectionNode> select)
         {
-            if(slots is not null)ValidateSlots(slots);
-            int[] indices=slots??Enumerable.Range(0,Children.Count).ToArray();
+            // Selecting all rows preserves key identities and original positions.
+            if (slots is null) return MapElementViews(select);
+            ValidateSlots(slots);
             if(Kind==GroupKind.Sequence)
             {
                 if(metadata?.Key is not null)throw new NotSupportedException("Priority sequence selection is not supported.");
-                var positions=slots is null&&!HasSelectedPositions?default:indices.Select(OriginalPosition).ToImmutableArray();
-                return new Group(Segment,indices.Length,i=>select(indices[i]),DeclaredType!,metadata?.Value,null,positions);
+                var positions=slots.Select(OriginalPosition).ToImmutableArray();
+                return new Group(Segment,slots.Length,i=>select(slots[i]),DeclaredType!,metadata?.Value,null,positions);
             }
             if(Kind is not (GroupKind.KeyedSequence or GroupKind.Map or GroupKind.Set))
                 throw new InvalidOperationException("Expected keyed group.");
-            var keys=indices.Select(KeyIdentity).ToImmutableArray();
-            var original=Kind==GroupKind.KeyedSequence&&(slots is not null||HasSelectedPositions)
-                ?indices.Select(OriginalPosition).ToImmutableArray():default;
-            return new Group(Segment,Kind,keys,metadata!.Key!,i=>select(indices[i]),DeclaredType!,metadata.Value,null,original);
+            var keys=slots.Select(KeyIdentity).ToImmutableArray();
+            var original=Kind==GroupKind.KeyedSequence
+                ?slots.Select(OriginalPosition).ToImmutableArray():default;
+            return new Group(Segment,Kind,keys,metadata!.Key!,i=>select(slots[i]),DeclaredType!,metadata.Value,null,original);
         }
 
         internal int FindKey(object? key)

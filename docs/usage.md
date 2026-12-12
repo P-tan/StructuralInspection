@@ -1,6 +1,14 @@
 # StructuralInspection v4 利用ガイド
 
-対象は v4.0.0-alpha.1（.NET 10 / .NET 11）。GitHub Releaseの安定版nupkgをローカルNuGet Feedに配置して利用します。公開 CI Artifact には nupkg を配置しません。本体に ValueCollections への配布依存はありません。Generator は同梱されます。
+対象は開発版 4.0.0-alpha.1（.NET 10 / .NET 11）です。[開発版のローカルビルドと導入](nuget.md#開発版-v4)、[安定版 v3.0.0 からの移行](v4-release-review.md#v300-からの移行) を参照してください。
+
+| 目的 | 最初に読む箇所 |
+|---|---|
+| モデルの構造と差分を取得する | [モデルと比較](#1-モデルと比較) |
+| 表示だけを変える | [投影](#3-投影と比較表示)、[書式](#4-表示とローカライズ)、[Markdown / HTML](#markdown-と-html-への出力) |
+| 比較対象を選び、設定を再利用する | [項目の選択](#項目の選択と値取得)、[保存と復元](#保存した項目をモデル変更後も使う) |
+| 計算値も比較する | [宣言した View](#計算項目の-view)、[実行時に決まる列](#実行時に列そのものが決まる場合) |
+| 変更された列の設定を開く | [差分や投影行からの逆引き](#帳票の変更行から項目設定を開く) |
 
 ## 1. モデルと比較
 
@@ -29,7 +37,7 @@ bool hasChanges = comparison.HasChanges;
 IEnumerable<Change> changes = comparison.Changes;
 ```
 
-- Inspect: 元の構造を不変スナップショットにする。
+- `Inspect` は入力を必要に応じて読み取り、評価済みの値を再利用します。入力は結果を使い終えるまで変更しないでください。
 - HasChanges: 最初の差分まで評価する。Changes: 差分を遅延列挙し、評価済みイベントを再利用する。
 - Compare: 元の左右スナップショットと差分を保持し、繰り返し表示に利用する。Before / After / Changes を参照可能。
 - 取得済みの元スナップショットは `before.Compare(after).Changes` / `before.Compare(after)` に再利用できる。両者はルートノードを要求する。
@@ -67,7 +75,7 @@ Change.Reordered は残存キーの相対順序の変化であり、挿入・削
 
 ## 2. 比較・投影・表示設定の分離
 
-固定の契約はモデル上の属性（InspectionKey / InspectionIgnore / InspectionAtomic / InspectionStructural / InspectionId、ProjectionIgnore / ProjectionFlatten / ProjectionAsList、Display / DisplayFormat / PresentationFormatter / PresentationResource / PresentationResourceKey）を第一選択とします。モデルを編集できる場合は原則として属性ベースの Source Generator 経路を使用し、同じ契約を Builder に重複記述しません。以下の Options は、属性で表現できない条件、実行時の選択、画面別の上書き、変更できないモデルのために使用します。属性の適用条件と宣言的な実行例は [Agent Skill の機能別リファレンス](../skills/structuralinspection/SKILL.md) を参照してください。
+固定の契約はモデル上の属性（InspectionKey / InspectionIgnore / InspectionAtomic / InspectionStructural / InspectionId、ProjectionIgnore / ProjectionFlatten / ProjectionAsList、Display / DisplayFormat / PresentationFormatter / PresentationResource / PresentationResourceKey）を第一選択とします。モデルを編集できる場合は原則として属性ベースの Source Generator 経路を使用し、同じ契約を Builder に重複記述しません。以下の設定は、属性で表現できない条件、実行時の選択、画面別の上書き、変更できないモデルのために使用します。属性の適用条件と宣言的な実行例は [Agent Skill の機能別リファレンス](../skills/structuralinspection/SKILL.md) を参照してください。
 
 | 設定型 | 対象 | 再利用 |
 | --- | --- | --- |
@@ -159,6 +167,10 @@ PresentationFormatter / IPresentationFormatter<T>、PresentationResource / Prese
 
 型・メンバースコープの Formatter は宣言型に固定され、型スコープの Formatter は同じ宣言型の値とキーに適用されます。元Pathの At(path) だけは Formatter<T> / KeyFormatter<T> と UseDefaultKeyFormatter を提供します。コレクションメンバーの Elements<T>() / Keys<T>() は元のコレクション直下のみ。型は実際の宣言型で一致させ、誤りは該当ノードの評価時に検出します（空・未使用の設定は検証されません）。At(path) は元パスの指定です。左右別設定・実パスが必要な場合は Compare / Project を利用します。Change.GetChangeDisplay(context) 単体は既定書式のみを使用します。
 
+### Flattenの区切りの多言語化
+
+固定区切りは従来の `Flatten(composeName: true, separator: "/")` / `ProjectionFlattenAttribute.Separator`。カルチャ依存の名前合成は `FlattenWithName(culture => resources.GetString("Join", culture))`、宣言型では `[ProjectionFlatten(ComposeName = true, SeparatorResourceKey = "Join", SeparatorResourceType = typeof(MyResources))]` を利用します。属性のリソース型省略時は既存PresentationResourceの既定型を使用します。UICultureは表示時に解決され、同じ投影結果を複数言語で再利用できます。null結果のフォールバックは動的指定ではピリオド、属性ではSeparator。空文字は有効です。
+
 ### Markdown と HTML への出力
 
 `comparison.RenderMarkdown()` は変更のある部分を左右の列に表示します。全項目や左右別の規則を使いたい場合は先に投影し、同じ結果を複数の形式で使えます。
@@ -181,11 +193,15 @@ view.WriteMarkdown(Console.Out, context, report);
 
 `Presentation` は共通の項目名・値書式、`BeforePresentation` と `AfterPresentation` は側ごとの置き換えです。列名や注記を変更するには `Labels = c => RenderLabelSet.FromCulture(c) with { Item = "測定項目" }`、パス区切りには `PathFormat = _ => new() { Separator = " > " }` を指定します。件数や数値は Culture、表示文言は UICulture を使います。[Renderer の詳細](v3.1-rendering-contract.md)
 
+## 5. Field Catalog と論理比較
+
+モデル全体を比較する場合はカタログを用意する必要はありません。比較対象を利用者が選ぶ場合や、実行時に計算項目を定義する場合はカタログを使います。[三つの構造定義の使い分け](logical-structure.md) も参照してください。
+
 ### カタログ識別子
 
 `var area = new FieldReference(new CatalogId("method"), new FieldId("area"));` は所属と項目を組み合わせます。大文字小文字と Unicode 表現を保持して比較します。構築時は各 ID の null、空、空白だけの値を拒否します。カタログ上の存在確認は別の操作です。
 
-v4 開発版では項目の定義を入力値なしで取得できます。
+以下はこの節で使う独立した例です。`[GenerateFieldCatalog]` を指定する型は `partial` にします。入力を作る前に項目の定義を取得できます。
 
 ```csharp
 using StructuralInspection;
@@ -239,13 +255,21 @@ Console.WriteLine(changed.RenderMarkdown());
 - `ByKey(scope, key)` はキー付きの列、辞書、集合で宣言された型のキーを指定します。照合には入力側の比較規則を使います。異なる指定が同じ項目の同じ値ノードを指した場合は、遅延評価中に重複を検出します。
 - 入れ子では各 `RepeatBinding` を外側から順に渡します。辞書ではキー定義が `/k`、値の定義が `/e` です。キーの定義だけを選ぶと、値を比較せずキーの増減を取得できます。
 
+準備した選択は目的に応じて使い分けます。
+
+| 操作 | 使いどころ |
+|---|---|
+| `selection.Read(after)` | 個別の値や欠損理由を取り出す |
+| `selection.Inspect(after)` | 選んだ項目を単一のツリーに展開し、投影・出力する |
+| `selection.Compare(before, after)` | 変更を検出し、同じ結果の `Before` / `After` と差分を再利用する |
+
 | 例 | Read の結果 |
 |---|---|
 | 対象項目まで到達 | `FieldValue.Present`。値自体が null の場合を含みます |
 | 指定した位置やキーが存在しない | `FieldValue.Missing`。Path はコレクションまでです |
 | コレクションや途中のオブジェクトが null | `FieldValue.NullAncestor`。Path は null の箇所までです |
 
-どの結果も元の `Selection` と到達した `Path` を持ちます。未知の項目は `Prepare` 時のエラーです。`Read` の戻り値を再列挙すると、入力の Getter とキー索引を共有します。別の `Read` や `Compare` の呼び出しでは新しく評価します。論理比較は指定した値だけを比較し、照合に必要なキーを読み取ります。表示の絞り込みには比較後の `Project` を使います。
+どの結果も元の `Selection` と到達した `Path` を持ちます。未知の項目は `Prepare` 時のエラーです。`Read` の戻り値を再列挙すると、入力の Getter とキー索引を共有します。`Read`、`Inspect`、`Compare` を別々に呼ぶと、それぞれ新しく評価します。論理比較は指定した値だけを比較し、照合に必要なキーを読み取ります。表示の絞り込みには比較後の `Project` を使います。
 
 ID が分かっている場合は `ByKey` を使います。[Reflection の実行例](../skills/structuralinspection/references/reflection.md#ピークの-id-を指定して面積を比較する)では、並び替えの前後で同じ ID のピークを選びます。面積だけの比較では変更 1 件、モデル全体の比較では並び替えを含めて 2 件です。
 
@@ -383,30 +407,16 @@ public abstract record Reading
 - 合成後のカタログで `CreatePresentation` に `FieldFormat.For<T>` や `FieldFormat.Variant<TStorage, TBasic>` をまとめて渡します。入力前に参照と型を確認します。辞書キーには既存のキー表示規則を使います。項目書式を既存の表示規則より優先し、数値には Culture、状態の翻訳には UICulture を使えます。任意の文字列の翻訳や丸めは自動では行いません。
 - 同じカタログの取得結果の `GetDisplayValue`、`WhereDisplayValue`、`RenderConfiguration.Presentation` にその設定を渡します。表示時には元のパスで書式を引くため、別のカタログには流用しません。抽出と表示は必要な都度行うため、副作用のない関数を使ってください。保存するのは選択で、関数や単位の意味はアプリで管理します。
 
-### デバッガ上の確認
-
-InspectionNode、InspectionPath、InspectionArray、Change、Comparison、ProjectedNode、ProjectedComparison、ComparisonRow等のデバッガ表示では、既存の比較用ID・パス・種別・件数・安全なScalar値のプレビューを表示する。任意の型は型名を表示し、必要に応じValueを展開して確認する。長い文字列・深いパスは省略する。通常のToString、比較、Projection、Presentationは変更しない。暗黙のデバッグ表示でユーザーFormatterや任意オブジェクトのToStringを呼ばない。Visual Studio等での表示方法はデバッガに依存する。
-
-## 5. 対応境界
-
-ValueCollections 専用の MultiMap / PriorityQueue 入力サポートは本体の初期範囲外です。未知のシーケンス実装の比較は宣言型の既定等価性を使用し、独自比較が必要な場合は明示指定してください。Map / Set は対応する有効比較ポリシーが必要です。
-
-詳細な要件は [v3 要件仕様](v3-requirements.md)、公開APIの契約は [公開APIレビュー](v3-public-api-review.md) を参照してください。診断・例外・性能・配布の検証結果と残留リスクは [リリース監査](v3-release-review.md) を参照してください。
-
-## 6. Agent Skill
-
-NuGet に `skills/structuralinspection/SKILL.md` と機能別の `references/` を同梱します。restore 済みの実バージョンのフォルダーをエージェントへ明示指定してください。SKILL.md の目的別リンクから、必要な機能の詳細だけを参照します。生成経路と属性不要の Reflection 経路の選択、比較設定、結果・走査、投影、表示、多言語化、診断を独立したファイルで説明します。グローバルキャッシュは `dotnet nuget locals global-packages --list` で確認できます。利用者が承認した場合のみ Skill フォルダーを対応するエージェント用ディレクトリへ配置し、バージョン変更時に同期してください。自動発見や自動インストールを保証しません。restore/build による利用プロジェクトの改変はありません。
-
-### Flattenの区切りの多言語化
-
-固定区切りは従来の `Flatten(composeName: true, separator: "/")` / `ProjectionFlattenAttribute.Separator`。カルチャ依存の名前合成は `FlattenWithName(culture => resources.GetString("Join", culture))`、宣言型では `[ProjectionFlatten(ComposeName = true, SeparatorResourceKey = "Join", SeparatorResourceType = typeof(MyResources))]` を利用します。属性のリソース型省略時は既存PresentationResourceの既定型を使用します。UICultureは表示時に解決され、同じ投影結果を複数言語で再利用できます。null結果のフォールバックは動的指定ではピリオド、属性ではSeparator。空文字は有効です。
-
-## 実行時に列そのものが決まる場合
+### 実行時に列そのものが決まる場合
 
 [動的な分析帳票](../examples/DynamicReport/Program.cs) は生成済みのカタログに装置ごとの計算列を追加する。
 元の列を必要としない場合は、以下のようにすべての列を定義できる。
 
 ```csharp
+using StructuralInspection;
+
+var before = new Run([new Peak(7, 100m)]);
+var after = new Run([new Peak(7, 120m)]);
 Func<Peak, int> key = peak => peak.Id;
 var catalog = FieldCatalog<Run>.Define(new("run"), fields =>
     fields.Repeat(new("peaks"), x => x.Peaks, key, row =>
@@ -420,6 +430,11 @@ var area = new FieldReference(catalog.Id, new("area"));
 var view = catalog.Prepare(new FieldSelection(area, RepeatBinding.ByKey(peaks, 7)));
 var tree = view.Inspect(after);
 var comparison = view.Compare(before, after);
+Console.WriteLine(tree.RenderMarkdown());
+Console.WriteLine(comparison.RenderMarkdown());
+
+public sealed record Run(IReadOnlyList<Peak> Peaks);
+public sealed record Peak(int Id, decimal Area);
 ```
 
 - Define の登録は一度で終わる。構築後は登録を追加できない。Getter、条件、表示関数は使うときまで実行されない。可変な設定を閉じ込めず、変化する条件は入力に含める。
@@ -427,6 +442,24 @@ var comparison = view.Compare(before, after);
 - ID はカタログ全体で一意にする。動的なメンバーにはその ID をパスのセグメントにも使う。生成型のメンバー名が異なると、保存済みの FieldReference が同じでもパスは異なる。表示名やパスを保存用 ID に変換しない。
 - Read は選択順にデータの欠損を確認する用途、Inspect は存在する行を単一の構造として扱う用途。条件付きの行が左右どちらかで一致したら両方を比較するには Compare を直接使う。左右の Inspect を別々に作ると各入力だけで絞り込まれる。
 
-## 帳票の変更行から項目設定を開く
+### 帳票の変更行から項目設定を開く
 
-[送液量の計算例](report-review.md) を参照。同じカタログの TryGetField に、既知の FieldReference、取得済みの Change または ProjectedNode を渡す。表示名や並びから項目 ID を組み立てる必要はない。計算列から元の入力の依存関係を推定する機能はない。
+[送液量の計算例](report-review.md) では、差分ログの `Change` と画面の `ProjectedNode` から、同じ計算列を特定します。比較に使ったカタログの**同一インスタンス**で `TryGetField(change, out var field)` または `TryGetField(row, out var field)` を呼びます。成功したら `field.Reference` を使って設定を開けます。値の再取得は不要です。
+
+同じ ID で再構築した別のカタログや、単一の項目に対応しない行では `false` が返ります。表示名や並び順から ID を推測しないでください。任意の計算式から依存元を推定する機能はありません。
+
+## 6. 対応境界
+
+### デバッガ上の確認
+
+InspectionNode、InspectionPath、InspectionArray、Change、Comparison、ProjectedNode、ProjectedComparison、ComparisonRow等のデバッガ表示では、既存の比較用ID・パス・種別・件数・安全なScalar値のプレビューを表示する。任意の型は型名を表示し、必要に応じValueを展開して確認する。長い文字列・深いパスは省略する。通常のToString、比較、Projection、Presentationは変更しない。暗黙のデバッグ表示でユーザーFormatterや任意オブジェクトのToStringを呼ばない。Visual Studio等での表示方法はデバッガに依存する。
+
+### コレクション
+
+ValueCollections 専用の MultiMap / PriorityQueue 入力サポートは本体の初期範囲外です。未知のシーケンス実装の比較は宣言型の既定等価性を使用し、独自比較が必要な場合は明示指定してください。Map / Set は対応する有効比較ポリシーが必要です。
+
+[v4 の公開範囲と制約](v4-surface.md)、[公開型と利用例](public-api-use-cases.md)、[公開前の検証と移行案内](v4-release-review.md) を参照してください。
+
+## 7. Agent Skill
+
+NuGet に `skills/structuralinspection/SKILL.md` と機能別の `references/` を同梱します。restore 済みの実バージョンのフォルダーをエージェントへ明示指定してください。SKILL.md の目的別リンクから、必要な機能の詳細だけを参照します。生成経路と属性不要の Reflection 経路の選択、比較設定、結果・走査、投影、表示、多言語化、診断を独立したファイルで説明します。グローバルキャッシュは `dotnet nuget locals global-packages --list` で確認できます。利用者が承認した場合のみ Skill フォルダーを対応するエージェント用ディレクトリへ配置し、バージョン変更時に同期してください。自動発見や自動インストールを保証しません。restore/build による利用プロジェクトの改変はありません。
