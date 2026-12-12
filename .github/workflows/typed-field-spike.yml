@@ -63,7 +63,7 @@ jobs:
         run: |
           for mode in Original Scoped; do
             dest="$RUNNER_TEMP/$mode"
-            dotnet publish Trial.csproj -r linux-x64 -c Release -p:PublishAot=true -warnaserror \
+            dotnet publish Trial.csproj -r linux-x64 -c Release -p:TrialAot=true -warnaserror \
               -p:Sample=MeasurementReport -p:Mode="$mode" --artifacts-path "$RUNNER_TEMP/build-$mode" \
               --source https://api.nuget.org/v3/index.json -o "$dest"
             "$dest/Trial" > "$dest/result.txt"

@@ -57,3 +57,7 @@ A+ の入力変更なしの再実行は 0.15 ms。一方で無関係な編集後
 A+ の PeakReport は 58 行、追加の公開型 10 個。A は 55 行、5 個。試作はランタイムを変更せず、補助型と暗黙変換、Prepare 拡張で実現した。製品化する場合は、既存 FieldSelection の内部に期待型を保持して検証を一本化し、追加配列や競合するオーバーロードを省く案を先に検討する。親子 ID 生成を本体と共通化し、別アセンブリでの利用も検証する。ネスト、Map、再帰を含む静的な全経路の型保証は未解決。通常の Inspect / Compare、動的定義、Reflection は引き続き独立して利用できる。
 
 [CI 定義](../.github/workflows/typed-field-spike.yml) はコンパイル診断、出力照合、生成・実行コスト、MeasurementReport の Native AOT を別々に検査する。実行状態は [PR #286](https://github.com/P-tan/StructuralInspection/pull/286) を参照。
+
+### Native AOT の確認
+
+Linux x64 で MeasurementReport をそれぞれ別のビルド出力先へ発行した。通常生成は 3,239,472 B、A+ は 3,239,488 B。ネイティブ実行結果の標準出力は一致した。1 帳票、1 環境での値であり、別モデルのサイズ差は推定できない。試作の API 集計用リフレクションはこの発行に含めず、通常のマネージド実行で検証する。SDK の PublishAot をコマンドラインから一律指定すると、netstandard2.0 の生成器にも伝播して NETSDK1207 となった。試作では Trial.csproj 内でアプリだけに適用する。再現手順は上記 CI の native ジョブを参照。
